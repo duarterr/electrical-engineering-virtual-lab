@@ -142,7 +142,6 @@ const KNOWN_CANON_PROBLEMS = [];
 const KNOWN_CRASHES = [
   { subject: 'repmat', inputs: '*', note: 'repmat(complex column, 1e5): RangeError Array buffer allocation failed (the element limit is checked after allocating the complex part?)' },
   { subject: 'diag', inputs: '*', note: 'diag(1+1i, 1e5): RangeError Array buffer allocation failed' },
-  { subject: 'num2str', inputs: '*', note: 'num2str([0 0], 1e300): RangeError Invalid string length (precision is not limited)' },
   { subject: 'cond', inputs: '*', note: 'cond([5e-324 -10; 5e-324 1e300], true): RangeError "A[0][0] deve ser finito (recebido Infinity)" from core (overflow in the 1-norm)' },
   { subject: 'poly', inputs: '*', note: 'poly([0 -0; 1.7976931348623157e308 -1e298]): RangeError "rs[0][0] deve ser finito" from core' },
   { subject: 'polyder', inputs: '*', note: 'polyder(1e300, [1e259 -1e223 1e-163]): RangeError "p[0] deve ser finito" (product overflows)' },

@@ -401,3 +401,14 @@ test('erro do usuário (userError) mantém a mensagem exata, sem prefixo', async
   assert.equal(e.code, 'userError');
   assert.equal(e.message, 'minha mensagem');
 });
+
+test('saída por execução é limitada em bytes, com aviso de truncamento; o snapshot omite variáveis grandes demais', async () => {
+  const { Conductor } = await import('../assets/js/script/exec/conductor.js');
+  const msgs = [];
+  const c = new Conductor({ post: (m) => msgs.push(m), env: Object.create(null), decls: Object.create(null), format: 'short', lang: 'pt-BR', maxRunOutput: 1000, yieldFn: async () => {} });
+  function* gen(rt, env, io) { for (let i = 0; i < 100; i++) { yield 1; io.write('x'.repeat(50)); } }
+  await c.run(gen(null, c.env, c.io));
+  const text = msgs.filter((m) => m.type === 'out').map((m) => m.text).join('');
+  assert.ok(text.length < 1200, String(text.length));
+  assert.match(text, /saída truncada/);
+});

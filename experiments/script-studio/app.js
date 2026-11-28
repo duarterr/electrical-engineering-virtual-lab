@@ -6,6 +6,7 @@ import { formatDisp } from '../../assets/js/script/runtime/format.js';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const MAX_CONSOLE_LINES = 10000;
+const MAX_CONSOLE_CHARS = 2 * 1024 * 1024;
 const $ = (id) => document.getElementById(id);
 
 // ---- Idioma e tema -----------------------------------------------------------------
@@ -455,6 +456,7 @@ document.addEventListener('touchstart', (e) => {
 // ---- Console -----------------------------------------------------------------------
 const chunks = []; // {node, nl}
 let consoleLines = 0;
+let consoleChars = 0; // texto no console (limite MAX_CONSOLE_CHARS, além do de linhas)
 let endsNewline = true;
 let dropNode = null;
 function consoleAppend(text, cls) {
@@ -463,10 +465,11 @@ function consoleAppend(text, cls) {
   if (cls && !endsNewline) appendRaw('\n');
   appendRaw(text, cls);
   if (cls && !text.endsWith('\n')) appendRaw('\n');
-  while (consoleLines > MAX_CONSOLE_LINES && chunks.length > 1) {
+  while ((consoleLines > MAX_CONSOLE_LINES || consoleChars > MAX_CONSOLE_CHARS) && chunks.length > 1) {
     const c = chunks.shift();
     c.node.remove();
     consoleLines -= c.nl;
+    consoleChars -= c.len;
     if (!dropNode) {
       dropNode = document.createElement('div');
       dropNode.className = 's-dropped';
@@ -482,14 +485,16 @@ function appendRaw(text, cls) {
   if (cls) { node = document.createElement('span'); node.className = cls; node.textContent = text; } else node = document.createTextNode(text);
   consoleEl.appendChild(node);
   const nl = (text.match(/\n/g) || []).length;
-  chunks.push({ node, nl });
+  chunks.push({ node, nl, len: text.length });
   consoleLines += nl;
+  consoleChars += text.length;
   endsNewline = text.endsWith('\n');
 }
 function consoleClear() {
   consoleEl.replaceChildren();
   chunks.length = 0;
   consoleLines = 0;
+  consoleChars = 0;
   endsNewline = true;
   dropNode = null;
 }

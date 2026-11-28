@@ -20,7 +20,7 @@ const KEYWORDS = new Set([
   'throw', 'yield', 'function', 'export', 'true', 'false', 'null', 'undefined',
 ]);
 const BARE = new Set(['rt', 'env', 'io', 'main', 'args', 'nargout', 'ln', 'e']);
-const IO_PROPS = new Set(['display', 'publish', 'write', 'format', 'setFormat', 'lang', 'env', 'decls', 'clc', 'clearVars']);
+const IO_PROPS = new Set(['display', 'publish', 'write', 'format', 'setFormat', 'lang', 'decls', 'clc', 'clearVars']);
 const DENY_PROPS = new Set([
   'constructor', '__proto__', 'prototype', '__defineGetter__', '__defineSetter__', '__lookupGetter__',
   '__lookupSetter__', 'hasOwnProperty', 'toString', 'valueOf', 'call', 'apply', 'bind',
@@ -78,6 +78,8 @@ function tokenize(code, problems) {
       if (!m) { bad('número inválido', i); i++; continue; }
       i += m[0].length;
       if (i < n && (IDENT_PART.test(code[i]) || code[i] === '.')) bad('número seguido de letra ou ponto', i);
+      // Infinity é emitido como 1e999 (codegen-debug.js num()); outros não finitos não vêm do gerador.
+      if (!Number.isFinite(Number(m[0])) && m[0] !== '1e999') bad('número não finito', i - m[0].length);
       tokens.push({ type: 'num', value: m[0], index: i - m[0].length });
       continue;
     }
@@ -130,16 +132,39 @@ export function validateGenerated(code, { allowedRt = null } = {}) {
         else if (obj.value === 'rt' && allowRt && !allowRt.has(member.value)) bad(`função de rt não permitida: ${member.value}`, member);
       }
       if (t.value === '[') {
-        const memberAccess = (prev.type === 'word' && !KEYWORDS.has(prev.value)) || isPunct(prev, ')') || isPunct(prev, ']') || prev.type === 'str';
+        // `[` depois de qualquer valor é acesso por colchetes (inclusive depois de `}`, número ou texto:
+        // `function(){}["constructor"]`, `{}["__proto__"]`, `"env"["x"]`); só depois de pontuação de
+        // expressão ou de palavra-chave é um array literal.
+        const memberAccess = (prev.type === 'word' && !KEYWORDS.has(prev.value)) || isPunct(prev, ')') || isPunct(prev, ']')
+          || isPunct(prev, '}') || prev.type === 'str' || prev.type === 'num';
         if (memberAccess) {
           const pp = T(k - 2);
+          const w = prev.type === 'word';
           const ok = isPunct(T(k + 2), ']') && (
-            (prev.value === 'env' && next.type === 'str')
-            || (prev.value === 'decls' && isPunct(pp, '.') && T(k - 3).value === 'io' && next.type === 'str')
-            || ((prev.value === 'args' || /^t\d+$/.test(prev.value)) && !isPunct(pp, '.') && next.type === 'num')
+            (w && prev.value === 'env' && next.type === 'str')
+            || (w && prev.value === 'decls' && isPunct(pp, '.') && T(k - 3).value === 'io' && next.type === 'str')
+            || (w && (prev.value === 'args' || /^t\d+$/.test(prev.value)) && !isPunct(pp, '.') && next.type === 'num')
           );
           if (!ok) bad('acesso por colchetes não permitido', t);
         }
+      }
+      if (t.value === '{' && (['(', ',', '=', ':', '?', '[', '=>'].some((v) => isPunct(prev, v)) || (prev.type === 'word' && (prev.value === 'return' || prev.value === 'yield')))) {
+        // Único objeto literal emitido pelo gerador: as opções de rt.declare, {"varsize": true}.
+        const okObj = T(k + 1).type === 'str' && T(k + 1).value === 'varsize' && isPunct(T(k + 2), ':')
+          && T(k + 3).type === 'word' && T(k + 3).value === 'true' && isPunct(T(k + 4), '}');
+        if (!okObj) bad('objeto literal não permitido', t);
+      }
+      if (t.value === '=>' && !(isPunct(prev, ')') && next.type === 'word' && next.value === 'rt')) {
+        // Única seta emitida: ((v_a, v_b) => rt.makeAnon(...))(...), a captura por valor das funções anônimas.
+        bad("'=>' só na captura das funções anônimas", t);
+      }
+      if (t.value === '=') {
+        // Alvos de atribuição permitidos: env["x"], io.decls["x"], v_*, t<n>, ln (opcionalmente depois de let).
+        const p1 = T(k - 1);
+        const okWord = p1.type === 'word' && (/^v_[A-Za-z0-9_]+$/.test(p1.value) || /^t\d+$/.test(p1.value) || p1.value === 'ln');
+        const okIndex = isPunct(p1, ']') && T(k - 2).type === 'str' && isPunct(T(k - 3), '[') && T(k - 4).type === 'word'
+          && (T(k - 4).value === 'env' ? !isPunct(T(k - 5), '.') : T(k - 4).value === 'decls' && isPunct(T(k - 5), '.') && T(k - 6).value === 'io');
+        if (!okWord && !okIndex) bad('alvo de atribuição não permitido', t);
       }
       if (t.value === '*' && !(prev.type === 'word' && (prev.value === 'function' || prev.value === 'yield'))) {
         bad("'*' só é permitido em function* e yield*", t);
@@ -152,6 +177,10 @@ export function validateGenerated(code, { allowedRt = null } = {}) {
       if (isPunct(prev, '.')) continue; // propriedade: já verificada no ponto
       if (KEYWORDS.has(v)) {
         if (v === 'export' && !(next.type === 'word' && next.value === 'function')) bad("'export' só antes de function", t);
+        // Só geradores: function* main, function* uf_x ou function* (...) das funções anônimas.
+        if (v === 'function' && !isPunct(next, '*')) bad("'function' só como function*", t);
+        // function* sem nome só como argumento (rt.makeAnon(..., function* (...) {...}, io)).
+        if (v === 'function' && isPunct(T(k + 2), '(') && !isPunct(prev, ',')) bad('function* anônima fora de rt.makeAnon', t);
         if (v === 'throw' && !(next.value === 'rt' && isPunct(T(k + 2), '.') && T(k + 3).value === 'atLine')) bad("'throw' só com rt.atLine(...)", t);
         continue;
       }

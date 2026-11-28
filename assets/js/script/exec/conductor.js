@@ -16,6 +16,16 @@ import { formatValue } from '../runtime/format.js';
 export const FORMATS = Object.freeze(['short', 'long', 'shortEng', 'longEng']);
 export const MAX_FULL_ELEMENTS = 1e6; // acima disso o workspace recebe só um resumo (seção 4)
 export const MAX_OUT_ITEMS = 200;
+/** Texto máximo de console por execução (seção 4): acima disso a saída é descartada com um aviso, para que
+ *  um laço com disp de textos longos não congele a página (o Stop continua respondendo). */
+export const MAX_RUN_OUTPUT = 4 * 1024 * 1024;
+/** Elementos máximos guardados no snapshot (≈ 200 MB de double): variáveis acima ficam de fora (`skipped`). */
+export const MAX_SNAPSHOT_ELEMENTS = 2.5e7;
+const OUTPUT_TRUNCATED = {
+  'pt-BR': '[saída truncada: limite de texto por execução atingido]',
+  en: '[output truncated: per-run text limit reached]',
+  es: '[salida truncada: se alcanzó el límite de texto por ejecución]',
+};
 export const FLUSH_MS = 50;
 export const SLICE_MS = 10;
 
@@ -161,6 +171,8 @@ export class Conductor {
     this.stepReq = false;
     this.wake = null;
     this.outItems = [];
+    this.outBytes = 0; // texto enviado nesta execução (limite MAX_RUN_OUTPUT)
+    this.maxRunOutput = o.maxRunOutput ?? MAX_RUN_OUTPUT;
     this.pending = new Map(); // nome -> entrada de ws (coalescência por lote)
     this.sentLine = null;
     this.lastFlush = 0;
@@ -204,8 +216,15 @@ export class Conductor {
       get format() { return self.format; },
       get lang() { return self.lang; },
       write(text) {
-        const s = String(text);
-        self.outItems.push(s.endsWith('\n') ? s : `${s}\n`);
+        if (self.outBytes > self.maxRunOutput) return; // já truncada: descarta
+        let s = String(text);
+        if (!s.endsWith('\n')) s += '\n';
+        self.outBytes += s.length;
+        if (self.outBytes > self.maxRunOutput) {
+          const room = Math.max(0, s.length - (self.outBytes - self.maxRunOutput));
+          s = `${s.slice(0, room)}${room && !s.slice(0, room).endsWith('\n') ? '\n' : ''}${OUTPUT_TRUNCATED[self.lang] || OUTPUT_TRUNCATED.en}\n`;
+        }
+        self.outItems.push(s);
         if (self.outItems.length > self.maxItems) self.flush();
       },
       /** Aviso: sai como mensagem `out` própria (`kind: 'warning'`), para a UI dar estilo. */
@@ -324,6 +343,7 @@ export class Conductor {
     this.state = 'running';
     this.pauseReq = false;
     this.stepReq = false;
+    this.outBytes = 0;
     let failed = false;
     this.installRuntime();
     try {
@@ -366,8 +386,12 @@ export class Conductor {
     const env = Object.create(null);
     const decls = Object.create(null);
     const skipped = [];
+    let total = 0;
     for (const k of Object.keys(this.env)) {
       const v = this.env[k];
+      const n = elementCount(v);
+      if (total + n > MAX_SNAPSHOT_ELEMENTS) { skipped.push(k); continue; } // grande demais para guardar
+      total += n;
       const s = snapshotValue(v, false); // postMessage copia
       if (s === null && v !== null) skipped.push(k);
       else env[k] = s;

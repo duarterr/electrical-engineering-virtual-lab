@@ -164,6 +164,14 @@ export function resolve(ast, { knownVariables = [] } = {}) {
     for (const p of n.params) if (!p.ignored) s.vars.add(p.name);
     expr(n.body, s, { ends: [], inCall: null });
     info.anon.set(n, { captures: [...s.captures] });
+    // Parâmetros e capturas viram locais v_<mangled>: nomes diferentes que geram o mesmo identificador
+    // (α e _u03B1) dariam resultado errado ou um módulo inválido.
+    const byMangled = new Map();
+    for (const name of new Set([...n.params.filter((p) => !p.ignored).map((p) => p.name), ...s.captures])) {
+      const m = mangle(name);
+      if (byMangled.has(m)) err('nameCollision', { a: byMangled.get(m), b: name }, n);
+      else byMangled.set(m, name);
+    }
   }
 
   // ---- alvos de atribuição ---------------------------------------------------------------------------

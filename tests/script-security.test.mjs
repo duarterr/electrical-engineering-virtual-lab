@@ -901,31 +901,16 @@ const MALICIOUS_BODIES = {
 // ou código novo: são lacunas de "aperto" (atribuição a rt/io/args..., sintaxe sem sentido). O gerador não as emite.
 // Ficam como `todo` para o integrador decidir se endurece o validador (p.ex. restringir alvos de atribuição a
 // env["..."], v_*, t<n>, ln, io.decls["..."]).
+// Lacunas restantes do validador: construções sem sentido ou inofensivas que o gerador nunca emite (o V8 recusa
+// várias ao carregar). As demais, apontadas pela revisão independente, passaram a ser rejeitadas na integração.
 const VALIDATOR_GAPS = {
   'env passado': 'env entregue como argumento (inofensivo: é o próprio workspace)',
-  'objeto literal': '{} aceito como bloco/objeto vazio',
-  'objeto com chave computada': '{ ["a"]: 1 } aceito (chave é string literal)',
-  'arrow function': '=> está na lista de pontuação',
-  'function* anônima': 'function*() {} aceita',
   'operador ,': 'vírgula aceita (lista de argumentos)',
   'shift': '<< tokeniza como dois < ',
-  'número gigante': '1e999... é número decimal válido (vira Infinity)',
   'índice em keyword': 'return[0] não é rejeitado',
-  'io.env colchetes': 'io.env["x"] equivale a env["x"]',
   'yield*': 'sintaxe sem sentido (V8 recusa ao carregar)',
   'function* solta': 'sintaxe sem sentido (V8 recusa ao carregar)',
-  'keyword inválida': 'let let (V8 recusa ao carregar)',
   'yield atribuído': 'let t1 = yield;',
-  'atribuição a rt': 'rt = null (rt é parâmetro; adulteração local, sem escape)',
-  'atribuição a rt.x': 'rt.callFunction = null (rt é congelado: TypeError em módulo estrito)',
-  'atribuição a io': 'io = null (adulteração local)',
-  'atribuição a io.write': 'io.write = ... altera o objeto io do condutor (integridade da saída, sem escape)',
-  'atribuição a args': 'args = null',
-  'atribuição a main': 'main = null',
-  'atribuição a uf_': 'uf_f = null',
-  'atribuição a nargout': 'nargout = 0',
-  'let e': 'let e redeclara o parâmetro do catch (adulteração local)',
-  'let rt': 'let rt (V8 recusa: já é parâmetro)',
 };
 for (const [label, body] of Object.entries(MALICIOUS_BODIES)) {
   const fn = () => {
@@ -1201,4 +1186,19 @@ test('fuzz: scripts aleatórios feitos de pedaços hostis nunca escapam (500 cas
   }
   assert.equal(ran, 500);
   assert.ok(compiled > 20, `poucos scripts compilaram (${compiled}); o fuzz perdeu poder`);
+});
+
+// ---- achados da revisão de segurança independente (fase 3) ----------------------------------------------
+test('validador: [ depois de }, número ou texto é acesso por colchetes (function(){}["constructor"], {}["__proto__"])', () => {
+  for (const body of ['let t1 = function(){}["constructor"]("return 1")();', 'let t1 = {}["__proto__"];', 'let t1 = "env"["constructor"];', 'let t1 = 1["constructor"];']) {
+    assert.equal(validateGenerated(wrap(body), { allowedRt: rtNames }).ok, false, body);
+  }
+});
+
+test('funções anônimas: parâmetros e capturas que colidem depois da conversão para ASCII são nameCollision', () => {
+  for (const src of ['a = 1; _u03B1 = 2; f = @(α) _u03B1 + α;', 'g = @(α, _u03B1) α + _u03B1;']) {
+    const r = translate(src);
+    assert.equal(r.ok, false, src);
+    assert.equal(r.errors[0].code, 'nameCollision');
+  }
 });

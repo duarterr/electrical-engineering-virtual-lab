@@ -201,6 +201,9 @@ function padText(s, o) {
  * sprintf: `fmt` é um texto, `args` os valores do runtime (texto, números, lógicos, matrizes).
  * Devolve o texto formatado ('' quando vazio). Ver o comentário inicial para as regras.
  */
+/** Limite de largura e de precisão de um campo de formato (e da precisão de num2str). */
+const MAX_FIELD = 10000;
+
 export function sprintfCore(fmt, args, fname = 'sprintf') {
   const tokens = parseFormat(fmt);
   const items = flatten(args, fname);
@@ -259,6 +262,10 @@ export function sprintfCore(fmt, args, fname = 'sprintf') {
         if (done()) return out;
         const p = Math.trunc(takeNum());
         o.prec = p < 0 ? undefined : p;
+      }
+      // Largura/precisão absurdas gerariam texto gigante (página congelada ou RangeError do JS).
+      if ((typeof o.width === 'number' && o.width > MAX_FIELD) || (typeof o.prec === 'number' && o.prec > MAX_FIELD)) {
+        return bad(fname, `largura e precisão de campo devem ser no máximo ${MAX_FIELD}.`);
       }
       if (done()) return out;
       consumed = true;
@@ -375,7 +382,7 @@ function num2str(args) {
   let prec = null;
   if (args.length > 1) {
     prec = toRealScalar(second, 'precisão');
-    if (!Number.isInteger(prec) || prec < 0) return bad('num2str', 'a precisão deve ser um inteiro não negativo.');
+    if (!Number.isInteger(prec) || prec < 0 || prec > MAX_FIELD) return bad('num2str', `a precisão deve ser um inteiro entre 0 e ${MAX_FIELD}.`);
   }
   if (M.im) {
     if (n > 1) return bad('num2str', 'vetores complexos não são suportados; converta partes real e imaginária separadamente.');

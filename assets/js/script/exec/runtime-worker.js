@@ -17,7 +17,8 @@ const rt = Object.freeze({ ...runtime, ...support });
 
 // Closure privada: o código gerado perde o acesso a postMessage e a outros canais.
 const rawPost = self.postMessage.bind(self);
-const makeChannel = typeof MessageChannel === 'function' ? () => new MessageChannel() : null;
+const ChannelCtor = typeof MessageChannel === 'function' ? MessageChannel : null; // guardado antes da neutralização
+const makeChannel = ChannelCtor ? () => new ChannelCtor() : null;
 const createBlobUrl = URL.createObjectURL.bind(URL);
 const revokeBlobUrl = URL.revokeObjectURL.bind(URL);
 const loadModule = (url) => import(url); // `import()` do Blob URL: só o texto emitido pelo tradutor chega aqui
@@ -39,6 +40,12 @@ function neutralize() {
     Worker: off('Worker'),
     SharedWorker: off('SharedWorker'),
     postMessage: off('postMessage'),
+    // Revisão de segurança da fase 3: outras capacidades alcançáveis num Worker.
+    WebTransport: off('WebTransport'),
+    WebSocketStream: off('WebSocketStream'),
+    FileReaderSync: off('FileReaderSync'),
+    WebAssembly: offObject('WebAssembly'),
+    MessageChannel: off('MessageChannel'), // o condutor guardou a sua cópia antes (makeChannel)
   };
   for (const [name, value] of Object.entries(plan)) {
     try {
@@ -47,6 +54,15 @@ function neutralize() {
     } catch {
       try { globalThis[name] = value; status[name] = 'neutralizado (atribuição)'; } catch (e2) { status[name] = `FALHOU: ${e2.name}`; }
     }
+  }
+  // navigator.storage (OPFS), navigator.locks e navigator.gpu
+  for (const prop of ['storage', 'locks', 'gpu']) {
+    try {
+      if (typeof navigator !== 'undefined' && prop in navigator) {
+        Object.defineProperty(navigator, prop, { value: offObject(`navigator.${prop}`), writable: false, configurable: false });
+        status[`navigator.${prop}`] = 'neutralizado';
+      }
+    } catch (e) { status[`navigator.${prop}`] = `FALHOU: ${e.name}`; }
   }
   return status;
 }
@@ -124,7 +140,7 @@ async function doRun(m) {
     let tr;
     try {
       if (typeof translate !== 'function') throw new Error('translate.js não exporta translate()');
-      tr = normalizeTranslation(translate(String(m.source ?? ''), { mode: 'debug', knownVariables: [...new Set([...Object.keys(session.env), ...Object.keys(session.decls)])], lang: session.lang }));
+      tr = normalizeTranslation(translate(String(m.source ?? ''), { validate: true, mode: 'debug', knownVariables: [...new Set([...Object.keys(session.env), ...Object.keys(session.decls)])], lang: session.lang }));
     } catch (e) {
       reportFailure([e], t0);
       return;
