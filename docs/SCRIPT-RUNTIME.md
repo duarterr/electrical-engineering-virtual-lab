@@ -81,6 +81,8 @@ O tradutor e o executor da fase 3 ([SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md)) c
 
 O teste sistemático do requisito 2 (`tests/script-runtime-types.test.mjs`, [tests/script-studio/types/README.md](../tests/script-studio/types/README.md)) apontou os itens abaixo; as correções têm regressões em `tests/script-runtime-fixes.test.mjs`. `KNOWN_METADATA_MISMATCHES` e `KNOWN_CRASHES` ficaram vazias; `KNOWN_VIOLATIONS` guarda só os casos aceitos.
 
+- **Laço infinito no core (corrigido):** `expm` de matriz com norma 1 acima de ~9e307 não terminava (`s = ceil(log2(nrm / 0.5)) + 1` virava Infinity, e `lsim` herdava via `expm(A·dt)`). `core/matrix.js` agora calcula o expoente sem transbordar (resultado Inf/NaN, como o MATLAB/Octave) e entrada não finita é rejeitada com `RangeError`; o teste de tipos mantém `FORMER_HANGS` como regressão e `expm`/`lsim` recebem valores grandes na varredura. O `svd` do core também foi corrigido (U e V ortonormais em matriz de posto deficiente, ver [API.md](API.md)); o adaptador `svdColumns` de `fn-linalg.js` continua refazendo as colunas de ruído (agora redundante, mas inofensivo).
+
 **Violações do requisito 2**
 
 - **Corrigido:** `str2double` devolvia real ou complexo conforme o texto. Agora devolve **sempre real** (`retClass: 'alwaysReal'`); texto que é um número complexo válido (`'1+2i'`, `'3i'`) dá `badArgument` com a sugestão de converter as partes e usar `complex(a, b)`. Texto que não é número continua dando `NaN`, como o MATLAB (ver "Decisões para o autor").
@@ -101,7 +103,6 @@ O teste sistemático do requisito 2 (`tests/script-runtime-types.test.mjs`, [tes
 - `repmat`, `diag`, `kron`, operadores e demais alocadores complexos: a parte imaginária é alocada por `makeMatrix(..., true)` depois da checagem de tamanho (`matrixTooLarge` em vez de `RangeError`).
 - `cond`, `poly`, `polyder` com valores perto do limite do double: os `TypeError`/`RangeError` do core viram `badArgument` no adaptador (`guardCore` em `fnlib.js`; o core não mudou).
 
-**Continua pendente (core, outra PR):** o laço infinito de `expm` com norma 1 acima de ~9e307 (`s = ceil(log2(nrm/0.5)) + 1` vira Infinity) e `lsim` que herda o problema; `KNOWN_HANGS` continua listando as duas chamadas.
 
 ### Decisões para o autor
 

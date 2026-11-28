@@ -82,14 +82,12 @@ const KNOWN_METADATA_MISMATCHES = [];
 const KNOWN_UNCOVERED = ['lqe', 'dlqe']; // lqe(A, G, C, Q, R) needs positive (semi)definite Q and R: random matrices are always rejected
 
 /**
- * Calls that never return (infinite loop, not an exception). Verified in a child process with a short timeout, so the list
- * cannot go stale; the sweep itself keeps such values away from these functions (see FUNCTION_SPECS: expm, lsim).
- * Root cause of both: core/matrix.js expm computes s = ceil(log2(nrm / 0.5)) + 1, which is Infinity when the 1-norm exceeds
- * ~9e307, and then runs `for (k = 0; k < s; k++)` forever.
+ * Calls that used to never return (core/matrix.js expm: s = ceil(log2(nrm / 0.5)) + 1 was Infinity for a 1-norm above ~9e307).
+ * Fixed in the core; they stay as a regression (child process, short timeout), and the sweep now feeds expm/lsim large values.
  */
-const KNOWN_HANGS = [
-  { name: 'expm', code: 'expm([1.7976931348623157e308 1e-300; 0 -0.5])', js: "C('expm', [a22(1.7976931348623157e308, 1e-300, 0, -0.5)])" },
-  { name: 'lsim', code: 'lsim(tf([1 0], [1 1]), [0 0], [0 1e308])', js: "C('lsim', [C('tf', [v(1, 0), v(1, 1)])[0], v(0, 0), v(0, 1e308)])" },
+const FORMER_HANGS = [
+  { name: 'expm', js: "C('expm', [a22(1.7976931348623157e308, 1e-300, 0, -0.5)])" },
+  { name: 'lsim', js: "C('lsim', [C('tf', [v(1, 0), v(1, 1)])[0], v(0, 0), v(0, 1e308)])" },
 ];
 
 /** Results that are not in canonical form. */
@@ -264,7 +262,6 @@ const IDX = arg(INDEX_TYPES, 'idx');
 const SYS = arg(SYS_IDS);
 const SYSN = arg([...SYS_IDS, 'rs']);
 const NUMV = arg(['rs', 'rr', 'rc', 'e00', 'cr']);
-const NUMVF = arg(['rs', 'rr', 'rc', 'e00', 'cr'], 'frac'); // moderate values (see lsim)
 const NUMM = arg(['rs', 'rr', 'rc', 'rm', 'e00', 'cm']);
 const TS = arg(['rs', 'ls', 'e00'], 'positive');
 const CHR = arg(['chs', 'ch']);
@@ -544,9 +541,6 @@ const FUNCTION_SPECS = {
   sort: { variants: [{ args: [ANY], nargouts: [1, 2] }, { args: [ANY, DIM], nargouts: [1, 2] }] },
   circshift: { variants: [{ args: [ANY, DIM] }, { args: [ANY, DIM, DIM] }] },
   // ---- argument roles that need a spec ------------------------------------------------------------
-  // expm: expm(A) never returns for ||A||_1 > ~9e307 (matrix.js: log2(nrm / 0.5) overflows to Infinity, so the squaring loop
-  // `for (k < s)` runs forever), e.g. expm([1.7976931348623157e308 1e-300; 0 -0.5]). Only moderate values are exercised.
-  expm: { variants: [{ args: [arg(MAIN, 'frac')] }] },
   // Window length n: the shape follows the VALUE of n (the n-point window is a column of length n).
   hamming: { variants: [{ args: [ANY] , shapeFree: true }, { args: [ANY, ANY], shapeFree: true }] },
   hann: { variants: [{ args: [ANY], shapeFree: true }, { args: [ANY, ANY], shapeFree: true }] },
@@ -595,8 +589,8 @@ const FUNCTION_SPECS = {
   // Time responses: the number of samples depends on the system dynamics and on Tf.
   step: { variants: [{ args: [SYS], nargouts: [1, 2, 3], shapeFree: true }, { args: [SYS, arg(['rs'], 'positive')], nargouts: [1, 2, 3], shapeFree: true }] },
   impulse: { variants: [{ args: [SYS], nargouts: [1, 2, 3], shapeFree: true }, { args: [SYS, arg(['rs'], 'positive')], nargouts: [1, 2, 3], shapeFree: true }] },
-  // lsim: a time vector with a step near 1e308 reaches the same expm infinite loop (expm of A*dt), e.g. lsim(tf([1 0],[1 1]), [0 0], [0 1e308]); moderate values only.
-  lsim: { variants: [{ args: [SYS, NUMVF, NUMVF], nargouts: [1, 2, 3], shapeFree: true }, { args: [SYS, NUMVF, NUMVF, NUMVF], nargouts: [1, 2, 3], shapeFree: true }] },
+  // lsim: large time steps (up to 1e308) reach expm of A*dt with a huge norm (formerly an infinite loop; see FORMER_HANGS).
+  lsim: { variants: [{ args: [SYS, NUMV, NUMV], nargouts: [1, 2, 3], shapeFree: true }, { args: [SYS, NUMV, NUMV, NUMV], nargouts: [1, 2, 3], shapeFree: true }] },
   initial: { variants: [{ args: [SYS, NUMV], nargouts: [1, 2, 3], shapeFree: true }, { args: [SYS, NUMV, arg(['rs'], 'positive')], nargouts: [1, 2, 3], shapeFree: true }] },
   stepinfo: { variants: [{ args: [SYS], nargouts: [1, 2, 8] }, { args: [NUMV, NUMV], nargouts: [1, 8] }, { args: [NUMV, NUMV, arg(['rs'])], nargouts: [1, 8] }] },
   c2d: { variants: [{ args: [SYS, arg(['rs'], 'positive')] }, { args: [SYS, arg(['rs'], 'positive'), CHR] }] },
@@ -1011,7 +1005,7 @@ test('coverage report and minimum coverage', (t) => {
   assert.ok(ELAPSED_MS < 25000, `sweep took ${ELAPSED_MS} ms (budget 25 s, target < 20 s for the whole file): reduce SAMPLES`);
 });
 
-test('KNOWN_HANGS: the listed calls still do not return (child process, 1.5 s timeout)', async () => {
+test('FORMER_HANGS: calls that used to loop forever now return or throw (child process, 5 s timeout)', async () => {
   const { spawn } = await import('node:child_process');
   const root = new URL('../assets/js/script/runtime/', import.meta.url).href;
   const run = ({ name, js }) => new Promise((resolve) => {
@@ -1025,9 +1019,9 @@ test('KNOWN_HANGS: the listed calls still do not return (child process, 1.5 s ti
     const child = spawn(process.execPath, ['--input-type=module', '-e', src], { stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     child.stdout.on('data', (d) => { out += d; });
-    const timer = setTimeout(() => { child.kill('SIGKILL'); resolve({ name, hung: true, out }); }, 1500);
+    const timer = setTimeout(() => { child.kill('SIGKILL'); resolve({ name, hung: true, out }); }, 5000);
     child.on('exit', () => { clearTimeout(timer); resolve({ name, hung: false, out }); });
   });
-  const results = await Promise.all(KNOWN_HANGS.map(run));
-  for (const r of results) assert.equal(r.hung, true, `${r.name} no longer hangs (${r.out.trim()}): remove it from KNOWN_HANGS and from the FUNCTION_SPECS restriction`);
+  const results = await Promise.all(FORMER_HANGS.map(run));
+  for (const r of results) assert.equal(r.hung, false, `${r.name} hangs again`);
 });
