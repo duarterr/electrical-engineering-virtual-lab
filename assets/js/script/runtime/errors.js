@@ -47,6 +47,9 @@ export const RUNTIME_MESSAGES_PT = {
   tooFewInputs: (p) => `${q(p.name)} exige pelo menos ${p.min} argumento(s) de entrada.`,
   tooManyOutputs: (p) => `${q(p.name)} devolve no máximo ${p.max} valor(es).`,
   badArgument: (p) => `${q(p.name)}: ${p.detail}`,
+  // ---- fn-env ----
+  ticNotCalled: () => "Chame 'tic' antes de 'toc'.",
+  // ---- fim fn-env ----
 };
 
 export function formatRuntimeMessage(code, params = {}) {
