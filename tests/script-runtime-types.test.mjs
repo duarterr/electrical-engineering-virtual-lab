@@ -53,23 +53,22 @@ const SAMPLED_COMBOS = 300;
 // ================================================================================================
 
 /**
- * Result type depends on values (requirement 2 violated). Each entry was observed against main's registry (213 functions).
+ * Result type depends on values (requirement 2 violated). Only ACCEPTED, inherent cases remain (justified per entry); every other finding was fixed (docs/SCRIPT-RUNTIME.md).
  * 'values': the class / complexity / shape follows argument VALUES; 'size': the shape KIND follows the SIZE of an argument of the
  * same type (row 1x2 vs 1x3: the type catalogue has only `row`), which the inference cannot see either way.
  */
 const KNOWN_VIOLATIONS = [
-  { subject: 'str2double', inputs: '*', note: "values (CLASS/COMPLEXITY): str2double('1+2i') is complex, str2double('abc') and str2double('1') are real; the metadata (retClass) cannot express it. Repro: [str2double('1'), str2double('2i')]" },
-  { subject: 'cat', inputs: '*', note: "values (class + complexity): cat(dim, A, B) with dim >= 3 returns A unchanged (documented in registry.js, divergence 4), so cat(3, logical(...), complex([])) is logical but cat(2, logical(...), complex([])) is double complex; likewise cat(1e221, false, '') is logical but cat(2, true, '') is char. Repro: cat(3, true, complex(zeros(0,0))) -> true, cat(2, true, complex(zeros(0,0))) -> complex" },
-  { subject: 'strcat', inputs: '*', note: "values (shape): strcat removes trailing whitespace of char arguments: strcat(' ') is '' (0x0) and strcat('+') is a 1x1 char" },
-  { subject: 'strtrim', inputs: '*', note: "values (shape): strtrim(' ') is '' (empty) and strtrim('A') is 'A' (scalar)" },
-  { subject: 'null', inputs: '*', note: 'values (shape): null(x) is 1x0 or 1x1 depending on whether x is (numerically) zero' },
-  { subject: 'orth', inputs: '*', note: 'values (shape): orth(x) is 1x1 or 1x0 depending on whether x is (numerically) zero' },
-  { subject: 'roots', inputs: '*', note: 'values (shape): the number of roots is the degree after dropping leading and trailing zeros of the coefficient vector' },
-  { subject: 'polyder', inputs: '*', note: 'size (shape): polyder of a 1x2 row is a scalar, of a 1x3 row is a row' },
-  { subject: 'diff', inputs: '*', note: 'size (shape): diff of a 1x2 row is a scalar, of a 1x3 row is a row (also diff(x, n, dim) with n and dim values)' },
-  { subject: 'deconv', inputs: '*', note: 'size/values (shape): quotient length is length(num) - length(den) + 1, after dropping leading zeros of den' },
-  { subject: 'residue', inputs: '*', note: 'size/values (shape): number of residues is the number of poles (and depends on repeated/zero leading terms)' },
-  { subject: 'trapz', inputs: '*', note: "values (shape): in trapz(A, s) with a scalar s the second argument is read as the dimension, so trapz([..], 1) is a row and trapz([..], 2) is a scalar" },
+  // ACCEPTED (inherent, MATLAB-compatible): the SHAPE kind of a text result follows the text, and the length of a text is a value.
+  { subject: 'strcat', inputs: '*', note: "accepted (inherent, as in MATLAB): strcat removes trailing whitespace of char arguments, so strcat(' ') is '' (0x0) and strcat('+') is a 1x1 char. Class and complexity never change; text length is a value" },
+  { subject: 'strtrim', inputs: '*', note: "accepted (inherent, as in MATLAB): strtrim(' ') is '' (empty) and strtrim('A') is 'A' (scalar); text length is a value" },
+  // ACCEPTED: the SIZE of the result follows the number of roots / the rank / the length of an argument (the type catalogue has only `row`).
+  { subject: 'null', inputs: '*', note: 'accepted (inherent, as in MATLAB): the number of columns of null(x) is the dimension of the null space, a function of the values (rank)' },
+  { subject: 'orth', inputs: '*', note: 'accepted (inherent, as in MATLAB): the number of columns of orth(x) is the rank of x' },
+  { subject: 'roots', inputs: '*', note: 'accepted (inherent, as in MATLAB): the number of roots is the degree after dropping leading and trailing zeros of the coefficient vector. Class and complexity are fixed (always complex)' },
+  { subject: 'polyder', inputs: '*', note: 'accepted (size): polyder of a 1x2 row is a scalar, of a 1x3 row is a row; the length of the result is the length of the argument minus 1' },
+  { subject: 'diff', inputs: '*', note: 'accepted (size): diff of a 1x2 row is a scalar, of a 1x3 row is a row (also diff(x, n, dim) with n and dim values), as in MATLAB' },
+  { subject: 'deconv', inputs: '*', note: 'accepted (size/values): quotient length is length(num) - length(den) + 1, after dropping leading zeros of den' },
+  { subject: 'residue', inputs: '*', note: 'accepted (size/values): number of residues is the number of poles (and depends on repeated/zero leading terms)' },
 ];
 /** Result differs from the documented rule of an operator (class / complexity / dims). */
 const KNOWN_RULE_MISMATCHES = [];
@@ -78,59 +77,17 @@ const KNOWN_RULE_MISMATCHES = [];
  * label printed by the failure message. The type of the result is still determined by the argument types in all of these
  * except where the note says otherwise: the metadata just cannot describe it.
  */
-const EMPTY_CX = 'an EMPTY complex argument (complex(zeros(0,0))) loses the complexity: the result is a real empty/scalar, while onComplex says sameAsInput. Repro: ';
-const KNOWN_METADATA_MISMATCHES = [
-  // Metadata has one retClass/onComplex/retKind per function, but find(A) with 3 outputs returns the VALUES of A as
-  // third output (class and complexity of A). The type is still determined by the argument types.
-  { subject: 'find', rule: 'secondary output is complex', note: '[r, c, v] = find(A): v keeps the complexity of A; metadata cannot describe per-output types' },
-  { subject: 'find', rule: 'retKind=double', note: '[r, c, v] = find(A): v keeps the class of A (logical/char/double)' },
-  { subject: 'horzcat', rule: 'retKind=sameAsInput', note: 'horzcat() with no arguments is a double 0x0, but there is no first argument whose class could be copied' },
-  { subject: 'vertcat', rule: 'retKind=sameAsInput', note: 'vertcat() with no arguments: as horzcat()' },
-  { subject: 'cat', rule: 'retKind=sameAsInput', note: 'cat(true) (only the dimension, no operands) is double 0x0; the "first argument" is the dimension' },
-  { subject: 'horzcat', rule: 'onComplex=sameAsInput', note: EMPTY_CX + '[complex([])] -> real []' },
-  { subject: 'vertcat', rule: 'onComplex=sameAsInput', note: EMPTY_CX + '[complex([]); complex([])]' },
-  { subject: 'cat', rule: 'onComplex=sameAsInput', note: EMPTY_CX + 'cat(4, complex([]))' },
-  { subject: 'dot', rule: 'onComplex=sameAsInput', note: EMPTY_CX + 'dot([], complex([])) = 0' },
-  { subject: 'det', rule: 'onComplex=sameAsInput', note: EMPTY_CX + 'det(complex([])) = 1' },
-  { subject: 'inv', rule: 'onComplex=sameAsInput', note: EMPTY_CX + 'inv(complex([]))' },
-  { subject: 'expm', rule: 'onComplex=sameAsInput', note: EMPTY_CX + 'expm(complex([]))' },
-  { subject: 'logm', rule: 'onComplex=sameAsInput', note: EMPTY_CX + 'logm(complex([]))' },
-  { subject: 'sqrtm', rule: 'onComplex=sameAsInput', note: EMPTY_CX + 'sqrtm(complex([]))' },
-  { subject: 'diag', rule: 'onComplex=sameAsInput', note: EMPTY_CX + 'diag(complex([]))' },
-  { subject: 'poly', rule: 'onComplex=sameAsInput', note: EMPTY_CX + 'poly(complex([])) = 1' },
-  { subject: 'polyval', rule: 'onComplex=sameAsInput', note: EMPTY_CX + 'polyval([], [0 0], complex([]))' },
-  { subject: 'polyder', rule: 'onComplex=sameAsInput', note: EMPTY_CX + 'polyder(complex([]))' },
-  { subject: 'polyint', rule: 'onComplex=sameAsInput', note: EMPTY_CX + 'polyint(complex([]))' },
-  { subject: 'trapz', rule: 'onComplex=sameAsInput', note: EMPTY_CX + 'trapz(complex([])) = 0' },
-  { subject: 'diff', rule: 'onComplex=sameAsInput', note: EMPTY_CX + 'diff(1, complex([]))' },
-  { subject: 'unwrap', rule: 'onComplex=error', note: 'unwrap(x, complex([])) does not throw (empty complex tolerance argument is ignored); complex x does throw' },
-  { subject: 'str2double', rule: 'retClass=complexVariant', note: "str2double of a number (non-char) returns real NaN; for char input the result is complex only for text such as '1+2i' (see KNOWN_VIOLATIONS)" },
-  { subject: 'std', rule: 'secondary output is complex', note: '[s, m] = std(complex): the mean m is complex; secondary outputs are not always real' },
-  { subject: 'var', rule: 'secondary output is complex', note: '[v, m] = var(complex): the mean m is complex' },
-  { subject: 'zpkdata', rule: 'secondary output is complex', note: '[z, p, k, Ts] = zpkdata(sys): z and p are complex columns' },
-  { subject: 'damp', rule: 'retClass=alwaysComplex', note: 'damp returns wn (real) as primary output; only the third output p is complex. (empty and real for a static gain)' },
-  { subject: 'damp', rule: 'secondary output is complex', note: '[wn, zeta, p] = damp(sys): p is complex' },
-  { subject: 'care', rule: 'retClass=alwaysComplex', note: 'care returns the real Riccati solution X as first output; the closed-loop poles (complex) are the third' },
-  { subject: 'care', rule: 'secondary output is complex', note: '[X, L, G] = care(...): L (eigenvalues) is complex' },
-  { subject: 'dare', rule: 'retClass=alwaysComplex', note: 'dare: as care' },
-  { subject: 'dare', rule: 'secondary output is complex', note: 'dare: as care' },
-  { subject: 'lqr', rule: 'retClass=alwaysComplex', note: 'lqr returns the real gain K first; the poles (complex) are the third output' },
-  { subject: 'lqr', rule: 'secondary output is complex', note: '[K, S, e] = lqr(...): e is complex' },
-  { subject: 'dlqr', rule: 'retClass=alwaysComplex', note: 'dlqr: as lqr' },
-  { subject: 'dlqr', rule: 'secondary output is complex', note: 'dlqr: as lqr' },
-];
+const KNOWN_METADATA_MISMATCHES = [];
 /** Registry functions that never succeed with the generated arguments (need structured arguments, see the note). */
 const KNOWN_UNCOVERED = ['lqe', 'dlqe']; // lqe(A, G, C, Q, R) needs positive (semi)definite Q and R: random matrices are always rejected
 
 /**
- * Calls that never return (infinite loop, not an exception). Verified in a child process with a short timeout, so the list
- * cannot go stale; the sweep itself keeps such values away from these functions (see FUNCTION_SPECS: expm, lsim).
- * Root cause of both: core/matrix.js expm computes s = ceil(log2(nrm / 0.5)) + 1, which is Infinity when the 1-norm exceeds
- * ~9e307, and then runs `for (k = 0; k < s; k++)` forever.
+ * Calls that used to never return (core/matrix.js expm: s = ceil(log2(nrm / 0.5)) + 1 was Infinity for a 1-norm above ~9e307).
+ * Fixed in the core; they stay as a regression (child process, short timeout), and the sweep now feeds expm/lsim large values.
  */
-const KNOWN_HANGS = [
-  { name: 'expm', code: 'expm([1.7976931348623157e308 1e-300; 0 -0.5])', js: "C('expm', [a22(1.7976931348623157e308, 1e-300, 0, -0.5)])" },
-  { name: 'lsim', code: 'lsim(tf([1 0], [1 1]), [0 0], [0 1e308])', js: "C('lsim', [C('tf', [v(1, 0), v(1, 1)])[0], v(0, 0), v(0, 1e308)])" },
+const FORMER_HANGS = [
+  { name: 'expm', js: "C('expm', [a22(1.7976931348623157e308, 1e-300, 0, -0.5)])" },
+  { name: 'lsim', js: "C('lsim', [C('tf', [v(1, 0), v(1, 1)])[0], v(0, 0), v(0, 1e308)])" },
 ];
 
 /** Results that are not in canonical form. */
@@ -139,17 +96,7 @@ const KNOWN_CANON_PROBLEMS = [];
  * Internal JS exceptions (not ScriptError): the runtime must turn every failure into a ScriptError. Each entry reproduces with
  * the example printed by the failure message and in the final report. No runtime code is changed by this test.
  */
-const KNOWN_CRASHES = [
-  { subject: 'repmat', inputs: '*', note: 'repmat(complex column, 1e5): RangeError Array buffer allocation failed (the element limit is checked after allocating the complex part?)' },
-  { subject: 'diag', inputs: '*', note: 'diag(1+1i, 1e5): RangeError Array buffer allocation failed' },
-  { subject: 'cond', inputs: '*', note: 'cond([5e-324 -10; 5e-324 1e300], true): RangeError "A[0][0] deve ser finito (recebido Infinity)" from core (overflow in the 1-norm)' },
-  { subject: 'poly', inputs: '*', note: 'poly([0 -0; 1.7976931348623157e308 -1e298]): RangeError "rs[0][0] deve ser finito" from core' },
-  { subject: 'polyder', inputs: '*', note: 'polyder(1e300, [1e259 -1e223 1e-163]): RangeError "p[0] deve ser finito" (product overflows)' },
-  { subject: 'lsim', inputs: '*', note: 'lsim(tf(3, 1), -1.84, [-0.4 -4.9 4.9]): TypeError Cannot read properties of undefined (reading \'0\'): static gain (no states) with a SCALAR input u; a vector u of the same length as t works' },
-  { subject: 'step', inputs: '*', note: 'step(tf([1 0.5],[1 -1.5 0.7], 1), 1e300): RangeError Invalid array length (discrete: t = 0:Ts:Tf has 1e300 samples)' },
-  { subject: 'impulse', inputs: '*', note: 'impulse(zpk(0.5, [0.2 0.3], 1, 0.2), 1e300): RangeError Invalid array length (as step)' },
-  { subject: 'initial', inputs: '*', note: 'initial(ss(discrete, Ts = 0.1), x0, 1e300): RangeError Invalid array length (as step)' },
-];
+const KNOWN_CRASHES = [];
 
 // ================================================================================================
 // PRNG and value generators
@@ -315,7 +262,6 @@ const IDX = arg(INDEX_TYPES, 'idx');
 const SYS = arg(SYS_IDS);
 const SYSN = arg([...SYS_IDS, 'rs']);
 const NUMV = arg(['rs', 'rr', 'rc', 'e00', 'cr']);
-const NUMVF = arg(['rs', 'rr', 'rc', 'e00', 'cr'], 'frac'); // moderate values (see lsim)
 const NUMM = arg(['rs', 'rr', 'rc', 'rm', 'e00', 'cm']);
 const TS = arg(['rs', 'ls', 'e00'], 'positive');
 const CHR = arg(['chs', 'ch']);
@@ -595,9 +541,6 @@ const FUNCTION_SPECS = {
   sort: { variants: [{ args: [ANY], nargouts: [1, 2] }, { args: [ANY, DIM], nargouts: [1, 2] }] },
   circshift: { variants: [{ args: [ANY, DIM] }, { args: [ANY, DIM, DIM] }] },
   // ---- argument roles that need a spec ------------------------------------------------------------
-  // expm: expm(A) never returns for ||A||_1 > ~9e307 (matrix.js: log2(nrm / 0.5) overflows to Infinity, so the squaring loop
-  // `for (k < s)` runs forever), e.g. expm([1.7976931348623157e308 1e-300; 0 -0.5]). Only moderate values are exercised.
-  expm: { variants: [{ args: [arg(MAIN, 'frac')] }] },
   // Window length n: the shape follows the VALUE of n (the n-point window is a column of length n).
   hamming: { variants: [{ args: [ANY] , shapeFree: true }, { args: [ANY, ANY], shapeFree: true }] },
   hann: { variants: [{ args: [ANY], shapeFree: true }, { args: [ANY, ANY], shapeFree: true }] },
@@ -611,7 +554,9 @@ const FUNCTION_SPECS = {
   var: { variants: [{ args: [ANY], nargouts: [1, 2] }, { args: [ANY, ANY], nargouts: [1, 2] }, { args: [ANY, ANY, DIM], shapeFree: true, nargouts: [1, 2] }] },
   median: { variants: [{ args: [ANY] }, { args: [ANY, DIM], shapeFree: true }] },
   mode: { variants: [{ args: [ANY], nargouts: [1, 2] }, { args: [ANY, DIM], shapeFree: true, nargouts: [1, 2] }] },
-  trapz: { variants: [{ args: [ANY] }, { args: [ANY, ANY] }, { args: [ANY, ANY, DIM], shapeFree: true }] },
+  // trapz(y, dim) (second argument a SCALAR while y is not) reads the scalar as the dimension, exactly like sum(A, dim) (MATLAB and Octave
+  // do the same): the shape follows the VALUE of dim, so that form is shapeFree; trapz(x, y) with a non-scalar y is checked in full.
+  trapz: { variants: [{ args: [ANY] }, { args: [ANY, arg(['rr', 'rc', 'rm', 'e00', 'e10', 'cr', 'cc', 'cm', 'ce', 'lr', 'lm', 'ch', 'ch0'])] }, { args: [ANY, DIM], shapeFree: true }, { args: [ANY, ANY, DIM], shapeFree: true }] },
   cumtrapz: { variants: [{ args: [ANY] }, { args: [ANY, ANY] }, { args: [ANY, ANY, DIM], shapeFree: true }] },
   // Need function handles or io: not exercised.
   feval: { skip: 'needs a function handle' },
@@ -644,8 +589,8 @@ const FUNCTION_SPECS = {
   // Time responses: the number of samples depends on the system dynamics and on Tf.
   step: { variants: [{ args: [SYS], nargouts: [1, 2, 3], shapeFree: true }, { args: [SYS, arg(['rs'], 'positive')], nargouts: [1, 2, 3], shapeFree: true }] },
   impulse: { variants: [{ args: [SYS], nargouts: [1, 2, 3], shapeFree: true }, { args: [SYS, arg(['rs'], 'positive')], nargouts: [1, 2, 3], shapeFree: true }] },
-  // lsim: a time vector with a step near 1e308 reaches the same expm infinite loop (expm of A*dt), e.g. lsim(tf([1 0],[1 1]), [0 0], [0 1e308]); moderate values only.
-  lsim: { variants: [{ args: [SYS, NUMVF, NUMVF], nargouts: [1, 2, 3], shapeFree: true }, { args: [SYS, NUMVF, NUMVF, NUMVF], nargouts: [1, 2, 3], shapeFree: true }] },
+  // lsim: large time steps (up to 1e308) reach expm of A*dt with a huge norm (formerly an infinite loop; see FORMER_HANGS).
+  lsim: { variants: [{ args: [SYS, NUMV, NUMV], nargouts: [1, 2, 3], shapeFree: true }, { args: [SYS, NUMV, NUMV, NUMV], nargouts: [1, 2, 3], shapeFree: true }] },
   initial: { variants: [{ args: [SYS, NUMV], nargouts: [1, 2, 3], shapeFree: true }, { args: [SYS, NUMV, arg(['rs'], 'positive')], nargouts: [1, 2, 3], shapeFree: true }] },
   stepinfo: { variants: [{ args: [SYS], nargouts: [1, 2, 8] }, { args: [NUMV, NUMV], nargouts: [1, 8] }, { args: [NUMV, NUMV, arg(['rs'])], nargouts: [1, 8] }] },
   c2d: { variants: [{ args: [SYS, arg(['rs'], 'positive')] }, { args: [SYS, arg(['rs'], 'positive'), CHR] }] },
@@ -691,22 +636,32 @@ function checkMetadata(entry, args, outs) {
   const inCx = args.some(isComplex);
   if (inCx) st.okComplexIn++; else st.okRealIn++;
   const flag = (rule, outIdx, why) => recordOnce(st.problems, rule, { rule, why, example: `${fmtCall(entry.name, args)} -> output ${outIdx + 1} = ${fmt(outs[outIdx])}` });
+  // Per-output metadata (entry.outputs, registry.js header): output k uses outputs[k] when present; otherwise the PRIMARY
+  // output uses the entry's own fields and every secondary output is expected to be a real double (indices, size components).
+  const promoted = () => { // class of a concatenation: char > double > logical; double without operands
+    const data = entry.name === 'cat' ? args.slice(1) : args;
+    return data.some((x) => classOf(x) === 'char') ? 'char' : data.some((x) => classOf(x) === 'double') || data.length === 0 ? 'double' : 'logical';
+  };
   outs.forEach((o, i) => {
     const cx = isComplex(o);
     const cls = classOf(o);
-    // retClass / onComplex describe the PRIMARY output; secondary outputs (indices, size components) are real doubles.
-    if (i > 0) {
+    const m = entry.outputs && entry.outputs[i] ? entry.outputs[i] : i === 0 ? entry : null;
+    if (m === null) {
       if (cx) flag('secondary output is complex', i, 'secondary outputs are expected to be real');
-    } else if (!inCx) {
-      if ((entry.retClass === 'alwaysReal' || entry.retClass === 'realToReal') && cx) flag(`retClass=${entry.retClass}`, i, 'returned a complex value for real input');
-      if ((entry.retClass === 'complexVariant' || entry.retClass === 'alwaysComplex') && !cx) flag(`retClass=${entry.retClass}`, i, 'returned a real value for real input');
-    } else {
-      if ((entry.onComplex === 'sameAsInput' || entry.onComplex === 'complex') && !cx) flag(`onComplex=${entry.onComplex}`, i, 'complex input gave a real result');
-      if (entry.onComplex === 'real' && cx) flag('onComplex=real', i, 'complex input gave a complex result');
-      if (entry.onComplex === 'error') flag('onComplex=error', i, 'complex input did not throw');
+      if (cls !== 'double') flag('secondary output is not double', i, `returned class ${cls}`);
+      return;
     }
-    if ((entry.retKind === 'double' || entry.retKind === 'logical') && cls !== entry.retKind) flag(`retKind=${entry.retKind}`, i, `returned class ${cls}`);
-    if (entry.retKind === 'sameAsInput' && i === 0 && cls !== classOf(args[0])) flag('retKind=sameAsInput', i, `returned class ${cls} for first argument of class ${classOf(args[0])}`);
+    if (!inCx) {
+      if ((m.retClass === 'alwaysReal' || m.retClass === 'realToReal') && cx) flag(`retClass=${m.retClass}`, i, 'returned a complex value for real input');
+      if ((m.retClass === 'complexVariant' || m.retClass === 'alwaysComplex') && !cx) flag(`retClass=${m.retClass}`, i, 'returned a real value for real input');
+    } else {
+      if ((m.onComplex === 'sameAsInput' || m.onComplex === 'complex') && !cx) flag(`onComplex=${m.onComplex}`, i, 'complex input gave a real result');
+      if (m.onComplex === 'real' && cx) flag('onComplex=real', i, 'complex input gave a complex result');
+      if (m.onComplex === 'error') flag('onComplex=error', i, 'complex input did not throw');
+    }
+    if ((m.retKind === 'double' || m.retKind === 'logical') && cls !== m.retKind) flag(`retKind=${m.retKind}`, i, `returned class ${cls}`);
+    if (m.retKind === 'sameAsInput' && cls !== classOf(args[0])) flag('retKind=sameAsInput', i, `returned class ${cls} for first argument of class ${classOf(args[0])}`);
+    if (m.retKind === 'promoted' && cls !== promoted()) flag('retKind=promoted', i, `returned class ${cls}, expected ${promoted()}`);
   });
 }
 
@@ -1050,7 +1005,7 @@ test('coverage report and minimum coverage', (t) => {
   assert.ok(ELAPSED_MS < 25000, `sweep took ${ELAPSED_MS} ms (budget 25 s, target < 20 s for the whole file): reduce SAMPLES`);
 });
 
-test('KNOWN_HANGS: the listed calls still do not return (child process, 1.5 s timeout)', async () => {
+test('FORMER_HANGS: calls that used to loop forever now return or throw (child process, 5 s timeout)', async () => {
   const { spawn } = await import('node:child_process');
   const root = new URL('../assets/js/script/runtime/', import.meta.url).href;
   const run = ({ name, js }) => new Promise((resolve) => {
@@ -1064,9 +1019,9 @@ test('KNOWN_HANGS: the listed calls still do not return (child process, 1.5 s ti
     const child = spawn(process.execPath, ['--input-type=module', '-e', src], { stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     child.stdout.on('data', (d) => { out += d; });
-    const timer = setTimeout(() => { child.kill('SIGKILL'); resolve({ name, hung: true, out }); }, 1500);
+    const timer = setTimeout(() => { child.kill('SIGKILL'); resolve({ name, hung: true, out }); }, 5000);
     child.on('exit', () => { clearTimeout(timer); resolve({ name, hung: false, out }); });
   });
-  const results = await Promise.all(KNOWN_HANGS.map(run));
-  for (const r of results) assert.equal(r.hung, true, `${r.name} no longer hangs (${r.out.trim()}): remove it from KNOWN_HANGS and from the FUNCTION_SPECS restriction`);
+  const results = await Promise.all(FORMER_HANGS.map(run));
+  for (const r of results) assert.equal(r.hung, false, `${r.name} hangs again`);
 });

@@ -126,7 +126,7 @@ export function toRealScalar(v, what = 'argumento') {
 export function fromRows(rows, imRows = null) {
   const r = rows.length;
   const c = r ? rows[0].length : 0;
-  const m = makeMatrix(r, c, null, imRows ? new Float64Array(r * c) : null);
+  const m = makeMatrix(r, c, null, imRows ? true : null);
   for (let i = 0; i < r; i++) {
     if (rows[i].length !== c) throw new RangeError('fromRows: linhas de tamanhos diferentes');
     for (let j = 0; j < c; j++) {

@@ -3,6 +3,7 @@
 //
 // Divergências deliberadas / decisões (seguimos o MATLAB onde o Octave difere):
 //  1. Só 2-D. cat(dim, ...) com dim > 2 só é aceito quando no máximo um argumento não é vazio 0×0; senão `tooManyDims`.
+//     A classe e a complexidade do resultado seguem a mesma promoção de dim 1 e 2 (um 0×0 complexo torna o resultado complexo).
 //     Para `dim` > 2, any/all/cumsum/cumprod/sort/dot atuam sobre dimensões singleton, como no MATLAB.
 //  2. Sem opções 'all', 'omitnan', vecdim, 'reverse', 'ComparisonMethod', 'linear' etc.: texto no lugar de dim/modo
 //     que não seja 'ascend'/'descend' (sort) ou 'first'/'last' (find) dá `badArgument`.
@@ -21,13 +22,13 @@
 //  9. Texto com várias linhas não existe: resultados de texto com mais de uma linha dão `charRows`.
 
 import { fail } from './errors.js';
-import { makeMatrix, canon, toRealScalar, classOf, sizeOf } from './value.js';
+import { makeMatrix, canon, toRealScalar, classOf, sizeOf, complexScalar } from './value.js';
 import { horzcat, vertcat } from './indexing.js';
 import { numeric, bad, dimArg, defaultDim, entry } from './fnlib.js';
 
 // ---- utilidades locais ---------------------------------------------------------------------------
 
-const alloc = (r, c, cplx = false) => makeMatrix(r, c, null, cplx ? new Float64Array(r * c) : null);
+const alloc = (r, c, cplx = false) => makeMatrix(r, c, null, cplx ? true : null);
 
 /** Fecha um resultado alocado com alloc() na classe pedida ('double' | 'logical' | 'char'). */
 function finish(m, cls) {
@@ -87,7 +88,9 @@ function cat(args) {
   if (dim === 2) return [horzcat(...rest)];
   const nonEmpty = rest.filter((v) => { const [r, c] = sizeOf(v); return !(r === 0 && c === 0); });
   if (nonEmpty.length > 1) fail('tooManyDims');
-  return [horzcat(...(nonEmpty.length ? nonEmpty : rest.slice(0, 1)))];
+  // Com no máximo um operando não vazio, horzcat devolve esse operando, mas aplica a promoção de classe e de
+  // complexidade a TODOS os operandos (também aos 0×0), exatamente como dim 1 e 2 (requisito 2).
+  return [horzcat(...rest)];
 }
 
 // ---- flips, circshift, tril, triu ----------------------------------------------------------------
@@ -311,7 +314,7 @@ function dot(args) {
     B = { ...B, rows: B.rows * B.cols, cols: 1 };
   }
   if (A.rows !== B.rows || A.cols !== B.cols) fail('dimMismatch', { op: 'dot', r1: A.rows, c1: A.cols, r2: B.rows, c2: B.cols });
-  if (!explicit && A.rows === 0 && A.cols === 0) return [0];
+  if (!explicit && A.rows === 0 && A.cols === 0) return [A.im || B.im ? complexScalar(0, 0) : 0]; // o tipo segue a complexidade dos argumentos
   const dim = explicit ? dimArg(noText(args[2], 'dot', 'dim'), 'dot') : defaultDim(A);
   const cplx = !!(A.im || B.im);
   const { count, slices, off, step } = slicing(A, dim);
@@ -376,15 +379,15 @@ function cross(args) {
 
 export const ENTRIES = [
   entry({
-    name: 'horzcat', fn: (a) => [horzcat(...a)], minIn: 0, maxIn: Infinity, retKind: 'sameAsInput',
+    name: 'horzcat', fn: (a) => [horzcat(...a)], minIn: 0, maxIn: Infinity, retKind: 'promoted',
     doc: 'Concatenação horizontal, equivalente a [A, B, ...].', example: 'horzcat([1 2], [3 4])',
   }),
   entry({
-    name: 'vertcat', fn: (a) => [vertcat(...a)], minIn: 0, maxIn: Infinity, retKind: 'sameAsInput',
+    name: 'vertcat', fn: (a) => [vertcat(...a)], minIn: 0, maxIn: Infinity, retKind: 'promoted',
     doc: 'Concatenação vertical, equivalente a [A; B; ...].', example: 'vertcat([1 2], [3 4])',
   }),
   entry({
-    name: 'cat', fn: cat, minIn: 1, maxIn: Infinity, retKind: 'sameAsInput',
+    name: 'cat', fn: cat, minIn: 1, maxIn: Infinity, retKind: 'promoted',
     doc: 'cat(dim, A, B, ...): dim = 1 é vertical, dim = 2 é horizontal. dim > 2 não é suportado (só 2-D).', example: 'cat(1, [1 2], [3 4])',
   }),
   entry({
@@ -410,6 +413,7 @@ export const ENTRIES = [
   }),
   entry({
     name: 'find', fn: find, maxIn: 3, maxOut: 3, onComplex: 'real',
+    outputs: [null, null, { retClass: 'alwaysReal', onComplex: 'sameAsInput', retKind: 'sameAsInput' }], // v = valores de X (classe e complexidade de X)
     doc: 'Índices dos elementos não nulos: find(X), find(X, n), find(X, n, \'last\'), [r, c] = find(X), [r, c, v] = find(X).',
     example: '[r, c] = find([0 1; 1 0])',
   }),

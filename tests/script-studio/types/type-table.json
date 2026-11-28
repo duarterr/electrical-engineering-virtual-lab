@@ -285,12 +285,12 @@
       "char real row": ["rs,chs","rs,ch","rr,chs","rr,ch","rr,ch0","e00,ch","e10,ch","ls,chs","ls,ch","lr,chs","lr,ch","lr,ch0","chs,rs","chs,rr","chs,ls","chs,lr","chs,chs","chs,ch","ch,rs","ch,rr","ch,e00","ch,e10","ch,ls","ch,lr","ch,chs","ch,ch","ch,ch0","ch0,rr","ch0,lr","ch0,ch"],
       "char real scalar": ["rs,ch0","e00,chs","e10,chs","ls,ch0","chs,e00","chs,e10","chs,ch0","ch0,rs","ch0,ls","ch0,chs"],
       "double complex column": ["rc,ce","e00,cc","cc,e00","cc,ce","ce,rc","ce,cc"],
-      "double complex empty": ["e10,ce","ce,e10"],
+      "double complex empty": ["e00,ce","e10,ce","ce,e00","ce,e10","ce,ce"],
       "double complex matrix": ["rc,cc","rc,cm","rm,cc","rm,cm","rm,ce","e00,cm","cc,rc","cc,rm","cc,cc","cc,cm","cc,lm","cm,rc","cm,rm","cm,e00","cm,cc","cm,cm","cm,ce","cm,lm","ce,rm","ce,cm","ce,lm","lm,cc","lm,cm","lm,ce"],
       "double complex row": ["rs,cs","rs,cr","rr,cs","rr,cr","rr,ce","e00,cr","e10,cr","cs,rs","cs,rr","cs,cs","cs,cr","cs,ls","cs,lr","cr,rs","cr,rr","cr,e00","cr,e10","cr,cs","cr,cr","cr,ce","cr,ls","cr,lr","ce,rr","ce,cr","ce,lr","ls,cs","ls,cr","lr,cs","lr,cr","lr,ce"],
       "double complex scalar": ["rs,ce","e00,cs","e10,cs","cs,e00","cs,e10","cs,ce","ce,rs","ce,cs","ce,ls","ls,ce"],
       "double real column": ["rc,e00","e00,rc"],
-      "double real empty": ["e00,e00","e00,e10","e00,ce","e10,e00","e10,e10","ce,e00","ce,ce"],
+      "double real empty": ["e00,e00","e00,e10","e10,e00","e10,e10"],
       "double real matrix": ["rc,rc","rc,rm","rc,lm","rm,rc","rm,rm","rm,e00","rm,lm","e00,rm","e00,lm","lm,rc","lm,rm","lm,e00"],
       "double real row": ["rs,rs","rs,rr","rs,ls","rs,lr","rr,rs","rr,rr","rr,e00","rr,e10","rr,ls","rr,lr","e00,rr","e00,lr","e10,rr","e10,lr","ls,rs","ls,rr","lr,rs","lr,rr","lr,e00","lr,e10"],
       "double real scalar": ["rs,e00","rs,e10","e00,rs","e00,ls","e10,rs","e10,ls","ls,e00","ls,e10"],
@@ -301,10 +301,10 @@
       "char real empty": ["e00,ch0,e00","ch0,ch0,ch0","e00,e10,ch0"],
       "char real row": ["chs,ch0,rr","lr,ch,lr","rs,ls,chs","chs,ch,ch","lr,ch,ls","ch,ch,ch0","ch0,ls,ls","ch,e10,ch","ch0,chs,ch","rs,chs,chs","ls,e10,ch","chs,lr,rs","ch,ch,rr","ch0,ch0,lr","ls,chs,e10","e00,chs,ls","rr,e00,ch","ch0,rs,ls","rs,ch0,ls","lr,chs,e00","rr,chs,e00","ch0,e10,ch","chs,rs,ls","chs,rr,e00"],
       "char real scalar": ["chs,ch0,ch0","chs,e10,ch0"],
+      "double complex empty": ["e00,ce,ce","ce,ce,ce"],
       "double complex matrix": ["cm,ce,e00","cc,cc,ce","cm,rc,e00","rc,rc,ce","cc,ce,cm","rm,ce,cc","ce,rm,ce","rm,lm,cc","cm,cc,ce","lm,lm,ce","e00,ce,rm","lm,cm,rm","cc,e00,rc","lm,rm,cm","cc,cm,rm","e00,rc,cm","e00,ce,lm","rc,ce,rc","rc,ce,cc"],
       "double complex row": ["e00,cr,lr","lr,cs,rr","e00,cs,cr","cr,cs,cs","lr,e10,ce","cr,e00,e10","cr,ls,ls","ls,ce,rr","ce,rs,cs","cs,rs,cr","cr,ce,cr","ls,rr,cs","rr,ce,e10","e10,cs,lr","ls,ce,cs","ce,lr,lr","cr,e10,e10","ce,rr,ce","cr,ce,e10","ls,ce,ls","cr,rs,e10","ls,rr,ce","cr,rr,cs","lr,rr,cr","ce,e10,rr","rs,ce,rr","e00,cr,cs","e10,cr,ce","rr,ls,ce","rs,cs,lr","ls,cs,cs","e10,cr,lr","ce,rr,e10"],
       "double complex scalar": ["cs,e10,e10","rs,e10,ce","ls,ce,e10"],
-      "double real empty": ["e00,ce,ce","ce,ce,ce"],
       "double real matrix": ["lm,e00,rc","rc,rm,rc","rm,rm,lm"],
       "double real row": ["e10,rs,ls","e10,rr,rs","rs,lr,rr","rr,e00,rs","e10,rr,lr","rr,rs,rs","e10,lr,rr","rr,rr,e00","rr,rr,e10","rs,rs,rr","rs,e00,ls","lr,e00,rr","e10,ls,rs"]
     },
@@ -313,12 +313,12 @@
       "char real row": ["rr,ch0","e00,ch","lr,ch0","ch,e00","ch,ch0","ch0,rr","ch0,lr","ch0,ch"],
       "char real scalar": ["rs,ch0","e00,chs","ls,ch0","chs,e00","chs,ch0","ch0,rs","ch0,ls","ch0,chs"],
       "double complex column": ["rs,cs","rs,cc","rc,cs","rc,cc","rc,ce","e00,cc","cs,rs","cs,rc","cs,cs","cs,cc","cs,ls","cc,rs","cc,rc","cc,e00","cc,cs","cc,cc","cc,ce","cc,ls","ce,rc","ce,cc","ls,cs","ls,cc"],
-      "double complex empty": ["e10,ce","ce,e10"],
+      "double complex empty": ["e00,ce","e10,ce","ce,e00","ce,e10","ce,ce"],
       "double complex matrix": ["rr,cr","rr,cm","rm,cr","rm,cm","rm,ce","e00,cm","cr,rr","cr,rm","cr,cr","cr,cm","cr,lr","cr,lm","cm,rr","cm,rm","cm,e00","cm,cr","cm,cm","cm,ce","cm,lr","cm,lm","ce,rm","ce,cm","ce,lm","lr,cr","lr,cm","lm,cr","lm,cm","lm,ce"],
       "double complex row": ["rr,ce","e00,cr","cr,e00","cr,ce","ce,rr","ce,cr","ce,lr","lr,ce"],
       "double complex scalar": ["rs,ce","e00,cs","cs,e00","cs,ce","ce,rs","ce,cs","ce,ls","ls,ce"],
       "double real column": ["rs,rs","rs,rc","rs,ls","rc,rs","rc,rc","rc,e00","rc,ls","e00,rc","ls,rs","ls,rc"],
-      "double real empty": ["e00,e00","e00,e10","e00,ce","e10,e00","e10,e10","ce,e00","ce,ce"],
+      "double real empty": ["e00,e00","e00,e10","e10,e00","e10,e10"],
       "double real matrix": ["rr,rr","rr,rm","rr,lr","rr,lm","rm,rr","rm,rm","rm,e00","rm,lr","rm,lm","e00,rm","e00,lm","lr,rr","lr,rm","lm,rr","lm,rm","lm,e00"],
       "double real row": ["rr,e00","e00,rr","e00,lr","lr,e00"],
       "double real scalar": ["rs,e00","e00,rs","e00,ls","ls,e00"],
@@ -330,11 +330,12 @@
       "char real row": ["e00,ch,e00","ch0,ch,ch0"],
       "char real scalar": ["ch0,e00,chs","ls,ch0,e00"],
       "double complex column": ["rc,cs,rc","cs,rc,cs","ce,rc,ce","cc,cs,ls","cc,cc,rs","cc,rc,rs","ce,cc,cs","cc,e00,ls","cc,e00,cc","ls,ce,rc","cc,rc,cs","rc,ce,ls","cc,cs,cc","cs,rs,ce","rs,cc,ls","cs,rc,ls","ls,rs,cc","rs,cs,cs","rc,cc,rs","cs,rc,rs"],
+      "double complex empty": ["e00,ce,e00","ce,ce,ce"],
       "double complex matrix": ["ce,rm,ce","rr,ce,lr","lr,rm,ce","cr,cr,rr","lm,cm,cr","cr,rr,ce","lm,rm,cm","cr,rm,e00","rr,cm,rr","ce,rm,rr","cm,rm,ce","rm,cr,ce","rr,cr,lm","cm,e00,lr","ce,ce,cm","e00,cr,rr","rm,rm,cm","rr,rr,cm","cr,cr,lm"],
       "double complex row": ["e00,cr,ce","ce,e00,cr"],
       "double complex scalar": ["ce,e00,cs","ce,ce,rs"],
       "double real column": ["e00,rs,ls","ls,e00,rc","e00,rs,rc","rc,e00,rc","rs,rc,rs"],
-      "double real empty": ["e00,ce,e00","e10,e00,e00","ce,ce,ce"],
+      "double real empty": ["e10,e00,e00"],
       "double real matrix": ["e00,rr,lr","e00,rr,rm","rr,rm,rm","rm,rm,rm","lr,rr,e00","rm,e00,e00","e00,e00,rm","rm,rm,lr","lm,lr,rr","lm,e00,lr","rm,lr,lr","rr,lr,rm"]
     }
   },
@@ -480,19 +481,17 @@
       "double real scalar | double complex scalar | double real scalar": ["rs,rs,rs"]
     },
     "cat": {
-      "char real empty": ["rs,ch0","ls,ch0"],
-      "char real empty / double real empty": ["rs,e00,ch0"],
+      "char real empty": ["rs,ch0","ls,ch0","rs,e00,ch0"],
       "char real row": ["rs,ch","ls,ch","rs,chs,rr"],
-      "char real scalar": ["rs,chs","ls,chs","ls,ch0,rs"],
-      "char real scalar / logical real scalar": ["rs,ls,ch0"],
+      "char real scalar": ["rs,chs","ls,chs","ls,ch0,rs","rs,ls,ch0"],
       "double complex column": ["rs,cc","ls,cc","ls,cc,cc","ls,cc,rc","rs,ls,cc"],
-      "double complex matrix": ["rs,cm","ls,cm"],
-      "double complex matrix / logical real matrix": ["rs,lm,ce"],
+      "double complex empty": ["rs,ce","ls,ce"],
+      "double complex matrix": ["rs,cm","ls,cm","rs,lm,ce"],
       "double complex row": ["rs,cr","ls,cr","rs,cs,cs"],
       "double complex scalar": ["rs,cs","ls,cs","ls,ls,ce","ls,ce,cs"],
       "double real column": ["rs,rc","ls,rc"],
-      "double real empty": ["rs","ls","rs,e00","rs,e10","rs,ce","ls,e00","ls,e10","ls,ce"],
-      "double real matrix": ["rs,rm","ls,rm","ls,e00,lm","rs,rr,lm","rs,rm,ch0","rs,rr,rm"],
+      "double real empty": ["rs","ls","rs,e00","rs,e10","ls,e00","ls,e10"],
+      "double real matrix": ["rs,rm","ls,rm","ls,e00,lm","rs,rr,lm","rs,rr,rm"],
       "double real row": ["rs,rr","ls,rr"],
       "double real scalar": ["rs,rs","ls,rs"],
       "logical real matrix": ["rs,lm","ls,lm","ls,lr,lr"],
@@ -740,20 +739,21 @@
       "double real scalar": ["rs,rs","rs,rr","rs,rc","rs,ls","rs,lr","rs,chs","rs,ch","ls,rs","ls,rr","ls,rc","ls,ls","ls,lr","ls,chs","ls,ch","chs,rs","chs,rr","chs,rc","chs,ls","chs,lr","chs,chs","chs,ch"]
     },
     "det": {
-      "double complex scalar": ["cs","cm"],
-      "double real scalar": ["rs","rm","e00","ce","ls","lm","chs","ch0"]
+      "double complex scalar": ["cs","cm","ce"],
+      "double real scalar": ["rs","rm","e00","ls","lm","chs","ch0"]
     },
     "diag": {
       "char real (shape depends on values)": ["chs,rs","chs,ls","ch0,rs","ch0,ls"],
       "char real empty": ["ch0"],
       "char real scalar": ["chs"],
-      "double complex (shape depends on values)": ["cs,rs","cs,ls","cr,rs","cr,ls","cc,rs","cc,ls","cm,rs","cm,ls"],
+      "double complex (shape depends on values)": ["cs,rs","cs,ls","cr,rs","cr,ls","cc,rs","cc,ls","cm,rs","cm,ls","ce,rs","ce,ls"],
       "double complex column": ["cm"],
+      "double complex empty": ["ce"],
       "double complex matrix": ["cr","cc"],
       "double complex scalar": ["cs"],
-      "double real (shape depends on values)": ["rs,rs","rs,ls","rr,rs","rr,ls","rc,rs","rc,ls","rm,rs","rm,ls","e00,rs","e00,ls","e10,rs","e10,ls","ce,rs","ce,ls"],
+      "double real (shape depends on values)": ["rs,rs","rs,ls","rr,rs","rr,ls","rc,rs","rc,ls","rm,rs","rm,ls","e00,rs","e00,ls","e10,rs","e10,ls"],
       "double real column": ["rm"],
-      "double real empty": ["e00","e10","ce"],
+      "double real empty": ["e00","e10"],
       "double real matrix": ["rr","rc"],
       "double real scalar": ["rs"],
       "logical real (shape depends on values)": ["ls,rs","ls,ls","lr,rs","lr,ls","lm,rs","lm,ls"],
@@ -764,29 +764,27 @@
     "diff": {
       "double complex column": ["cc,ls,rc"],
       "double complex column / double complex empty": ["cc,rs"],
-      "double complex column / double complex empty / double complex scalar": ["cc,ce,rs"],
-      "double complex column / double complex scalar": ["cc","cc,e00","cc,ce","cc,ls"],
-      "double complex empty": ["cs","ce","cs,e00","cs,ce","ce,rs","ce,e00","ce,ce","ce,ls","ce,ls,ch"],
+      "double complex column / double complex scalar": ["cc","cc,e00","cc,ls"],
+      "double complex empty": ["cs","ce","cs,e00","ce,rs","ce,e00","ce,ls","ce,ls,ch"],
       "double complex empty / double complex matrix / double complex row": ["cm,rs","cm,rs,ls"],
       "double complex empty / double complex row / double complex scalar": ["cr,rs"],
       "double complex empty / double complex scalar": ["cs,rs","cs,ls"],
-      "double complex matrix": ["cm,ls,ce","cm,rs,chs"],
-      "double complex matrix / double complex row": ["cm","cm,e00","cm,ce","cm,ls"],
-      "double complex row": ["cr,rs,cr"],
-      "double complex row / double complex scalar": ["cr","cr,e00","cr,ce","cr,ls"],
+      "double complex matrix": ["cm,rs,chs"],
+      "double complex matrix / double complex row": ["cm","cm,e00","cm,ls"],
+      "double complex row / double complex scalar": ["cr","cr,e00","cr,ls"],
       "double real column": ["rc,ls,rm","rc,rs,rr"],
       "double real column / double real empty": ["rc,rs"],
-      "double real column / double real scalar": ["rc","rc,e00","rc,ce","rc,ls"],
-      "double real empty": ["rs","e00","e10","ls","chs","ch0","rs,e00","rs,ce","e00,rs","e00,e00","e00,ce","e00,ls","e10,rs","e10,e00","e10,ce","e10,ls","ls,e00","ls,ce","chs,e00","chs,ce","ch0,rs","ch0,e00","ch0,ce","ch0,ls","ch0,rs,rm","rr,ce,rs","ch0,rs,ch","e10,ls,ch0","e10,ls,cr","e10,ls,ce","e10,ls,cc","rs,e00,rs","e00,rs,ls","ch0,ce,ls","e10,rs,rs"],
+      "double real column / double real scalar": ["rc","rc,e00","rc,ls"],
+      "double real empty": ["rs","e00","e10","ls","chs","ch0","rs,e00","e00,rs","e00,e00","e00,ls","e10,rs","e10,e00","e10,ls","ls,e00","chs,e00","ch0,rs","ch0,e00","ch0,ls","ch0,rs,rm","ch0,rs,ch","e10,ls,ch0","rs,e00,rs","e00,rs,ls","e10,rs,rs"],
       "double real empty / double real matrix": ["lm,rs"],
       "double real empty / double real matrix / double real row / double real scalar": ["rm,rs"],
       "double real empty / double real row": ["rr,rs","lr,rs","ch,e00,rs"],
       "double real empty / double real row / double real scalar": ["ch,rs"],
       "double real empty / double real scalar": ["rs,rs","rs,ls","ls,rs","ls,ls","chs,rs","chs,ls"],
       "double real matrix": ["rm,ls,rs","rm,rs,rr","lm,rs,rr"],
-      "double real matrix / double real row": ["rm","lm","rm,e00","rm,ce","rm,ls","lm,e00","lm,ce","lm,ls"],
-      "double real row": ["rr,ls,rr","ch,rs,cr","ch,rs,e00"],
-      "double real row / double real scalar": ["rr","lr","ch","rr,e00","rr,ce","rr,ls","lr,e00","lr,ce","lr,ls","ch,e00","ch,ce","ch,ls"],
+      "double real matrix / double real row": ["rm","lm","rm,e00","rm,ls","lm,e00","lm,ls"],
+      "double real row": ["rr,ls,rr","ch,rs,e00"],
+      "double real row / double real scalar": ["rr","lr","ch","rr,e00","rr,ls","lr,e00","lr,ls","ch,e00","ch,ls"],
       "double real scalar": ["chs,ls,chs","rs,ls,lr","rs,ls,e00","rs,ls,rc","chs,ls,e00"]
     },
     "dlqr": {
@@ -804,10 +802,10 @@
     },
     "dot": {
       "double complex row": ["rm,cm","cm,rm","cm,cm","cm,lm","lm,cm","rr,cr,ls","cm,cm,ls","cr,cr,ls"],
-      "double complex scalar": ["rs,cs","rr,cr","rr,cc","rc,cr","rc,cc","cs,rs","cs,cs","cs,ls","cs,chs","cr,rr","cr,rc","cr,cr","cr,cc","cr,lr","cr,ch","cc,rr","cc,rc","cc,cr","cc,cc","cc,lr","cc,ch","ls,cs","lr,cr","lr,cc","chs,cs","ch,cr","ch,cc","rs,cs,ls","cs,chs,rs","ls,cs,ls"],
+      "double complex scalar": ["rs,cs","rr,cr","rr,cc","rc,cr","rc,cc","e00,ce","cs,rs","cs,cs","cs,ls","cs,chs","cr,rr","cr,rc","cr,cr","cr,cc","cr,lr","cr,ch","cc,rr","cc,rc","cc,cr","cc,cc","cc,lr","cc,ch","ce,e00","ce,ce","ce,ch0","ls,cs","lr,cr","lr,cc","chs,cs","ch,cr","ch,cc","ch0,ce","rs,cs,ls","cs,chs,rs","ls,cs,ls"],
       "double real empty": ["e00,ch0,ls"],
       "double real row": ["rm,rm","rm,lm","lm,rm","lm,lm","rm,lm,ls","rr,lr,rs"],
-      "double real scalar": ["rs,rs","rs,ls","rs,chs","rr,rr","rr,rc","rr,lr","rr,ch","rc,rr","rc,rc","rc,lr","rc,ch","e00,e00","e00,ce","e00,ch0","e10,e10","ce,e00","ce,ce","ce,ch0","ls,rs","ls,ls","ls,chs","lr,rr","lr,rc","lr,lr","lr,ch","chs,rs","chs,ls","chs,chs","ch,rr","ch,rc","ch,lr","ch,ch","ch0,e00","ch0,ce","ch0,ch0","rs,rs,rs","ls,rs,rs"]
+      "double real scalar": ["rs,rs","rs,ls","rs,chs","rr,rr","rr,rc","rr,lr","rr,ch","rc,rr","rc,rc","rc,lr","rc,ch","e00,e00","e00,ch0","e10,e10","ls,rs","ls,ls","ls,chs","lr,rr","lr,rc","lr,lr","lr,ch","chs,rs","chs,ls","chs,chs","ch,rr","ch,rc","ch,lr","ch,ch","ch0,e00","ch0,ch0","rs,rs,rs","ls,rs,rs"]
     },
     "eig": {
       "double complex column": ["rm","lm"],
@@ -837,9 +835,10 @@
       "double real scalar": ["rs","ls","chs"]
     },
     "expm": {
+      "double complex empty": ["ce"],
       "double complex matrix": ["cm"],
       "double complex scalar": ["cs"],
-      "double real empty": ["e00","ce","ch0"],
+      "double real empty": ["e00","ch0"],
       "double real matrix": ["rm","lm"],
       "double real scalar": ["rs","ls","chs"]
     },
@@ -977,12 +976,12 @@
       "char real row": ["ch","rs,chs","rs,ch","rr,chs","rr,ch","rr,ch0","e00,ch","e10,ch","ls,chs","ls,ch","lr,chs","lr,ch","lr,ch0","chs,rs","chs,rr","chs,ls","chs,lr","chs,chs","chs,ch","ch,rs","ch,rr","ch,e00","ch,e10","ch,ls","ch,lr","ch,chs","ch,ch","ch,ch0","ch0,rr","ch0,lr","ch0,ch"],
       "char real scalar": ["chs","rs,ch0","e00,chs","e10,chs","ls,ch0","chs,e00","chs,e10","chs,ch0","ch0,rs","ch0,ls","ch0,chs"],
       "double complex column": ["cc","rc,ce","e00,cc","cc,e00","cc,ce","ce,rc","ce,cc"],
-      "double complex empty": ["e10,ce","ce,e10"],
+      "double complex empty": ["ce","e00,ce","e10,ce","ce,e00","ce,e10","ce,ce"],
       "double complex matrix": ["cm","rc,cc","rc,cm","rm,cc","rm,cm","rm,ce","e00,cm","cc,rc","cc,rm","cc,cc","cc,cm","cc,lm","cm,rc","cm,rm","cm,e00","cm,cc","cm,cm","cm,ce","cm,lm","ce,rm","ce,cm","ce,lm","lm,cc","lm,cm","lm,ce"],
       "double complex row": ["cr","rs,cs","rs,cr","rr,cs","rr,cr","rr,ce","e00,cr","e10,cr","cs,rs","cs,rr","cs,cs","cs,cr","cs,ls","cs,lr","cr,rs","cr,rr","cr,e00","cr,e10","cr,cs","cr,cr","cr,ce","cr,ls","cr,lr","ce,rr","ce,cr","ce,lr","ls,cs","ls,cr","lr,cs","lr,cr","lr,ce"],
       "double complex scalar": ["cs","rs,ce","e00,cs","e10,cs","cs,e00","cs,e10","cs,ce","ce,rs","ce,cs","ce,ls","ls,ce"],
       "double real column": ["rc","rc,e00","e00,rc"],
-      "double real empty": ["()","e00","e10","ce","e00,e00","e00,e10","e00,ce","e10,e00","e10,e10","ce,e00","ce,ce"],
+      "double real empty": ["()","e00","e10","e00,e00","e00,e10","e10,e00","e10,e10"],
       "double real matrix": ["rm","rc,rc","rc,rm","rc,lm","rm,rc","rm,rm","rm,e00","rm,lm","e00,rm","e00,lm","lm,rc","lm,rm","lm,e00"],
       "double real row": ["rr","rs,rs","rs,rr","rs,ls","rs,lr","rr,rs","rr,rr","rr,e00","rr,e10","rr,ls","rr,lr","e00,rr","e00,lr","e10,rr","e10,lr","ls,rs","ls,rr","lr,rs","lr,rr","lr,e00","lr,e10"],
       "double real scalar": ["rs","rs,e00","rs,e10","e00,rs","e00,ls","e10,rs","e10,ls","ls,e00","ls,e10"],
@@ -1056,9 +1055,10 @@
       "double real scalar": ["()"]
     },
     "inv": {
+      "double complex empty": ["ce"],
       "double complex matrix": ["cm"],
       "double complex scalar": ["cs"],
-      "double real empty": ["e00","ce","ch0"],
+      "double real empty": ["e00","ch0"],
       "double real matrix": ["rm","lm"],
       "double real scalar": ["rs","ls","chs"]
     },
@@ -1201,9 +1201,10 @@
       "logical real scalar": ["rs","ls"]
     },
     "logm": {
+      "double complex empty": ["ce"],
       "double complex matrix": ["cm"],
       "double complex scalar": ["cs"],
-      "double real empty": ["e00","ce","ch0"],
+      "double real empty": ["e00","ch0"],
       "double real matrix": ["rm","lm"],
       "double real scalar": ["rs","ls","chs"]
     },
@@ -1239,13 +1240,13 @@
       "double real | double real | double complex (shape depends on values)": ["sg,rs,rs","sg,rm,rs"]
     },
     "lsim": {
-      "double real (shape depends on values)": ["sg,rs,rs","sg,rs,e00","sg,rr,rs","sg,rr,rr","sg,rr,rc","sg,rr,e00","sg,rc,rs","sg,rc,rr","sg,rc,rc","sg,rc,e00","sg,e00,e00","sy,rr,rr","sy,rr,rc","sy,rc,rr","sy,rc,rc","sg,rs,rs,rs","sg,rs,rs,rc","sg,rs,rs,e00","sg,rs,e00,rs","sg,rs,e00,rr","sg,rs,e00,rc","sg,rs,e00,e00","sg,rr,rs,rr","sg,rr,rs,rc","sg,rr,rs,e00","sg,rr,rr,rs","sg,rr,rr,rr","sg,rr,rr,rc","sg,rr,rr,e00","sg,rr,rc,rs","sg,rr,rc,rr","sg,rr,rc,rc","sg,rr,rc,e00","sg,rr,e00,rs","sg,rr,e00,rr","sg,rr,e00,rc","sg,rr,e00,e00","sg,rc,rs,rs","sg,rc,rs,rr","sg,rc,rs,rc","sg,rc,rs,e00","sg,rc,rr,rs","sg,rc,rr,rr","sg,rc,rr,rc","sg,rc,rr,e00","sg,rc,rc,rs","sg,rc,rc,rr","sg,rc,rc,rc","sg,rc,rc,e00","sg,rc,e00,rs","sg,rc,e00,rr","sg,rc,e00,rc","sg,rc,e00,e00","sg,e00,e00,rs","sg,e00,e00,rr","sg,e00,e00,rc","sy,rr,rr,rr","sy,rr,rr,rc","sy,rr,rc,rr","sy,rr,rc,rc","sy,rc,rr,rr","sy,rc,rr,rc","sy,rc,rc,rr","sy,rc,rc,rc"]
+      "double real (shape depends on values)": ["sg,rs,rs","sg,rr,rr","sg,rr,rc","sg,rc,rr","sg,rc,rc","sg,e00,e00","sy,rr,rr","sy,rr,rc","sy,rc,rr","sy,rc,rc","sg,rs,rs,rs","sg,rs,rs,rr","sg,rs,rs,rc","sg,rs,rs,e00","sg,rr,rr,rs","sg,rr,rr,rr","sg,rr,rr,rc","sg,rr,rr,e00","sg,rr,rc,rs","sg,rr,rc,rr","sg,rr,rc,rc","sg,rc,rr,rs","sg,rc,rr,rr","sg,rc,rr,rc","sg,rc,rr,e00","sg,rc,rc,rs","sg,rc,rc,rr","sg,rc,rc,rc","sg,rc,rc,e00","sg,e00,e00,rs","sg,e00,e00,rr","sy,rr,rr,rs","sy,rr,rr,rr","sy,rr,rr,rc","sy,rr,rc,rs","sy,rr,rc,rr","sy,rr,rc,rc","sy,rc,rr,rs","sy,rc,rr,rr","sy,rc,rr,rc","sy,rc,rc,rs","sy,rc,rc,rr","sy,rc,rc,rc"]
     },
     "lsim/n2": {
-      "double real | double real (shape depends on values)": ["sg,rs,rs","sg,rs,e00","sg,rr,rr","sg,rr,rc","sg,rr,e00","sg,rc,rs","sg,rc,rr","sg,rc,rc","sg,rc,e00","sg,e00,e00","sy,rr,rr","sy,rr,rc","sy,rc,rr","sy,rc,rc","sg,rs,rs,rs","sg,rs,rs,rr","sg,rs,rs,rc","sg,rs,rs,e00","sg,rs,e00,rs","sg,rs,e00,rr","sg,rs,e00,rc","sg,rs,e00,e00","sg,rr,rs,rs","sg,rr,rs,rr","sg,rr,rs,rc","sg,rr,rs,e00","sg,rr,rr,rs","sg,rr,rr,rr","sg,rr,rr,rc","sg,rr,rr,e00","sg,rr,rc,rs","sg,rr,rc,rr","sg,rr,rc,rc","sg,rr,rc,e00","sg,rr,e00,rs","sg,rr,e00,rr","sg,rr,e00,rc","sg,rr,e00,e00","sg,rc,rs,rs","sg,rc,rs,rr","sg,rc,rs,rc","sg,rc,rs,e00","sg,rc,rr,rs","sg,rc,rr,rr","sg,rc,rr,rc","sg,rc,rr,e00","sg,rc,rc,rs","sg,rc,rc,rr","sg,rc,rc,rc","sg,rc,rc,e00","sg,rc,e00,rs","sg,rc,e00,rr","sg,rc,e00,rc","sg,rc,e00,e00","sg,e00,e00,rs","sg,e00,e00,rr","sg,e00,e00,rc","sg,e00,e00,e00","sy,rr,rr,rr","sy,rr,rr,rc","sy,rr,rc,rr","sy,rr,rc,rc","sy,rc,rr,rr","sy,rc,rr,rc","sy,rc,rc,rr","sy,rc,rc,rc"]
+      "double real | double real (shape depends on values)": ["sg,rs,rs","sg,rr,rr","sg,rr,rc","sg,rc,rr","sg,rc,rc","sg,e00,e00","sy,rr,rr","sy,rr,rc","sy,rc,rr","sy,rc,rc","sg,rs,rs,rs","sg,rs,rs,rr","sg,rs,rs,rc","sg,rs,rs,e00","sg,rr,rr,rs","sg,rr,rr,rr","sg,rr,rr,rc","sg,rr,rr,e00","sg,rr,rc,rs","sg,rr,rc,rr","sg,rr,rc,rc","sg,rc,rr,rs","sg,rc,rr,rr","sg,rc,rr,rc","sg,rc,rr,e00","sg,rc,rc,rs","sg,rc,rc,rr","sg,rc,rc,rc","sg,rc,rc,e00","sg,e00,e00,rs","sg,e00,e00,rr","sg,e00,e00,rc","sg,e00,e00,e00","sy,rr,rr,rs","sy,rr,rr,rr","sy,rr,rr,rc","sy,rr,rc,rr","sy,rr,rc,rc","sy,rc,rr,rs","sy,rc,rr,rr","sy,rc,rr,rc","sy,rc,rc,rs","sy,rc,rc,rr","sy,rc,rc,rc"]
     },
     "lsim/n3": {
-      "double real | double real | double real (shape depends on values)": ["sg,rs,rs","sg,rs,e00","sg,rr,rs","sg,rr,rr","sg,rr,rc","sg,rr,e00","sg,rc,rs","sg,rc,rr","sg,rc,rc","sg,rc,e00","sg,e00,e00","sy,rr,rr","sy,rr,rc","sy,rc,rr","sy,rc,rc","sg,rs,rs,rs","sg,rs,rs,rr","sg,rs,rs,rc","sg,rs,rs,e00","sg,rs,e00,rs","sg,rs,e00,rr","sg,rs,e00,rc","sg,rs,e00,e00","sg,rr,rs,rs","sg,rr,rs,rr","sg,rr,rs,e00","sg,rr,rr,rs","sg,rr,rr,rr","sg,rr,rr,rc","sg,rr,rr,e00","sg,rr,rc,rs","sg,rr,rc,rr","sg,rr,rc,rc","sg,rr,rc,e00","sg,rr,e00,rs","sg,rr,e00,rr","sg,rr,e00,rc","sg,rr,e00,e00","sg,rc,rs,rs","sg,rc,rs,rr","sg,rc,rs,rc","sg,rc,rs,e00","sg,rc,rr,rs","sg,rc,rr,rr","sg,rc,rr,rc","sg,rc,rr,e00","sg,rc,rc,rs","sg,rc,rc,rr","sg,rc,rc,rc","sg,rc,rc,e00","sg,rc,e00,rs","sg,rc,e00,rr","sg,rc,e00,rc","sg,rc,e00,e00","sg,e00,e00,rs","sg,e00,e00,rr","sg,e00,e00,rc","sg,e00,e00,e00","sy,rr,rr,rr","sy,rr,rr,rc","sy,rr,rc,rr","sy,rr,rc,rc","sy,rc,rr,rr","sy,rc,rr,rc","sy,rc,rc,rr","sy,rc,rc,rc"]
+      "double real | double real | double real (shape depends on values)": ["sg,rs,rs","sg,rr,rr","sg,rr,rc","sg,rc,rr","sg,rc,rc","sg,e00,e00","sd,rc,rr","sy,rr,rr","sy,rr,rc","sy,rc,rr","sy,rc,rc","sg,rs,rs,rr","sg,rs,rs,rc","sg,rr,rr,rs","sg,rr,rr,rr","sg,rr,rr,rc","sg,rr,rr,e00","sg,rr,rc,rs","sg,rr,rc,rr","sg,rr,rc,rc","sg,rc,rr,rs","sg,rc,rr,rr","sg,rc,rr,rc","sg,rc,rr,e00","sg,rc,rc,rs","sg,rc,rc,rr","sg,rc,rc,rc","sg,rc,rc,e00","sg,e00,e00,rs","sg,e00,e00,rr","sg,e00,e00,rc","sg,e00,e00,e00","sd,rr,rc,rr","sy,rr,rr,rs","sy,rr,rr,rr","sy,rr,rr,rc","sy,rr,rc,rs","sy,rr,rc,rr","sy,rr,rc,rc","sy,rc,rr,rs","sy,rc,rr,rr","sy,rc,rr,rc","sy,rc,rc,rs","sy,rc,rc,rr","sy,rc,rc,rc"]
     },
     "lu": {
       "double real column": ["rc"],
@@ -1424,13 +1425,15 @@
     },
     "poly": {
       "double complex row": ["cs","cr","cc"],
+      "double complex scalar": ["ce"],
       "double real row": ["rs","rr","rc","rm","ls","lr","lm","chs","ch"],
-      "double real scalar": ["e00","e10","ce","ch0"]
+      "double real scalar": ["e00","e10","ch0"]
     },
     "polyder": {
+      "double complex empty": ["ce","rs,ce","rr,ce","rc,ce","e00,cs","e00,cr","e00,cc","e00,ce","e10,cs","e10,cr","e10,cc","e10,ce","cs,e00","cs,e10","cs,ce","cs,ch0","cr,e00","cr,e10","cr,ce","cr,ch0","cc,e00","cc,e10","cc,ce","cc,ch0","ce,rs","ce,rr","ce,rc","ce,e00","ce,e10","ce,cs","ce,cr","ce,cc","ce,ce","ce,ls","ce,lr","ce,chs","ce,ch","ce,ch0","ls,ce","lr,ce","chs,ce","ch,ce","ch0,cs","ch0,cr","ch0,cc","ch0,ce"],
       "double complex row / double complex scalar": ["cr","cc","rs,cr","rs,cc","rr,cs","rr,cr","rr,cc","rc,cs","rc,cr","rc,cc","cs,rr","cs,rc","cs,cr","cs,cc","cs,lr","cs,ch","cr,rs","cr,rr","cr,rc","cr,cs","cr,cr","cr,cc","cr,ls","cr,lr","cr,chs","cr,ch","cc,rs","cc,rr","cc,rc","cc,cs","cc,cr","cc,cc","cc,ls","cc,lr","cc,chs","cc,ch","ls,cr","ls,cc","lr,cs","lr,cr","lr,cc","chs,cr","chs,cc","ch,cs","ch,cr","ch,cc"],
       "double complex scalar": ["cs","rs,cs","cs,rs","cs,cs","cs,ls","cs,chs","ls,cs","chs,cs"],
-      "double real empty": ["e00","e10","ce","ch0","rs,e00","rs,e10","rs,ce","rs,ch0","rr,e00","rr,e10","rr,ce","rr,ch0","rc,e00","rc,e10","rc,ce","rc,ch0","e00,rs","e00,rr","e00,rc","e00,e00","e00,e10","e00,cs","e00,cr","e00,cc","e00,ce","e00,ls","e00,lr","e00,chs","e00,ch","e00,ch0","e10,rs","e10,rr","e10,rc","e10,e00","e10,e10","e10,cs","e10,cr","e10,cc","e10,ce","e10,ls","e10,lr","e10,chs","e10,ch","e10,ch0","cs,e00","cs,e10","cs,ce","cs,ch0","cr,e00","cr,e10","cr,ce","cr,ch0","cc,e00","cc,e10","cc,ce","cc,ch0","ce,rs","ce,rr","ce,rc","ce,e00","ce,e10","ce,cs","ce,cr","ce,cc","ce,ce","ce,ls","ce,lr","ce,chs","ce,ch","ce,ch0","ls,e00","ls,e10","ls,ce","ls,ch0","lr,e00","lr,e10","lr,ce","lr,ch0","chs,e00","chs,e10","chs,ce","chs,ch0","ch,e00","ch,e10","ch,ce","ch,ch0","ch0,rs","ch0,rr","ch0,rc","ch0,e00","ch0,e10","ch0,cs","ch0,cr","ch0,cc","ch0,ce","ch0,ls","ch0,lr","ch0,chs","ch0,ch","ch0,ch0"],
+      "double real empty": ["e00","e10","ch0","rs,e00","rs,e10","rs,ch0","rr,e00","rr,e10","rr,ch0","rc,e00","rc,e10","rc,ch0","e00,rs","e00,rr","e00,rc","e00,e00","e00,e10","e00,ls","e00,lr","e00,chs","e00,ch","e00,ch0","e10,rs","e10,rr","e10,rc","e10,e00","e10,e10","e10,ls","e10,lr","e10,chs","e10,ch","e10,ch0","ls,e00","ls,e10","ls,ch0","lr,e00","lr,e10","lr,ch0","chs,e00","chs,e10","chs,ch0","ch,e00","ch,e10","ch,ch0","ch0,rs","ch0,rr","ch0,rc","ch0,e00","ch0,e10","ch0,ls","ch0,lr","ch0,chs","ch0,ch","ch0,ch0"],
       "double real row": ["ch,ch"],
       "double real row / double real scalar": ["rr","rc","lr","ch","rs,rr","rs,rc","rs,lr","rs,ch","rr,rs","rr,rr","rr,rc","rr,ls","rr,lr","rr,chs","rr,ch","rc,rs","rc,rr","rc,rc","rc,ls","rc,lr","rc,chs","rc,ch","ls,rr","ls,rc","ls,lr","ls,ch","lr,rs","lr,rr","lr,rc","lr,ls","lr,lr","lr,chs","lr,ch","chs,rr","chs,rc","chs,lr","chs,ch","ch,rs","ch,rr","ch,rc","ch,ls","ch,lr","ch,chs"],
       "double real scalar": ["rs","ls","chs","rs,rs","rs,ls","rs,chs","ls,rs","ls,ls","ls,chs","chs,rs","chs,ls","chs,chs"]
@@ -1439,21 +1442,22 @@
       "double real (shape depends on values)": ["chs,chs,ls","rr,rr,rs","rs,chs,rs","ls,rs,ls","ch,lr,ls","rs,rs,ls"]
     },
     "polyint": {
+      "double complex empty": ["ce","e00,cs","e10,cs","ce,rs","ce,cs","ce,ls","ce,chs","ch0,cs"],
       "double complex row": ["cs","cr","cc","rs,cs","rr,cs","rc,cs","cs,rs","cs,cs","cs,ls","cs,chs","cr,rs","cr,cs","cr,ls","cr,chs","cc,rs","cc,cs","cc,ls","cc,chs","ls,cs","lr,cs","chs,cs","ch,cs"],
-      "double real empty": ["e00","e10","ce","ch0","e00,rs","e00,cs","e00,ls","e00,chs","e10,rs","e10,cs","e10,ls","e10,chs","ce,rs","ce,cs","ce,ls","ce,chs","ch0,rs","ch0,cs","ch0,ls","ch0,chs"],
+      "double real empty": ["e00","e10","ch0","e00,rs","e00,ls","e00,chs","e10,rs","e10,ls","e10,chs","ch0,rs","ch0,ls","ch0,chs"],
       "double real row": ["rs","rr","rc","ls","lr","chs","ch","rs,rs","rs,ls","rs,chs","rr,rs","rr,ls","rr,chs","rc,rs","rc,ls","rc,chs","ls,rs","ls,ls","ls,chs","lr,rs","lr,ls","lr,chs","chs,rs","chs,ls","chs,chs","ch,rs","ch,ls","ch,chs"]
     },
     "polyval": {
-      "double complex column": ["rs,cc","rr,cc","rc,cc","e00,cc","e10,cc","cs,rc","cs,cc","cr,rc","cr,cc","cc,rc","cc,cc","ce,rc","ce,cc","ls,cc","lr,cc","chs,cc","ch,cc","ch0,cc","cc,cc,e00","lr,cc,e00","ce,rc,ce","ce,cc,ce"],
+      "double complex column": ["rs,cc","rr,cc","rc,cc","e00,cc","e10,cc","cs,rc","cs,cc","cr,rc","cr,cc","cc,rc","cc,cc","ce,rc","ce,cc","ls,cc","lr,cc","chs,cc","ch,cc","ch0,cc","cc,cc,e00","lr,cc,e00"],
       "double complex empty": ["rs,ce","rr,ce","rc,ce","e00,ce","e10,ce","cs,e00","cs,e10","cs,ce","cs,ch0","cr,e00","cr,e10","cr,ce","cr,ch0","cc,e00","cc,e10","cc,ce","cc,ch0","ce,e00","ce,e10","ce,ce","ce,ch0","ls,ce","lr,ce","chs,ce","ch,ce","ch0,ce","ce,ce,e00","ch,ce,e00","cs,e10,e00"],
-      "double complex matrix": ["rs,cm","rr,cm","rc,cm","e00,cm","e10,cm","cs,rm","cs,cm","cs,lm","cr,rm","cr,cm","cr,lm","cc,rm","cc,cm","cc,lm","ce,rm","ce,cm","ce,lm","ls,cm","lr,cm","chs,cm","ch,cm","ch0,cm","cr,cm,e00","chs,cm,ce","cc,lm,e00"],
+      "double complex matrix": ["rs,cm","rr,cm","rc,cm","e00,cm","e10,cm","cs,rm","cs,cm","cs,lm","cr,rm","cr,cm","cr,lm","cc,rm","cc,cm","cc,lm","ce,rm","ce,cm","ce,lm","ls,cm","lr,cm","chs,cm","ch,cm","ch0,cm","cr,cm,e00","cc,lm,e00"],
       "double complex row": ["rs,cr","rr,cr","rc,cr","e00,cr","e10,cr","cs,rr","cs,cr","cs,lr","cs,ch","cr,rr","cr,cr","cr,lr","cr,ch","cc,rr","cc,cr","cc,lr","cc,ch","ce,rr","ce,cr","ce,lr","ce,ch","ls,cr","lr,cr","chs,cr","ch,cr","ch0,cr","cs,ch,e00","chs,cr,e00","cr,ch,e00"],
-      "double complex scalar": ["rs,cs","rr,cs","rc,cs","e00,cs","e10,cs","cs,rs","cs,cs","cs,ls","cs,chs","cr,rs","cr,cs","cr,ls","cr,chs","cc,rs","cc,cs","cc,ls","cc,chs","ce,rs","ce,cs","ce,ls","ce,chs","ls,cs","lr,cs","chs,cs","ch,cs","ch0,cs","cs,ls,e00","rs,cs,e00","cr,cs,ce","ce,chs,ce","rs,cs,ce"],
+      "double complex scalar": ["rs,cs","rr,cs","rc,cs","e00,cs","e10,cs","cs,rs","cs,cs","cs,ls","cs,chs","cr,rs","cr,cs","cr,ls","cr,chs","cc,rs","cc,cs","cc,ls","cc,chs","ce,rs","ce,cs","ce,ls","ce,chs","ls,cs","lr,cs","chs,cs","ch,cs","ch0,cs","cs,ls,e00","rs,cs,e00"],
       "double real column": ["rs,rc","rr,rc","rc,rc","e00,rc","e10,rc","ls,rc","lr,rc","chs,rc","ch,rc","ch0,rc"],
       "double real empty": ["rs,e00","rs,e10","rs,ch0","rr,e00","rr,e10","rr,ch0","rc,e00","rc,e10","rc,ch0","e00,e00","e00,e10","e00,ch0","e10,e00","e10,e10","e10,ch0","ls,e00","ls,e10","ls,ch0","lr,e00","lr,e10","lr,ch0","chs,e00","chs,e10","chs,ch0","ch,e00","ch,e10","ch,ch0","ch0,e00","ch0,e10","ch0,ch0","lr,ch0,e00","chs,e00,e00"],
-      "double real matrix": ["rs,rm","rs,lm","rr,rm","rr,lm","rc,rm","rc,lm","e00,rm","e00,lm","e10,rm","e10,lm","ls,rm","ls,lm","lr,rm","lr,lm","chs,rm","chs,lm","ch,rm","ch,lm","ch0,rm","ch0,lm","chs,lm,ce","e10,rm,e00","ls,rm,e00"],
-      "double real row": ["rs,rr","rs,lr","rs,ch","rr,rr","rr,lr","rr,ch","rc,rr","rc,lr","rc,ch","e00,rr","e00,lr","e00,ch","e10,rr","e10,lr","e10,ch","ls,rr","ls,lr","ls,ch","lr,rr","lr,lr","lr,ch","chs,rr","chs,lr","chs,ch","ch,rr","ch,lr","ch,ch","ch0,rr","ch0,lr","ch0,ch","rs,lr,e00","e00,rr,ce","ch0,lr,e00","chs,ch,ce"],
-      "double real scalar": ["rs,rs","rs,ls","rs,chs","rr,rs","rr,ls","rr,chs","rc,rs","rc,ls","rc,chs","e00,rs","e00,ls","e00,chs","e10,rs","e10,ls","e10,chs","ls,rs","ls,ls","ls,chs","lr,rs","lr,ls","lr,chs","chs,rs","chs,ls","chs,chs","ch,rs","ch,ls","ch,chs","ch0,rs","ch0,ls","ch0,chs","ls,chs,e00","lr,rs,ce"]
+      "double real matrix": ["rs,rm","rs,lm","rr,rm","rr,lm","rc,rm","rc,lm","e00,rm","e00,lm","e10,rm","e10,lm","ls,rm","ls,lm","lr,rm","lr,lm","chs,rm","chs,lm","ch,rm","ch,lm","ch0,rm","ch0,lm","e10,rm,e00","ls,rm,e00"],
+      "double real row": ["rs,rr","rs,lr","rs,ch","rr,rr","rr,lr","rr,ch","rc,rr","rc,lr","rc,ch","e00,rr","e00,lr","e00,ch","e10,rr","e10,lr","e10,ch","ls,rr","ls,lr","ls,ch","lr,rr","lr,lr","lr,ch","chs,rr","chs,lr","chs,ch","ch,rr","ch,lr","ch,ch","ch0,rr","ch0,lr","ch0,ch","rs,lr,e00","ch0,lr,e00"],
+      "double real scalar": ["rs,rs","rs,ls","rs,chs","rr,rs","rr,ls","rr,chs","rc,rs","rc,ls","rc,chs","e00,rs","e00,ls","e00,chs","e10,rs","e10,ls","e10,chs","ls,rs","ls,ls","ls,chs","lr,rs","lr,ls","lr,chs","chs,rs","chs,ls","chs,chs","ch,rs","ch,ls","ch,chs","ch0,rs","ch0,ls","ch0,chs","ls,chs,e00"]
     },
     "power": {
       "double complex column": ["rs,cc","rc,cs","rc,cc","cs,rc","cs,cc","cc,rs","cc,rc","cc,cs","cc,cc","cc,ls","cc,chs","ls,cc","chs,cc"],
@@ -1655,9 +1659,10 @@
       "double real scalar": ["rs","ls","chs"]
     },
     "sqrtm": {
+      "double complex empty": ["ce"],
       "double complex matrix": ["cm"],
       "double complex scalar": ["cs"],
-      "double real empty": ["e00","ce","ch0"],
+      "double real empty": ["e00","ch0"],
       "double real matrix": ["rm","lm"],
       "double real scalar": ["rs","ls","chs"]
     },
@@ -1683,17 +1688,17 @@
       "double real | double real | double real | double real | double real (shape depends on values)": ["sg","sd","sx","sy"]
     },
     "std": {
-      "double real (shape depends on values)": ["e00,rs,ls","rc,ls,rs","cm,rs,rs","rs,ce,rs","cs,e00,rs","rr,rs,rs","ch,ls,ls","rm,rs,ls","rr,e00,rs","ch,ls,rs","cc,e00,rs","rc,rs,rs","ls,ls,rs","rc,ls,ls","rc,e00,rs","cs,ls,rs","lr,ls,rs","rs,e00,ls","cr,ce,ls","ch,rs,rs","lm,ce,rs","ch,ce,rs","chs,e00,ls"],
-      "double real row": ["rm","cm","lm","rm,rs","rm,e00","rm,ce","rm,ls","cm,rs","cm,e00","cm,ce","cm,ls","lm,rs","lm,e00","lm,ce","lm,ls"],
-      "double real scalar": ["rs","rr","rc","e00","e10","cs","cr","cc","ce","ls","lr","chs","ch","ch0","rs,rs","rs,e00","rs,ce","rs,ls","rr,rs","rr,e00","rr,ce","rr,ls","rc,rs","rc,e00","rc,ce","rc,ls","e00,rs","e00,e00","e00,ce","e00,ls","e10,rs","e10,e00","e10,ce","e10,ls","cs,rs","cs,e00","cs,ce","cs,ls","cr,rs","cr,e00","cr,ce","cr,ls","cc,rs","cc,e00","cc,ce","cc,ls","ce,rs","ce,e00","ce,ce","ce,ls","ls,rs","ls,e00","ls,ce","ls,ls","lr,rs","lr,e00","lr,ce","lr,ls","chs,rs","chs,e00","chs,ce","chs,ls","ch,rs","ch,e00","ch,ce","ch,ls","ch0,rs","ch0,e00","ch0,ce","ch0,ls"]
+      "double real (shape depends on values)": ["e00,rs,ls","rc,ls,rs","cm,rs,rs","cs,e00,rs","rr,rs,rs","ch,ls,ls","rm,rs,ls","rr,e00,rs","ch,ls,rs","cc,e00,rs","rc,rs,rs","ls,ls,rs","rc,ls,ls","rc,e00,rs","cs,ls,rs","lr,ls,rs","rs,e00,ls","ch,rs,rs","chs,e00,ls"],
+      "double real row": ["rm","cm","lm","rm,rs","rm,e00","rm,ls","cm,rs","cm,e00","cm,ls","lm,rs","lm,e00","lm,ls"],
+      "double real scalar": ["rs","rr","rc","e00","e10","cs","cr","cc","ce","ls","lr","chs","ch","ch0","rs,rs","rs,e00","rs,ls","rr,rs","rr,e00","rr,ls","rc,rs","rc,e00","rc,ls","e00,rs","e00,e00","e00,ls","e10,rs","e10,e00","e10,ls","cs,rs","cs,e00","cs,ls","cr,rs","cr,e00","cr,ls","cc,rs","cc,e00","cc,ls","ce,rs","ce,e00","ce,ls","ls,rs","ls,e00","ls,ls","lr,rs","lr,e00","lr,ls","chs,rs","chs,e00","chs,ls","ch,rs","ch,e00","ch,ls","ch0,rs","ch0,e00","ch0,ls"]
     },
     "std/n2": {
-      "double real row | double complex row": ["cm","cm,rs","cm,e00","cm,ce","cm,ls"],
-      "double real row | double real row": ["rm","lm","rm,rs","rm,e00","rm,ce","rm,ls","lm,rs","lm,e00","lm,ce","lm,ls"],
-      "double real scalar | double complex scalar": ["cs","cr","cc","ce","cs,rs","cs,e00","cs,ce","cs,ls","cr,rs","cr,e00","cr,ce","cr,ls","cc,rs","cc,e00","cc,ce","cc,ls","ce,rs","ce,e00","ce,ce","ce,ls"],
-      "double real scalar | double real scalar": ["rs","rr","rc","e00","e10","ls","lr","chs","ch","ch0","rs,rs","rs,e00","rs,ce","rs,ls","rr,rs","rr,e00","rr,ce","rr,ls","rc,rs","rc,e00","rc,ce","rc,ls","e00,rs","e00,e00","e00,ce","e00,ls","e10,rs","e10,e00","e10,ce","e10,ls","ls,rs","ls,e00","ls,ce","ls,ls","lr,rs","lr,e00","lr,ce","lr,ls","chs,rs","chs,e00","chs,ce","chs,ls","ch,rs","ch,e00","ch,ce","ch,ls","ch0,rs","ch0,e00","ch0,ce","ch0,ls"],
-      "double real | double complex (shape depends on values)": ["cm,rs,rs","cs,e00,rs","cc,e00,rs","cs,ls,rs","cr,ce,ls"],
-      "double real | double real (shape depends on values)": ["e00,rs,ls","rc,ls,rs","rs,ce,rs","rr,rs,rs","ch,ls,ls","rm,rs,ls","rr,e00,rs","ch,ls,rs","rc,rs,rs","ls,ls,rs","rc,ls,ls","rc,e00,rs","lr,ls,rs","rs,e00,ls","ch,rs,rs","lm,ce,rs","ch,ce,rs","chs,e00,ls"]
+      "double real row | double complex row": ["cm","cm,rs","cm,e00","cm,ls"],
+      "double real row | double real row": ["rm","lm","rm,rs","rm,e00","rm,ls","lm,rs","lm,e00","lm,ls"],
+      "double real scalar | double complex scalar": ["cs","cr","cc","ce","cs,rs","cs,e00","cs,ls","cr,rs","cr,e00","cr,ls","cc,rs","cc,e00","cc,ls","ce,rs","ce,e00","ce,ls"],
+      "double real scalar | double real scalar": ["rs","rr","rc","e00","e10","ls","lr","chs","ch","ch0","rs,rs","rs,e00","rs,ls","rr,rs","rr,e00","rr,ls","rc,rs","rc,e00","rc,ls","e00,rs","e00,e00","e00,ls","e10,rs","e10,e00","e10,ls","ls,rs","ls,e00","ls,ls","lr,rs","lr,e00","lr,ls","chs,rs","chs,e00","chs,ls","ch,rs","ch,e00","ch,ls","ch0,rs","ch0,e00","ch0,ls"],
+      "double real | double complex (shape depends on values)": ["cm,rs,rs","cs,e00,rs","cc,e00,rs","cs,ls,rs"],
+      "double real | double real (shape depends on values)": ["e00,rs,ls","rc,ls,rs","rr,rs,rs","ch,ls,ls","rm,rs,ls","rr,e00,rs","ch,ls,rs","rc,rs,rs","ls,ls,rs","rc,ls,ls","rc,e00,rs","lr,ls,rs","rs,e00,ls","ch,rs,rs","chs,e00,ls"]
     },
     "step": {
       "double real (shape depends on values)": ["sg","sd","sy","sg,rs","sd,rs","sy,rs"]
@@ -1714,8 +1719,7 @@
       "double real scalar | double real scalar | double real scalar | double real scalar | double real scalar | double real scalar | double real scalar | double real scalar": ["sg","sd","rr,rr","rr,rc","rc,rr","rc,rc","rr,rr,rs","rr,rc,rs","rc,rr,rs","rc,rc,rs"]
     },
     "str2double": {
-      "double complex scalar / double real scalar": ["chs","ch"],
-      "double real scalar": ["rs","rr","rc","rm","e00","e10","cs","cr","cc","cm","ce","ls","lr","lm","ch0"]
+      "double real scalar": ["rs","rr","rc","rm","e00","e10","cs","cr","cc","cm","ce","ls","lr","lm","chs","ch","ch0"]
     },
     "strcat": {
       "char real empty": ["ch0","ch0,ch0"],
@@ -1798,21 +1802,12 @@
       "double real scalar": ["rs","rm","e00","ls","lm","chs","ch0"]
     },
     "trapz": {
-      "double complex (shape depends on values)": ["rm,cm,ls","lm,cm,rs","ch,cc,ls","lr,cr,ls","ls,cr,rs","ch,cr,ls","lr,cm,ls","e10,ce,rs"],
-      "double complex column": ["cc,rs"],
-      "double complex empty": ["ce,rs","ce,ls"],
-      "double complex matrix": ["cm,rs"],
-      "double complex row": ["cm","rr,cm","rc,cm","rm,cm","cr,ls","cm,ls","lr,cm","lm,cm","ch,cm"],
-      "double complex row / double complex scalar": ["cr,rs"],
-      "double complex scalar": ["cs","cr","cc","rs,cs","rr,cr","rr,cc","rc,cr","rc,cc","cc,ls","ls,cs","lr,cr","lr,cc","chs,cs","ch,cr","ch,cc"],
-      "double real (shape depends on values)": ["e10,ch0,rs","rc,lm,rs","lr,rm,ls","ch,lm,ls","rs,ls,ls","ls,ls,ls","ls,rs,rs","rc,rc,rs","rs,lr,ls","lr,lr,rs","ls,lr,ls","lr,rr,ls","rs,chs,rs","e10,ch0,ls","ch,rm,ls","lr,ch,ls","ls,ls,rs","rr,ch,ls","chs,ch,ls","lr,ch,rs"],
-      "double real column": ["rc,rs"],
-      "double real column / double real matrix": ["lm,rs"],
-      "double real empty": ["e00,rs","e00,ls","e10,rs","e10,ls","ch0,rs","ch0,ls"],
-      "double real matrix": ["rm,rs"],
-      "double real row": ["rm","lm","rr,rm","rr,ls","rr,lm","rc,rm","rc,lm","rm,rm","rm,ls","rm,lm","lr,rs","lr,rm","lr,ls","lr,lm","lm,rm","lm,ls","lm,lm","ch,rs","ch,rm","ch,ls","ch,lm"],
-      "double real row / double real scalar": ["rr,rs"],
-      "double real scalar": ["rs","rr","rc","e00","e10","ce","ls","lr","chs","ch","ch0","rs,rs","rs,ls","rs,chs","rr,rr","rr,rc","rr,lr","rr,ch","rc,rr","rc,rc","rc,ls","rc,lr","rc,ch","e00,e00","e00,ce","e00,ch0","e10,e00","e10,e10","e10,ce","e10,ch0","ls,rs","ls,ls","ls,chs","lr,rr","lr,rc","lr,lr","lr,ch","chs,rs","chs,ls","chs,chs","ch,rr","ch,rc","ch,lr","ch,ch","ch0,e00","ch0,ce","ch0,ch0"]
+      "double complex (shape depends on values)": ["rs,cs","cr,rs","cr,ls","cc,rs","cc,ls","cm,rs","cm,ls","ce,rs","ce,ls","ls,cs","chs,cs","rm,cm,ls","lm,cm,rs","ch,cc,ls","lr,cr,ls","ls,cr,rs","ch,cr,ls","lr,cm,ls","e10,ce,rs"],
+      "double complex row": ["cm","rr,cm","rc,cm","rm,cm","lr,cm","lm,cm","ch,cm"],
+      "double complex scalar": ["cs","cr","cc","ce","rr,cr","rr,cc","rc,cr","rc,cc","e00,ce","e10,ce","lr,cr","lr,cc","ch,cr","ch,cc","ch0,ce"],
+      "double real (shape depends on values)": ["rs,rs","rs,ls","rs,chs","rr,rs","rr,ls","rr,rr2","rc,rs","rc,ls","rc,rr2","rm,rs","rm,ls","e00,rs","e00,ls","e00,e00","e10,rs","e10,ls","e10,e00","ls,rs","ls,ls","ls,chs","lr,rs","lr,ls","lr,rr2","lm,rs","lm,ls","chs,rs","chs,ls","chs,chs","ch,rs","ch,ls","ch,rr2","ch0,rs","ch0,ls","ch0,e00","e10,ch0,rs","rc,lm,rs","lr,rm,ls","ch,lm,ls","rs,ls,ls","ls,ls,ls","ls,rs,rs","rc,rc,rs","rs,lr,ls","lr,lr,rs","ls,lr,ls","lr,rr,ls","rs,chs,rs","e10,ch0,ls","ch,rm,ls","lr,ch,ls","ls,ls,rs","rr,ch,ls","chs,ch,ls","lr,ch,rs"],
+      "double real row": ["rm","lm","rr,rm","rr,lm","rc,rm","rc,lm","rm,rm","rm,lm","lr,rm","lr,lm","lm,rm","lm,lm","ch,rm","ch,lm"],
+      "double real scalar": ["rs","rr","rc","e00","e10","ls","lr","chs","ch","ch0","rr,rr","rr,rc","rr,lr","rr,ch","rc,rr","rc,rc","rc,lr","rc,ch","e00,e00","e00,ch0","e10,e00","e10,e10","e10,ch0","lr,rr","lr,rc","lr,lr","lr,ch","ch,rr","ch,rc","ch,lr","ch,ch","ch0,e00","ch0,ch0"]
     },
     "tril": {
       "char real empty": ["ch0","ch0,rs","ch0,ls"],
@@ -1855,11 +1850,11 @@
       "logical real scalar": ["()"]
     },
     "unwrap": {
-      "double real column": ["rc","rc,rs","rc,e00","rc,ce","rc,ls","rc,e00,ls"],
-      "double real empty": ["e00","e10","ch0","e00,rs","e00,e00","e00,ce","e00,ls","e10,rs","e10,e00","e10,ce","e10,ls","ch0,rs","ch0,e00","ch0,ce","ch0,ls","e00,ls,rs","e10,ls,rs"],
-      "double real matrix": ["rm","lm","rm,rs","rm,e00","rm,ce","rm,ls","lm,rs","lm,e00","lm,ce","lm,ls","lm,ls,ls"],
-      "double real row": ["rr","lr","ch","rr,rs","rr,e00","rr,ce","rr,ls","lr,rs","lr,e00","lr,ce","lr,ls","ch,rs","ch,e00","ch,ce","ch,ls","lr,ls,ls"],
-      "double real scalar": ["rs","ls","chs","rs,rs","rs,e00","rs,ce","rs,ls","ls,rs","ls,e00","ls,ce","ls,ls","chs,rs","chs,e00","chs,ce","chs,ls","chs,e00,ls","chs,ce,rs"]
+      "double real column": ["rc","rc,rs","rc,e00","rc,ls","rc,e00,ls"],
+      "double real empty": ["e00","e10","ch0","e00,rs","e00,e00","e00,ls","e10,rs","e10,e00","e10,ls","ch0,rs","ch0,e00","ch0,ls","e00,ls,rs","e10,ls,rs"],
+      "double real matrix": ["rm","lm","rm,rs","rm,e00","rm,ls","lm,rs","lm,e00","lm,ls","lm,ls,ls"],
+      "double real row": ["rr","lr","ch","rr,rs","rr,e00","rr,ls","lr,rs","lr,e00","lr,ls","ch,rs","ch,e00","ch,ls","lr,ls,ls"],
+      "double real scalar": ["rs","ls","chs","rs,rs","rs,e00","rs,ls","ls,rs","ls,e00","ls,ls","chs,rs","chs,e00","chs,ls","chs,e00,ls"]
     },
     "upper": {
       "char real empty": ["ch0"],
@@ -1880,29 +1875,29 @@
       "logical real scalar": ["ls"]
     },
     "var": {
-      "double real (shape depends on values)": ["cs,rs,rs","cr,ce,ls","rs,rs,ls","ch,rs,ls","rc,ce,ls","rm,e00,ls","lm,ls,ls","ls,e00,ls","ch,ce,rs","e10,e00,rs","rc,ce,rs","chs,e00,ls","e00,e00,rs","e00,ls,rs","ce,ls,rs","e10,ls,rs","rc,rs,rs","cs,rs,ls","chs,ce,rs","cm,ce,ls","rs,rs,rs","ls,ce,ls"],
-      "double real row": ["rm","cm","lm","rm,rs","rm,e00","rm,ce","rm,ls","cm,rs","cm,e00","cm,ce","cm,ls","lm,rs","lm,e00","lm,ce","lm,ls"],
-      "double real scalar": ["rs","rr","rc","e00","e10","cs","cr","cc","ce","ls","lr","chs","ch","ch0","rs,rs","rs,e00","rs,ce","rs,ls","rr,rs","rr,e00","rr,ce","rr,ls","rc,rs","rc,e00","rc,ce","rc,ls","e00,rs","e00,e00","e00,ce","e00,ls","e10,rs","e10,e00","e10,ce","e10,ls","cs,rs","cs,e00","cs,ce","cs,ls","cr,rs","cr,e00","cr,ce","cr,ls","cc,rs","cc,e00","cc,ce","cc,ls","ce,rs","ce,e00","ce,ce","ce,ls","ls,rs","ls,e00","ls,ce","ls,ls","lr,rs","lr,e00","lr,ce","lr,ls","chs,rs","chs,e00","chs,ce","chs,ls","ch,rs","ch,e00","ch,ce","ch,ls","ch0,rs","ch0,e00","ch0,ce","ch0,ls"]
+      "double real (shape depends on values)": ["cs,rs,rs","rs,rs,ls","ch,rs,ls","rm,e00,ls","lm,ls,ls","ls,e00,ls","e10,e00,rs","chs,e00,ls","e00,e00,rs","e00,ls,rs","ce,ls,rs","e10,ls,rs","rc,rs,rs","cs,rs,ls","rs,rs,rs"],
+      "double real row": ["rm","cm","lm","rm,rs","rm,e00","rm,ls","cm,rs","cm,e00","cm,ls","lm,rs","lm,e00","lm,ls"],
+      "double real scalar": ["rs","rr","rc","e00","e10","cs","cr","cc","ce","ls","lr","chs","ch","ch0","rs,rs","rs,e00","rs,ls","rr,rs","rr,e00","rr,ls","rc,rs","rc,e00","rc,ls","e00,rs","e00,e00","e00,ls","e10,rs","e10,e00","e10,ls","cs,rs","cs,e00","cs,ls","cr,rs","cr,e00","cr,ls","cc,rs","cc,e00","cc,ls","ce,rs","ce,e00","ce,ls","ls,rs","ls,e00","ls,ls","lr,rs","lr,e00","lr,ls","chs,rs","chs,e00","chs,ls","ch,rs","ch,e00","ch,ls","ch0,rs","ch0,e00","ch0,ls"]
     },
     "var/n2": {
-      "double real row | double complex row": ["cm","cm,rs","cm,e00","cm,ce","cm,ls"],
-      "double real row | double real row": ["rm","lm","rm,rs","rm,e00","rm,ce","rm,ls","lm,rs","lm,e00","lm,ce","lm,ls"],
-      "double real scalar | double complex scalar": ["cs","cr","cc","ce","cs,rs","cs,e00","cs,ce","cs,ls","cr,rs","cr,e00","cr,ce","cr,ls","cc,rs","cc,e00","cc,ce","cc,ls","ce,rs","ce,e00","ce,ce","ce,ls"],
-      "double real scalar | double real scalar": ["rs","rr","rc","e00","e10","ls","lr","chs","ch","ch0","rs,rs","rs,e00","rs,ce","rs,ls","rr,rs","rr,e00","rr,ce","rr,ls","rc,rs","rc,e00","rc,ce","rc,ls","e00,rs","e00,e00","e00,ce","e00,ls","e10,rs","e10,e00","e10,ce","e10,ls","ls,rs","ls,e00","ls,ce","ls,ls","lr,rs","lr,e00","lr,ce","lr,ls","chs,rs","chs,e00","chs,ce","chs,ls","ch,rs","ch,e00","ch,ce","ch,ls","ch0,rs","ch0,e00","ch0,ce","ch0,ls"],
-      "double real | double complex (shape depends on values)": ["cs,rs,rs","cr,ce,ls","ce,ls,rs","cs,rs,ls","cm,ce,ls"],
-      "double real | double real (shape depends on values)": ["rs,rs,ls","ch,rs,ls","rc,ce,ls","rm,e00,ls","lm,ls,ls","ls,e00,ls","ch,ce,rs","e10,e00,rs","rc,ce,rs","chs,e00,ls","e00,e00,rs","e00,ls,rs","e10,ls,rs","rc,rs,rs","chs,ce,rs","rs,rs,rs","ls,ce,ls"]
+      "double real row | double complex row": ["cm","cm,rs","cm,e00","cm,ls"],
+      "double real row | double real row": ["rm","lm","rm,rs","rm,e00","rm,ls","lm,rs","lm,e00","lm,ls"],
+      "double real scalar | double complex scalar": ["cs","cr","cc","ce","cs,rs","cs,e00","cs,ls","cr,rs","cr,e00","cr,ls","cc,rs","cc,e00","cc,ls","ce,rs","ce,e00","ce,ls"],
+      "double real scalar | double real scalar": ["rs","rr","rc","e00","e10","ls","lr","chs","ch","ch0","rs,rs","rs,e00","rs,ls","rr,rs","rr,e00","rr,ls","rc,rs","rc,e00","rc,ls","e00,rs","e00,e00","e00,ls","e10,rs","e10,e00","e10,ls","ls,rs","ls,e00","ls,ls","lr,rs","lr,e00","lr,ls","chs,rs","chs,e00","chs,ls","ch,rs","ch,e00","ch,ls","ch0,rs","ch0,e00","ch0,ls"],
+      "double real | double complex (shape depends on values)": ["cs,rs,rs","ce,ls,rs","cs,rs,ls"],
+      "double real | double real (shape depends on values)": ["rs,rs,ls","ch,rs,ls","rm,e00,ls","lm,ls,ls","ls,e00,ls","e10,e00,rs","chs,e00,ls","e00,e00,rs","e00,ls,rs","e10,ls,rs","rc,rs,rs","rs,rs,rs"]
     },
     "vertcat": {
       "char real empty": ["ch0","e00,ch0","e10,ch0","ch0,e00","ch0,e10","ch0,ch0"],
       "char real row": ["ch","rr,ch0","e00,ch","lr,ch0","ch,e00","ch,ch0","ch0,rr","ch0,lr","ch0,ch"],
       "char real scalar": ["chs","rs,ch0","e00,chs","ls,ch0","chs,e00","chs,ch0","ch0,rs","ch0,ls","ch0,chs"],
       "double complex column": ["cc","rs,cs","rs,cc","rc,cs","rc,cc","rc,ce","e00,cc","cs,rs","cs,rc","cs,cs","cs,cc","cs,ls","cc,rs","cc,rc","cc,e00","cc,cs","cc,cc","cc,ce","cc,ls","ce,rc","ce,cc","ls,cs","ls,cc"],
-      "double complex empty": ["e10,ce","ce,e10"],
+      "double complex empty": ["ce","e00,ce","e10,ce","ce,e00","ce,e10","ce,ce"],
       "double complex matrix": ["cm","rr,cr","rr,cm","rm,cr","rm,cm","rm,ce","e00,cm","cr,rr","cr,rm","cr,cr","cr,cm","cr,lr","cr,lm","cm,rr","cm,rm","cm,e00","cm,cr","cm,cm","cm,ce","cm,lr","cm,lm","ce,rm","ce,cm","ce,lm","lr,cr","lr,cm","lm,cr","lm,cm","lm,ce"],
       "double complex row": ["cr","rr,ce","e00,cr","cr,e00","cr,ce","ce,rr","ce,cr","ce,lr","lr,ce"],
       "double complex scalar": ["cs","rs,ce","e00,cs","cs,e00","cs,ce","ce,rs","ce,cs","ce,ls","ls,ce"],
       "double real column": ["rc","rs,rs","rs,rc","rs,ls","rc,rs","rc,rc","rc,e00","rc,ls","e00,rc","ls,rs","ls,rc"],
-      "double real empty": ["()","e00","e10","ce","e00,e00","e00,e10","e00,ce","e10,e00","e10,e10","ce,e00","ce,ce"],
+      "double real empty": ["()","e00","e10","e00,e00","e00,e10","e10,e00","e10,e10"],
       "double real matrix": ["rm","rr,rr","rr,rm","rr,lr","rr,lm","rm,rr","rm,rm","rm,e00","rm,lr","rm,lm","e00,rm","e00,lm","lr,rr","lr,rm","lm,rr","lm,rm","lm,e00"],
       "double real row": ["rr","rr,e00","e00,rr","e00,lr","lr,e00"],
       "double real scalar": ["rs","rs,e00","e00,rs","e00,ls","ls,e00"],
