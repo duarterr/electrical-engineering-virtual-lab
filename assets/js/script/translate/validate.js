@@ -1,0 +1,167 @@
+// Validador de segurança do JavaScript EMITIDO pelo tradutor (fase 3). Módulo ESM puro, sem dependências.
+// Referência: docs/SCRIPT-STUDIO.md seções 3 (item 2) e 10 ("Segurança").
+//
+// É uma rede contra bugs do gerador, não a defesa principal (a defesa é a geração controlada). Um
+// tokenizador mínimo de JavaScript verifica que o texto só usa:
+//   - identificadores permitidos: rt, env, io, main, args, nargout, ln, e, uf_*, t<número>, v_*;
+//   - palavras do JavaScript necessárias (let const if else for of while break continue return try catch
+//     throw yield function export true false null undefined);
+//   - propriedades SÓ depois de `rt.` e `io.` (`io.decls` e os demais nomes de io permitidos);
+//   - colchetes de acesso só como env["texto"], io.decls["texto"], args[número] e t<n>[número];
+//   - textos entre aspas duplas bem formados como strings JSON, números decimais simples,
+//     pontuação da lista abaixo e o comentário `//# sourceURL=...` do início.
+// Não aceita crases, aspas simples, barras, regex, `new`, `this`, `eval`, `import`, `class`, `async` etc.
+//
+// validateGenerated(code, {allowedRt}) -> {ok, problems: [{message, index, line}]}.
+// `allowedRt` (Set ou array de nomes, opcional): se dado, só esses nomes valem depois de `rt.`.
+
+const KEYWORDS = new Set([
+  'let', 'const', 'if', 'else', 'for', 'of', 'while', 'break', 'continue', 'return', 'try', 'catch',
+  'throw', 'yield', 'function', 'export', 'true', 'false', 'null', 'undefined',
+]);
+const BARE = new Set(['rt', 'env', 'io', 'main', 'args', 'nargout', 'ln', 'e']);
+const IO_PROPS = new Set(['display', 'publish', 'write', 'format', 'setFormat', 'lang', 'env', 'decls', 'clc', 'clearVars']);
+const DENY_PROPS = new Set([
+  'constructor', '__proto__', 'prototype', '__defineGetter__', '__defineSetter__', '__lookupGetter__',
+  '__lookupSetter__', 'hasOwnProperty', 'toString', 'valueOf', 'call', 'apply', 'bind',
+]);
+// Ordem importa: mais longos primeiro.
+const PUNCT = ['===', '!==', '=>', '??', '&&', '||', '<', '>', '=', '!', '?', ':', ';', ',', '.', '(', ')', '[', ']', '{', '}', '*'];
+const NUMBER = /^(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/;
+const IDENT_START = /[A-Za-z_]/;
+const IDENT_PART = /[A-Za-z0-9_]/;
+const SOURCE_URL = /^\/\/# sourceURL=[A-Za-z0-9._-]+(?:\n|$)/;
+
+function tokenize(code, problems) {
+  const tokens = [];
+  const lineAt = (i) => { let l = 1; for (let k = 0; k < i; k++) if (code.charCodeAt(k) === 10) l++; return l; };
+  const bad = (message, index) => problems.push({ message, index, line: lineAt(index) });
+  let i = 0;
+  const n = code.length;
+  while (i < n) {
+    const ch = code[i];
+    if (ch === ' ' || ch === '\n' || ch === '\t' || ch === '\r') { i++; continue; }
+    if (ch === '/') {
+      const m = i === 0 ? SOURCE_URL.exec(code) : null;
+      if (m) { i += m[0].length; continue; }
+      bad('comentário ou barra não permitidos', i);
+      i++;
+      continue;
+    }
+    if (ch === '"') {
+      let j = i + 1;
+      let closed = false;
+      while (j < n) {
+        const c = code[j];
+        if (c === '\\') { j += 2; continue; }
+        if (c === '"') { closed = true; break; }
+        j++;
+      }
+      if (!closed) { bad('texto sem aspas de fechamento', i); break; }
+      const lexeme = code.slice(i, j + 1);
+      let okStr = true;
+      for (let k = 0; k < lexeme.length; k++) {
+        const cc = lexeme.charCodeAt(k);
+        if (cc < 0x20 || cc === 0x2028 || cc === 0x2029) okStr = false;
+      }
+      let value;
+      if (okStr) {
+        try { value = JSON.parse(lexeme); } catch { okStr = false; }
+      }
+      if (!okStr) bad('texto mal formado (não é uma string JSON)', i);
+      tokens.push({ type: 'str', value, index: i });
+      i = j + 1;
+      continue;
+    }
+    if (ch >= '0' && ch <= '9') {
+      const m = NUMBER.exec(code.slice(i, i + 40));
+      if (!m) { bad('número inválido', i); i++; continue; }
+      i += m[0].length;
+      if (i < n && (IDENT_PART.test(code[i]) || code[i] === '.')) bad('número seguido de letra ou ponto', i);
+      tokens.push({ type: 'num', value: m[0], index: i - m[0].length });
+      continue;
+    }
+    if (IDENT_START.test(ch)) {
+      let j = i + 1;
+      while (j < n && IDENT_PART.test(code[j])) j++;
+      tokens.push({ type: 'word', value: code.slice(i, j), index: i });
+      i = j;
+      continue;
+    }
+    const p = PUNCT.find((x) => code.startsWith(x, i));
+    if (p) { tokens.push({ type: 'punct', value: p, index: i }); i += p.length; continue; }
+    bad(`caractere não permitido ${JSON.stringify(ch)}`, i);
+    i++;
+  }
+  return { tokens, lineAt };
+}
+
+export function validateGenerated(code, { allowedRt = null } = {}) {
+  const problems = [];
+  if (typeof code !== 'string') return { ok: false, problems: [{ message: 'código não é texto', index: 0, line: 1 }] };
+  const allowRt = allowedRt ? new Set(allowedRt) : null;
+  const { tokens, lineAt } = tokenize(code, problems);
+  const bad = (message, tok) => problems.push({ message, index: tok.index, line: lineAt(tok.index) });
+  const T = (k) => tokens[k] || { type: 'eof', value: '', index: code.length };
+  const isPunct = (t, v) => t.type === 'punct' && t.value === v;
+
+  const stack = [];
+  const pairs = { ')': '(', ']': '[', '}': '{' };
+
+  for (let k = 0; k < tokens.length; k++) {
+    const t = tokens[k];
+    const prev = T(k - 1);
+    const next = T(k + 1);
+
+    if (t.type === 'punct') {
+      if (t.value === '(' || t.value === '[' || t.value === '{') stack.push(t);
+      else if (pairs[t.value]) {
+        const open = stack.pop();
+        if (!open || open.value !== pairs[t.value]) bad('delimitadores desbalanceados', t);
+      }
+      if (t.value === '.') {
+        // Acesso a propriedade: só depois de `rt` ou `io`.
+        const obj = prev;
+        const member = next;
+        if (obj.type !== 'word' || (obj.value !== 'rt' && obj.value !== 'io')) bad('acesso a propriedade só é permitido depois de rt. ou io.', t);
+        if (member.type !== 'word') bad('nome de propriedade esperado depois do ponto', t);
+        else if (DENY_PROPS.has(member.value)) bad(`propriedade proibida: ${member.value}`, member);
+        else if (obj.value === 'io' && !IO_PROPS.has(member.value)) bad(`propriedade de io não permitida: ${member.value}`, member);
+        else if (obj.value === 'rt' && allowRt && !allowRt.has(member.value)) bad(`função de rt não permitida: ${member.value}`, member);
+      }
+      if (t.value === '[') {
+        const memberAccess = (prev.type === 'word' && !KEYWORDS.has(prev.value)) || isPunct(prev, ')') || isPunct(prev, ']') || prev.type === 'str';
+        if (memberAccess) {
+          const pp = T(k - 2);
+          const ok = isPunct(T(k + 2), ']') && (
+            (prev.value === 'env' && next.type === 'str')
+            || (prev.value === 'decls' && isPunct(pp, '.') && T(k - 3).value === 'io' && next.type === 'str')
+            || ((prev.value === 'args' || /^t\d+$/.test(prev.value)) && !isPunct(pp, '.') && next.type === 'num')
+          );
+          if (!ok) bad('acesso por colchetes não permitido', t);
+        }
+      }
+      if (t.value === '*' && !(prev.type === 'word' && (prev.value === 'function' || prev.value === 'yield'))) {
+        bad("'*' só é permitido em function* e yield*", t);
+      }
+      continue;
+    }
+
+    if (t.type === 'word') {
+      const v = t.value;
+      if (isPunct(prev, '.')) continue; // propriedade: já verificada no ponto
+      if (KEYWORDS.has(v)) {
+        if (v === 'export' && !(next.type === 'word' && next.value === 'function')) bad("'export' só antes de function", t);
+        if (v === 'throw' && !(next.value === 'rt' && isPunct(T(k + 2), '.') && T(k + 3).value === 'atLine')) bad("'throw' só com rt.atLine(...)", t);
+        continue;
+      }
+      if (BARE.has(v) || /^uf_[A-Za-z0-9_]+$/.test(v) || /^t\d+$/.test(v) || /^v_[A-Za-z0-9_]+$/.test(v)) {
+        if (v === 'env' && !(isPunct(next, '[') || isPunct(next, ',') || isPunct(next, ')'))) bad("'env' só pode ser indexado com texto", t);
+        continue;
+      }
+      bad(`identificador não permitido: ${v}`, t);
+    }
+  }
+  if (stack.length) bad('delimitador sem fechamento', stack[stack.length - 1]);
+  return { ok: problems.length === 0, problems };
+}

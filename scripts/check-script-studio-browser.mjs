@@ -1,0 +1,136 @@
+#!/usr/bin/env node
+// Verificação em navegador (ferramenta de desenvolvimento; NÃO faz parte de `npm test`).
+// Sobe um servidor estático do repositório, abre tests/browser/script-exec.html num Chrome headless
+// (Chrome DevTools Protocol, sem dependências) e imprime PASS/FAIL/SKIP de cada teste.
+// Uso: node scripts/check-script-studio-browser.mjs   (CHROME=/caminho/do/chrome para escolher o binário)
+import http from 'node:http';
+import net from 'node:net';
+import { spawn } from 'node:child_process';
+import { readFile, mkdtemp, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve, extname, normalize, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml' };
+const exists = async (p) => { try { return (await stat(p)).isFile(); } catch { return false; } };
+
+// ---- servidor estático (127.0.0.1) com sobreposição de teste do tradutor ----
+// translate.js servido = adaptador que repassa fontes "//js:<módulo>" (módulos gerados à mão) e
+// delega o resto ao tradutor real (servido como translate.real.js). Se o tradutor/suporte reais
+// ainda não existem, serve stubs vazios. Nada é gravado no repositório.
+const T = '/assets/js/script/translate/';
+const realTranslate = resolve(root, 'assets/js/script/translate/translate.js');
+const realSupport = resolve(root, 'assets/js/script/translate/support.js');
+const haveReal = (await exists(realTranslate)) && (await exists(realSupport));
+const OVERLAY = {
+  [`${T}translate.js`]: `import * as real from './translate.real.js';
+export function translate(source, options) {
+  if (String(source).startsWith('//js:')) return { ok: true, code: String(source).slice(5) };
+  const fn = real.translate || real.default;
+  if (typeof fn !== 'function') return { ok: false, errors: [{ code: 'internalError', params: { detail: 'tradutor real indisponível' }, message: 'tradutor real indisponível', loc: { line: 1 } }] };
+  return fn(source, options);
+}
+`,
+};
+if (!haveReal) {
+  OVERLAY[`${T}translate.real.js`] = 'export {};\n';
+  OVERLAY[`${T}support.js`] = 'export function atLine(e, ln, fn) { if (e && typeof e === "object" && e.line === undefined) { e.line = ln; e.func = fn; } return e; }\n';
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    let body;
+    if (OVERLAY[path] !== undefined) body = Buffer.from(OVERLAY[path]);
+    else if (path === `${T}translate.real.js` && haveReal) body = await readFile(realTranslate);
+    else {
+      const file = normalize(join(root, path === '/' ? 'index.html' : path));
+      if (!file.startsWith(root.endsWith(sep) ? root : root + sep) || !(await exists(file))) { res.writeHead(404).end('not found'); return; }
+      body = await readFile(file);
+      if (!MIME[extname(file)]) { res.writeHead(200, { 'content-type': 'application/octet-stream' }).end(body); return; }
+      res.writeHead(200, { 'content-type': MIME[extname(file)], 'cache-control': 'no-store' }).end(body);
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' }).end(body);
+  } catch (e) { res.writeHead(500).end(String(e)); }
+});
+const listen = (srv) => new Promise((ok) => srv.listen(0, '127.0.0.1', () => ok(srv.address().port)));
+const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+const port = await listen(server);
+
+// ---- Chrome ----
+const userDir = await mkdtemp(join(tmpdir(), 'eevl-chrome-'));
+const debugPort = await freePort();
+const chrome = spawn(process.env.CHROME || '/usr/bin/google-chrome', [
+  '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-extensions', '--no-first-run', '--disable-dev-shm-usage',
+  `--remote-debugging-port=${debugPort}`, `--user-data-dir=${userDir}`, 'about:blank',
+], { stdio: ['ignore', 'ignore', 'pipe'] });
+let chromeErr = '';
+chrome.stderr.on('data', (d) => { chromeErr += d; });
+
+async function cleanup() {
+  try { chrome.kill('SIGKILL'); } catch { /* ignora */ }
+  server.close();
+  await rm(userDir, { recursive: true, force: true }).catch(() => {});
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function getJson(url) { const r = await fetch(url); return r.json(); }
+
+let exitCode = 1;
+try {
+  let targets = null;
+  for (let i = 0; i < 100 && !targets; i++) {
+    try { targets = await getJson(`http://127.0.0.1:${debugPort}/json/list`); } catch { await sleep(100); }
+  }
+  if (!targets) throw new Error(`Chrome não respondeu no DevTools: ${chromeErr.slice(0, 500)}`);
+  const page = targets.find((t) => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((ok, bad) => { ws.onopen = ok; ws.onerror = () => bad(new Error('falha ao conectar ao DevTools')); });
+  let nextId = 1;
+  const pending = new Map();
+  const events = [];
+  ws.onmessage = (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.id && pending.has(m.id)) { const { ok, bad } = pending.get(m.id); pending.delete(m.id); m.error ? bad(new Error(m.error.message)) : ok(m.result); } else if (m.method) events.push(m);
+  };
+  const cdp = (method, params = {}) => new Promise((ok, bad) => { const id = nextId++; pending.set(id, { ok, bad }); ws.send(JSON.stringify({ id, method, params })); });
+
+  await cdp('Runtime.enable');
+  await cdp('Log.enable');
+  await cdp('Page.enable');
+  const url = `http://127.0.0.1:${port}/tests/browser/script-exec.html?real=${haveReal ? 1 : 0}`;
+  console.log(`Chrome ${(await getJson(`http://127.0.0.1:${debugPort}/json/version`)).Browser} | ${url}`);
+  console.log(haveReal ? 'Tradutor real: presente' : 'Tradutor real: AUSENTE (testes com scripts reais ficam SKIP; stubs servidos pelo verificador)');
+  await cdp('Page.navigate', { url });
+
+  let state = null;
+  const t0 = Date.now();
+  while (Date.now() - t0 < 120000) {
+    await sleep(400);
+    const r = await cdp('Runtime.evaluate', { expression: 'JSON.stringify(window.__scriptExec || null)', returnByValue: true });
+    state = r.result.value ? JSON.parse(r.result.value) : null;
+    if (state && state.done) break;
+  }
+  const extra = events.filter((e) => e.method === 'Runtime.exceptionThrown' || (e.method === 'Log.entryAdded' && e.params.entry.level === 'error' && !/favicon/.test(e.params.entry.url || '')));
+  if (!state || !state.done) {
+    console.log('FAIL  a página não terminou (tempo esgotado)');
+    console.log(JSON.stringify(state && state.results, null, 1));
+  } else {
+    for (const r of state.results) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
+    const fails = state.results.filter((r) => r.status === 'FAIL').length;
+    const skips = state.results.filter((r) => r.status === 'SKIP').length;
+    console.log(`\n${state.results.length - fails - skips} PASS, ${fails} FAIL, ${skips} SKIP`);
+    exitCode = fails ? 1 : 0;
+  }
+  if (extra.length) {
+    console.log('\nEventos de erro do navegador:');
+    for (const e of extra) console.log(' -', e.method === 'Runtime.exceptionThrown' ? JSON.stringify(e.params.exceptionDetails.exception?.description || e.params.exceptionDetails.text) : `${e.params.entry.text} ${e.params.entry.url || ''}`);
+  }
+  ws.close();
+} catch (e) {
+  console.log(`FAIL  ${e.message}`);
+} finally {
+  await cleanup();
+}
+process.exit(exitCode);

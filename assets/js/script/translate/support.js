@@ -1,0 +1,348 @@
+// Auxiliares de execução do código gerado pelo tradutor (fase 3, modo de depuração).
+// O Worker monta `rt = {...runtime.js, ...support.js}`: tudo que este módulo exporta é alcançado
+// pelo código gerado como `rt.<nome>`. Por isso os nomes não podem colidir com os do runtime
+// (o teste tests/script-translate.test.mjs verifica). Módulo ESM puro, sem DOM.
+// Referência: docs/SCRIPT-STUDIO.md seções 5, 6, 8, 9 e docs/SCRIPT-RUNTIME.md.
+//
+// Erros novos (mensagens pt-BR na tabela SUPPORT_MESSAGES_PT; só `code` e `params` são estáveis):
+//   execução: internalError, recursionTooDeep, noValueReturned, outputNotAssigned, outputsMissing,
+//             scalarLogicalRequired, switchSubject, fieldAccess, fieldNotFound, argClass, argSize,
+//             argValidator;
+//   compilação (usados por resolve.js): structAssignNotSupported, nestedIndexAssign, breakOutsideLoop,
+//             endInFunctionCall, endOutsideIndex, duplicateFunction, duplicateParam, varargUnsupported,
+//             argumentsUnsupported, argumentsUnknownName, namedArgNotSupported, handleQualified,
+//             declAfterUse, nameCollision, unsupportedMode, generatedCodeRejected.
+// Os erros já existentes do runtime (undefinedFunction, tooManyInputs, tooManyOutputs) são reaproveitados.
+
+import { ScriptError } from '../runtime/errors.js';
+import { formatMessage as syntaxMessage } from '../errors.js';
+import {
+  truthy, isMatrix, classOf, describe, sizeOf, makeMatrix, canon, toMatrix, complexScalar,
+} from '../runtime/value.js';
+import { subsref, } from '../runtime/indexing.js';
+import { checkAssign } from '../runtime/decl.js';
+import { callFunction } from '../runtime/registry.js';
+import { formatValue } from '../runtime/format.js';
+
+const q = (s) => `'${s}'`;
+
+export const SUPPORT_MESSAGES_PT = {
+  // Execução
+  internalError: (p) => `Erro interno do Script Studio: ${p.detail}`,
+  recursionTooDeep: () => 'Recursão profunda demais: o limite de chamadas aninhadas foi excedido.',
+  noValueReturned: (p) => `${q(p.name)} não devolve valor, mas o resultado foi usado numa expressão.`,
+  outputNotAssigned: (p) => `A saída ${q(p.output)} da função ${q(p.name)} não foi atribuída antes do fim da função.`,
+  outputsMissing: (p) => `A atribuição múltipla precisa de pelo menos ${p.index} valor(es), mas a expressão devolveu ${p.got}.`,
+  scalarLogicalRequired: (p) => `Os operandos de ${q(p.op)} devem ser escalares lógicos. Para arranjos, use '${p.op === '&&' ? '&' : '|'}' ou all(...)/any(...).`,
+  switchSubject: () => "A expressão do 'switch' deve ser um escalar ou um texto.",
+  fieldAccess: (p) => `Não é possível acessar o campo ${q(p.name)} de ${p.type}: só objetos 'sys' têm campos nesta versão.`,
+  fieldNotFound: (p) => `O objeto 'sys' não tem o campo ${q(p.name)}.`,
+  argClass: (p) => `${q(p.func)}: o argumento ${q(p.name)} deve ser da classe ${p.expected}, mas é ${p.got}.`,
+  argSize: (p) => `${q(p.func)}: o argumento ${q(p.name)} deve ter tamanho ${p.expected}, mas tem ${p.r}×${p.c}.`,
+  argValidator: (p) => `${q(p.func)}: o argumento ${q(p.name)} não satisfaz ${p.validator}.`,
+  // Compilação
+  structAssignNotSupported: (p) => `Atribuição a campo ('${p.name}.campo = ...') não é suportada nesta versão: registros (struct) estão fora da v1.`,
+  nestedIndexAssign: () => 'Atribuição indexada aninhada, como a(1)(2) = x, não é suportada; use uma variável intermediária.',
+  breakOutsideLoop: (p) => `'${p.word}' só pode ser usado dentro de um laço for ou while.`,
+  endInFunctionCall: (p) => `'end' só vale dentro do índice de uma variável; aqui ${q(p.name)} é uma função.`,
+  endOutsideIndex: () => "'end' só pode aparecer dentro de um índice, por exemplo A(end).",
+  duplicateFunction: (p) => `A função local ${q(p.name)} está definida mais de uma vez (primeira na linha ${p.line}).`,
+  duplicateParam: (p) => `O nome ${q(p.name)} aparece mais de uma vez nos parâmetros da função ${q(p.func)}.`,
+  varargUnsupported: (p) => `${q(p.name)} (varargin/varargout) não é suportado nesta versão; declare os parâmetros explicitamente.`,
+  argumentsUnsupported: (p) => `Bloco 'arguments': ${p.what} não é suportado nesta versão.`,
+  argumentsUnknownName: (p) => `Bloco 'arguments': ${q(p.name)} não é parâmetro da função ${q(p.func)}.`,
+  namedArgNotSupported: (p) => `Argumento nomeado (${p.name}=...) não é suportado nesta versão; passe os valores por posição.`,
+  handleQualified: (p) => `Handle para nome qualificado (@${p.name}) não é suportado nesta versão.`,
+  declAfterUse: (p) => `A variável ${q(p.name)} é declarada depois de já ter sido atribuída; declare antes do primeiro uso.`,
+  nameCollision: (p) => `Os nomes ${q(p.a)} e ${q(p.b)} geram o mesmo identificador interno; renomeie um deles.`,
+  unsupportedMode: (p) => `Modo de tradução ${q(p.mode)} não é suportado por este tradutor (só 'debug').`,
+  generatedCodeRejected: (p) => `O código gerado foi rejeitado pelo validador de segurança: ${p.detail}`,
+};
+
+/** Cria um ScriptError com a mensagem desta tabela (o ScriptError só conhece os códigos do runtime). */
+export function makeScriptError(code, params = {}) {
+  const e = new ScriptError(code, params);
+  const fn = SUPPORT_MESSAGES_PT[code];
+  if (fn) e.message = fn(params);
+  return e;
+}
+
+const fail = (code, params) => { throw makeScriptError(code, params); };
+
+/** Erro de compilação no formato dos erros de sintaxe: {code, params, loc, message}. */
+export function makeCompileError(code, params, loc) {
+  const p = params || {};
+  const fn = SUPPORT_MESSAGES_PT[code];
+  return { code, params: p, loc: loc || null, message: fn ? fn(p) : syntaxMessage(code, p) };
+}
+
+// ---- linhas de erro --------------------------------------------------------------------------------
+
+/**
+ * Anexa {line, func} a um ScriptError que ainda não tem linha (o quadro mais interno vence) e converte
+ * erros inesperados do JavaScript em ScriptError `internalError` (ou `recursionTooDeep`).
+ * Devolve o erro, para `throw rt.atLine(e, ln, "f")`.
+ */
+export function atLine(e, line, func) {
+  let err = e;
+  if (!(e instanceof ScriptError)) {
+    const detail = e && e.message !== undefined ? String(e.message) : String(e);
+    const deep = e instanceof RangeError && /call stack/i.test(detail);
+    err = makeScriptError(deep ? 'recursionTooDeep' : 'internalError', { detail });
+    if (e && e.stack) err.cause = e;
+  }
+  if (err.line === undefined) {
+    err.line = line;
+    err.func = func === undefined ? null : func;
+  }
+  return err;
+}
+
+export function undefinedName(name) {
+  throw makeScriptError('undefinedFunction', { name });
+}
+
+// ---- pequenos auxiliares de expressão --------------------------------------------------------------
+
+/** Tamanho de um array (o código gerado não acessa `.length`). */
+export const len = (a) => a.length;
+
+/** Primeira saída de uma chamada usada como valor; chamada sem saída é erro. */
+export function one(outs, name) {
+  if (outs.length === 0) fail('noValueReturned', { name: name === undefined ? '?' : name });
+  return outs[0];
+}
+
+/** Verificação de uma atribuição a variável declarada que pode não ter registro (declaração não alcançada). */
+export function declCheck(decl, value) {
+  return decl === undefined ? value : checkAssign(decl, value);
+}
+
+/** Exibição implícita dentro de funções: só no console, nunca no workspace (seção 9, item 4). */
+export function displayLocal(io, name, value) {
+  io.write(formatValue(value, { name, format: io.format, lang: io.lang }));
+}
+
+/** `&&` e `||`: operando escalar (lógico, número, texto de 1 caractere); senão erro. Devolve boolean do JS. */
+export function shortCircuit(v, op) {
+  if (typeof v === 'boolean') return v;
+  if (typeof v === 'number') return truthy(v);
+  if (typeof v === 'string' && v.length === 1) return truthy(v);
+  if (isMatrix(v) && v.rows === 1 && v.cols === 1) return truthy(v);
+  return fail('scalarLogicalRequired', { op });
+}
+
+// ---- for ------------------------------------------------------------------------------------------------
+
+/**
+ * Valores da variável de um `for` (seção 6): o número de iterações fica fixo ao começar; uma matriz
+ * percorre as COLUNAS; escalar (ou outro valor) uma vez; vazio nunca. Atribuir à variável do laço
+ * dentro do corpo não afeta as iterações seguintes (cada valor vem daqui).
+ */
+export function* forValues(v) {
+  if (typeof v === 'string') {
+    const n = v.length;
+    for (let i = 0; i < n; i++) yield v[i];
+    return;
+  }
+  if (!isMatrix(v)) { yield v; return; }
+  const { rows, cols, re, im, logical } = v;
+  if (rows === 0 || cols === 0) return;
+  if (rows === 1) {
+    for (let j = 0; j < cols; j++) {
+      if (im) yield complexScalar(re[j], im[j]);
+      else yield logical ? re[j] !== 0 : re[j];
+    }
+    return;
+  }
+  for (let j = 0; j < cols; j++) {
+    const col = makeMatrix(rows, 1, re.slice(j * rows, (j + 1) * rows), im ? im.slice(j * rows, (j + 1) * rows) : null, logical);
+    yield canon(col);
+  }
+}
+
+// ---- switch ---------------------------------------------------------------------------------------------
+
+function sameScalar(a, b) {
+  const sa = typeof a === 'string';
+  const sb = typeof b === 'string';
+  if (sa || sb) return sa && sb && a === b;
+  if (!(typeof a === 'number' || typeof a === 'boolean' || isMatrix(a))) return false;
+  if (!(typeof b === 'number' || typeof b === 'boolean' || isMatrix(b))) return false;
+  const ma = toMatrix(a);
+  const mb = toMatrix(b);
+  if (ma.rows * ma.cols !== 1 || mb.rows * mb.cols !== 1) return false;
+  const ai = ma.im ? ma.im[0] : 0;
+  const bi = mb.im ? mb.im[0] : 0;
+  return ma.re[0] === mb.re[0] && ai === bi;
+}
+
+/** Verifica o assunto do `switch` (na linha do `switch`) e o devolve. */
+export function checkSwitch(subject) {
+  const sub = typeof subject === 'string' || typeof subject === 'number' || typeof subject === 'boolean'
+    || (isMatrix(subject) && subject.rows * subject.cols === 1);
+  if (!sub) fail('switchSubject');
+  return subject;
+}
+
+/**
+ * `switch`: o assunto deve ser escalar ou texto. `candidates` é o array de valores do `case`
+ * (`case {a, b}` tem vários: basta um igual). Número: igualdade numérica; texto: igualdade de texto;
+ * texto nunca é igual a número.
+ */
+export function switchMatch(subject, candidates) {
+  for (const c of candidates) if (sameScalar(subject, c)) return true;
+  return false;
+}
+
+// ---- valores de função --------------------------------------------------------------------------------
+
+const isFunctionValue = (v) => v !== null && typeof v === 'object' && v.type === 'function';
+
+/** Handle de função local do usuário (`@nome`); `gen` é o gerador uf_<nome>(rt, io, nargout, args). */
+export function userHandle(rt, name, gen) {
+  return Object.freeze({
+    type: 'function', kind: 'handle', name, text: `@${name}`, nargin: -1,
+    * call(args, nargout, io) { return yield* gen(rt, io, nargout, args); },
+  });
+}
+
+/** Handle de função do registro (`@sin`). */
+export function registryHandle(name) {
+  return Object.freeze({
+    type: 'function', kind: 'handle', name, text: `@${name}`, nargin: -1,
+    * call(args, nargout, io) { return callFunction(name, args, nargout, io); },
+  });
+}
+
+/**
+ * Função anônima: `gen(args, nargout, io)` é o gerador do corpo (devolve o array de saídas). As
+ * variáveis usadas foram capturadas POR VALOR na criação (pelo código gerado, como parâmetros de uma
+ * função de fechamento). `text` é o trecho original, para exibição.
+ */
+export function makeAnon(text, nparams, gen) {
+  return Object.freeze({
+    type: 'function', kind: 'anonymous', name: null, text, nargin: nparams,
+    * call(args, nargout, io) {
+      if (args.length > nparams) fail('tooManyInputs', { name: text, max: nparams });
+      return yield* gen(args, nargout, io);
+    },
+  });
+}
+
+/**
+ * Índice ou chamada: valor de função é chamado; qualquer outro valor é indexado. Devolve SEMPRE um
+ * array de saídas (a indexação devolve um elemento).
+ */
+export function* indexOrCall(value, args, nargout, io) {
+  if (isFunctionValue(value)) return yield* value.call(args, nargout, io);
+  return [subsref(value, args)];
+}
+
+/**
+ * Chama um valor de função de forma síncrona, para funções do registro que recebem handles
+ * (fzero, ode...). Consome o gerador até o fim, ignorando os pontos de pausa. Devolve o array de saídas.
+ */
+export function callValueSync(fn, args, nargout, io) {
+  if (!isFunctionValue(fn)) fail('badArgument', { name: 'função', detail: 'o argumento não é uma função.' });
+  const it = fn.call(args, nargout, io);
+  let r = it.next();
+  while (!r.done) r = it.next();
+  return r.value;
+}
+
+/** Campo de um valor (`x.nome`): só objetos `sys` têm campos na v1 (seção 7.2). */
+export function getField(value, name) {
+  if (value !== null && typeof value === 'object' && value.type === 'sys') {
+    if (typeof value.getField === 'function') return value.getField(name);
+    const f = value.fields;
+    if (f && Object.prototype.hasOwnProperty.call(f, name)) return f[name];
+    return fail('fieldNotFound', { name });
+  }
+  return fail('fieldAccess', { name, type: describe(value) });
+}
+
+// ---- funções do usuário --------------------------------------------------------------------------------
+
+/** nargin/nargout na entrada de uma função do usuário (fora do try: o erro vale para a linha da chamada). */
+export function checkCall(name, args, nargout, maxIn, maxOut) {
+  if (args.length > maxIn) fail('tooManyInputs', { name, max: maxIn });
+  if (nargout > maxOut) fail('tooManyOutputs', { name, max: maxOut });
+}
+
+/**
+ * Saídas de uma função do usuário. Com nargout >= 1 todas as saídas pedidas devem estar atribuídas;
+ * com nargout = 0 devolve a primeira se existir, senão nenhuma.
+ */
+export function outputs(name, nargout, values, names) {
+  if (nargout <= 0) return values.length > 0 && values[0] !== undefined ? [values[0]] : [];
+  const out = [];
+  for (let i = 0; i < nargout; i++) {
+    if (values[i] === undefined) fail('outputNotAssigned', { name, output: names[i] });
+    out.push(values[i]);
+  }
+  return out;
+}
+
+/** Atribuição múltipla: garante que a chamada devolveu os valores necessários (`need` = último alvo usado). */
+export function takeOutputs(outs, need) {
+  if (outs.length < need) fail('outputsMissing', { index: need, got: outs.length });
+  return outs;
+}
+
+// ---- bloco arguments --------------------------------------------------------------------------------------
+
+const toRealArrays = (v) => {
+  if (typeof v === 'number' || typeof v === 'boolean' || isMatrix(v)) return toMatrix(v);
+  return null;
+};
+
+function everyElement(m, test) {
+  const n = m.rows * m.cols;
+  for (let k = 0; k < n; k++) if (!test(m.re[k], m.im ? m.im[k] : 0)) return false;
+  return true;
+}
+
+const VALIDATORS = {
+  mustBeReal: (v) => classOf(v) !== 'double' && classOf(v) !== 'logical' ? false : !(isMatrix(v) && v.im),
+  mustBeNumeric: (v) => classOf(v) === 'double',
+  mustBeFinite: (v, m) => !!m && everyElement(m, (re, im) => Number.isFinite(re) && Number.isFinite(im)),
+  mustBeInteger: (v, m) => !!m && !m.im && everyElement(m, (re) => Number.isInteger(re)),
+  mustBePositive: (v, m) => !!m && !m.im && everyElement(m, (re) => re > 0),
+  mustBeNonnegative: (v, m) => !!m && !m.im && everyElement(m, (re) => re >= 0),
+  mustBeNegative: (v, m) => !!m && !m.im && everyElement(m, (re) => re < 0),
+  mustBeNonpositive: (v, m) => !!m && !m.im && everyElement(m, (re) => re <= 0),
+  mustBeNonzero: (v, m) => !!m && everyElement(m, (re, im) => re !== 0 || im !== 0),
+  mustBeNonempty: (v) => { const [r, c] = sizeOf(v); return r * c > 0; },
+};
+
+/** Nomes de validadores aceitos (resolve.js usa para dar erro de compilação nos demais). */
+export const SUPPORTED_VALIDATORS = Object.freeze(Object.keys(VALIDATORS));
+export const SUPPORTED_ARGUMENT_CLASSES = Object.freeze(['double', 'logical', 'char', 'sys', 'function_handle']);
+
+const CLASS_OF = { function_handle: 'function' };
+
+/**
+ * Verifica um argumento de função contra o bloco `arguments`: tamanho (`dims`: [linhas|null, colunas|null]),
+ * classe (`double`, `logical`, `char`, `sys`, `function_handle`; sem conversão) e validadores, nesta ordem.
+ * Devolve o próprio valor.
+ */
+export function argCheck(func, name, value, dims, cls, validators) {
+  if (dims) {
+    const [r, c] = sizeOf(value);
+    if ((dims[0] !== null && dims[0] !== r) || (dims[1] !== null && dims[1] !== c)) {
+      fail('argSize', { func, name, expected: `${dims[0] === null ? ':' : dims[0]}×${dims[1] === null ? ':' : dims[1]}`, r, c });
+    }
+  }
+  if (cls) {
+    const want = CLASS_OF[cls] || cls;
+    if (classOf(value) !== want) fail('argClass', { func, name, expected: cls, got: describe(value) });
+  }
+  if (validators) {
+    const m = toRealArrays(value);
+    for (const vname of validators) {
+      if (!VALIDATORS[vname](value, m)) fail('argValidator', { func, name, validator: vname });
+    }
+  }
+  return value;
+}

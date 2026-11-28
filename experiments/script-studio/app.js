@@ -1,0 +1,793 @@
+// EEVL Script Studio · fase 3: interface mínima (console, workspace, editor simples).
+// Página experimental; o editor completo (CodeMirror 6) é a fase 7. Sem scripts nem estilos inline (CSP).
+import { createSession } from '../../assets/js/script/exec/host.js';
+import { tokenize } from '../../assets/js/script/lexer.js';
+import { formatDisp } from '../../assets/js/script/runtime/format.js';
+
+const LANGS = ['pt-BR', 'en', 'es'];
+const MAX_CONSOLE_LINES = 10000;
+const $ = (id) => document.getElementById(id);
+
+// ---- Idioma e tema -----------------------------------------------------------------
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* sem persistência */ } },
+};
+function pickLanguage() {
+  const saved = store.get('eevl-language');
+  if (LANGS.includes(saved)) return saved;
+  const nav = (navigator.language || 'en').toLowerCase();
+  return nav.startsWith('pt') ? 'pt-BR' : nav.startsWith('es') ? 'es' : 'en';
+}
+function applyTheme() {
+  const saved = store.get('eevl-theme');
+  const dark = saved === 'dark' || (saved !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+}
+applyTheme();
+
+let dict = {};
+let lang = pickLanguage();
+let locales = {};
+// Texto traduzido com {parâmetros}; chave ausente cai para en e depois para a própria chave.
+function tr(key, params = {}) {
+  const raw = dict[key] ?? locales.en?.[key] ?? key;
+  return raw.replace(/\{(\w+)\}/g, (m, p) => (p in params ? String(params[p]) : m));
+}
+
+// ---- Letras gregas (seção 8: sem as maiúsculas iguais às latinas nem o ómicron) --------
+// [nome LaTeX, apelido em português (ASCII), minúscula, maiúscula]
+const GREEK = [
+  ['alpha', 'alfa', 'α'], ['beta', 'beta', 'β'], ['gamma', 'gama', 'γ', 'Γ'], ['delta', 'delta', 'δ', 'Δ'],
+  ['epsilon', 'epsilon', 'ε'], ['zeta', 'zeta', 'ζ'], ['eta', 'eta', 'η'], ['theta', 'teta', 'θ', 'Θ'],
+  ['iota', 'iota', 'ι'], ['kappa', 'capa', 'κ'], ['lambda', 'lambda', 'λ', 'Λ'], ['mu', 'mi', 'μ'],
+  ['nu', 'ni', 'ν'], ['xi', 'csi', 'ξ', 'Ξ'], ['pi', 'pi', 'π', 'Π'], ['rho', 'ro', 'ρ'],
+  ['sigma', 'sigma', 'σ', 'Σ'], ['tau', 'tau', 'τ'], ['upsilon', 'ipsilon', 'υ'], ['phi', 'fi', 'φ', 'Φ'],
+  ['chi', 'qui', 'χ'], ['psi', 'psi', 'ψ', 'Ψ'], ['omega', 'omega', 'ω', 'Ω'],
+];
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+const GREEK_ENTRIES = [];
+for (const [latex, pt, lower, upper] of GREEK) {
+  GREEK_ENTRIES.push({ ch: lower, key: latex, names: [latex, pt], upper: false });
+}
+for (const [latex, pt, , upper] of GREEK) {
+  if (upper) GREEK_ENTRIES.push({ ch: upper, key: latex, names: [cap(latex), cap(pt)], upper: true });
+}
+const isConstant = (ch) => ch === 'π';
+
+// ---- Referências do DOM ------------------------------------------------------------
+const editor = $('editor');
+const gutter = $('gutter');
+const consoleEl = $('console');
+const cmd = $('cmd');
+const layout = $('layout');
+const runBtn = $('run');
+const stopBtn = $('stop');
+const fastBtn = $('fast-run');
+const formatSel = $('format');
+
+// ---- Tradução da página ------------------------------------------------------------
+function applyLanguage() {
+  document.documentElement.lang = lang;
+  document.title = tr('pageTitle');
+  for (const el of document.querySelectorAll('[data-m]')) el.textContent = tr(el.dataset.m);
+  for (const el of document.querySelectorAll('[data-m-aria]')) el.setAttribute('aria-label', tr(el.dataset.mAria));
+  for (const el of document.querySelectorAll('[data-m-placeholder]')) el.setAttribute('placeholder', tr(el.dataset.mPlaceholder));
+  for (const el of document.querySelectorAll('[data-m-tip]')) el.dataset.tip = tr(el.dataset.mTip);
+  for (const b of document.querySelectorAll('.s-greek-btn')) b.setAttribute('aria-label', tr('greekButton'));
+  $('language').value = lang;
+  buildPalette();
+  renderStatus();
+  renderWorkspace();
+}
+
+// ---- Tooltip (hover, foco e toque longo) -------------------------------------------
+const tooltip = $('tooltip');
+let tipTarget = null;
+function showTip(el) {
+  const text = el.dataset.tip;
+  if (!text) return;
+  tipTarget = el;
+  tooltip.textContent = text;
+  tooltip.hidden = false;
+  const r = el.getBoundingClientRect();
+  const tw = tooltip.offsetWidth;
+  const th = tooltip.offsetHeight;
+  let left = r.left + r.width / 2 - tw / 2;
+  left = Math.max(4, Math.min(left, document.documentElement.clientWidth - tw - 4));
+  let top = r.top - th - 6;
+  if (top < 4) top = r.bottom + 6;
+  tooltip.style.left = `${left}px`;
+  tooltip.style.top = `${top}px`;
+}
+function hideTip() { tooltip.hidden = true; tipTarget = null; }
+let longPressTimer = 0;
+let longPressShown = false;
+document.addEventListener('mouseover', (e) => { const el = e.target.closest?.('[data-tip]'); if (el) showTip(el); });
+document.addEventListener('mouseout', (e) => { if (e.target.closest?.('[data-tip]')) hideTip(); });
+document.addEventListener('focusin', (e) => { const el = e.target.closest?.('[data-tip]'); if (el) showTip(el); });
+document.addEventListener('focusout', hideTip);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !tooltip.hidden) hideTip(); }, true);
+document.addEventListener('touchstart', (e) => {
+  const el = e.target.closest?.('[data-tip]');
+  longPressShown = false;
+  if (!el) return;
+  clearTimeout(longPressTimer);
+  longPressTimer = setTimeout(() => { longPressShown = true; showTip(el); }, 450);
+}, { passive: true });
+for (const ev of ['touchend', 'touchcancel', 'touchmove']) {
+  document.addEventListener(ev, () => {
+    clearTimeout(longPressTimer);
+    if (longPressShown) setTimeout(hideTip, 1800);
+  }, { passive: true });
+}
+// O toque longo mostra a dica e não deve inserir a letra.
+document.addEventListener('click', (e) => {
+  if (longPressShown) { e.preventDefault(); e.stopPropagation(); longPressShown = false; }
+}, true);
+
+// ---- Editor: gutter, cursor, Tab ---------------------------------------------------
+let lineCount = 0;
+let currentLine = 0;
+let errorLine = 0;
+function rebuildGutter() {
+  const n = editor.value.split('\n').length;
+  if (n === lineCount) return;
+  lineCount = n;
+  const frag = document.createDocumentFragment();
+  for (let i = 1; i <= n; i++) {
+    const d = document.createElement('div');
+    d.className = 's-ln';
+    d.textContent = String(i);
+    frag.appendChild(d);
+  }
+  gutter.replaceChildren(frag);
+  markLines();
+}
+function markLines() {
+  for (const el of gutter.querySelectorAll('.cur, .err')) el.classList.remove('cur', 'err');
+  const cur = gutter.children[currentLine - 1];
+  if (cur) cur.classList.add('cur');
+  const err = gutter.children[errorLine - 1];
+  if (err) err.classList.add('err');
+}
+function syncScroll() { gutter.scrollTop = editor.scrollTop; }
+editor.addEventListener('scroll', syncScroll);
+editor.addEventListener('input', () => { rebuildGutter(); syncScroll(); });
+
+function lineHeightPx() { return parseFloat(getComputedStyle(editor).lineHeight) || 20; }
+function revealLine(n) {
+  const lh = lineHeightPx();
+  const top = (n - 1) * lh;
+  if (top < editor.scrollTop) editor.scrollTop = top;
+  else if (top + lh > editor.scrollTop + editor.clientHeight) editor.scrollTop = top + lh - editor.clientHeight + 8;
+  syncScroll();
+}
+
+function cursorInfo() {
+  const before = editor.value.slice(0, editor.selectionStart);
+  const line = before.split('\n').length;
+  return { line, col: before.length - before.lastIndexOf('\n') };
+}
+function updateCursor() { $('st-cursor').textContent = tr('statusCursor', cursorInfo()); }
+document.addEventListener('selectionchange', () => { if (document.activeElement === editor) updateCursor(); });
+
+// Insere texto no ponto de seleção preservando o desfazer nativo quando possível.
+function insertAt(el, text, from = el.selectionStart, to = el.selectionEnd) {
+  el.focus();
+  el.setSelectionRange(from, to);
+  let ok = false;
+  try { ok = document.execCommand('insertText', false, text); } catch { ok = false; }
+  if (!ok || el.value.slice(from, from + text.length) !== text) {
+    el.setRangeText(text, from, to, 'end');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+}
+
+let tabEscape = false; // Esc seguido de Tab move o foco (saída da armadilha de teclado)
+editor.addEventListener('keydown', (e) => {
+  if (handleSuggestKey(e, editor)) return;
+  if (e.key === 'Escape') { tabEscape = true; return; }
+  if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    if (tabEscape) { tabEscape = false; return; }
+    e.preventDefault();
+    insertAt(editor, '    ');
+    return;
+  }
+  tabEscape = false;
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); startRun('script'); }
+});
+editor.addEventListener('blur', () => { tabEscape = false; });
+
+// ---- Sugestão de letras gregas (\nome + Tab) ---------------------------------------
+const suggestEl = $('suggest');
+let sug = null; // {el, start, items, active}
+let dismissedStart = -1;
+
+// Está o ponto `col` da linha dentro de texto (aspas) ou comentário? Usa o lexer do Studio.
+function inStringOrComment(lineText, col) {
+  const prefix = lineText.slice(0, col);
+  let result;
+  try { result = tokenize(prefix); } catch { return false; }
+  const strs = result.tokens.filter((t) => t.type === 'str');
+  const open = result.errors.some((er) => er.code === 'unterminatedString');
+  if (open && strs.some((t) => t.end >= prefix.length)) return true;
+  for (let i = prefix.indexOf('%'); i >= 0; i = prefix.indexOf('%', i + 1)) {
+    if (!strs.some((t) => t.start < i && i < t.end)) return true;
+  }
+  return false;
+}
+
+function matchGreek(q) {
+  const upperQuery = q[0] >= 'A' && q[0] <= 'Z';
+  const low = q.toLowerCase();
+  const items = [];
+  for (const g of GREEK_ENTRIES) {
+    if (upperQuery && !g.upper) continue;
+    const name = g.names.find((n) => n.toLowerCase().startsWith(low));
+    if (name) items.push({ ch: g.ch, cmd: `\\${name}`, key: g.key });
+  }
+  return items.slice(0, 8);
+}
+
+function updateSuggest(el) {
+  const caret = el.selectionStart;
+  if (el.selectionEnd !== caret) return closeSuggest();
+  const text = el.value;
+  const lineStart = text.lastIndexOf('\n', caret - 1) + 1;
+  const lineText = text.slice(lineStart, caret);
+  const m = /\\([A-Za-z]+)$/.exec(lineText);
+  if (!m) return closeSuggest();
+  const start = caret - m[0].length;
+  if (start === dismissedStart) return closeSuggest(false);
+  if (inStringOrComment(lineText.slice(0, m.index), m.index)) return closeSuggest();
+  const items = matchGreek(m[1]);
+  if (!items.length) return closeSuggest();
+  const prevActive = sug && sug.el === el && sug.start === start ? sug.active : 0;
+  sug = { el, start, items, active: Math.min(prevActive, items.length - 1) };
+  renderSuggest();
+  return undefined;
+}
+function renderSuggest() {
+  suggestEl.replaceChildren();
+  sug.items.forEach((it, i) => {
+    const li = document.createElement('li');
+    li.id = `sug-${i}`;
+    li.className = 's-sug-item';
+    li.setAttribute('role', 'option');
+    li.setAttribute('aria-selected', String(i === sug.active));
+    if (i === sug.active) li.classList.add('active');
+    const ch = document.createElement('span'); ch.className = 's-sug-ch'; ch.textContent = it.ch;
+    const c = document.createElement('code'); c.textContent = it.cmd;
+    const nm = document.createElement('span'); nm.className = 's-sug-name'; nm.textContent = tr(`greek_${it.key}`);
+    li.append(ch, c, nm);
+    if (i === sug.active) { const k = document.createElement('kbd'); k.textContent = 'Tab'; li.append(k); }
+    li.dataset.index = String(i);
+    suggestEl.appendChild(li);
+  });
+  suggestEl.hidden = false;
+  sug.el.setAttribute('aria-controls', 'suggest');
+  sug.el.setAttribute('aria-activedescendant', `sug-${sug.active}`);
+  positionSuggest();
+}
+function positionSuggest() {
+  const el = sug.el;
+  const r = el.getBoundingClientRect();
+  const cs = getComputedStyle(el);
+  const chw = charWidth(el);
+  const caret = sug.start;
+  const before = el.value.slice(0, caret);
+  const col = before.length - before.lastIndexOf('\n') - 1;
+  const padL = parseFloat(cs.paddingLeft) || 0;
+  let left = r.left + padL + col * chw - el.scrollLeft;
+  const sw = suggestEl.offsetWidth;
+  const sh = suggestEl.offsetHeight;
+  let top;
+  if (el === editor) {
+    const row = before.split('\n').length - 1;
+    const padT = parseFloat(cs.paddingTop) || 0;
+    top = r.top + padT + (row + 1) * lineHeightPx() - el.scrollTop + 2;
+    if (top + sh > window.innerHeight - 4) top = top - lineHeightPx() - sh - 4;
+  } else {
+    top = r.top - sh - 4;
+    if (top < 4) top = r.bottom + 4;
+  }
+  left = Math.max(4, Math.min(left, document.documentElement.clientWidth - sw - 4));
+  suggestEl.style.left = `${left}px`;
+  suggestEl.style.top = `${Math.max(4, top)}px`;
+}
+function closeSuggest(resetDismiss = true) {
+  if (resetDismiss) dismissedStart = -1;
+  if (sug) { sug.el.removeAttribute('aria-activedescendant'); sug.el.removeAttribute('aria-controls'); }
+  sug = null;
+  suggestEl.hidden = true;
+}
+function acceptSuggest() {
+  const { el, start, items, active } = sug;
+  const end = el.selectionStart;
+  const ch = items[active].ch;
+  closeSuggest();
+  insertAt(el, ch, start, end);
+}
+// Retorna true se a tecla foi consumida pela lista. Enter nunca aceita (A\b + Enter fica A\b).
+function handleSuggestKey(e, el) {
+  if (!sug || sug.el !== el) return false;
+  if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); acceptSuggest(); return true; }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const n = sug.items.length;
+    sug.active = (sug.active + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
+    renderSuggest();
+    return true;
+  }
+  if (e.key === 'Escape') { e.preventDefault(); dismissedStart = sug.start; closeSuggest(false); return true; }
+  if (e.key === 'Enter') { closeSuggest(); return false; }
+  return false;
+}
+suggestEl.addEventListener('mousedown', (e) => e.preventDefault());
+suggestEl.addEventListener('click', (e) => {
+  const li = e.target.closest('li');
+  if (!li || !sug) return;
+  sug.active = Number(li.dataset.index);
+  acceptSuggest();
+});
+let measureCache = new Map();
+function charWidth(el) {
+  const cs = getComputedStyle(el);
+  const key = `${cs.fontFamily}|${cs.fontSize}`;
+  if (!measureCache.has(key)) {
+    const s = document.createElement('span');
+    s.className = 's-measure';
+    s.textContent = 'M'.repeat(40);
+    el.parentElement.appendChild(s);
+    s.style.font = cs.font;
+    measureCache.set(key, s.getBoundingClientRect().width / 40);
+    s.remove();
+  }
+  return measureCache.get(key);
+}
+for (const el of [editor, cmd]) {
+  el.addEventListener('input', () => { dismissedStart = -1; updateSuggest(el); });
+  el.addEventListener('click', () => updateSuggest(el));
+  el.addEventListener('keyup', (e) => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) updateSuggest(el); });
+  el.addEventListener('blur', () => { if (sug && sug.el === el) closeSuggest(); });
+  el.addEventListener('scroll', () => { if (sug && sug.el === el) positionSuggest(); });
+}
+
+// ---- Paleta de letras gregas -------------------------------------------------------
+const palette = $('greek-palette');
+let palTarget = editor;
+let palButton = null;
+function buildPalette() {
+  const wasOpen = !palette.hidden;
+  for (const [rowId, upper] of [['pal-lower', false], ['pal-upper', true]]) {
+    const row = $(rowId);
+    row.replaceChildren();
+    for (const g of GREEK_ENTRIES.filter((x) => x.upper === upper)) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 's-letter';
+      if (isConstant(g.ch)) b.classList.add('const');
+      b.textContent = g.ch;
+      b.tabIndex = -1;
+      const name = tr(`greek_${g.key}`);
+      const label = tr(isConstant(g.ch) ? 'greekTipConst' : 'greekTip', { name: upper ? cap(name) : name, cmd: `\\${g.names[0]}` });
+      b.dataset.tip = label;
+      b.setAttribute('aria-label', label);
+      b.dataset.ch = g.ch;
+      row.appendChild(b);
+    }
+  }
+  const first = palette.querySelector('.s-letter');
+  if (first) first.tabIndex = 0;
+  if (wasOpen) palette.hidden = false;
+}
+const letters = () => [...palette.querySelectorAll('.s-letter')];
+function openPalette(btn, focusFirst) {
+  palButton = btn;
+  palTarget = btn.dataset.greekFor === 'cmd' ? cmd : editor;
+  palette.hidden = false;
+  btn.setAttribute('aria-expanded', 'true');
+  const r = btn.getBoundingClientRect();
+  const pw = palette.offsetWidth;
+  const ph = palette.offsetHeight;
+  let left = Math.min(r.left, document.documentElement.clientWidth - pw - 6);
+  let top = r.bottom + 4;
+  if (top + ph > window.innerHeight - 4) top = Math.max(4, r.top - ph - 4);
+  palette.style.left = `${Math.max(6, left)}px`;
+  palette.style.top = `${top}px`;
+  if (focusFirst) letters()[0]?.focus(); else palTarget.focus();
+}
+function closePalette(refocus) {
+  if (palette.hidden) return;
+  palette.hidden = true;
+  hideTip();
+  if (palButton) palButton.setAttribute('aria-expanded', 'false');
+  if (refocus) palTarget.focus();
+}
+for (const btn of document.querySelectorAll('.s-greek-btn')) {
+  btn.addEventListener('click', (e) => {
+    if (!palette.hidden && palButton === btn) closePalette(true);
+    else openPalette(btn, e.detail === 0);
+  });
+}
+palette.addEventListener('mousedown', (e) => { if (e.target.closest('.s-letter')) e.preventDefault(); });
+palette.addEventListener('click', (e) => {
+  const b = e.target.closest('.s-letter');
+  if (!b) return;
+  closeSuggest();
+  insertAt(palTarget, b.dataset.ch);
+  // O painel continua aberto para inserir várias letras seguidas.
+});
+palette.addEventListener('keydown', (e) => {
+  const all = letters();
+  const i = all.indexOf(document.activeElement);
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePalette(true); return; }
+  if (i < 0) return;
+  const nLower = $('pal-lower').children.length;
+  let j = i;
+  if (e.key === 'ArrowRight') j = Math.min(all.length - 1, i + 1);
+  else if (e.key === 'ArrowLeft') j = Math.max(0, i - 1);
+  else if (e.key === 'Home') j = 0;
+  else if (e.key === 'End') j = all.length - 1;
+  else if (e.key === 'ArrowDown') j = i < nLower ? Math.min(all.length - 1, nLower + Math.min(i, all.length - nLower - 1)) : i;
+  else if (e.key === 'ArrowUp') j = i >= nLower ? Math.min(i - nLower, nLower - 1) : i;
+  else return;
+  e.preventDefault();
+  all[i].tabIndex = -1;
+  all[j].tabIndex = 0;
+  all[j].focus();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !palette.hidden && !e.defaultPrevented) closePalette(true);
+});
+document.addEventListener('mousedown', (e) => {
+  if (palette.hidden) return;
+  if (e.target.closest('#greek-palette') || e.target.closest('.s-greek-btn')) return;
+  closePalette(false);
+});
+document.addEventListener('touchstart', (e) => {
+  if (palette.hidden) return;
+  if (e.target.closest('#greek-palette') || e.target.closest('.s-greek-btn')) return;
+  closePalette(false);
+}, { passive: true });
+
+// ---- Console -----------------------------------------------------------------------
+const chunks = []; // {node, nl}
+let consoleLines = 0;
+let endsNewline = true;
+let dropNode = null;
+function consoleAppend(text, cls) {
+  if (!text) return;
+  const stick = consoleEl.scrollHeight - consoleEl.scrollTop - consoleEl.clientHeight < 40;
+  if (cls && !endsNewline) appendRaw('\n');
+  appendRaw(text, cls);
+  if (cls && !text.endsWith('\n')) appendRaw('\n');
+  while (consoleLines > MAX_CONSOLE_LINES && chunks.length > 1) {
+    const c = chunks.shift();
+    c.node.remove();
+    consoleLines -= c.nl;
+    if (!dropNode) {
+      dropNode = document.createElement('div');
+      dropNode.className = 's-dropped';
+      consoleEl.prepend(dropNode);
+    }
+    dropNode.textContent = tr('droppedNotice');
+  }
+  if (stick) consoleEl.scrollTop = consoleEl.scrollHeight;
+  markChanged('console');
+}
+function appendRaw(text, cls) {
+  let node;
+  if (cls) { node = document.createElement('span'); node.className = cls; node.textContent = text; } else node = document.createTextNode(text);
+  consoleEl.appendChild(node);
+  const nl = (text.match(/\n/g) || []).length;
+  chunks.push({ node, nl });
+  consoleLines += nl;
+  endsNewline = text.endsWith('\n');
+}
+function consoleClear() {
+  consoleEl.replaceChildren();
+  chunks.length = 0;
+  consoleLines = 0;
+  endsNewline = true;
+  dropNode = null;
+}
+$('clear').addEventListener('click', consoleClear);
+$('copy').addEventListener('click', async () => {
+  const text = consoleEl.textContent;
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    ta.remove();
+  }
+  $('copy-status').textContent = tr(ok ? 'copied' : 'copyFailed');
+  setTimeout(() => { $('copy-status').textContent = ''; }, 2500);
+});
+
+// ---- Workspace ---------------------------------------------------------------------
+const wsVars = new Map(); // name -> {value, summary}
+const nf = (v) => { try { return formatDisp(v, { format: currentFormat, lang }).trim(); } catch { return String(v); } };
+function describe({ value, summary }) {
+  const times = '×';
+  if (value === null || value === undefined) {
+    const s = summary || {};
+    const size = Array.isArray(s.size) ? s.size.join(times) : String(s.size ?? '?');
+    const cls = s.complex ? tr('classComplex') : tr(s.class === 'logical' ? 'classLogical' : 'classDouble');
+    const txt = Number.isFinite(s.min) && Number.isFinite(s.max) ? `${nf(s.min)} … ${nf(s.max)}` : '…';
+    return { text: txt, size, cls };
+  }
+  if (typeof value === 'number') return { text: nf(value), size: `1${times}1`, cls: tr('classDouble') };
+  if (typeof value === 'boolean') return { text: nf(value), size: `1${times}1`, cls: tr('classLogical') };
+  if (typeof value === 'string') {
+    const shown = value.length > 40 ? `${value.slice(0, 40)}…` : value;
+    return { text: `'${shown}'`, size: value ? `1${times}${value.length}` : `0${times}0`, cls: tr('classChar') };
+  }
+  if (value && value.type === 'matrix') {
+    const { rows, cols, re, im, logical } = value;
+    const n = rows * cols;
+    const complex = !!im;
+    const cls = complex ? tr('classComplex') : logical ? tr('classLogical') : tr('classDouble');
+    let text;
+    if (n === 0) text = '[]';
+    else if (complex) text = n === 1 ? nf(value) : tr('classComplex');
+    else if (n <= 6) {
+      const parts = [];
+      for (let r = 0; r < rows; r++) {
+        const row = [];
+        for (let c = 0; c < cols; c++) row.push(nf(re[c * rows + r]));
+        parts.push(row.join(' '));
+      }
+      text = `[${parts.join('; ')}]`;
+    } else {
+      let lo = Infinity; let hi = -Infinity;
+      for (let i = 0; i < n; i++) { const x = re[i]; if (x < lo) lo = x; if (x > hi) hi = x; }
+      text = Number.isFinite(lo) ? `${nf(lo)} … ${nf(hi)}` : '…';
+    }
+    return { text, size: `${rows}${times}${cols}`, cls };
+  }
+  const cls = typeof value === 'function' ? tr('classFunction') : (value && value.type) || typeof value;
+  return { text: `[${cls}]`, size: `1${times}1`, cls: String(cls) };
+}
+function renderWorkspace() {
+  const body = $('ws-body');
+  body.replaceChildren();
+  const names = [...wsVars.keys()].sort((a, b) => a.localeCompare(b, lang));
+  for (const name of names) {
+    const d = describe(wsVars.get(name));
+    const tr_ = document.createElement('tr');
+    const th = document.createElement('th'); th.scope = 'row'; th.textContent = name;
+    const v = document.createElement('td'); v.className = 's-ws-val'; v.textContent = d.text;
+    const s = document.createElement('td'); s.textContent = d.size;
+    const c = document.createElement('td'); c.textContent = d.cls;
+    tr_.append(th, v, s, c);
+    body.appendChild(tr_);
+  }
+  $('ws-empty').hidden = names.length > 0;
+  $('ws-table').hidden = names.length === 0;
+}
+
+// ---- Execução ----------------------------------------------------------------------
+let session = null;
+let currentFormat = 'short';
+let running = false;
+let runKind = 'script'; // 'script' | 'command'
+let t0 = 0;
+let longRun = false;
+let timer = 0;
+let state = { key: 'stateIdle', params: {} };
+let statusLine = 0;
+
+function setState(key, params = {}) { state = { key, params }; renderStatus(); }
+function renderStatus() {
+  const s = running ? (longRun ? { key: 'stateLongRunning', params: { s: Math.floor((performance.now() - t0) / 1000) } } : { key: 'stateRunning', params: {} }) : state;
+  $('st-mode').textContent = tr('statusMode', { mode: tr('modeDebug') });
+  const elapsed = running ? ((performance.now() - t0) / 1000).toFixed(1) : (state.params.secs ?? '0.0');
+  $('st-time').textContent = tr('statusTime', { s: elapsed });
+  $('st-line').textContent = statusLine ? tr('statusLine', { line: statusLine }) : tr('statusLineNone');
+  updateCursor();
+  $('st-state').textContent = tr('statusState', { state: tr(s.key, s.params) });
+  $('st-state').classList.toggle('is-error', s.key === 'stateError' || s.key === 'stateNoHost');
+}
+function setRunningUi() {
+  runBtn.disabled = running;
+  stopBtn.disabled = !running;
+  stopBtn.classList.toggle('hot', running && longRun);
+  cmd.disabled = running;
+  cmd.title = running ? tr('cmdBusy') : '';
+  layout.setAttribute('aria-busy', String(running));
+}
+function ensureSession() {
+  if (session) return session;
+  session = createSession({
+    workerUrl: new URL('../../assets/js/script/exec/runtime-worker.js', import.meta.url).href,
+    onMessage: handleMessage,
+    onLongRun: () => { longRun = true; setRunningUi(); renderStatus(); $('announce').textContent = tr('stateLongRunning', { s: 10 }); },
+  });
+  return session;
+}
+function startRun(kind, source = editor.value) {
+  if (running) return;
+  runKind = kind;
+  errorLine = 0;
+  currentLine = 0;
+  statusLine = 0;
+  markLines();
+  try {
+    const s = ensureSession();
+    running = true;
+    longRun = false;
+    t0 = performance.now();
+    setRunningUi();
+    clearInterval(timer);
+    timer = setInterval(renderStatus, 250);
+    renderStatus();
+    s.run(source, { format: currentFormat, lang, kind: runKind });
+  } catch (err) {
+    finishRun({ key: 'stateNoHost', params: {} });
+    consoleAppend(String(err && err.message ? err.message : err), 's-err');
+  }
+}
+function finishRun(next) {
+  const secs = ((performance.now() - t0) / 1000).toFixed(1);
+  running = false;
+  longRun = false;
+  clearInterval(timer);
+  state = { ...next, params: { ...next.params, secs } };
+  setRunningUi();
+  renderStatus();
+  currentLine = 0;
+  markLines();
+  if (document.activeElement === document.body || document.activeElement === stopBtn) (runKind === 'command' ? cmd : runBtn).focus();
+}
+let pendingLine = 0;
+let lineFrame = 0;
+function showLine(n) {
+  pendingLine = n;
+  if (lineFrame) return;
+  lineFrame = requestAnimationFrame(() => {
+    lineFrame = 0;
+    if (!running || runKind !== 'script') return;
+    currentLine = pendingLine;
+    statusLine = pendingLine;
+    markLines();
+    revealLine(currentLine);
+    $('st-line').textContent = tr('statusLine', { line: statusLine });
+  });
+}
+function handleMessage(msg) {
+  switch (msg.type) {
+    case 'out': consoleAppend(msg.text); break;
+    case 'ws':
+      if (msg.replace) wsVars.clear(); // estado restaurado depois de um Stop
+      for (const v of msg.vars || []) wsVars.set(v.name, { value: v.value, summary: v.summary });
+      renderWorkspace();
+      markChanged('workspace');
+      break;
+    case 'cleared':
+      if (!msg.names) wsVars.clear(); else for (const n of msg.names) wsVars.delete(n);
+      renderWorkspace();
+      break;
+    case 'clc': consoleClear(); break;
+    case 'format':
+      if (['short', 'long', 'shortEng', 'longEng'].includes(msg.format)) { currentFormat = msg.format; formatSel.value = msg.format; renderWorkspace(); }
+      break;
+    case 'line': if (runKind === 'script') showLine(msg.line); break;
+    case 'paused': setState('statePaused', { line: msg.line }); break;
+    case 'error': {
+      const e = msg.error || {};
+      const text = e.message || String(e.code || 'error');
+      const withLine = runKind === 'script' && e.line;
+      if (withLine) { errorLine = e.line; markLines(); revealLine(e.line); }
+      consoleAppend(withLine ? tr(e.func ? 'errorAtIn' : 'errorAt', { line: e.line, func: e.func, message: text }) : tr('errorPlain', { message: text }), 's-err');
+      if (running) finishRun({ key: 'stateError', params: {} });
+      break;
+    }
+    case 'stopped': break; // o botão Stop já encerrou a execução na interface
+    case 'done':
+      if (running) finishRun({ key: 'stateDone', params: { ms: Math.round(msg.stats?.ms ?? performance.now() - t0) } });
+      break;
+    default: break; // snapshot e outros: sem efeito na interface
+  }
+}
+runBtn.addEventListener('click', () => startRun('script'));
+fastBtn.addEventListener('click', (e) => { e.preventDefault(); });
+stopBtn.addEventListener('click', () => {
+  if (!running) return;
+  try { session?.stop(); } catch { /* o host recria o Worker */ }
+  finishRun({ key: 'stateStopped', params: {} });
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'F5') { e.preventDefault(); startRun('script'); } });
+
+// Formato: equivale a format("..."); o comando aparece no console.
+formatSel.addEventListener('change', () => {
+  currentFormat = formatSel.value;
+  consoleAppend(`>> format("${currentFormat}")\n`);
+  try { ensureSession().setFormat(currentFormat); } catch { /* sem host */ }
+  renderWorkspace();
+});
+
+// ---- Linha de comando --------------------------------------------------------------
+const history = [];
+let histIndex = 0;
+let draft = '';
+$('cmd-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const line = cmd.value;
+  if (!line.trim() || running) return;
+  closeSuggest();
+  if (history[history.length - 1] !== line) history.push(line);
+  histIndex = history.length;
+  draft = '';
+  consoleAppend(`>> ${line}\n`, 's-echo');
+  cmd.value = '';
+  startRun('command', line);
+});
+cmd.addEventListener('keydown', (e) => {
+  if (handleSuggestKey(e, cmd)) return;
+  if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (histIndex === history.length) draft = cmd.value;
+    if (histIndex > 0) histIndex--;
+    cmd.value = history[histIndex] ?? '';
+  } else if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    if (histIndex < history.length) histIndex++;
+    cmd.value = histIndex === history.length ? draft : history[histIndex];
+  }
+});
+
+// ---- Navegação por painéis (telas estreitas) ---------------------------------------
+const tabs = [...document.querySelectorAll('.s-tab')];
+function showPanel(name) {
+  layout.dataset.panel = name;
+  for (const t of tabs) {
+    const on = t.dataset.target === name;
+    t.setAttribute('aria-selected', String(on));
+    t.tabIndex = on ? 0 : -1;
+    if (on) { t.querySelector('.s-dot').hidden = true; t.removeAttribute('data-changed'); }
+  }
+  if (name === 'editor') updateCursor();
+}
+function markChanged(name) {
+  if (layout.dataset.panel === name) return;
+  const t = tabs.find((x) => x.dataset.target === name);
+  if (!t || !t.querySelector('.s-dot').hidden) return;
+  t.querySelector('.s-dot').hidden = false;
+  t.setAttribute('aria-label', `${t.querySelector('span').textContent} ${tr('navChanged')}`);
+}
+for (const t of tabs) {
+  t.addEventListener('click', () => { showPanel(t.dataset.target); t.removeAttribute('aria-label'); });
+  t.addEventListener('keydown', (e) => {
+    const i = tabs.indexOf(t);
+    let j = -1;
+    if (e.key === 'ArrowRight') j = (i + 1) % tabs.length;
+    else if (e.key === 'ArrowLeft') j = (i + tabs.length - 1) % tabs.length;
+    if (j >= 0) { e.preventDefault(); tabs[j].focus(); tabs[j].click(); }
+  });
+}
+
+// ---- Inicialização -----------------------------------------------------------------
+$('language').addEventListener('change', (e) => {
+  const prevSample = dict.sample;
+  lang = e.target.value;
+  store.set('eevl-language', lang);
+  dict = locales[lang];
+  if (editor.value === prevSample) { editor.value = dict.sample; rebuildGutter(); }
+  applyLanguage();
+});
+(async function init() {
+  try {
+    locales = await (await fetch('locales.json')).json();
+  } catch { locales = { en: {} }; }
+  dict = locales[lang] || locales.en || {};
+  editor.value = dict.sample || '';
+  lineCount = 0;
+  rebuildGutter();
+  applyLanguage();
+  updateCursor();
+})();

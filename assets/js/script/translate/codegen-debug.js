@@ -1,0 +1,507 @@
+// Gerador de JavaScript do modo de depuração ("Run") do Script Studio (fase 3).
+// Módulo ESM puro, sem DOM. Referência: docs/SCRIPT-STUDIO.md seções 3, 5, 6 e 9.
+//
+// Entrada: AST (parser.js) + tabelas de resolve.js. Saída: o TEXTO de um módulo ES:
+//   //# sourceURL=eevl-script.js
+//   export function* main(rt, env, io) { ... }            corpo do script
+//   function* uf_<nome>(rt, io, nargout, args) { ... }    uma por função local; devolve um ARRAY de saídas
+//
+// Regras de segurança do texto emitido (verificadas por validate.js): só aparecem `rt`, `env`, `io`, `main`,
+// `args`, `nargout`, `ln`, `e`, `uf_*`, temporários `t<número>`, variáveis `v_*` e palavras do JavaScript;
+// propriedades só depois de `rt.`/`io.`; colchetes só como env["nome"], io.decls["nome"], args[n], t<n>[n];
+// números são reemitidos a partir do valor e textos via JSON.stringify. Nada do fonte é copiado.
+//
+// Cada instrução começa com `yield (ln = <linha>);` (ponto de pausa e linha de erro). O corpo de cada
+// gerador fica num try/catch que faz `throw rt.atLine(e, ln, <função ou null>)`.
+
+import { mangle } from './resolve.js';
+
+/** Texto JSON seguro para JavaScript (U+2028/U+2029 escapados). */
+const str = (s) => JSON.stringify(s).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+
+function num(v) {
+  if (v === Infinity) return '1e999';
+  if (!Number.isFinite(v)) throw new RangeError('literal numérico não finito');
+  return String(v);
+}
+
+const BINARY = {
+  '+': 'plus', '-': 'minus', '.*': 'times', '*': 'mtimes', './': 'rdivide', '/': 'mrdivide',
+  '.\\': 'ldivide', '\\': 'mldivide', '.^': 'power', '^': 'mpower',
+  '==': 'eq', '~=': 'ne', '<': 'lt', '<=': 'le', '>': 'gt', '>=': 'ge', '&': 'and', '|': 'or',
+};
+
+class Frame {
+  constructor(kind, name = null) {
+    this.kind = kind; // 'script' | 'function' | 'anon'
+    this.name = name;
+    this.temps = [];
+    this.free = [];
+    this.live = [];
+    this.declTemps = new Map();
+  }
+}
+
+class Gen {
+  constructor(info, source) {
+    this.info = info;
+    this.source = source;
+    this.counter = 0;
+    this.lines = [];
+    this.ind = 1;
+    this.frame = null;
+    this.ownerTemp = new Map();
+    this.nullableOwners = new Set();
+  }
+
+  emit(s) { this.lines.push(`${'  '.repeat(this.ind)}${s}`); }
+
+  // ---- temporários -------------------------------------------------------------------------------
+  temp() {
+    const f = this.frame;
+    let t = f.free.pop();
+    if (!t) { t = `t${++this.counter}`; f.temps.push(t); }
+    f.live.push(t);
+    return t;
+  }
+
+  permanentTemp() {
+    const t = `t${++this.counter}`;
+    this.frame.temps.push(t);
+    return t;
+  }
+
+  mark() { return this.frame.live.length; }
+
+  release(mark) {
+    const f = this.frame;
+    while (f.live.length > mark) f.free.push(f.live.pop());
+  }
+
+  // ---- variáveis -----------------------------------------------------------------------------------
+  varRef(name) {
+    return this.frame.kind === 'script' ? `env[${str(name)}]` : `v_${mangle(name)}`;
+  }
+
+  varRead(name) { return `(${this.varRef(name)} ?? rt.undefinedName(${str(name)}))`; }
+
+  declRef(name) {
+    if (this.frame.kind === 'script') return `io.decls[${str(name)}]`;
+    return this.frame.declTemps.get(name) || null;
+  }
+
+  /** Valor a guardar numa variável: passa pela verificação de declaração quando necessário. */
+  checked(name, valueJs, needs) {
+    if (!needs) return valueJs;
+    const d = this.declRef(name);
+    return d ? `rt.declCheck(${d}, ${valueJs})` : valueJs;
+  }
+
+  display(name) {
+    if (this.frame.kind === 'script') this.emit(`io.display(${str(name)}, ${this.varRef(name)});`);
+    else this.emit(`rt.displayLocal(io, ${str(name)}, ${this.varRef(name)});`);
+  }
+
+  // ---- expressões ----------------------------------------------------------------------------------
+  userCall(name, argsJs, nargoutJs) { return `(yield* uf_${mangle(name)}(rt, io, ${nargoutJs}, ${argsJs}))`; }
+
+  arg(a) { return a.type === 'Colon' ? 'rt.COLON' : this.expr(a); }
+
+  expr(n) {
+    switch (n.type) {
+      case 'Number': return n.imaginary ? `rt.complexScalar(0, ${num(n.value)})` : num(n.value);
+      case 'String': return str(n.value);
+      case 'Colon': return 'rt.COLON';
+      case 'Paren': return `(${this.expr(n.expression)})`;
+      case 'Ident': return this.identValue(n);
+      case 'End': {
+        const b = this.info.end.get(n);
+        const t = this.ownerTemp.get(b.owner);
+        const base = this.nullableOwners.has(b.owner) ? `(${t} === undefined ? rt.empty() : ${t})` : t;
+        return `rt.endValue(${base}, ${b.k}, ${b.n})`;
+      }
+      case 'Range':
+        return n.step
+          ? `rt.colon(${this.expr(n.start)}, ${this.expr(n.step)}, ${this.expr(n.stop)})`
+          : `rt.colon(${this.expr(n.start)}, ${this.expr(n.stop)})`;
+      case 'Binary': {
+        if (n.operator === '&&') return `(rt.shortCircuit(${this.expr(n.left)}, "&&") && rt.shortCircuit(${this.expr(n.right)}, "&&"))`;
+        if (n.operator === '||') return `(rt.shortCircuit(${this.expr(n.left)}, "||") || rt.shortCircuit(${this.expr(n.right)}, "||"))`;
+        return `rt.${BINARY[n.operator]}(${this.expr(n.left)}, ${this.expr(n.right)})`;
+      }
+      case 'Unary': {
+        const fn = n.operator === '-' ? 'uminus' : n.operator === '+' ? 'uplus' : 'not';
+        return `rt.${fn}(${this.expr(n.operand)})`;
+      }
+      case 'Postfix': return `rt.${n.operator === "'" ? 'ctranspose' : 'transpose'}(${this.expr(n.operand)})`;
+      case 'Matrix': {
+        const rows = n.rows.filter((r) => r.length > 0).map((r) => `rt.horzcat(${r.map((e) => this.expr(e)).join(', ')})`);
+        if (rows.length === 0) return 'rt.empty()';
+        return rows.length === 1 ? rows[0] : `rt.vertcat(${rows.join(', ')})`;
+      }
+      case 'Field': return `rt.getField(${this.expr(n.object)}, ${str(n.name)})`;
+      case 'FuncHandle': {
+        const k = this.info.handle.get(n);
+        if (k === 'func') return `rt.userHandle(rt, ${str(n.name)}, uf_${mangle(n.name)})`;
+        if (k === 'builtin') return `rt.registryHandle(${str(n.name)})`;
+        return `rt.undefinedName(${str(n.name)})`;
+      }
+      case 'AnonFn': return this.anon(n);
+      case 'CallOrIndex': return `rt.one(${this.callMulti(n, '1')}, ${str(n.callee.type === 'Ident' ? n.callee.name : '?')})`;
+      default: throw new Error(`nó de expressão não suportado: ${n.type}`);
+    }
+  }
+
+  identValue(n) {
+    const k = this.info.ident.get(n);
+    switch (k) {
+      case 'var': return this.varRead(n.name);
+      case 'nargin': return 'rt.len(args)';
+      case 'nargout': return 'nargout';
+      case 'func': return `rt.one(${this.userCall(n.name, '[]', '1')}, ${str(n.name)})`;
+      case 'builtin': return `rt.one(rt.callFunction(${str(n.name)}, [], 1, io), ${str(n.name)})`;
+      default: return `rt.undefinedName(${str(n.name)})`;
+    }
+  }
+
+  /** JS de uma expressão que vale um ARRAY de saídas (chamadas); outras expressões viram [valor]. */
+  multi(n, nargoutJs) {
+    if (n.type === 'CallOrIndex') return this.callMulti(n, nargoutJs);
+    if (n.type === 'Ident') {
+      const k = this.info.ident.get(n);
+      if (k === 'func') return this.userCall(n.name, '[]', nargoutJs);
+      if (k === 'builtin') return `rt.callFunction(${str(n.name)}, [], ${nargoutJs}, io)`;
+    }
+    return `[${this.expr(n)}]`;
+  }
+
+  callMulti(n, nargoutJs) {
+    const kind = this.info.call.get(n);
+    if (kind === 'undefined') return `rt.undefinedName(${str(n.callee.name)})`;
+    if (kind === 'index') {
+      const base = n.callee.type === 'Ident' ? this.varRead(n.callee.name) : this.expr(n.callee);
+      if (this.info.endOwners.has(n)) {
+        const t = this.temp();
+        this.ownerTemp.set(n, t);
+        const args = n.args.map((a) => this.arg(a)).join(', ');
+        return `(${t} = ${base}, (yield* rt.indexOrCall(${t}, [${args}], ${nargoutJs}, io)))`;
+      }
+      const args = n.args.map((a) => this.arg(a)).join(', ');
+      return `(yield* rt.indexOrCall(${base}, [${args}], ${nargoutJs}, io))`;
+    }
+    const args = n.args.map((a) => this.arg(a)).join(', ');
+    if (kind === 'func') return this.userCall(n.callee.name, `[${args}]`, nargoutJs);
+    return `rt.callFunction(${str(n.callee.name)}, [${args}], ${nargoutJs}, io)`;
+  }
+
+  anon(n) {
+    const { captures } = this.info.anon.get(n);
+    const capVals = captures.map((c) => this.varRead(c)); // lidos no escopo que cria a função (por valor)
+    const parent = this.frame;
+    const frame = new Frame('anon');
+    this.frame = frame;
+    const bodyJs = this.multi(n.body, 'nargout');
+    this.frame = parent;
+    const seen = new Set();
+    const lets = [];
+    n.params.forEach((p, i) => {
+      if (p.ignored || seen.has(p.name)) return;
+      seen.add(p.name);
+      lets.push(`let v_${mangle(p.name)} = args[${i}];`);
+    });
+    const tempsJs = frame.temps.length ? `let ${frame.temps.join(', ')}; ` : '';
+    const fnJs = `function* (args, nargout, io) { ${tempsJs}${lets.join(' ')} return ${bodyJs}; }`;
+    const text = str(this.source.slice(n.loc.start, n.loc.end));
+    const make = `rt.makeAnon(${text}, ${n.params.length}, ${fnJs})`;
+    if (captures.length === 0) return make;
+    return `((${captures.map((c) => `v_${mangle(c)}`).join(', ')}) => ${make})(${capVals.join(', ')})`;
+  }
+
+  // ---- instruções ----------------------------------------------------------------------------------
+  at(s) { this.emit(`yield (ln = ${s.loc.line});`); }
+
+  block(body) {
+    for (const s of body) this.stmt(s);
+  }
+
+  stmt(s) {
+    if (s.type === 'Section') return;
+    const m = this.mark();
+    switch (s.type) {
+      case 'Assign': this.assign(s); break;
+      case 'ExprStmt': this.exprStmt(s); break;
+      case 'Decl': this.decl(s); break;
+      case 'If': this.ifStmt(s); break;
+      case 'While': this.whileStmt(s); break;
+      case 'For': this.forStmt(s); break;
+      case 'Switch': this.switchStmt(s); break;
+      case 'Break': this.at(s); this.emit('break;'); break;
+      case 'Continue': this.at(s); this.emit('continue;'); break;
+      case 'Return': this.at(s); this.emit(this.frame.kind === 'script' ? 'return;' : `return ${this.outputsJs()};`); break;
+      default: throw new Error(`instrução não suportada: ${s.type}`);
+    }
+    this.release(m);
+  }
+
+  assignTo(t, valueJs) {
+    if (t.type === 'Ident') {
+      this.emit(`${this.varRef(t.name)} = ${this.checked(t.name, valueJs, this.info.checked.has(t))};`);
+      return;
+    }
+    const name = t.callee.name;
+    let base = this.varRef(name);
+    if (this.info.endOwners.has(t)) {
+      const tmp = this.temp();
+      this.ownerTemp.set(t, tmp);
+      this.nullableOwners.add(t);
+      this.emit(`${tmp} = ${base};`);
+      base = tmp;
+    }
+    const args = t.args.map((a) => this.arg(a)).join(', ');
+    this.emit(`${this.varRef(name)} = ${this.checked(name, `rt.subsasgn(${base}, [${args}], ${valueJs})`, this.info.checked.has(t))};`);
+  }
+
+  assign(s) {
+    this.at(s);
+    const { targets } = s;
+    if (targets.length === 1) {
+      const t = targets[0];
+      if (t.type === 'Ignore') this.emit(`${this.expr(s.value)};`);
+      else this.assignTo(t, this.expr(s.value));
+    } else {
+      let need = 0;
+      targets.forEach((t, i) => { if (t.type !== 'Ignore') need = i + 1; });
+      const tmp = this.temp();
+      this.emit(`${tmp} = rt.takeOutputs(${this.multi(s.value, String(targets.length))}, ${need});`);
+      targets.forEach((t, i) => { if (t.type !== 'Ignore') this.assignTo(t, `${tmp}[${i}]`); });
+    }
+    if (!s.display) return;
+    const shown = new Set();
+    for (const t of targets) {
+      if (t.type === 'Ignore') continue;
+      const name = t.type === 'Ident' ? t.name : t.callee.name;
+      if (shown.has(name)) continue;
+      shown.add(name);
+      this.display(name);
+    }
+  }
+
+  exprStmt(s) {
+    this.at(s);
+    const e = s.expression;
+    const kind = e.type === 'Ident' ? this.info.ident.get(e) : null;
+    if (kind === 'var') {
+      // Variável sozinha: exibe com o próprio nome (como o MATLAB); `ans` não muda.
+      if (s.display) {
+        if (this.frame.kind === 'script') this.emit(`io.display(${str(e.name)}, ${this.varRead(e.name)});`);
+        else this.emit(`rt.displayLocal(io, ${str(e.name)}, ${this.varRead(e.name)});`);
+      } else this.emit(`${this.varRead(e.name)};`);
+      return;
+    }
+    const ans = this.varRef('ans');
+    const isCall = e.type === 'CallOrIndex' || kind === 'func' || kind === 'builtin';
+    if (isCall) {
+      const t = this.temp();
+      this.emit(`${t} = ${this.multi(e, '0')};`);
+      this.emit(`if (rt.len(${t})) {`);
+      this.ind++;
+      this.emit(`${ans} = ${t}[0];`);
+      if (s.display) this.display('ans');
+      this.ind--;
+      this.emit('}');
+    } else {
+      this.emit(`${ans} = ${this.expr(e)};`);
+      if (s.display) this.display('ans');
+    }
+    // print/disp no escopo do script: argumentos que são variáveis também são publicados (seção 9, item 3).
+    if (this.frame.kind === 'script' && e.type === 'CallOrIndex' && e.callee.type === 'Ident'
+      && this.info.call.get(e) === 'builtin' && (e.callee.name === 'disp' || e.callee.name === 'print')) {
+      const done = new Set();
+      for (const a of e.args) {
+        if (a.type === 'Ident' && this.info.ident.get(a) === 'var' && !done.has(a.name)) {
+          done.add(a.name);
+          this.emit(`io.publish(${str(a.name)}, ${this.varRef(a.name)});`);
+        }
+      }
+    }
+  }
+
+  decl(s) {
+    this.at(s);
+    const inits = [];
+    for (const d of s.declarators) {
+      let dec;
+      if (this.frame.kind === 'script') dec = `io.decls[${str(d.name)}]`;
+      else {
+        dec = this.frame.declTemps.get(d.name);
+        if (!dec) { dec = this.permanentTemp(); this.frame.declTemps.set(d.name, dec); }
+      }
+      const opts = s.varsize ? ', {"varsize": true}' : '';
+      this.emit(`${dec} = ${dec} ? rt.redeclare(${dec}, ${str(s.typeName)}) : rt.declare(${str(d.name)}, ${str(s.typeName)}${opts});`);
+      if (d.init) {
+        this.emit(`${this.varRef(d.name)} = rt.checkAssign(${dec}, ${this.expr(d.init)});`);
+        inits.push(d.name);
+      }
+    }
+    if (s.display) for (const n of inits) this.display(n);
+  }
+
+  /** Cadeia if/elseif/else (ou switch/case): `items` = [{line, cond}], o primeiro já com seu `yield`. */
+  chain(items, elseBody, firstYieldDone) {
+    let opened = 0;
+    items.forEach((it, i) => {
+      if (i > 0) {
+        this.emit('} else {');
+        this.ind++;
+        opened++;
+      }
+      if (i > 0 || !firstYieldDone) this.emit(`yield (ln = ${it.line});`);
+      this.emit(`if (${it.cond()}) {`);
+      this.ind++;
+      this.block(it.body);
+      this.ind--;
+    });
+    if (elseBody) {
+      if (items.length) { this.emit('} else {'); this.ind++; }
+      this.block(elseBody);
+      if (items.length) this.ind--;
+    }
+    if (items.length) this.emit('}');
+    for (let i = 0; i < opened; i++) { this.ind--; this.emit('}'); }
+  }
+
+  ifStmt(s) {
+    this.at(s);
+    const items = [{ line: s.loc.line, cond: () => `rt.truthy(${this.expr(s.condition)})`, body: s.body }];
+    for (const ei of s.elseifs) items.push({ line: ei.loc.line, cond: () => `rt.truthy(${this.expr(ei.condition)})`, body: ei.body });
+    this.chain(items, s.elseBody || null, true);
+  }
+
+  whileStmt(s) {
+    this.emit('while (true) {');
+    this.ind++;
+    this.at(s);
+    this.emit(`if (!rt.truthy(${this.expr(s.condition)})) break;`);
+    this.block(s.body);
+    this.ind--;
+    this.emit('}');
+  }
+
+  forStmt(s) {
+    this.at(s);
+    const t = `t${++this.counter}`;
+    this.emit(`for (const ${t} of rt.forValues(${this.expr(s.iterable)})) {`);
+    this.ind++;
+    this.assignTo(s.variable, t);
+    this.block(s.body);
+    this.ind--;
+    this.emit('}');
+  }
+
+  switchStmt(s) {
+    this.at(s);
+    const t = this.temp();
+    this.emit(`${t} = rt.checkSwitch(${this.expr(s.subject)});`);
+    const items = s.cases.map((c) => ({
+      line: c.loc.line,
+      cond: () => `rt.switchMatch(${t}, [${c.values.map((v) => this.expr(v)).join(', ')}])`,
+      body: c.body,
+    }));
+    this.chain(items, s.otherwise ? s.otherwise.body : null, false);
+  }
+
+  // ---- funções e programa ----------------------------------------------------------------------------
+  outputsJs() {
+    const fn = this.frame.fn;
+    const vals = fn.outputs.map((o) => `v_${mangle(o.name)}`).join(', ');
+    const names = fn.outputs.map((o) => str(o.name)).join(', ');
+    return `rt.outputs(${str(fn.name)}, nargout, [${vals}], [${names}])`;
+  }
+
+  genFunction(fn) {
+    const fi = this.info.funcInfo.get(fn);
+    const frame = new Frame('function', fn.name);
+    frame.fn = fn;
+    this.frame = frame;
+    const savedLines = this.lines;
+    const savedInd = this.ind;
+
+    // Prólogo (fora do try: erros de argumento valem para a linha da chamada).
+    this.lines = [];
+    this.ind = 1;
+    this.checkArguments(fn);
+    const pre = this.lines;
+
+    this.lines = [];
+    this.ind = 2;
+    this.block(fn.body);
+    this.emit(`ln = ${fn.loc.endLine};`);
+    this.emit(`return ${this.outputsJs()};`);
+    const body = this.lines;
+
+    const out = [];
+    const nm = str(fn.name);
+    out.push(`function* uf_${mangle(fn.name)}(rt, io, nargout, args) {`);
+    out.push(`  rt.checkCall(${nm}, args, nargout, ${fn.params.length}, ${fn.outputs.length});`);
+    out.push(`  let ln = ${fn.loc.line};`);
+    const paramNames = new Set();
+    const paramInits = [];
+    fn.params.forEach((p, i) => {
+      if (p.ignored || paramNames.has(p.name)) return;
+      paramNames.add(p.name);
+      paramInits.push(`v_${mangle(p.name)} = args[${i}]`);
+    });
+    if (paramInits.length) out.push(`  let ${paramInits.join(', ')};`);
+    const others = fi.vars.filter((v) => !paramNames.has(v)).map((v) => `v_${mangle(v)}`);
+    if (others.length) out.push(`  let ${others.join(', ')};`);
+    if (frame.temps.length) out.push(`  let ${frame.temps.join(', ')};`);
+    out.push(...pre);
+    out.push('  try {', ...body, '  } catch (e) {', `    throw rt.atLine(e, ln, ${nm});`, '  }', '}');
+
+    this.lines = savedLines;
+    this.ind = savedInd;
+    return out;
+  }
+
+  checkArguments(fn) {
+    const nm = str(fn.name);
+    for (const blk of fn.argumentBlocks) {
+      for (const a of blk.entries) {
+        const idx = fn.params.findIndex((p) => !p.ignored && p.name === a.name);
+        const v = `v_${mangle(a.name)}`;
+        const dims = a.dims ? `[${a.dims.map((d) => (d.type === 'Colon' ? 'null' : num(d.value))).join(', ')}]` : 'null';
+        const cls = a.className ? str(a.className) : 'null';
+        const vals = a.validators && a.validators.length ? `[${a.validators.map((x) => str(x.name)).join(', ')}]` : 'null';
+        const needCheck = !!(a.dims || a.className || (a.validators && a.validators.length));
+        const chk = (valueJs) => (needCheck ? `rt.argCheck(${nm}, ${str(a.name)}, ${valueJs}, ${dims}, ${cls}, ${vals})` : valueJs);
+        if (a.defaultValue) {
+          this.emit(`if (rt.len(args) > ${idx}) { ${v} = ${chk(`args[${idx}]`)}; } else { ${v} = ${chk(this.expr(a.defaultValue))}; }`);
+        } else if (needCheck) {
+          this.emit(`if (rt.len(args) > ${idx}) { ${v} = ${chk(`args[${idx}]`)}; }`);
+        }
+      }
+    }
+  }
+
+  genMain(ast) {
+    const frame = new Frame('script');
+    this.frame = frame;
+    this.lines = [];
+    this.ind = 2;
+    this.block(ast.body);
+    const body = this.lines;
+    const out = ['export function* main(rt, env, io) {', '  let ln = 0;'];
+    if (frame.temps.length) out.push(`  let ${frame.temps.join(', ')};`);
+    out.push('  try {', ...body, '  } catch (e) {', '    throw rt.atLine(e, ln, null);', '  }', '}');
+    return out;
+  }
+}
+
+/** Gera o texto do módulo (modo de depuração). */
+export function generateDebug(ast, info, { source = '' } = {}) {
+  const g = new Gen(info, source);
+  const parts = ['//# sourceURL=eevl-script.js'];
+  parts.push(...g.genMain(ast));
+  for (const fn of info.funcs.values()) parts.push(...g.genFunction(fn));
+  return `${parts.join('\n')}\n`;
+}
