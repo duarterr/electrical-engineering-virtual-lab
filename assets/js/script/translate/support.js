@@ -279,7 +279,9 @@ export function getField(value, name) {
 
 // ---- chamadas do registro -----------------------------------------------------------------------------
 
-const DISCARDED = new Set(['tic', 'rng', 'fprintf']);
+// Funções cujo valor é descartado numa instrução (o MATLAB não mostra nada): tic devolve o id, rng a semente
+// anterior, fprintf a contagem de bytes; warning, error e assert não têm saída útil.
+const DISCARDED = new Set(['tic', 'rng', 'fprintf', 'warning', 'error', 'assert']);
 
 /** Texto de toc sem saída ("Elapsed time is X seconds."), como o MATLAB: 6 casas decimais. */
 export const elapsedText = (seconds) => `Elapsed time is ${Number(seconds).toFixed(6)} seconds.\n`;

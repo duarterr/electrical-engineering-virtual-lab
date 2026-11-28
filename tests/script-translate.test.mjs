@@ -1213,3 +1213,9 @@ test('v2: validador continua estrito para nomes após rt.', () => {
   assert.equal(v.ok, false);
   for (const n of ['callStmt', 'callValue', 'callAuto']) assert.ok(rtNames.includes(n));
 });
+
+test('v2: warning e assert como instrução não criam ans', async () => {
+  const r = await ok('warning("cuidado")\nassert(true)\n');
+  assert.equal('ans' in r.env, false);
+  assert.doesNotMatch(r.out, /ans =/);
+});
