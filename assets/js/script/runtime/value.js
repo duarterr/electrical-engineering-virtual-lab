@@ -79,6 +79,7 @@ export function sizeOf(v) {
   if (typeof v === 'number' || typeof v === 'boolean') return [1, 1];
   if (typeof v === 'string') return v.length === 0 ? [0, 0] : [1, v.length];
   if (isMatrix(v)) return [v.rows, v.cols];
+  if (v && v.type === 'sys' && Number.isInteger(v.nout) && Number.isInteger(v.nin)) return [v.nout, v.nin]; // como size(G) do MATLAB
   return [1, 1];
 }
 

@@ -19,6 +19,10 @@
 | `fn-arrays.js` | `horzcat`/`vertcat`/`cat`, `fliplr`, `flipud`, `circshift`, `tril`, `triu`, `find`, `any`, `all`, `nnz`, `sort`, `cumsum`, `cumprod`, `dot`, `cross` |
 | `fn-env.js` | Testes (`isequal`, `isnan`, `isreal`, `ismember`, `isscalar`...), `xor`, constantes (`pi`, `Inf`, `NaN`, `eps`, `i`/`j`, `true`/`false`, `intmax`...), `rand`, `randn`, `randi`, `rng`, `tic`, `toc` |
 | `fn-text.js` | `sprintf`, `fprintf`, `num2str`, `mat2str`, `str2double`, `strcmp` e variantes, `strcat`, `upper`, `lower`, `strtrim`, `strrep`, `error`, `warning`, `assert`; exporta `sprintfCore` para o executor |
+| `fn-linalg.js` | Álgebra linear sobre o core: `det`, `inv`, `pinv`, `rank`, `trace`, `norm`, `cond`, `lu`, `qr`, `chol`, `svd`, `eig`, `expm`, `logm`, `sqrtm`, `null`, `orth`, `kron`, `diag`, `reshape` |
+| `fn-signal.js` | Polinômios (`roots`, `poly`, `polyval`, `polyfit`, `polyder`, `polyint`, `conv`, `deconv`, `residue`), sinais (`fft`, `ifft`, `fftshift`, `ifftshift`, `filter`, `unwrap`, `hamming`, `hann`, `blackman`) e estatística/numérico (`std`, `var`, `median`, `mode`, `trapz`, `cumtrapz`, `diff`, `interp1`, `logspace`, `meshgrid`) |
+| `sys.js` | Tipo sistema (seção 7.2): `{type: 'sys', kind: 'tf' \| 'zpk' \| 'ss', Ts, nin, nout, core}`, imutável; conversões, interconexão e os operadores com sistemas, chamados por `ops.js` (`G*H`, `G+H`, `G-H`, `G/H`, `k*G`, `G^n`); propriedades (`sysProperty`: `num`, `den`, `A`...) |
+| `fn-control.js` | Construtores e dados (`tf`, `zpk`, `ss`, `tf('s')`, `tfdata`...), `series`, `parallel`, `feedback`, `minreal`, análise (`pole`, `zero`, `damp`, `dcgain`, `bode`, `margin`, `freqresp`, `isstable`...), respostas no tempo (`step`, `impulse`, `lsim`, `initial`, `stepinfo`), `c2d`/`d2c` e projeto (`ctrb`, `obsv`, `place`, `acker`, `lyap`, `care`, `dare`, `lqr`, `dlqr`, `lqe`, `dlqe`) |
 | `io.js` | Canais de saída (`fprintf`) e de avisos (`warning`): o executor instala os destinos com `setOutputSink`/`setWarningSink`; sem destino, o texto fica num buffer (`takeOutput`, `takeWarnings`) |
 
 Módulos ESM puros, sem DOM e sem dependências; funcionam no navegador e no Node. As regras detalhadas e as divergências deliberadas do Octave estão no comentário inicial de cada arquivo, para não haver duas cópias que possam divergir.
@@ -64,6 +68,8 @@ O Script Studio segue o MATLAB nos pontos abaixo (detalhes nos comentários inic
 - **Funções chamadas como instrução:** o registro sempre recebe `nargout ≥ 1`. Numa instrução sem saída, o executor precisa: imprimir `Elapsed time is X seconds.` com o valor de `toc` (via `writeOutput`); descartar o valor devolvido por `tic`, `rng(...)` e `fprintf` (contagem de bytes).
 - **Estado por execução:** instalar `setOutputSink`/`setWarningSink` e chamar `resetWarningState()` (fn-text.js) no início de cada execução; o gerador aleatório começa com semente 0 a cada carga do módulo (`resetRandom` em fn-env.js).
 - **`error`/`assert`:** lançam `userError`, cuja mensagem é exatamente o texto do usuário; o identificador fica em `params.identifier`.
+- **Sistemas:** o tradutor precisa mapear `G.num`, `G.A` etc. para `sysProperty(G, nome)` (sys.js). `bode`, `step` e afins devolvem só colunas numéricas; os gráficos ficam com a camada gráfica (fase 7). `stepinfo` devolve uma linha `[RiseTime SettlingTime SettlingMin SettlingMax Overshoot Undershoot Peak PeakTime]` enquanto não houver struct.
+- **Funções com handle** (`ode45`, `ode23`, `fzero`, `integral`, `fminsearch`): o core já tem os algoritmos, mas os adaptadores dependem do tipo função do tradutor (fase 3).
 - **Números aleatórios:** gerador mulberry32 (core), não o Mersenne Twister do MATLAB; as sequências são reprodutíveis com `rng(s)`, mas diferentes das do MATLAB.
 
 ## Erros
@@ -80,6 +86,7 @@ O Script Studio segue o MATLAB nos pontos abaixo (detalhes nos comentários inic
 | `tests/script-runtime-decl.test.mjs` | declarações |
 | `tests/script-runtime-registry.test.mjs` | registro de funções |
 | `tests/script-runtime-fn-elementary.test.mjs`, `-fn-arrays`, `-fn-env`, `-fn-text` | funções dos módulos `fn-*.js` |
+| `tests/script-runtime-fn-linalg.test.mjs`, `-fn-signal`, `-fn-control`, `tests/script-runtime-sys.test.mjs` | adaptadores do core e tipo sistema |
 | `tests/script-runtime-numpy.test.mjs` | comparação independente das funções numéricas dos módulos `fn-*.js` com referências de mpmath (30 dígitos) e numpy (`tests/script-studio/numpy/refs.json`) |
 | `tests/script-runtime-octave.test.mjs` | comparação com referências do GNU Octave ([tests/script-studio/octave/README.md](../tests/script-studio/octave/README.md)) |
 
