@@ -9,3 +9,4 @@ export * from './format.js';
 export * from './decl.js';
 export { lookup, callFunction, names as functionNames, registry } from './registry.js';
 export { ScriptError } from './errors.js';
+export * from './io.js';
