@@ -47,6 +47,9 @@ export const RUNTIME_MESSAGES_PT = {
   tooFewInputs: (p) => `${q(p.name)} exige pelo menos ${p.min} argumento(s) de entrada.`,
   tooManyOutputs: (p) => `${q(p.name)} devolve no máximo ${p.max} valor(es).`,
   badArgument: (p) => `${q(p.name)}: ${p.detail}`,
+  // ---- fn-text ----
+  userError: (p) => p.message,
+  // ---- fim fn-text ----
 };
 
 export function formatRuntimeMessage(code, params = {}) {
