@@ -571,7 +571,7 @@ function checkRule(subject, inputs, args, outs) {
 const SIZE_CONSTRUCTOR = { variants: [0, 1, 2, 3].map((k) => ({ args: new Array(k).fill(DIM), shapeFree: k > 0 })) };
 
 const FUNCTION_SPECS = {
-  ...Object.fromEntries(['zeros', 'ones', 'eye', 'pi', 'Inf', 'NaN', 'inf', 'nan', 'true', 'false', 'i', 'j', 'rand', 'randn'].map((n) => [n, SIZE_CONSTRUCTOR])),
+  ...Object.fromEntries(['zeros', 'ones', 'eye', 'pi', 'π', 'Inf', 'NaN', 'inf', 'nan', 'true', 'false', 'i', 'j', 'rand', 'randn'].map((n) => [n, SIZE_CONSTRUCTOR])),
   randi: { variants: [1, 2, 3].map((k) => ({ args: [ANY, ...new Array(k - 1).fill(DIM)], shapeFree: k > 1 })) },
   repmat: { variants: [{ args: [ANY, DIM], shapeFree: true }, { args: [ANY, DIM, DIM], shapeFree: true }] },
   linspace: { variants: [{ args: [ANY, ANY], shapeFree: false }, { args: [ANY, ANY, DIM], shapeFree: true }] },

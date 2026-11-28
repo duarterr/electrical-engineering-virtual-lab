@@ -534,6 +534,16 @@
       "logical real row": ["lr,rs","lr,ls","lr,rr2","lr,e00","lr,rs,rs","lr,rs,ls","lr,ls,rs","lr,ls,ls"],
       "logical real scalar": ["ls,rs","ls,ls","ls,rr2","ls,e00","ls,rs,rs","ls,rs,ls","ls,ls,rs","ls,ls,ls"]
     },
+    "class": {
+      "char real row": ["rs","rr","rc","rm","e00","e10","cs","cr","cc","cm","ce","ls","lr","lm","chs","ch","ch0"]
+    },
+    "complex": {
+      "double complex column": ["rc","rs,rc","rc,rs","rc,rc","rc,ls","rc,chs","ls,rc","chs,rc"],
+      "double complex empty": ["e00","e10","ch0","rs,e00","rs,e10","rs,ch0","e00,rs","e00,e00","e00,ls","e00,chs","e00,ch0","e10,rs","e10,e10","e10,ls","e10,chs","ls,e00","ls,e10","ls,ch0","chs,e00","chs,e10","chs,ch0","ch0,rs","ch0,e00","ch0,ls","ch0,chs","ch0,ch0"],
+      "double complex matrix": ["rm","lm","rs,rm","rs,lm","rm,rs","rm,rm","rm,ls","rm,lm","rm,chs","ls,rm","ls,lm","lm,rs","lm,rm","lm,ls","lm,lm","lm,chs","chs,rm","chs,lm"],
+      "double complex row": ["rr","lr","ch","rs,rr","rs,lr","rs,ch","rr,rs","rr,rr","rr,ls","rr,lr","rr,chs","rr,ch","ls,rr","ls,lr","ls,ch","lr,rs","lr,rr","lr,ls","lr,lr","lr,chs","lr,ch","chs,rr","chs,lr","chs,ch","ch,rs","ch,rr","ch,ls","ch,lr","ch,chs","ch,ch"],
+      "double complex scalar": ["rs","ls","chs","rs,rs","rs,ls","rs,chs","ls,rs","ls,ls","ls,chs","chs,rs","chs,ls","chs,chs"]
+    },
     "complexacos": {
       "double complex column": ["rc","cc"],
       "double complex empty": ["e00","e10","ce","ch0"],
@@ -1182,6 +1192,13 @@
       "double real matrix": ["rm","lm"],
       "double real row": ["rr","lr","ch"],
       "double real scalar": ["rs","ls","chs"]
+    },
+    "logical": {
+      "logical real column": ["rc"],
+      "logical real empty": ["e00","e10"],
+      "logical real matrix": ["rm","lm"],
+      "logical real row": ["rr","lr"],
+      "logical real scalar": ["rs","ls"]
     },
     "logm": {
       "double complex matrix": ["cm"],
@@ -1922,6 +1939,10 @@
     },
     "zpkdata/n4": {
       "double complex | double complex | double real | double real (shape depends on values)": ["sg","sd"]
+    },
+    "π": {
+      "double real (shape depends on values)": ["rs","ls","rr2","e00","rs,rs","rs,ls","ls,rs","ls,ls","rs,rs,rs","rs,rs,ls","rs,ls,rs","rs,ls,ls","ls,rs,rs","ls,rs,ls","ls,ls,rs","ls,ls,ls"],
+      "double real scalar": ["()"]
     }
   }
 }
