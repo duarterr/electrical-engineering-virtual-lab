@@ -544,10 +544,15 @@ test('todas as entradas funcionam via callFunction com valores básicos', () => 
     repmat: [Z, 1, 2], abs: [-1], sqrt: [4], complexsqrt: [4], exp: [0], log: [1], complexlog: [1], sin: [0], cos: [0],
     real: [1], imag: [1], conj: [1], angle: [1], mod: [5, 3], round: [1.4], sum: [Z], prod: [Z], max: [Z], min: [Z], mean: [Z],
     power: [2, 3], complexpower: [-8, 1 / 3],
+    // pacotes fn-*.js: só as que não aceitam o argumento padrão [2]
+    asin: [0.5], acos: [0.5], atanh: [0.5], atan2: [1, 2], rem: [5, 3], hypot: [3, 4], nthroot: [27, 3],
+    circshift: [Z, 1], dot: [Z, Z], cross: [fromRows([[1, 0, 0]]), fromRows([[0, 1, 0]])],
+    isequal: [Z, Z], ismember: [2, Z], xor: [true, false],
+    i: [], j: [], intmax: [], realmax: [], realmin: [], flintmax: [], tic: [],
   };
   for (const n of names()) {
-    assert.ok(sample[n], `sem exemplo para ${n}`);
-    const outs = callFunction(n, sample[n], 1);
+    const args = sample[n] || [2];
+    const outs = callFunction(n, args, 1);
     assert.equal(outs.length, 1);
     assertCanonical(outs[0]);
   }
