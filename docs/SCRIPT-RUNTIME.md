@@ -59,20 +59,32 @@ O Script Studio segue o MATLAB nos pontos abaixo (detalhes nos comentários inic
 - `max`/`min` de lógico ou texto devolvem double; com complexos, comparam módulo e depois ângulo.
 - As funções dos módulos `fn-*.js` listam as próprias divergências no comentário inicial de cada módulo. As principais: `asin(2)` e afins com argumento real dão `domainError` (use `complexasin` etc.), e nos cortes de ramo `complexasin(2)` segue o MATLAB (`1.5708 - 1.3170i`, conjugado do C99); `sprintf('%.0f', 2.5)` dá `3` (metade se afasta de zero); `sprintf` usa só a parte real de complexos; `num2str` de matriz com mais de uma linha dá `charRows`.
 
-## Pendências para a fase 3
+## Integração com o executor (fase 3)
 
-- **Semântica de valor:** o runtime nunca altera argumentos e às vezes devolve o próprio argumento (por exemplo, `subsref(A, [])`). Se o caminho rápido escrever direto no `Float64Array` (`A.re[k] = v`, seção 6.1), o executor precisa de cópia na primeira escrita (seção 6.3) para que `B = A; B(1) = 0` não altere `A`.
-- **Avisos:** `A\b` de posto deficiente e conversões de texto não têm aviso ainda; o MATLAB avisa nesses casos. O canal de avisos entra com o console.
-- **Limites do executor:** memória total estimada, linhas do console e envio ao workspace (seção 4).
+O tradutor e o executor da fase 3 ([SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md)) cumprem as regras que o runtime deixa para eles:
 
-### Pendências das funções para o executor
+- **Chamadas como instrução:** o código gerado usa `rt.callStmt` (translate/support.js). `toc` sem saída escreve `Elapsed time is X seconds.` por `writeOutput`; os valores de `tic`, `rng`, `fprintf`, `warning`, `error` e `assert` são descartados; funções com `maxOut: 0` não criam `ans`. Pedir valor de uma função sem saída (`x = disp(1)`) dá `noOutput`.
+- **Estado por execução:** o condutor instala `setOutputSink`, `setWarningSink` (prefixo traduzido), `setSession` e chama `resetWarningState()` no início de cada execução. O gerador aleatório começa com semente 0 ao carregar o módulo (`resetRandom`), como antes.
+- **`error`/`assert`:** a mensagem mostrada é exatamente o texto do usuário (`userError`).
+- **Sistemas:** `G.num`, `G.A` etc. passam por `sysProperty` (`rt.getField`).
+- **Handles:** valores de função têm `call` (gerador) e `callSync`; `ode45`, `ode23`, `fzero`, `integral` e `fminsearch` usam `callSync`.
+- **Semântica de valor:** no modo de depuração toda atribuição indexada passa por `subsasgn`, que devolve um valor novo, então `B = A; B(1) = 0` nunca altera `A`. A cópia na primeira escrita continua pendente para o **modo rápido** (fase 4), se ele escrever direto no `Float64Array`.
 
-- **Funções chamadas como instrução:** o registro sempre recebe `nargout ≥ 1`. Numa instrução sem saída, o executor precisa: imprimir `Elapsed time is X seconds.` com o valor de `toc` (via `writeOutput`); descartar o valor devolvido por `tic`, `rng(...)` e `fprintf` (contagem de bytes).
-- **Estado por execução:** instalar `setOutputSink`/`setWarningSink` e chamar `resetWarningState()` (fn-text.js) no início de cada execução; o gerador aleatório começa com semente 0 a cada carga do módulo (`resetRandom` em fn-env.js).
-- **`error`/`assert`:** lançam `userError`, cuja mensagem é exatamente o texto do usuário; o identificador fica em `params.identifier`.
-- **Sistemas:** o tradutor precisa mapear `G.num`, `G.A` etc. para `sysProperty(G, nome)` (sys.js). `bode`, `step` e afins devolvem só colunas numéricas; os gráficos ficam com a camada gráfica (fase 7). `stepinfo` devolve uma linha `[RiseTime SettlingTime SettlingMin SettlingMax Overshoot Undershoot Peak PeakTime]` enquanto não houver struct.
-- **Sessão:** o executor instala os ganchos no início de cada execução com `setSession({ format(), setFormat(f), lang(), clc(), clearVars(nomesOuNull), variableNames() })`; sem eles, as funções de sessão dão `noEnvironment`. `disp`, `print`, `clc`, `clear`, `format` e `who` têm `maxOut: 0`: `callFunction` aceita `nargout ≤ 1` para elas e devolve `[]` (mais de 1 dá `tooManyOutputs`); `x = disp(1)` deve virar `noOutput` no executor.
+### Pendências
+
+- **Avisos:** `A\b` de posto deficiente e conversões de texto ainda não avisam (o MATLAB avisa).
+- **Limites do executor:** o console guarda 10 000 linhas e o envio ao workspace tem teto de 10⁶ elementos; falta a estimativa de memória total (seção 4).
 - **Números aleatórios:** gerador mulberry32 (core), não o Mersenne Twister do MATLAB; as sequências são reprodutíveis com `rng(s)`, mas diferentes das do MATLAB.
+- **Gráficos:** `bode`, `step` e afins devolvem só colunas numéricas; o desenho fica com a fase 7. `stepinfo` devolve uma linha `[RiseTime SettlingTime SettlingMin SettlingMax Overshoot Undershoot Peak PeakTime]` enquanto não houver struct.
+
+### Achados do teste de tipos (fase 3), para uma PR do runtime
+
+O teste sistemático do requisito 2 (`tests/script-runtime-types.test.mjs`, [tests/script-studio/types/README.md](../tests/script-studio/types/README.md)) mantém listas explícitas `KNOWN_*` com reprodução exata. Resumo:
+
+- **Laço infinito no core:** `expm` de matriz com norma 1 acima de ~9e307 não termina (`s = ceil(log2(nrm/0.5)) + 1` vira Infinity); `lsim` herda o problema (`expm(A·dt)`). O Stop do executor interrompe, mas o core deve ser corrigido numa PR separada (junto com o problema conhecido do `svd`).
+- **Violações do requisito 2:** `str2double` devolve real ou complexo conforme o texto; `cat` com `dim ≥ 3` devolve o primeiro operando sem converter classe e complexidade; algumas formas dependem de valores (`strcat`/`strtrim` com espaços, `null`, `orth`, `roots` com zeros nas pontas, `diff`/`polyder`/`deconv`/`residue` conforme o tamanho, `trapz(x, escalar)`).
+- **Metadados:** entradas complexas vazias perdem a complexidade em várias funções; `retClass` de `damp`, `care`, `dare`, `lqr`, `dlqr` descreve a saída secundária, não a primária; segunda/terceira saída de `find`, `std`, `var`, `zpkdata` com classe diferente da declarada.
+- **Exceções do JavaScript em vez de `ScriptError`:** `lsim` de ganho estático com `u` escalar; `step`/`impulse`/`initial` discretos com tempo final enorme; `repmat`/`diag` complexos enormes e `num2str` com precisão absurda (alocação antes do limite); `cond`, `poly` e `polyder` com valores perto do limite do double (erros do core sem código).
 
 ## Sessão e funções de sessão (`io.js`, `fn-session.js`)
 
@@ -88,7 +100,7 @@ O Script Studio segue o MATLAB nos pontos abaixo (detalhes nos comentários inic
 | `class(x)` | `"double"`, `"logical"`, `"char"`, `"function_handle"` ou `"tf"`/`"zpk"`/`"ss"`. Pura |
 | `π` | Constante, igual a `pi` (`π(m,n)` dá matriz). Pura; o parser proíbe atribuir a ela |
 
-Erros novos: `noEnvironment`, `badFormat`, `noOutput` (este é lançado pelo executor, `x = disp(1)`).
+Erros novos: `noEnvironment`, `badFormat`, `noOutput` (este é lançado pelo executor, `x = disp(1)`). `logical(x)` e `complex(a, b)` ficam em `fn-env.js` (acrescentadas na fase 3; `complex` devolve sempre complexo).
 
 ## Funções com handle (`fn-handles.js`)
 

@@ -49,9 +49,13 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
    tipada; sem `eval` ou `new Function`. A execução segue a proposta em
    [docs/SCRIPT-STUDIO.md](docs/SCRIPT-STUDIO.md): tradutor a partir de AST validada,
    JavaScript carregado num Worker por Blob URL, sob CSP. Já existem o lexer, o parser,
-   a AST e o formatador de indentação (fase 1), o runtime de valores (fase 2,
-   [docs/SCRIPT-RUNTIME.md](docs/SCRIPT-RUNTIME.md)), as funções do core da seção 7.1 e a
-   prova de conceito da fase 0; o tradutor e a interface ainda não existem.
+   a AST e o formatador de indentação (fase 1), o runtime de valores com o Function
+   Registry (fases 2 e 6, [docs/SCRIPT-RUNTIME.md](docs/SCRIPT-RUNTIME.md)), o tradutor do
+   modo de depuração e a execução num Worker de sessão (fase 3,
+   [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md), com página experimental fora do
+   catálogo em `experiments/script-studio/`) e a prova de conceito da fase 0. Ainda não
+   existem o modo rápido (fases 4 e 5), a interface completa com gráficos (fase 7) e a
+   depuração completa (fase 8).
 10. **Motor e editor:** somente após contratos e consumidores comprovados; não prometer
     DAE universal a partir de solvers específicos.
 11. **IA:** documentação, skills, APIs e validação determinística primeiro. Integrações
