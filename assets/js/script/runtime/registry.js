@@ -13,7 +13,15 @@
 //             'alwaysReal' | 'realToReal' | 'complexVariant' | 'alwaysComplex';
 //   onComplex o que acontece com entrada complexa: 'sameAsInput' (complexo → complexo),
 //             'real' (resultado real), 'complex' (resultado sempre complexo), 'error', 'n/a';
-//   retKind   classe do valor devolvido: 'double' | 'logical' | 'char' | 'sys' | 'sameAsInput';
+//   retKind   classe do valor devolvido: 'double' | 'logical' | 'char' | 'sys' | 'sameAsInput' (a do primeiro argumento)
+//             | 'promoted' (promoção sobre todos os argumentos de dados: char > double > logical; double sem argumentos:
+//             horzcat, vertcat, cat);
+//   outputs   (opcional) metadados por saída: array cujo elemento k (0-based) descreve a saída k+1; `null` ou ausente
+//             significa "como a entrada principal" para a saída 1 e "double real" para as demais. Cada elemento é um
+//             objeto {retClass, onComplex, retKind} com o mesmo significado dos campos acima (campo omitido = padrão de
+//             entry()). Serve para funções cujas saídas têm tipos diferentes: [wn, zeta, p] = damp(sys) tem p complexo;
+//             [s, m] = std(x) tem a média m complexa para x complexo; [r, c, v] = find(X) tem v com a classe de X.
+//             Mesmo com `outputs`, o tipo de cada saída depende só dos tipos dos argumentos;
 //   pure      true se não tem efeitos (permite avaliação em tempo de compilação);
 //   doc, example   texto curto em pt-BR e um exemplo.
 // Tipo do resultado depende só dos tipos dos argumentos, nunca dos valores (requisito 2).
@@ -130,7 +138,7 @@ function repmat(args) {
   const M = numeric(A, 'repmat');
   const rows = M.rows * m;
   const cols = M.cols * n;
-  const out = makeMatrix(rows, cols, null, M.im ? new Float64Array(rows * cols) : null, M.logical);
+  const out = makeMatrix(rows, cols, null, M.im ? true : null, M.logical);
   for (let jb = 0; jb < n; jb++) {
     for (let j = 0; j < M.cols; j++) {
       const src = j * M.rows;

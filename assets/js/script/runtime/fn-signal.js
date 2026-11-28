@@ -54,7 +54,7 @@
 // 18. Sem tipos inteiros nem 'single': tudo double. Texto e lógico viram double nas funções numéricas.
 
 import { fail } from './errors.js';
-import { makeMatrix, canon, toRealScalar, numelOf } from './value.js';
+import { makeMatrix, canon, toRealScalar, numelOf, isComplex, complexScalar } from './value.js';
 import { numeric, build, bad, dimArg, defaultDim, isEmptyArg, entry } from './fnlib.js';
 import { aberth, polyFromRoots, polyder as corePolyder, polyint as corePolyint, polyfit as corePolyfit, deconv as coreDeconv } from '../../core/polynomial.js';
 import { residue as coreResidue } from '../../core/residue.js';
@@ -65,7 +65,7 @@ export const ENTRIES = [];
 
 // ---- utilidades locais ---------------------------------------------------------------------------
 
-const alloc = (r, c, cplx = false) => makeMatrix(r, c, null, cplx ? new Float64Array(r * c) : null);
+const alloc = (r, c, cplx = false) => makeMatrix(r, c, null, cplx ? true : null);
 const isStr = (v) => typeof v === 'string';
 
 /** Executa um núcleo do core convertendo RangeError/TypeError em badArgument. */
@@ -95,6 +95,8 @@ function needReal(M, fname, what) {
 }
 
 const len = (M) => M.rows * M.cols;
+/** Argumento auxiliar (cutoff, n, S...) que deve ser real, mesmo vazio: um complexo vazio não pode ser ignorado em silêncio. */
+const realAux = (v, fname, what) => { if (isComplex(v)) bad(fname, `${what} deve ser real.`); return v; };
 /** Vetor linha (row=true) ou coluna com os dados; im opcional. */
 const vecOut = (row, re, im = null) => (row ? build(1, re.length, re, im) : build(re.length, 1, re, im));
 const emptyLike = (row) => (row ? build(1, 0) : build(0, 1));
@@ -177,17 +179,17 @@ function poly(args) {
   const M = numeric(args[0], 'poly');
   needFinite(M, 'poly', 'a entrada');
   const n = len(M);
-  if (n === 0) return [build(1, 1, Float64Array.of(1))];
+  if (n === 0) return [M.im ? complexScalar(1, 0) : 1]; // poly([]) = 1; entrada complexa dá resultado complexo
   if (M.rows !== 1 && M.cols !== 1) {
     if (M.rows !== M.cols) bad('poly', 'a entrada deve ser um vetor ou uma matriz quadrada.');
     needReal(M, 'poly', 'a matriz');
     const A = [];
     for (let i = 0; i < M.rows; i++) A.push(Array.from({ length: M.cols }, (_, j) => M.re[j * M.rows + i]));
-    const c = polyFromRoots(core('poly', () => eigvals(A)));
+    const c = core('poly', () => polyFromRoots(eigvals(A)));
     return [build(1, c.length, Float64Array.from(c))];
   }
   if (!M.im) {
-    const c = polyFromRoots(Array.from(M.re, (r) => [r, 0]));
+    const c = core('poly', () => polyFromRoots(Array.from(M.re, (r) => [r, 0])));
     return [build(1, c.length, Float64Array.from(c))];
   }
   let re = [1], im = [0]; // produto de (x - r) com aritmética complexa
@@ -206,6 +208,7 @@ function poly(args) {
 function polyval(args) {
   const P = vectorArg(args[0], 'polyval', 'p');
   const X = numeric(args[1], 'polyval');
+  if (args.length > 2) realAux(args[2], 'polyval', 'S');
   if (args.length > 2 && !isEmptyArg(args[2])) bad('polyval', 'a estrutura S (estimativa de erro) não é suportada; use [] no terceiro argumento.');
   let mu0 = 0, mu1 = 1;
   if (args.length > 3) {
@@ -276,25 +279,28 @@ function polyder(args, nargout) {
   needFinite(A, 'polyder', 'a');
   if (args.length === 1) {
     if (nargout > 1) bad('polyder', 'duas saídas exigem dois argumentos: [q, d] = polyder(b, a).');
-    if (len(A) === 0) return [build(0, 0)];
-    if (!A.im) return [derOut(corePolyder(Array.from(A.re)), null)];
+    if (len(A) === 0) return [build(0, 0, new Float64Array(0), A.im ? new Float64Array(0) : null)];
+    if (!A.im) return [derOut(core('polyder', () => corePolyder(Array.from(A.re))), null)];
     const [dr, di] = complexDer(A.re, A.im);
     return [derOut(dr, di)];
   }
   const B = vectorArg(args[1], 'polyder', 'b');
   needFinite(B, 'polyder', 'b');
-  if (len(A) === 0 || len(B) === 0) return [build(0, 0), build(0, 0)];
+  if (len(A) === 0 || len(B) === 0) {
+    const e = () => build(0, 0, new Float64Array(0), A.im || B.im ? new Float64Array(0) : null);
+    return [e(), e()];
+  }
   if (nargout <= 1) { // derivada do produto
     const f = convFull(A.re, A.im, B.re, B.im);
-    if (!f.im) return [derOut(corePolyder(Array.from(f.re)), null)];
+    if (!f.im) return [derOut(core('polyder', () => corePolyder(Array.from(f.re))), null)];
     const [dr, di] = complexDer(f.re, f.im);
     return [derOut(dr, di)];
   }
   needReal(A, 'polyder', 'o numerador'); needReal(B, 'polyder', 'o denominador');
   // [q, d] = polyder(b, a): derivada de b/a = (b' a - b a') / a²; o primeiro argumento é o numerador.
   const bN = Array.from(A.re), aD = Array.from(B.re);
-  const t1 = convFull(corePolyder(bN), null, aD, null).re;
-  const t2 = convFull(bN, null, corePolyder(aD), null).re;
+  const t1 = convFull(core('polyder', () => corePolyder(bN)), null, aD, null).re;
+  const t2 = convFull(bN, null, core('polyder', () => corePolyder(aD)), null).re;
   const m = Math.max(t1.length, t2.length);
   const q = new Float64Array(m);
   for (let i = 0; i < t1.length; i++) q[m - t1.length + i] += t1[i];
@@ -313,7 +319,7 @@ function polyint(args) {
     if (len(K) !== 1) bad('polyint', 'k deve ser um escalar.');
     kr = K.re[0]; ki = K.im ? K.im[0] : 0; kCplx = !!K.im;
   }
-  if (len(P) === 0) return [build(0, 0)];
+  if (len(P) === 0) return [build(0, 0, new Float64Array(0), P.im || kCplx ? new Float64Array(0) : null)];
   const n = len(P);
   if (!P.im && !kCplx) {
     const r = core('polyint', () => corePolyint(Array.from(P.re), kr));
@@ -484,6 +490,7 @@ function filter(args, nargout) {
 
 function unwrap(args) {
   const M = needReal(numeric(args[0], 'unwrap'), 'unwrap', 'x');
+  for (let k = 1; k < args.length; k++) realAux(args[k], 'unwrap', k === 1 ? 'cutoff' : 'dim');
   const cutoff = args.length > 1 && !isEmptyArg(args[1]) ? toRealScalar(args[1], 'cutoff') : Math.PI;
   if (!(cutoff >= 0)) bad('unwrap', 'cutoff deve ser um número ≥ 0.');
   const dim = args.length > 2 ? dimArg(args[2], 'unwrap') : defaultDim(M);
@@ -552,6 +559,7 @@ function stdvar(root) {
   return (args, nargout) => {
     const M = numeric(args[0], fname);
     let w = 0;
+    if (args.length > 1) realAux(args[1], fname, 'w');
     if (args.length > 1 && !isEmptyArg(args[1])) {
       w = toRealScalar(args[1], 'w');
       if (w !== 0 && w !== 1) bad(fname, 'w deve ser 0, 1 ou [] (pesos vetoriais não são suportados).');
@@ -640,7 +648,7 @@ function trapzImpl(cumulative) {
       }
       return [canon(out)];
     }
-    if (Ym.rows === 0 && Ym.cols === 0 && dimGiven === null) return [0];
+    if (Ym.rows === 0 && Ym.cols === 0 && dimGiven === null) return [cplx ? complexScalar(0, 0) : 0];
     const [oR, oC] = dim === 1 ? [1, Ym.cols] : dim === 2 ? [Ym.rows, 1] : [Ym.rows, Ym.cols];
     const out = alloc(oR, oC, cplx);
     for (let s = 0; s < L.slices; s++) {
@@ -672,6 +680,7 @@ function diffOnce(M, dim) {
 
 function diff(args) {
   let M = numeric(args[0], 'diff');
+  for (let k = 1; k < args.length; k++) realAux(args[k], 'diff', k === 1 ? 'n' : 'dim');
   const n = args.length > 1 && !isEmptyArg(args[1]) ? intArg(args[1], 'diff', 'n') : 1;
   if (n === 0) return [copyOf(M)];
   if (args.length > 2) {
@@ -931,11 +940,13 @@ ENTRIES.push(
   }),
   entry({
     name: 'std', fn: stdvar(true), minIn: 1, maxIn: 3, maxOut: 2, retClass: 'alwaysReal', onComplex: 'real',
+    outputs: [null, { retClass: 'alwaysReal', onComplex: 'sameAsInput' }], // a média acompanha a complexidade da entrada
     doc: 'Desvio-padrão por coluna: std(x), std(x, w) com w = 0 (N-1) ou 1 (N), std(x, w, dim). Segunda saída: média.',
     example: 'std([1 2 3 4])',
   }),
   entry({
     name: 'var', fn: stdvar(false), minIn: 1, maxIn: 3, maxOut: 2, retClass: 'alwaysReal', onComplex: 'real',
+    outputs: [null, { retClass: 'alwaysReal', onComplex: 'sameAsInput' }], // a média acompanha a complexidade da entrada
     doc: 'Variância por coluna: var(x), var(x, w) com w = 0 (N-1) ou 1 (N), var(x, w, dim). Segunda saída: média.',
     example: 'var([1 2 3 4])',
   }),

@@ -22,7 +22,12 @@ const pairsOf = (v) => sortPairs((typeof v === 'number' ? [v] : [...v.re]).map((
 
 test('metadados: sys-returning declaram retKind sys; todas as funções têm amostra', () => {
   for (const n of ['tf', 'zpk', 'ss', 'series', 'parallel', 'feedback', 'minreal', 'c2d', 'd2c']) assert.equal(lookup(n).retKind, 'sys', n);
-  for (const n of ['pole', 'zero', 'care', 'lqr']) assert.equal(lookup(n).retClass, 'alwaysComplex', n);
+  for (const n of ['pole', 'zero']) assert.equal(lookup(n).retClass, 'alwaysComplex', n);
+  // care/lqr/...: a saída principal (X, K, ...) é real; só os autovalores (saída com metadados próprios) são complexos.
+  for (const [n, k] of [['care', 1], ['dare', 1], ['lqr', 2], ['dlqr', 2], ['lqe', 2], ['dlqe', 2], ['damp', 2], ['zpkdata', 1]]) {
+    assert.equal(lookup(n).outputs[k].retClass, 'alwaysComplex', n);
+  }
+  for (const n of ['care', 'dare', 'lqr', 'dlqr', 'damp']) assert.equal(lookup(n).retClass, 'alwaysReal', n);
   assert.equal(lookup('isstable').retKind, 'logical');
   for (const n of Object.keys(SAMPLES)) assert.ok(names().includes(n), n);
   assert.equal(lookup('stepinfo').maxOut, 8);

@@ -428,7 +428,7 @@ function concat(values, dir) {
   // Texto com complexo: o Octave dá erro; descartar a parte imaginária seria resultado silencioso (requisito 6).
   if (anyChar && complex) fail('typeError', { op: 'concatenação de texto', type: 'valores complexos' });
   const parts = vs.filter((x) => !(x.rows === 0 && x.cols === 0));
-  if (parts.length === 0) return build(0, 0, new Float64Array(0), null, cls);
+  if (parts.length === 0) return build(0, 0, new Float64Array(0), complex ? new Float64Array(0) : null, cls); // vazio complexo continua complexo
   const h = dir === 'h';
   const common = h ? parts[0].rows : parts[0].cols;
   for (const p of parts) {

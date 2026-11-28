@@ -77,14 +77,38 @@ O tradutor e o executor da fase 3 ([SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md)) c
 - **Números aleatórios:** gerador mulberry32 (core), não o Mersenne Twister do MATLAB; as sequências são reprodutíveis com `rng(s)`, mas diferentes das do MATLAB.
 - **Gráficos:** `bode`, `step` e afins devolvem só colunas numéricas; o desenho fica com a fase 7. `stepinfo` devolve uma linha `[RiseTime SettlingTime SettlingMin SettlingMax Overshoot Undershoot Peak PeakTime]` enquanto não houver struct.
 
-### Achados do teste de tipos (fase 3), para uma PR do runtime
+### Achados do teste de tipos (fase 3): corrigidos
 
-O teste sistemático do requisito 2 (`tests/script-runtime-types.test.mjs`, [tests/script-studio/types/README.md](../tests/script-studio/types/README.md)) mantém listas explícitas `KNOWN_*` com reprodução exata. Resumo:
+O teste sistemático do requisito 2 (`tests/script-runtime-types.test.mjs`, [tests/script-studio/types/README.md](../tests/script-studio/types/README.md)) apontou os itens abaixo; as correções têm regressões em `tests/script-runtime-fixes.test.mjs`. `KNOWN_METADATA_MISMATCHES` e `KNOWN_CRASHES` ficaram vazias; `KNOWN_VIOLATIONS` guarda só os casos aceitos.
 
-- **Laço infinito no core:** `expm` de matriz com norma 1 acima de ~9e307 não termina (`s = ceil(log2(nrm/0.5)) + 1` vira Infinity); `lsim` herda o problema (`expm(A·dt)`). O Stop do executor interrompe, mas o core deve ser corrigido numa PR separada (junto com o problema conhecido do `svd`).
-- **Violações do requisito 2:** `str2double` devolve real ou complexo conforme o texto; `cat` com `dim ≥ 3` devolve o primeiro operando sem converter classe e complexidade; algumas formas dependem de valores (`strcat`/`strtrim` com espaços, `null`, `orth`, `roots` com zeros nas pontas, `diff`/`polyder`/`deconv`/`residue` conforme o tamanho, `trapz(x, escalar)`).
-- **Metadados:** entradas complexas vazias perdem a complexidade em várias funções; `retClass` de `damp`, `care`, `dare`, `lqr`, `dlqr` descreve a saída secundária, não a primária; segunda/terceira saída de `find`, `std`, `var`, `zpkdata` com classe diferente da declarada.
-- **Exceções do JavaScript em vez de `ScriptError`:** `lsim` de ganho estático com `u` escalar; `step`/`impulse`/`initial` discretos com tempo final enorme; `repmat`/`diag` complexos enormes (alocação antes do limite; `sprintf`, `fprintf` e `num2str` com largura ou precisão acima de 10 000 já dão `badArgument`); `cond`, `poly` e `polyder` com valores perto do limite do double (erros do core sem código).
+**Violações do requisito 2**
+
+- **Corrigido:** `str2double` devolvia real ou complexo conforme o texto. Agora devolve **sempre real** (`retClass: 'alwaysReal'`); texto que é um número complexo válido (`'1+2i'`, `'3i'`) dá `badArgument` com a sugestão de converter as partes e usar `complex(a, b)`. Texto que não é número continua dando `NaN`, como o MATLAB (ver "Decisões para o autor").
+- **Corrigido:** `cat(dim, ...)` com `dim ≥ 3` devolvia o operando não vazio sem converter classe e complexidade; agora aplica a mesma promoção de `dim` 1 e 2 (`cat(3, true, complex([]))` é complexo, como `cat(2, ...)`).
+- **Aceitos (inerentes, o MATLAB também depende dos valores):** a forma de `strcat`/`strtrim` (comprimento do texto é um valor: `strtrim(' ')` é vazio), de `null` e `orth` (dimensão do espaço nulo/posto), de `roots` (grau após descartar zeros; a classe e a complexidade são fixas) e de `polyder`, `diff`, `deconv`, `residue` (comprimento do resultado = comprimento do argumento menos algo). O catálogo de tipos só tem "linha", então 1×2 e 1×3 contam como o mesmo tipo e a inferência não vê a diferença; classe e complexidade nunca mudam. Continuam em `KNOWN_VIOLATIONS`, com a justificativa em cada entrada.
+- **Reclassificado:** `trapz(A, s)` com `s` escalar lê `s` como **dimensão** (como o MATLAB e o Octave, que só tratam `y` escalar como dado quando `x` também é escalar), então a forma segue o valor de `dim`, exatamente como `sum(A, dim)`; o teste passou a tratar essa variante como `shapeFree`, como as demais funções com `dim`. `trapz(x, y)` com `y` não escalar continua verificada por inteiro.
+
+**Metadados**
+
+- **Corrigido:** vazio complexo (`complex([])`) perdia a complexidade em `horzcat`, `vertcat`, `cat`, `dot`, `det`, `inv`, `expm`, `logm`, `sqrtm`, `diag`, `poly`, `polyder`, `polyint` e `trapz` (`det(complex([]))` é `1+0i`; `poly(complex([]))` e `dot([], complex([]))` também). Argumentos auxiliares que eram ignorados quando vazios (`cutoff`/`dim` de `unwrap`, `n`/`dim` de `diff`, `w` de `std`/`var`, `S` de `polyval`) agora dão `badArgument` se forem complexos, mesmo vazios (nada de complexidade ignorada em silêncio).
+- **Novo:** `retKind: 'promoted'` (`horzcat`, `vertcat`, `cat`): classe por promoção sobre todos os operandos (char > double > logical), double sem operandos. Antes o registro dizia `sameAsInput`, o que era falso (`[true, 1]` é double).
+- **Novo:** campo opcional `outputs` na entrada do registro (documentado no cabeçalho de `registry.js`): metadados por saída. Usado em `find` (3ª saída com classe e complexidade de X), `std`/`var` (média complexa para entrada complexa), `zpkdata`, `damp`, `care`, `dare`, `lqr`, `dlqr`, `lqe`, `dlqe`. `retClass` de `damp`, `care`, `dare`, `lqr`, `dlqr`, `lqe`, `dlqe` passou de `alwaysComplex` para `alwaysReal` (descreve a saída principal; os autovalores são a saída com `outputs` próprio).
+
+**Exceções do JavaScript → `ScriptError`**
+
+- `lsim` de ganho estático com `u` escalar e `t` vetor: `badArgument` (u deve ter uma linha por instante de `t`).
+- `step`/`impulse`/`initial` discretos com tempo final enorme: o número de amostras é conferido contra `limits.maxElements` antes de alocar (`matrixTooLarge`).
+- `repmat`, `diag`, `kron`, operadores e demais alocadores complexos: a parte imaginária é alocada por `makeMatrix(..., true)` depois da checagem de tamanho (`matrixTooLarge` em vez de `RangeError`).
+- `cond`, `poly`, `polyder` com valores perto do limite do double: os `TypeError`/`RangeError` do core viram `badArgument` no adaptador (`guardCore` em `fnlib.js`; o core não mudou).
+
+**Continua pendente (core, outra PR):** o laço infinito de `expm` com norma 1 acima de ~9e307 (`s = ceil(log2(nrm/0.5)) + 1` vira Infinity) e `lsim` que herda o problema; `KNOWN_HANGS` continua listando as duas chamadas.
+
+### Decisões para o autor
+
+- **`str2double` de texto complexo:** a opção adotada é "real; texto complexo dá erro" (requisito 2 e a regra "real por padrão, exceção explícita"). A alternativa "sempre complexo" faria `str2double('3.5')` ser complexo, contra o requisito 3. O MATLAB devolve complexo para `'1+2i'`; aqui o erro manda usar `complex(a, b)` com as partes lidas em separado. Confirmar.
+- **`str2double` de texto inválido continua `NaN`** (como o MATLAB), apesar do requisito 6: é a convenção documentada da função (sinaliza falha de leitura). Confirmar, ou trocar por erro.
+- **Complexo vazio como argumento auxiliar** (`unwrap(x, complex([]))`, `std(x, complex([]))`...): erro, em vez de ser ignorado como o `[]` real.
+- **`retClass` por saída** e **`retKind: 'promoted'`**: extensão do formato do registro; o tradutor ainda não lê esses campos.
 
 ## Sessão e funções de sessão (`io.js`, `fn-session.js`)
 
@@ -138,6 +162,7 @@ q = integral(@(x) exp(-x.^2), -Inf, Inf);               % √π
 | `tests/script-runtime-fn-elementary.test.mjs`, `-fn-arrays`, `-fn-env`, `-fn-text` | funções dos módulos `fn-*.js` |
 | `tests/script-runtime-fn-linalg.test.mjs`, `-fn-signal`, `-fn-control`, `tests/script-runtime-sys.test.mjs` | adaptadores do core e tipo sistema |
 | `tests/script-runtime-session.test.mjs`, `tests/script-runtime-handles.test.mjs` | ganchos da sessão e funções de sessão; funções com handle (referências do Octave 8.4, tolerâncias nos comentários dos testes) |
+| `tests/script-runtime-types.test.mjs`, `tests/script-runtime-fixes.test.mjs` | invariância do tipo do resultado em relação aos valores (requisito 2) e regressões das correções dela |
 | `tests/script-runtime-numpy.test.mjs` | comparação independente das funções numéricas dos módulos `fn-*.js` com referências de mpmath (30 dígitos) e numpy (`tests/script-studio/numpy/refs.json`) |
 | `tests/script-runtime-octave.test.mjs` | comparação com referências do GNU Octave ([tests/script-studio/octave/README.md](../tests/script-studio/octave/README.md)) |
 

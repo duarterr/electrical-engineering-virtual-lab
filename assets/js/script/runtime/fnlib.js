@@ -1,7 +1,7 @@
 // Utilitários compartilhados pelos módulos de funções do Function Registry (registry.js e fn-*.js).
 // Módulo ESM puro. Ver o comentário inicial de registry.js para o formato das entradas.
 
-import { fail } from './errors.js';
+import { fail, ScriptError } from './errors.js';
 import { makeMatrix, canon, isMatrix, toMatrix, toRealScalar, classOf, describe } from './value.js';
 import { exp as coreExp, sqrt as coreSqrt } from '../../core/complex.js';
 
@@ -16,6 +16,19 @@ export function numeric(v, fname) {
 
 export const build = (rows, cols, re, im = null) => canon(makeMatrix(rows, cols, re, im));
 export const bad = (name, detail) => fail('badArgument', { name, detail });
+
+/**
+ * Executa uma rotina do core e converte os erros dela que não são ScriptError (TypeError/RangeError de validação ou de
+ * overflow, como "A[0][0] deve ser finito" com valores perto do limite do double) em `badArgument`. O core não muda.
+ */
+export function guardCore(name, f) {
+  try {
+    return f();
+  } catch (e) {
+    if (e instanceof ScriptError || !(e instanceof RangeError || e instanceof TypeError)) throw e;
+    return bad(name, `o cálculo não pôde ser feito com estes valores (provável overflow perto do limite do double): ${e.message}`);
+  }
+}
 
 export function dimValue(x, fname) {
   if (!Number.isInteger(x)) return bad(fname, 'as dimensões devem ser inteiros (NaN, Inf e frações não são aceitos).');
@@ -158,7 +171,7 @@ export function zip(A, B, fname, complexOut, kernel) {
   const rows = dim(A.rows, B.rows);
   const cols = dim(A.cols, B.cols);
   if (rows < 0 || cols < 0) fail('dimMismatch', { op: fname, r1: A.rows, c1: A.cols, r2: B.rows, c2: B.cols });
-  const out = makeMatrix(rows, cols, null, complexOut ? new Float64Array(rows * cols) : null);
+  const out = makeMatrix(rows, cols, null, complexOut ? true : null);
   let k = 0;
   for (let j = 0; j < cols; j++) {
     const ja = A.cols === 1 ? 0 : j * A.rows;
@@ -179,4 +192,9 @@ export const ENTRY_DEFAULTS = {
   retKind: 'double', pure: true,
 };
 
-export const entry = (e) => Object.freeze({ ...ENTRY_DEFAULTS, ...e, aliases: Object.freeze([...(e.aliases || [])]) });
+const freezeOutputs = (outs) => (outs ? Object.freeze(outs.map((o) => (o ? Object.freeze({ ...OUTPUT_DEFAULTS, ...o }) : null))) : null);
+const OUTPUT_DEFAULTS = { retClass: 'alwaysReal', onComplex: 'sameAsInput', retKind: 'double' };
+
+export const entry = (e) => Object.freeze({
+  ...ENTRY_DEFAULTS, ...e, aliases: Object.freeze([...(e.aliases || [])]), outputs: freezeOutputs(e.outputs),
+});

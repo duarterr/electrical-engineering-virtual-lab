@@ -51,7 +51,7 @@
 import { fail } from './errors.js';
 import { entry } from './fnlib.js';
 import {
-  classOf, describe, toMatrix, fromRows, makeMatrix, canon,
+  classOf, describe, toMatrix, fromRows, makeMatrix, canon, limits,
 } from './value.js';
 import * as S from './sys.js';
 import { eigvals } from '../../core/eigen.js';
@@ -228,6 +228,7 @@ ENTRIES.push(
   entry({
     name: 'zpkdata', fn: (a) => { optionalV(a, 1, 'zpkdata'); const s = needSys(a[0], 'zpkdata'); const z = S.zpkCore(s, 'zpkdata'); return [S.pairsToValue(z.z), S.pairsToValue(z.p), z.k, s.Ts]; },
     minIn: 1, maxIn: 2, maxOut: 4, retClass: 'alwaysComplex', onComplex: 'n/a',
+    outputs: [null, { retClass: 'alwaysComplex', onComplex: 'n/a' }], // z e p complexos; k e Ts reais
     doc: "[z, p, k, Ts] = zpkdata(sys, 'v'): zeros e polos (colunas complexas), ganho e período de amostragem.", example: "[z, p, k] = zpkdata(G, 'v')",
   }),
   entry({
@@ -349,7 +350,8 @@ ENTRIES.push(
     doc: 'Zeros do sistema SISO (coluna complexa; vazia sem zeros).', example: 'z = zero(G)',
   }),
   entry({
-    name: 'damp', fn: dampFn, maxOut: 3, retClass: 'alwaysComplex', onComplex: 'n/a',
+    name: 'damp', fn: dampFn, maxOut: 3, retClass: 'alwaysReal', onComplex: 'n/a',
+    outputs: [null, null, { retClass: 'alwaysComplex', onComplex: 'n/a' }], // wn e zeta reais; p complexo
     doc: '[wn, zeta, p] = damp(sys): frequência natural (rad/s), amortecimento e polos, em ordem crescente de wn.', example: '[wn, zeta, p] = damp(G)',
   }),
   entry({
@@ -470,6 +472,8 @@ function timeArg(s, v, name) {
     if (s.Ts > 0) {
       const K = Math.floor(Tf / s.Ts + 1e-9);
       if (K < 1) return bad(name, 'Tfinal menor que o período de amostragem.');
+      // O número de amostras vem do valor de Tfinal: confere o limite antes de alocar (Array.from lançaria RangeError).
+      if (!(K + 1 <= limits.maxElements)) fail('matrixTooLarge', { n: K + 1, mb: Math.round(((K + 1) * 8) / 1e6), limit: limits.maxElements });
       return Array.from({ length: K + 1 }, (_, k) => k * s.Ts);
     }
     return Array.from({ length: 501 }, (_, k) => (Tf * k) / 500);
@@ -491,6 +495,9 @@ function simulate(name, s, kind, t, extra) {
   if (n === 0) {
     if (kind === 'initial') bad(name, 'o sistema não tem estados.');
     const tv = staticTime(s, t);
+    if (kind === 'lsim' && extra.uRows.length !== tv.length) {
+      return bad(name, `u deve ter uma linha por instante de t (u tem ${extra.uRows.length}, t tem ${tv.length}).`);
+    }
     const y = tv.map((_, k) => {
       if (kind === 'step') return c.D.map((r) => r[0]);
       if (kind === 'impulse') return c.D.map((r) => (s.Ts > 0 && k === 0 ? r[0] : 0));
@@ -758,27 +765,33 @@ ENTRIES.push(
     doc: "Equação de Lyapunov discreta: X = dlyap(A, Q) resolve A*X*A' - X + Q = 0 (n ≤ 12).", example: 'X = dlyap(A, Q)',
   }),
   entry({
-    name: 'care', fn: areFn(cCare, 'care'), minIn: 3, maxIn: 4, maxOut: 3, retClass: 'alwaysComplex', onComplex: 'n/a',
+    name: 'care', fn: areFn(cCare, 'care'), minIn: 3, maxIn: 4, maxOut: 3, retClass: 'alwaysReal', onComplex: 'n/a',
+    outputs: [null, { retClass: 'alwaysComplex', onComplex: 'n/a' }, null], // X e G reais; L (autovalores) complexo
     doc: '[X, L, G] = care(A, B, Q[, R]): Riccati contínua; L = autovalores de A - B*G (complexos), G = R⁻¹B\'X.', example: '[X, L, G] = care(A, B, Q, R)',
   }),
   entry({
-    name: 'dare', fn: areFn(cDare, 'dare'), minIn: 3, maxIn: 4, maxOut: 3, retClass: 'alwaysComplex', onComplex: 'n/a',
+    name: 'dare', fn: areFn(cDare, 'dare'), minIn: 3, maxIn: 4, maxOut: 3, retClass: 'alwaysReal', onComplex: 'n/a',
+    outputs: [null, { retClass: 'alwaysComplex', onComplex: 'n/a' }, null], // X e G reais; L (autovalores) complexo
     doc: '[X, L, G] = dare(A, B, Q[, R]): Riccati discreta; L = autovalores de A - B*G (complexos).', example: '[X, L, G] = dare(A, B, Q, R)',
   }),
   entry({
-    name: 'lqr', fn: lqFn('lqr', true), minIn: 3, maxIn: 5, maxOut: 3, retClass: 'alwaysComplex', onComplex: 'n/a',
+    name: 'lqr', fn: lqFn('lqr', true), minIn: 3, maxIn: 5, maxOut: 3, retClass: 'alwaysReal', onComplex: 'n/a',
+    outputs: [null, null, { retClass: 'alwaysComplex', onComplex: 'n/a' }], // K e S reais; e (autovalores) complexo
     doc: '[K, S, e] = lqr(A, B, Q, R[, N]) ou lqr(sys, Q, R[, N]): regulador LQ contínuo, u = -K*x; e = autovalores de A - B*K.', example: '[K, S, e] = lqr(A, B, Q, R)',
   }),
   entry({
-    name: 'dlqr', fn: lqFn('dlqr', false), minIn: 3, maxIn: 5, maxOut: 3, retClass: 'alwaysComplex', onComplex: 'n/a',
+    name: 'dlqr', fn: lqFn('dlqr', false), minIn: 3, maxIn: 5, maxOut: 3, retClass: 'alwaysReal', onComplex: 'n/a',
+    outputs: [null, null, { retClass: 'alwaysComplex', onComplex: 'n/a' }], // K e S reais; e (autovalores) complexo
     doc: '[K, S, e] = dlqr(A, B, Q, R[, N]) ou dlqr(sys, Q, R[, N]): regulador LQ discreto.', example: '[K, S, e] = dlqr(A, B, Q, R)',
   }),
   entry({
-    name: 'lqe', fn: estFn(cLqe, 'lqe'), minIn: 5, maxIn: 5, maxOut: 3, retClass: 'alwaysComplex', onComplex: 'n/a',
+    name: 'lqe', fn: estFn(cLqe, 'lqe'), minIn: 5, maxIn: 5, maxOut: 3, retClass: 'alwaysReal', onComplex: 'n/a',
+    outputs: [null, null, { retClass: 'alwaysComplex', onComplex: 'n/a' }], // L e P reais; E (autovalores) complexo
     doc: '[L, P, E] = lqe(A, G, C, QN, RN): estimador de Kalman contínuo.', example: '[L, P, E] = lqe(A, G, C, QN, RN)',
   }),
   entry({
-    name: 'dlqe', fn: estFn(cDlqe, 'dlqe'), minIn: 5, maxIn: 5, maxOut: 3, retClass: 'alwaysComplex', onComplex: 'n/a',
+    name: 'dlqe', fn: estFn(cDlqe, 'dlqe'), minIn: 5, maxIn: 5, maxOut: 3, retClass: 'alwaysReal', onComplex: 'n/a',
+    outputs: [null, null, { retClass: 'alwaysComplex', onComplex: 'n/a' }], // L e P reais; E (autovalores) complexo
     doc: '[L, P, E] = dlqe(A, G, C, QN, RN): estimador de Kalman discreto (previsor).', example: '[L, P, E] = dlqe(A, G, C, QN, RN)',
   }),
 );
