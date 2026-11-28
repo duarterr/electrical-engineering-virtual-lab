@@ -51,6 +51,14 @@ O Worker é criado a partir de um Blob mínimo que só importa `runtime-worker.j
 
 `createSession({workerUrl, onMessage, onLongRun})` → `{run, stop, pause, step, cont, setFormat, setBreakpoints, dispose}`. Stop encerra o Worker com `terminate()`, cria outro e restaura o último snapshot do workspace. Não há tempo máximo por padrão; `onLongRun` é chamado depois de 10 s (seção 4). O console guarda as últimas 10 000 linhas, com aviso traduzido quando há corte.
 
+## Código gerado (modo rápido, fase 4)
+
+`translate(fonte, {mode: 'fast'})` (`codegen-fast.js`, subclasse do gerador da depuração) emite `export function main(rt, env, io)` e `function uf_x(rt, io, nargout, args)` comuns, sem `yield`: as variáveis do script são locais `v_*`, copiadas para `env` num `finally` (o workspace final é observável mesmo depois de um erro); `ln = N;` antes de cada instrução e o mesmo `try/catch` com `rt.atLine`, de modo que o código e a linha de um erro são os mesmos da depuração (requisito 1); sem exibição implícita (`ans` continua atribuído); `disp(x)`/`print(x)` de variável publicam como na depuração; declarações idênticas (`io.decls`, `rt.checkAssign`). Valores de função usam versões síncronas (`userHandleSync`, `makeAnonSync`, `indexOrCallSync`) com a mesma forma `{type: 'function', call, callSync}`. O validador tem regras próprias para o modo rápido (só `function main`, `function uf_*` e `function (` anônima como argumento; nada de `yield` nem `function*`) e a lista `EMITTED_RT_FAST`. Nomes do script que colidem depois da conversão para ASCII (`ω` e `_u03C9`) são `nameCollision` nos dois modos.
+
+**Limitação:** `clear` e `who` precisam do workspace; no escopo do script, numa instrução simples, o gerador copia os locais para `env` antes e de volta depois. Dentro de `if`, laços, funções ou funções anônimas essa cópia não acontece (fase 5 resolve com a análise de variáveis).
+
+A velocidade ainda é a das operações genéricas (`rt.plus`, `rt.forValues`): um laço escalar de 10⁶ iterações leva ~100 ms no modo rápido e ~240 ms no de depuração (Node). O caminho rápido nativo com análise de tipos é a fase 5.
+
 ## Execução no modo rápido (Fast Run)
 
 `session.run(source, {mode: 'fast', format, lang})` cria um Worker NOVO por execução (mesmo Blob bootstrap); o Worker de depuração e o seu workspace não são tocados e cada Fast Run começa com workspace vazio (docs/SCRIPT-STUDIO.md, seção 4 e decisão 2). Só uma execução por vez (`run` devolve `false` se houver outra). Stop = `terminate()` do Worker rápido (sem restore, sem criar outro Worker) e a UI recebe `stopped`; no fim normal o host encerra o Worker depois do `done`.
@@ -69,6 +77,9 @@ Na página experimental, Fast Run chama `run(source, {mode: 'fast'})`; enquanto 
 | `tests/script-security.test.mjs` | bateria adversarial: nomes e textos perigosos, poluição de protótipos, recursão, aninhamento, validador com ~190 módulos maliciosos e mutações; verifica que `Object.prototype`, `Array.prototype` e os globais ficam intactos |
 | `tests/script-e2e-octave.test.mjs` | 27 scripts de ponta a ponta (tradutor + runtime) comparados com o GNU Octave 8.4, variável por variável (`scripts/build-e2e-refs.mjs`) |
 | `tests/script-runtime-session.test.mjs`, `tests/script-runtime-handles.test.mjs` | funções de sessão e funções com handle |
+| `tests/script-translate-fast.test.mjs` | modo rápido: 93 scripts nos dois modos (`tests/fixtures/script-fast-corpus.mjs`), forma do código, validador do modo rápido |
+| `tests/script-differential.test.mjs` | critério da fase 4: 54 scripts e 200 scripts sorteados nos dois modos, com workspace final, saída explícita, publicações e erros idênticos |
+| `tests/script-exec-fast.test.mjs` | condutor e host do modo rápido |
 | `tests/script-runtime-types.test.mjs` | requisito 2: o tipo do resultado depende só dos tipos das entradas ([tests/script-studio/types/README.md](../tests/script-studio/types/README.md)) |
 | `tests/script-studio-ui.test.mjs` | página experimental: traduções completas, CSP, nada inline |
 | `scripts/check-script-studio-browser.mjs` | Chrome sem interface: Worker sob a CSP, `eval` bloqueado, capacidades neutralizadas, pausa/passo, Stop, persistência ([tests/browser/README.md](../tests/browser/README.md)) |
