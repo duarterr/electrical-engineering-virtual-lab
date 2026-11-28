@@ -549,8 +549,11 @@ test('todas as entradas funcionam via callFunction com valores básicos', () => 
     circshift: [Z, 1], dot: [Z, Z], cross: [fromRows([[1, 0, 0]]), fromRows([[0, 1, 0]])],
     isequal: [Z, Z], ismember: [2, Z], xor: [true, false],
     i: [], j: [], intmax: [], realmax: [], realmin: [], flintmax: [], tic: [],
+    sprintf: ['%d', 1], fprintf: ['x'], strcmp: ['a', 'a'], strcmpi: ['a', 'a'], strncmp: ['a', 'a', 1],
+    strncmpi: ['a', 'a', 1], strrep: ['a', 'a', 'b'], str2double: ['1'], warning: ['x'], assert: [1], strcat: ['a', 'b'], strtrim: [' a '],
   };
   for (const n of names()) {
+    if (n === 'error') continue; // sempre lança; coberto em script-runtime-fn-text.test.mjs
     const args = sample[n] || [2];
     const outs = callFunction(n, args, 1);
     assert.equal(outs.length, 1);

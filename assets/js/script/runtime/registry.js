@@ -13,7 +13,7 @@
 //             'alwaysReal' | 'realToReal' | 'complexVariant' | 'alwaysComplex';
 //   onComplex o que acontece com entrada complexa: 'sameAsInput' (complexo → complexo),
 //             'real' (resultado real), 'complex' (resultado sempre complexo), 'error', 'n/a';
-//   retKind   classe do valor devolvido: 'double' | 'logical' | 'sameAsInput';
+//   retKind   classe do valor devolvido: 'double' | 'logical' | 'char' | 'sameAsInput';
 //   pure      true se não tem efeitos (permite avaliação em tempo de compilação);
 //   doc, example   texto curto em pt-BR e um exemplo.
 // Tipo do resultado depende só dos tipos dos argumentos, nunca dos valores (requisito 2).
