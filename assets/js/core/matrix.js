@@ -319,7 +319,15 @@ export function expm(A) {   // escalonamento e quadratura + Padé(6)
   const n = assertSquare(A, 'A');
   if (n === 0) return [];
   const nrm = Math.max(...A.map(r => r.reduce((s, v) => s + Math.abs(v), 0)));
-  const s = Math.max(0, Math.ceil(Math.log2(nrm / 0.5)) + 1);
+  // Entradas não finitas já são rejeitadas por assertSquare (RangeError). Para entradas finitas enormes, nrm/0.5 (ou até a
+  // própria soma da linha, nrm = Infinity) transborda e fazia s = Infinity: laço de quadratura infinito. Nesse caso log2(nrm)
+  // é obtido sem transbordar (maior elemento da linha × soma normalizada), com s finito (<= ~1027); o resultado sai Inf/NaN,
+  // como no MATLAB/Octave. Quando nrm/0.5 é finito a expressão original é mantida (resultado idêntico bit a bit).
+  const q2 = nrm / 0.5;
+  let lg;
+  if (Number.isFinite(q2)) lg = Math.log2(q2);
+  else lg = 1 + Math.max(...A.map(r => { const big = Math.max(...r.map(Math.abs)); return big === 0 ? -Infinity : Math.log2(big) + Math.log2(r.reduce((s, v) => s + Math.abs(v / big), 0)); }));
+  const s = Math.max(0, Math.ceil(lg) + 1);
   const X = kmscale(A, Math.pow(2, -s));
   const q = 6;
   let c = 1, Xk = keye(n), N = keye(n), D = keye(n);
@@ -443,20 +451,28 @@ function jacobiTall(A) {
   }
   const cols=Array.from({length:n},(_,j)=>{let norm=0;for(let i=0;i<m;i++)norm=Math.hypot(norm,B[i][j]);return {j,norm};}).sort((a,b)=>b.norm-a.norm);
   const Ucols=[],svals=[],Vcols=[];
+  // Colunas com norma no nível do ruído (<= 10·max(m,n)·eps·σmax, ou exatamente zero) não têm direção confiável:
+  // normalizar ruído dava colunas de U não ortogonais em matrizes de posto deficiente. Elas são refeitas abaixo como
+  // complemento ortonormal. Os valores singulares e as colunas acima do corte não mudam.
+  const noise=10*Math.max(m,n)*Number.EPSILON*(cols.length?cols[0].norm:0);
   for(const item of cols){
     svals.push(item.norm*scale);Vcols.push(V.map(row=>row[item.j]));
-    if(item.norm>0)Ucols.push(B.map(row=>row[item.j]/item.norm));
+    if(item.norm>0&&item.norm>noise)Ucols.push(B.map(row=>row[item.j]/item.norm));
     else Ucols.push(null);
   }
-  // Complete left singular vectors for zero singular values with deterministic orthonormal vectors.
+  // Complete left vectors for (numerically) zero singular values: Gram–Schmidt with reorthogonalization of the canonical
+  // basis vector e_i with the largest residual against all columns already present (good ones and completed ones).
   for(let k=0;k<Ucols.length;k++)if(Ucols[k]===null){
-    let found=null;
-    for(let basis=0;basis<m&&!found;basis++){
+    let best=null,bestNorm=0;
+    for(let basis=0;basis<m;basis++){
       const v=new Array(m).fill(0);v[basis]=1;
-      for(const prior of Ucols){if(!prior)continue;let dot=0;for(let i=0;i<m;i++)dot+=v[i]*prior[i];for(let i=0;i<m;i++)v[i]-=dot*prior[i];}
-      const norm=Math.hypot(...v);if(norm>1e-12)found=v.map(x=>x/norm);
+      for(let pass=0;pass<2;pass++)for(const prior of Ucols){
+        if(!prior)continue;let dot=0;for(let i=0;i<m;i++)dot+=v[i]*prior[i];for(let i=0;i<m;i++)v[i]-=dot*prior[i];
+      }
+      const norm=Math.hypot(...v);if(norm>bestNorm){bestNorm=norm;best=v;}
+      if(bestNorm>0.7)break;
     }
-    Ucols[k]=found||new Array(m).fill(0);
+    Ucols[k]=best&&bestNorm>1e-8?best.map(x=>x/bestNorm):new Array(m).fill(0);
   }
   const U=Array.from({length:m},(_,i)=>Ucols.map(col=>col[i]));
   const Vh=Vcols.map(col=>col.slice());
