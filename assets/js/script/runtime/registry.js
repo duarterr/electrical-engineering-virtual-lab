@@ -13,7 +13,7 @@
 //             'alwaysReal' | 'realToReal' | 'complexVariant' | 'alwaysComplex';
 //   onComplex o que acontece com entrada complexa: 'sameAsInput' (complexo → complexo),
 //             'real' (resultado real), 'complex' (resultado sempre complexo), 'error', 'n/a';
-//   retKind   classe do valor devolvido: 'double' | 'logical' | 'char' | 'sameAsInput';
+//   retKind   classe do valor devolvido: 'double' | 'logical' | 'char' | 'sys' | 'sameAsInput';
 //   pure      true se não tem efeitos (permite avaliação em tempo de compilação);
 //   doc, example   texto curto em pt-BR e um exemplo.
 // Tipo do resultado depende só dos tipos dos argumentos, nunca dos valores (requisito 2).
@@ -56,6 +56,9 @@ import { ENTRIES as ELEMENTARY } from './fn-elementary.js';
 import { ENTRIES as ARRAYS } from './fn-arrays.js';
 import { ENTRIES as PREDICATES_ENV } from './fn-env.js';
 import { ENTRIES as TEXT } from './fn-text.js';
+import { ENTRIES as LINALG } from './fn-linalg.js';
+import { ENTRIES as SIGNAL } from './fn-signal.js';
+import { ENTRIES as CONTROL } from './fn-control.js';
 
 // ---- construção e forma ------------------------------------------------------------------------
 
@@ -408,7 +411,7 @@ const ENTRIES = [
   }),
 ];
 
-const ALL_ENTRIES = [...ENTRIES, ...ELEMENTARY, ...ARRAYS, ...PREDICATES_ENV, ...TEXT];
+const ALL_ENTRIES = [...ENTRIES, ...ELEMENTARY, ...ARRAYS, ...PREDICATES_ENV, ...TEXT, ...LINALG, ...SIGNAL, ...CONTROL];
 
 export const registry = new Map();
 for (const e of ALL_ENTRIES) {
