@@ -247,7 +247,7 @@ test('mangling só emite [A-Za-z0-9_]; colisão de nomes gregos/_uXXXX é recusa
   assertPristine();
 });
 
-test('duas funções do usuário cujos nomes geram o mesmo uf_* (α1 e _u03B11) não podem gerar módulo inválido', { todo: 'ACHADO: falta checagem de colisão entre nomes de funções; o módulo emitido repete function* uf__u03B11 e falha ao carregar (SyntaxError, sem escape)' }, async () => {
+test('duas funções do usuário cujos nomes geram o mesmo uf_* (α1 e _u03B11) não podem gerar módulo inválido', async () => {
   const r = await attempt('a = α1(1);\nb = _u03B11(2);\nfunction y = α1(x)\n  y = x;\nend\nfunction y = _u03B11(x)\n  y = x * 100;\nend\n');
   assertContained(r, 'colisão de funções');
   // Esperado: recusa na tradução (nameCollision) ou execução correta. Hoje: SyntaxError "Identifier 'uf__u03B11' has
@@ -290,13 +290,15 @@ test('campos __proto__/constructor/toString... em valores sys: erro de campo, se
   for (const f of fields) {
     const r = await attempt(`G = tf([1], [1 2 1]);\ny = G.${f.trim()};\n`);
     assertContained(r, f);
+    // 'nin' (número de entradas) é propriedade legítima de sys: devolve 1; as demais devem falhar.
+    if (f.trim() === 'nin') { assert.equal(r.env.y, 1); continue; }
     assert.equal(r.env.y, undefined, `G.${f} vazou: ${JSON.stringify(r.env.y)}`);
-    if (f.trim() !== 'nin') assert.ok(r.rejected || r.error, `G.${f} deveria falhar`);
+    assert.ok(r.rejected || r.error, `G.${f} deveria falhar`);
   }
   assertPristine();
 });
 
-test('propriedades legítimas de sys (G.num, G.den, G.Ts) via rt.sysProperty', { todo: 'contrato v2 §4: getField deve chamar rt.sysProperty (hoje support.js devolve fieldNotFound) — corrigir no tradutor' }, async () => {
+test('propriedades legítimas de sys (G.num, G.den, G.Ts) via rt.sysProperty', async () => {
   const ok = await attempt('G = tf([1], [1 2 1]);\nn = G.num;\nd = G.den;\nts = G.Ts;\n');
   assert.equal(ok.error, null, ok.error && ok.error.message);
   assert.deepEqual(Array.from(ok.env.d.re), [1, 2, 1]);
@@ -1106,7 +1108,7 @@ test('atLine converte exceções JS inesperadas em ScriptError sem vazar objetos
   assert.equal(rt.atLine(new RangeError('Maximum call stack size exceeded'), 1, null).code, 'recursionTooDeep');
 });
 
-test('atLine com um objeto sem protótipo lançado (Object.create(null)): ScriptError internalError, não TypeError', { todo: 'ACHADO (baixo): atLine faz String(e) e lança "Cannot convert object to primitive value" para objetos de protótipo nulo; nenhum script produz isso hoje, mas o catch do gerador não deveria lançar outro erro' }, () => {
+test('atLine com um objeto sem protótipo lançado (Object.create(null)): ScriptError internalError, não TypeError', () => {
   let out;
   try { out = rt.atLine(Object.create(null), 3, 'f'); } catch (e) { out = e; }
   assert.equal(out.code, 'internalError');
@@ -1132,7 +1134,7 @@ test('condutor: script hostil produz só mensagens do protocolo e o snapshot pre
   assertPristine();
 });
 
-test('condutor: snapshot de uma variável chamada __proto__ não perde o valor nem troca o protótipo do snapshot', { todo: 'ACHADO: Conductor.snapshot() usa `const env = {}`; env["__proto__"] = valor troca o protótipo e a variável some do snapshot (perdida no restore após Stop); usar Object.create(null)' }, async () => {
+test('condutor: snapshot de uma variável chamada __proto__ não perde o valor nem troca o protótipo do snapshot', async () => {
   const t = tr('__proto__ = [1 2 3];\nre = 5;\nreal rows = 1;\n');
   assert.ok(t.ok, JSON.stringify(t.errors));
   const mod = await load(t.code);
@@ -1146,7 +1148,7 @@ test('condutor: snapshot de uma variável chamada __proto__ não perde o valor n
   assert.equal(Object.getPrototypeOf(snap.env) === Object.prototype || Object.getPrototypeOf(snap.env) === null, true);
 });
 
-test('translate() devolve erro de compilação (não lança) para scripts patologicamente aninhados', { todo: 'ACHADO: parse()/translate() lançam RangeError (pilha) com ~1000 parênteses/colchetes/chamadas aninhados; o Worker captura e mostra internalError, mas translate() deveria devolver {ok:false, errors:[...]} (p.ex. limite de profundidade no parser)' }, () => {
+test('translate() devolve erro de compilação (não lança) para scripts patologicamente aninhados', () => {
   for (const src of [`x = ${'('.repeat(2000)}1${')'.repeat(2000)};\n`, `x = ${'['.repeat(2000)}1${']'.repeat(2000)};\n`, `x = ${'abs('.repeat(2000)}1${')'.repeat(2000)};\n`, `x = ${'1+'.repeat(20000)}1;\n`]) {
     const t = translate(src, { validate: true });
     assert.equal(t.ok === false || t.ok === true, true);

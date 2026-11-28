@@ -16,6 +16,7 @@ import { parse } from '../parser.js';
 import { resolve } from './resolve.js';
 import { generateDebug } from './codegen-debug.js';
 import { validateGenerated } from './validate.js';
+import { EMITTED_RT } from './codegen-debug.js';
 import { makeCompileError } from './support.js';
 
 const IS_NODE = typeof process !== 'undefined' && !!(process.versions && process.versions.node);
@@ -29,6 +30,27 @@ function collectSections(ast) {
   return out;
 }
 
+/** Profundidade máxima da AST (expressões e blocos aninhados). */
+export const MAX_DEPTH = 200;
+
+/** Profundidade da AST, sem recursão (a própria medida não pode estourar a pilha). */
+function astDepth(root) {
+  let max = 0;
+  const stack = [[root, 0]];
+  while (stack.length) {
+    const [n, d] = stack.pop();
+    if (d > max) max = d;
+    if (max > MAX_DEPTH) return max;
+    for (const k in n) {
+      if (k === 'loc') continue;
+      const v = n[k];
+      if (Array.isArray(v)) { for (const c of v) if (c && typeof c === 'object') stack.push([c, d + 1]); }
+      else if (v && typeof v === 'object' && typeof v.type === 'string') stack.push([v, d + 1]);
+    }
+  }
+  return max;
+}
+
 export function translate(source, options = {}) {
   const { mode = 'debug', knownVariables = [], name = 'script' } = options;
   const doValidate = options.validate === undefined ? IS_NODE : !!options.validate;
@@ -36,16 +58,26 @@ export function translate(source, options = {}) {
 
   if (mode !== 'debug') return fail([makeCompileError('unsupportedMode', { mode }, null)]);
 
-  const parsed = parse(String(source));
-  if (!parsed.ok || parsed.errors.length) return fail(parsed.errors);
-
-  const { errors, info } = resolve(parsed.ast, { knownVariables });
-  if (errors.length) return fail(errors);
-
-  const code = generateDebug(parsed.ast, info, { source: String(source) });
+  // Aninhamento profundo demais estoura a pilha do parser ou do carregamento do módulo no navegador:
+  // vira erro de compilação comum (nestingTooDeep), nunca uma exceção do JavaScript.
+  const tooDeep = (depth) => fail([makeCompileError('nestingTooDeep', { depth, max: MAX_DEPTH }, null)]);
+  let parsed, resolved, code;
+  try {
+    parsed = parse(String(source));
+    if (!parsed.ok || parsed.errors.length) return fail(parsed.errors);
+    const depth = astDepth(parsed.ast);
+    if (depth > MAX_DEPTH) return tooDeep(depth);
+    resolved = resolve(parsed.ast, { knownVariables });
+    if (resolved.errors.length) return fail(resolved.errors);
+    code = generateDebug(parsed.ast, resolved.info, { source: String(source) });
+  } catch (e) {
+    if (e instanceof RangeError) return tooDeep('>' + MAX_DEPTH);
+    throw e;
+  }
+  const { info } = resolved;
 
   if (doValidate) {
-    const v = validateGenerated(code, options.validateOptions);
+    const v = validateGenerated(code, { allowedRt: EMITTED_RT, ...(options.validateOptions || {}) });
     if (!v.ok) {
       return fail([makeCompileError('generatedCodeRejected', { detail: v.problems[0].message, problems: v.problems }, null)]);
     }

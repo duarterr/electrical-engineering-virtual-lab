@@ -362,8 +362,9 @@ export class Conductor {
 
   /** `{env, decls}` clonáveis; valores opacos (funções) ficam de fora e seus nomes em `skipped`. */
   snapshot() {
-    const env = {};
-    const decls = {};
+    // Sem protótipo: uma variável chamada __proto__ é uma chave comum (com {} ela trocaria o protótipo e sumiria).
+    const env = Object.create(null);
+    const decls = Object.create(null);
     const skipped = [];
     for (const k of Object.keys(this.env)) {
       const v = this.env[k];

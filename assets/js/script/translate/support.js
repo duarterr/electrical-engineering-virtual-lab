@@ -56,6 +56,7 @@ export const SUPPORT_MESSAGES_PT = {
   namedArgNotSupported: (p) => `Argumento nomeado (${p.name}=...) não é suportado nesta versão; passe os valores por posição.`,
   handleQualified: (p) => `Handle para nome qualificado (@${p.name}) não é suportado nesta versão.`,
   declAfterUse: (p) => `A variável ${q(p.name)} é declarada depois de já ter sido atribuída; declare antes do primeiro uso.`,
+  nestingTooDeep: (p) => `O script tem aninhamento profundo demais (${p.depth} níveis; o máximo é ${p.max}). Divida a expressão ou o bloco em partes.`,
   nameCollision: (p) => `Os nomes ${q(p.a)} e ${q(p.b)} geram o mesmo identificador interno; renomeie um deles.`,
   unsupportedMode: (p) => `Modo de tradução ${q(p.mode)} não é suportado por este tradutor (só 'debug').`,
   generatedCodeRejected: (p) => `O código gerado foi rejeitado pelo validador de segurança: ${p.detail}`,
@@ -88,7 +89,8 @@ export function makeCompileError(code, params, loc) {
 export function atLine(e, line, func) {
   let err = e;
   if (!(e instanceof ScriptError)) {
-    const detail = e && e.message !== undefined ? String(e.message) : String(e);
+    let detail;
+    try { detail = e && e.message !== undefined ? String(e.message) : String(e); } catch { detail = 'valor sem representação em texto'; }
     const deep = e instanceof RangeError && /call stack/i.test(detail);
     err = makeScriptError(deep ? 'recursionTooDeep' : 'internalError', { detail });
     if (e && e.stack) err.cause = e;

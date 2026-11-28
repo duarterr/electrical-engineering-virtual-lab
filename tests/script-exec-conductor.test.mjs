@@ -37,7 +37,8 @@ test('linhas, estatísticas, snapshot e done; seq crescente', async () => {
   assert.deepEqual(ofType(msgs, 'ws')[0].vars.map((v) => [v.name, v.value]), [['x', 1], ['y', 2]]);
   assert.equal(ofType(msgs, 'line').at(-1).line, 5);
   const snap = ofType(msgs, 'snapshot')[0];
-  assert.deepEqual(snap.env, { x: 1, y: 2 });
+  assert.deepEqual({ ...snap.env }, { x: 1, y: 2 });
+  assert.equal(Object.getPrototypeOf(snap.env), null); // __proto__ como variável não some do snapshot
   assert.equal(types(msgs).at(-1), 'done');
   assert.equal(msgs.at(-1).stats.statements, 3);
   assert.equal(msgs.at(-1).stats.ok, true);

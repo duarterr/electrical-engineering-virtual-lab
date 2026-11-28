@@ -74,10 +74,15 @@ export function resolve(ast, { knownVariables = [] } = {}) {
   const err = (code, params, node) => errors.push(makeCompileError(code, params, node && node.loc));
 
   // Funções locais primeiro: podem ser chamadas antes da definição, que fica no fim do arquivo.
+  const fnByMangled = new Map();
   for (const fn of ast.functions || []) {
     const old = info.funcs.get(fn.name);
-    if (old) err('duplicateFunction', { name: fn.name, line: old.loc.line }, fn);
-    else info.funcs.set(fn.name, fn);
+    if (old) { err('duplicateFunction', { name: fn.name, line: old.loc.line }, fn); continue; }
+    info.funcs.set(fn.name, fn);
+    // Nomes diferentes que geram o mesmo uf_<mangled> (α1 e _u03B11) dariam um módulo inválido.
+    const m = mangle(fn.name);
+    if (fnByMangled.has(m)) err('nameCollision', { a: fnByMangled.get(m), b: fn.name }, fn);
+    else fnByMangled.set(m, fn.name);
   }
 
   const known = new Set(knownVariables);

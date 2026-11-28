@@ -32,6 +32,19 @@ const BINARY = {
   '==': 'eq', '~=': 'ne', '<': 'lt', '<=': 'le', '>': 'gt', '>=': 'ge', '&': 'and', '|': 'or',
 };
 
+/**
+ * Todos os nomes que o gerador pode emitir depois de `rt.`. O validador usa esta lista por padrão, de modo
+ * que o código emitido nunca alcança rt.setOutputSink, rt.setLimits, rt.registry etc. Ao emitir um nome
+ * novo, acrescente-o aqui (os testes de segurança verificam o corpus inteiro contra esta lista).
+ */
+export const EMITTED_RT = Object.freeze(new Set([
+  ...Object.values(BINARY), 'uminus', 'uplus', 'not', 'ctranspose', 'transpose',
+  'COLON', 'argCheck', 'atLine', 'callAuto', 'callFunction', 'callStmt', 'callValue', 'checkAssign', 'checkCall',
+  'checkSwitch', 'colon', 'complexScalar', 'declCheck', 'declare', 'displayLocal', 'empty', 'endValue', 'forValues',
+  'getField', 'horzcat', 'indexOrCall', 'len', 'makeAnon', 'one', 'outputs', 'redeclare', 'registryHandle',
+  'shortCircuit', 'subsasgn', 'switchMatch', 'takeOutputs', 'truthy', 'undefinedName', 'userHandle', 'vertcat',
+]));
+
 class Frame {
   constructor(kind, name = null) {
     this.kind = kind; // 'script' | 'function' | 'anon'
