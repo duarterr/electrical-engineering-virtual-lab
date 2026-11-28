@@ -57,6 +57,22 @@ export const RUNTIME_MESSAGES_PT = {
   nonFiniteMatrix: (p) => `${q(p.op)}: a matriz não pode conter NaN ou Inf.`,
   notPositiveDefinite: () => 'A matriz deve ser definida positiva.',
   // ---- fim fn-linalg ----
+  // ---- fn-control ----
+  sysExpected: (p) => `${q(p.name)}: o argumento ${p.which || ''} deve ser um sistema (tf, zpk ou ss).`.replace('  ', ' '),
+  sysOpUndefined: (p) => `Operação ${q(p.op)} não é definida para sistemas${p.hint ? `: ${p.hint}` : ''}.`,
+  sysTsMismatch: (p) => `Os sistemas têm períodos de amostragem diferentes (${p.a} e ${p.b}); converta com c2d ou d2c antes de combiná-los.`,
+  sysSISORequired: (p) => `${q(p.name)} exige um sistema SISO (uma entrada e uma saída).`,
+  sysImproper: (p) => `${q(p.name)}: o sistema é impróprio (mais zeros que polos) e não tem realização em espaço de estados.`,
+  sysNotInvertible: () => 'O sistema não é inversível (numerador nulo ou matriz D singular).',
+  sysIllPosed: () => 'Malha de realimentação mal-posta: I - H*G (termo direto) é singular.',
+  sysDimMismatch: (p) => `Dimensões de sistemas incompatíveis em ${q(p.op)}: ${p.a} (saídas×entradas) e ${p.b}.`,
+  sysPowerExponent: () => "Na potência de sistema 'G^n', n deve ser um escalar inteiro.",
+  sysComplexGain: (p) => `Operação ${q(p.op)}: só ganhos reais combinam com sistemas.`,
+  sysNeedsTs: (p) => `${q(p.name)}: a variável 'z' exige o período de amostragem, como em ${p.name}('z', Ts).`,
+  sysNotContinuous: (p) => `${q(p.name)} exige um sistema de tempo contínuo.`,
+  sysNotDiscrete: (p) => `${q(p.name)} exige um sistema de tempo discreto.`,
+  sysNoProperty: (p) => `Sistemas não têm a propriedade ${q(p.name)} (use num, den, z, p, k, A, B, C, D, Ts, nin ou nout).`,
+  // ---- fim fn-control ----
 };
 
 export function formatRuntimeMessage(code, params = {}) {
