@@ -15,6 +15,7 @@
 // gerador fica num try/catch que faz `throw rt.atLine(e, ln, <função ou null>)`.
 
 import { mangle } from './resolve.js';
+import { lookup } from '../runtime/registry.js';
 
 /** Texto JSON seguro para JavaScript (U+2028/U+2029 escapados). */
 const str = (s) => JSON.stringify(s).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
@@ -103,6 +104,15 @@ class Gen {
   }
 
   // ---- expressões ----------------------------------------------------------------------------------
+  /** Chamada do registro: nargout 0 = instrução (callStmt); literal >= 1 = valor; dinâmico (anônima) = callAuto. */
+  regCall(name, argsJs, nargoutJs) {
+    if (nargoutJs === '0') return `rt.callStmt(${str(name)}, ${argsJs}, io)`;
+    if (!/^\d+$/.test(nargoutJs)) return `rt.callAuto(${str(name)}, ${argsJs}, ${nargoutJs}, io)`;
+    const e = lookup(name);
+    if (e && e.maxOut === 0) return `rt.callValue(${str(name)}, ${argsJs}, ${nargoutJs})`;
+    return `rt.callFunction(${str(name)}, ${argsJs}, ${nargoutJs})`;
+  }
+
   userCall(name, argsJs, nargoutJs) { return `(yield* uf_${mangle(name)}(rt, io, ${nargoutJs}, ${argsJs}))`; }
 
   arg(a) { return a.type === 'Colon' ? 'rt.COLON' : this.expr(a); }
@@ -142,8 +152,8 @@ class Gen {
       case 'Field': return `rt.getField(${this.expr(n.object)}, ${str(n.name)})`;
       case 'FuncHandle': {
         const k = this.info.handle.get(n);
-        if (k === 'func') return `rt.userHandle(rt, ${str(n.name)}, uf_${mangle(n.name)})`;
-        if (k === 'builtin') return `rt.registryHandle(${str(n.name)})`;
+        if (k === 'func') return `rt.userHandle(rt, ${str(n.name)}, uf_${mangle(n.name)}, io)`;
+        if (k === 'builtin') return `rt.registryHandle(${str(n.name)}, io)`;
         return `rt.undefinedName(${str(n.name)})`;
       }
       case 'AnonFn': return this.anon(n);
@@ -159,7 +169,7 @@ class Gen {
       case 'nargin': return 'rt.len(args)';
       case 'nargout': return 'nargout';
       case 'func': return `rt.one(${this.userCall(n.name, '[]', '1')}, ${str(n.name)})`;
-      case 'builtin': return `rt.one(rt.callFunction(${str(n.name)}, [], 1, io), ${str(n.name)})`;
+      case 'builtin': return `rt.one(${this.regCall(n.name, '[]', '1')}, ${str(n.name)})`;
       default: return `rt.undefinedName(${str(n.name)})`;
     }
   }
@@ -170,7 +180,7 @@ class Gen {
     if (n.type === 'Ident') {
       const k = this.info.ident.get(n);
       if (k === 'func') return this.userCall(n.name, '[]', nargoutJs);
-      if (k === 'builtin') return `rt.callFunction(${str(n.name)}, [], ${nargoutJs}, io)`;
+      if (k === 'builtin') return this.regCall(n.name, '[]', nargoutJs);
     }
     return `[${this.expr(n)}]`;
   }
@@ -191,7 +201,7 @@ class Gen {
     }
     const args = n.args.map((a) => this.arg(a)).join(', ');
     if (kind === 'func') return this.userCall(n.callee.name, `[${args}]`, nargoutJs);
-    return `rt.callFunction(${str(n.callee.name)}, [${args}], ${nargoutJs}, io)`;
+    return this.regCall(n.callee.name, `[${args}]`, nargoutJs);
   }
 
   anon(n) {
@@ -212,7 +222,7 @@ class Gen {
     const tempsJs = frame.temps.length ? `let ${frame.temps.join(', ')}; ` : '';
     const fnJs = `function* (args, nargout, io) { ${tempsJs}${lets.join(' ')} return ${bodyJs}; }`;
     const text = str(this.source.slice(n.loc.start, n.loc.end));
-    const make = `rt.makeAnon(${text}, ${n.params.length}, ${fnJs})`;
+    const make = `rt.makeAnon(${text}, ${n.params.length}, ${fnJs}, io)`;
     if (captures.length === 0) return make;
     return `((${captures.map((c) => `v_${mangle(c)}`).join(', ')}) => ${make})(${capVals.join(', ')})`;
   }
