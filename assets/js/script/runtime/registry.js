@@ -45,65 +45,17 @@
 //     sum([]) = 0, prod([]) = 1, mean([]) = NaN (0×0 sem dim dá escalar), como no Octave.
 
 import { fail } from './errors.js';
-import {
-  makeMatrix, canon, isMatrix, toMatrix, toRealScalar, classOf, describe, sizeOf, numelOf, limits,
-} from './value.js';
+import { makeMatrix, canon, isMatrix, toMatrix, toRealScalar, sizeOf, numelOf, limits } from './value.js';
 import { linspace as coreLinspace } from '../../core/numeric.js';
 import { power as opPower, complexpower as opComplexPower } from './ops.js';
-import { exp as coreExp, sqrt as coreSqrt } from '../../core/complex.js';
-
-// ---- utilidades --------------------------------------------------------------------------------
-
-/** Matriz numérica (double/lógico/texto) a partir do argumento; senão typeError. Não copia matrizes. */
-function numeric(v, fname) {
-  const c = classOf(v);
-  if (c === 'double' || c === 'logical' || c === 'char') return toMatrix(v);
-  return fail('typeError', { op: fname, type: describe(v) });
-}
-
-const build = (rows, cols, re, im = null) => canon(makeMatrix(rows, cols, re, im));
-const bad = (name, detail) => fail('badArgument', { name, detail });
-
-function dimValue(x, fname) {
-  if (!Number.isInteger(x)) return bad(fname, 'as dimensões devem ser inteiros (NaN, Inf e frações não são aceitos).');
-  return x < 0 ? 0 : x;
-}
-
-/** Interpreta (), (n), (m,n), ([m n]) e (m,n,1,...) como [linhas, colunas]; mais de 2 dimensões é erro. */
-function parseDims(args, fname) {
-  const checkArg = (v) => {
-    if (typeof v === 'string') return bad(fname, 'argumentos de tipo ("like", "int32", ...) ainda não são suportados.');
-    return v;
-  };
-  if (args.length === 0) return [1, 1];
-  if (args.length === 1) {
-    const a = checkArg(args[0]);
-    if (isMatrix(a) && a.rows * a.cols !== 1) {
-      if (a.im || !(a.rows === 1 || a.cols === 1 || a.rows * a.cols === 0)) return bad(fname, 'o vetor de dimensões deve ser um vetor real.');
-      const n = a.re.length;
-      if (n === 0) return [0, 0];
-      const d = Array.from(a.re, (x) => dimValue(x, fname));
-      for (let k = 2; k < n; k++) if (d[k] !== 1) fail('tooManyDims');
-      return [d[0], d[1]];
-    }
-    const n = dimValue(toRealScalar(a, 'dimensão'), fname);
-    return [n, n];
-  }
-  const d = args.map((a) => dimValue(toRealScalar(checkArg(a), 'dimensão'), fname));
-  for (let k = 2; k < d.length; k++) if (d[k] !== 1) fail('tooManyDims');
-  return [d[0], d[1]];
-}
-
-/** Argumento `dim`: inteiro positivo escalar real. */
-function dimArg(v, fname) {
-  const d = toRealScalar(v, 'dim');
-  if (!Number.isInteger(d) || d < 1) return bad(fname, 'dim deve ser um inteiro positivo.');
-  return d;
-}
-
-const defaultDim = (M) => (M.rows !== 1 ? 1 : M.cols !== 1 ? 2 : 1);
-
-const isEmptyArg = (v) => isMatrix(v) && v.rows === 0 && v.cols === 0;
+import {
+  numeric, build, bad, parseDims, dimArg, defaultDim, isEmptyArg, EPS, csqrt, cexp, clog, csin, ccos,
+  roundHalfAway, unary, domain, zip, entry,
+} from './fnlib.js';
+import { ENTRIES as ELEMENTARY } from './fn-elementary.js';
+import { ENTRIES as ARRAYS } from './fn-arrays.js';
+import { ENTRIES as PREDICATES_ENV } from './fn-env.js';
+import { ENTRIES as TEXT } from './fn-text.js';
 
 // ---- construção e forma ------------------------------------------------------------------------
 
@@ -191,96 +143,6 @@ function repmat(args) {
 
 // ---- funções elementares -----------------------------------------------------------------------
 
-const EPS = 2.220446049250313e-16;
-const o = { re: 0, im: 0 }; // saída reutilizável dos núcleos complexos (nunca vaza para fora deste módulo)
-
-function csqrt(a, b, out) {
-  if (Number.isFinite(a) && Number.isFinite(b) && Math.max(Math.abs(a), Math.abs(b)) > 1e300) {
-    // Perto do limite do double, |z| estoura: reescala por 4^k (exato) e desfaz no fim.
-    csqrt(a / 4, b / 4, out);
-    out.re *= 2; out.im *= 2;
-    return;
-  }
-  if (Number.isFinite(a) && Number.isFinite(b)) {
-    const z = coreSqrt({ re: a, im: b });
-    out.re = z.re;
-    out.im = a < 0 && Object.is(b, -0) && z.im > 0 ? -z.im : z.im;
-  } else if (b === Infinity || b === -Infinity) {
-    out.re = Infinity; out.im = b;
-  } else if (Number.isNaN(a) || Number.isNaN(b)) {
-    out.re = NaN; out.im = NaN;
-  } else if (a === Infinity) {
-    out.re = Infinity; out.im = b < 0 || Object.is(b, -0) ? -0 : 0;
-  } else { // a = -Inf
-    out.re = 0; out.im = b < 0 || Object.is(b, -0) ? -Infinity : Infinity;
-  }
-}
-
-function cexp(a, b, out) {
-  if (Number.isFinite(a) && Number.isFinite(b)) {
-    const z = coreExp({ re: a, im: b });
-    out.re = z.re; out.im = z.im;
-  } else {
-    const m = Math.exp(a);
-    if (b === 0) { out.re = m; out.im = b; } else if (Number.isFinite(b)) { out.re = m * Math.cos(b); out.im = m * Math.sin(b); } else { out.re = NaN; out.im = NaN; }
-  }
-}
-
-function clog(a, b, out) {
-  const h = Math.hypot(a, b);
-  if (h > 0.7 && h < 1.4) {
-    // Perto de |z| = 1, log|z| = ½·log1p((x−1)(x+1) + y²), com x a maior componente: evita o cancelamento
-    // de log(hypot) (log(1 + 1e-9i) tem parte real 5e-19, não 0).
-    const x = Math.max(Math.abs(a), Math.abs(b)), y = Math.min(Math.abs(a), Math.abs(b));
-    out.re = 0.5 * Math.log1p((x - 1) * (x + 1) + y * y);
-  } else out.re = Math.log(h);
-  out.im = Math.atan2(b, a);
-}
-
-function csin(a, b, out) {
-  out.re = Math.sin(a) * Math.cosh(b);
-  out.im = Math.cos(a) * Math.sinh(b);
-}
-
-function ccos(a, b, out) {
-  out.re = Math.cos(a) * Math.cosh(b);
-  out.im = -Math.sin(a) * Math.sinh(b);
-}
-
-const roundHalfAway = (x) => (x < 0 ? -Math.round(-x) : Math.round(x));
-
-/**
- * Aplica uma função elemento a elemento.
- * spec.real(x, idx) → número (idx: índice linear 1-based, 0 para escalar), entrada real;
- * spec.cplx(a, b, out) → escreve out.re/out.im; spec.cplxReal(a, b) → número (complexo → real);
- * spec.forceComplex: saída sempre complexa (complexsqrt, complexlog).
- */
-function unary(fname, v, spec) {
-  if (typeof v === 'number' && !spec.forceComplex) return spec.real(v, 0);
-  const M = numeric(v, fname);
-  const n = M.rows * M.cols;
-  if (M.im && spec.cplxReal) {
-    const re = new Float64Array(n);
-    for (let k = 0; k < n; k++) re[k] = spec.cplxReal(M.re[k], M.im[k]);
-    return build(M.rows, M.cols, re);
-  }
-  if (M.im || spec.forceComplex) {
-    const re = new Float64Array(n);
-    const im = new Float64Array(n);
-    for (let k = 0; k < n; k++) {
-      spec.cplx(M.re[k], M.im ? M.im[k] : 0, o);
-      re[k] = o.re; im[k] = o.im;
-    }
-    return build(M.rows, M.cols, re, im);
-  }
-  const re = new Float64Array(n);
-  const idxOf = n === 1 ? () => 0 : (k) => k + 1;
-  for (let k = 0; k < n; k++) re[k] = spec.real(M.re[k], idxOf(k));
-  return build(M.rows, M.cols, re);
-}
-
-const domain = (what, suggestion) => (x, idx) => fail('domainError', { what, index: idx, value: x, suggestion });
-
 const SPECS = {
   abs: { real: Math.abs, cplxReal: Math.hypot },
   sqrt: {
@@ -318,27 +180,6 @@ function modScalar(x, y) {
   }
   if (x !== y && !Number.isNaN(r)) r = Math.abs(r) * (y < 0 ? -1 : 1);
   return r;
-}
-
-// ---- broadcasting de dois argumentos -----------------------------------------------------------
-
-function zip(A, B, fname, complexOut, kernel) {
-  const dim = (a, b) => (a === b ? a : a === 1 ? b : b === 1 ? a : -1);
-  const rows = dim(A.rows, B.rows);
-  const cols = dim(A.cols, B.cols);
-  if (rows < 0 || cols < 0) fail('dimMismatch', { op: fname, r1: A.rows, c1: A.cols, r2: B.rows, c2: B.cols });
-  const out = makeMatrix(rows, cols, null, complexOut ? new Float64Array(rows * cols) : null);
-  let k = 0;
-  for (let j = 0; j < cols; j++) {
-    const ja = A.cols === 1 ? 0 : j * A.rows;
-    const jb = B.cols === 1 ? 0 : j * B.rows;
-    for (let i = 0; i < rows; i++, k++) {
-      const ka = ja + (A.rows === 1 ? 0 : i);
-      const kb = jb + (B.rows === 1 ? 0 : i);
-      kernel(ka, kb, k, out);
-    }
-  }
-  return canon(out);
 }
 
 function mod(args) {
@@ -478,13 +319,6 @@ function minmax(isMax) {
 
 // ---- tabela ------------------------------------------------------------------------------------
 
-const ENTRY_DEFAULTS = {
-  aliases: [], minIn: 1, maxIn: 1, maxOut: 1, retClass: 'alwaysReal', onComplex: 'sameAsInput',
-  retKind: 'double', pure: true,
-};
-
-const entry = (e) => Object.freeze({ ...ENTRY_DEFAULTS, ...e, aliases: Object.freeze([...(e.aliases || [])]) });
-
 const shapeCtor = (name, doc, example, fn) => entry({
   name, fn: (args, nargout) => fn(args, nargout, name), minIn: 0, maxIn: Infinity, onComplex: 'n/a', doc, example,
 });
@@ -574,13 +408,17 @@ const ENTRIES = [
   }),
 ];
 
+const ALL_ENTRIES = [...ENTRIES, ...ELEMENTARY, ...ARRAYS, ...PREDICATES_ENV, ...TEXT];
+
 export const registry = new Map();
-for (const e of ENTRIES) {
-  registry.set(e.name, e);
-  for (const a of e.aliases) registry.set(a, e);
+for (const e of ALL_ENTRIES) {
+  for (const n of [e.name, ...e.aliases]) {
+    if (registry.has(n)) throw new Error(`Function Registry: nome repetido '${n}'`);
+    registry.set(n, e);
+  }
 }
 
-export const names = () => ENTRIES.map((e) => e.name);
+export const names = () => ALL_ENTRIES.map((e) => e.name);
 
 export function lookup(name) {
   return registry.get(name) || null;
