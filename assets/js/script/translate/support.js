@@ -5,7 +5,7 @@
 // Referência: docs/SCRIPT-STUDIO.md seções 5, 6, 8, 9 e docs/SCRIPT-RUNTIME.md.
 //
 // Erros novos (mensagens pt-BR na tabela SUPPORT_MESSAGES_PT; só `code` e `params` são estáveis):
-//   execução: internalError, recursionTooDeep, noValueReturned, outputNotAssigned, outputsMissing,
+//   execução: internalError, recursionTooDeep, noOutput, outputNotAssigned, outputsMissing,
 //             scalarLogicalRequired, switchSubject, fieldAccess, fieldNotFound, argClass, argSize,
 //             argValidator;
 //   compilação (usados por resolve.js): structAssignNotSupported, nestedIndexAssign, breakOutsideLoop,
@@ -14,14 +14,16 @@
 //             declAfterUse, nameCollision, unsupportedMode, generatedCodeRejected.
 // Os erros já existentes do runtime (undefinedFunction, tooManyInputs, tooManyOutputs) são reaproveitados.
 
-import { ScriptError } from '../runtime/errors.js';
+import { ScriptError, fail as rtFail } from '../runtime/errors.js';
 import { formatMessage as syntaxMessage } from '../errors.js';
 import {
   truthy, isMatrix, classOf, describe, sizeOf, makeMatrix, canon, toMatrix, complexScalar,
 } from '../runtime/value.js';
 import { subsref, } from '../runtime/indexing.js';
 import { checkAssign } from '../runtime/decl.js';
-import { callFunction } from '../runtime/registry.js';
+import { callFunction, lookup } from '../runtime/registry.js';
+import { writeOutput } from '../runtime/io.js';
+import { sysProperty as rtSysProperty } from '../runtime/sys.js';
 import { formatValue } from '../runtime/format.js';
 
 const q = (s) => `'${s}'`;
@@ -30,7 +32,7 @@ export const SUPPORT_MESSAGES_PT = {
   // Execução
   internalError: (p) => `Erro interno do Script Studio: ${p.detail}`,
   recursionTooDeep: () => 'Recursão profunda demais: o limite de chamadas aninhadas foi excedido.',
-  noValueReturned: (p) => `${q(p.name)} não devolve valor, mas o resultado foi usado numa expressão.`,
+  noOutput: (p) => `${q(p.name)} não devolve valor, mas o resultado foi usado numa expressão.`,
   outputNotAssigned: (p) => `A saída ${q(p.output)} da função ${q(p.name)} não foi atribuída antes do fim da função.`,
   outputsMissing: (p) => `A atribuição múltipla precisa de pelo menos ${p.index} valor(es), mas a expressão devolveu ${p.got}.`,
   scalarLogicalRequired: (p) => `Os operandos de ${q(p.op)} devem ser escalares lógicos. Para arranjos, use '${p.op === '&&' ? '&' : '|'}' ou all(...)/any(...).`,
@@ -109,7 +111,7 @@ export const len = (a) => a.length;
 
 /** Primeira saída de uma chamada usada como valor; chamada sem saída é erro. */
 export function one(outs, name) {
-  if (outs.length === 0) fail('noValueReturned', { name: name === undefined ? '?' : name });
+  if (outs.length === 0) fail('noOutput', { name: name === undefined ? '?' : name });
   return outs[0];
 }
 
@@ -199,20 +201,33 @@ export function switchMatch(subject, candidates) {
 
 const isFunctionValue = (v) => v !== null && typeof v === 'object' && v.type === 'function';
 
+/** callSync de um valor de função: consome o gerador até o fim (ignora pausas) e devolve o array de saídas. */
+function runSync(it) {
+  let r = it.next();
+  while (!r.done) r = it.next();
+  return r.value;
+}
+
+/** Monta um valor de função (contrato v2 §4): `call` é gerador; `callSync` o executa de forma síncrona. */
+function makeFunctionValue(fields, call, io) {
+  const fv = {
+    type: 'function', ...fields,
+    call,
+    callSync(args, nargout = 1) { return runSync(call(args, nargout, io)); },
+  };
+  return Object.freeze(fv);
+}
+
 /** Handle de função local do usuário (`@nome`); `gen` é o gerador uf_<nome>(rt, io, nargout, args). */
-export function userHandle(rt, name, gen) {
-  return Object.freeze({
-    type: 'function', kind: 'handle', name, text: `@${name}`, nargin: -1,
-    * call(args, nargout, io) { return yield* gen(rt, io, nargout, args); },
-  });
+export function userHandle(rt, name, gen, io) {
+  return makeFunctionValue({ kind: 'handle', name, text: `@${name}`, nargin: -1 },
+    function* call(args, nargout, io2) { return yield* gen(rt, io2 === undefined ? io : io2, nargout, args); }, io);
 }
 
 /** Handle de função do registro (`@sin`). */
-export function registryHandle(name) {
-  return Object.freeze({
-    type: 'function', kind: 'handle', name, text: `@${name}`, nargin: -1,
-    * call(args, nargout, io) { return callFunction(name, args, nargout, io); },
-  });
+export function registryHandle(name, io) {
+  return makeFunctionValue({ kind: 'handle', name, text: `@${name}`, nargin: -1 },
+    function* call(args, nargout, io2) { return callAuto(name, args, nargout, io2 === undefined ? io : io2); }, io);
 }
 
 /**
@@ -220,14 +235,12 @@ export function registryHandle(name) {
  * variáveis usadas foram capturadas POR VALOR na criação (pelo código gerado, como parâmetros de uma
  * função de fechamento). `text` é o trecho original, para exibição.
  */
-export function makeAnon(text, nparams, gen) {
-  return Object.freeze({
-    type: 'function', kind: 'anonymous', name: null, text, nargin: nparams,
-    * call(args, nargout, io) {
+export function makeAnon(text, nparams, gen, io) {
+  return makeFunctionValue({ kind: 'anonymous', name: null, text, nargin: nparams },
+    function* call(args, nargout, io2) {
       if (args.length > nparams) fail('tooManyInputs', { name: text, max: nparams });
-      return yield* gen(args, nargout, io);
-    },
-  });
+      return yield* gen(args, nargout, io2 === undefined ? io : io2);
+    }, io);
 }
 
 /**
@@ -240,26 +253,63 @@ export function* indexOrCall(value, args, nargout, io) {
 }
 
 /**
- * Chama um valor de função de forma síncrona, para funções do registro que recebem handles
- * (fzero, ode...). Consome o gerador até o fim, ignorando os pontos de pausa. Devolve o array de saídas.
+ * Chama um valor de função de forma síncrona (equivale a `fn.callSync`; aceita também objetos só com `call`).
  */
 export function callValueSync(fn, args, nargout, io) {
   if (!isFunctionValue(fn)) fail('badArgument', { name: 'função', detail: 'o argumento não é uma função.' });
-  const it = fn.call(args, nargout, io);
-  let r = it.next();
-  while (!r.done) r = it.next();
-  return r.value;
+  if (typeof fn.callSync === 'function') return fn.callSync(args, nargout);
+  return runSync(fn.call(args, nargout, io));
 }
 
-/** Campo de um valor (`x.nome`): só objetos `sys` têm campos na v1 (seção 7.2). */
+/** Campo de um valor (`x.nome`): `sys` lê a propriedade (sysProperty); os demais valores não têm campos na v1. */
 export function getField(value, name) {
-  if (value !== null && typeof value === 'object' && value.type === 'sys') {
-    if (typeof value.getField === 'function') return value.getField(name);
-    const f = value.fields;
-    if (f && Object.prototype.hasOwnProperty.call(f, name)) return f[name];
-    return fail('fieldNotFound', { name });
-  }
+  if (value !== null && typeof value === 'object' && value.type === 'sys') return rtSysProperty(value, name);
   return fail('fieldAccess', { name, type: describe(value) });
+}
+
+// ---- chamadas do registro -----------------------------------------------------------------------------
+
+const DISCARDED = new Set(['tic', 'rng', 'fprintf']);
+
+/** Texto de toc sem saída ("Elapsed time is X seconds."), como o MATLAB: 6 casas decimais. */
+export const elapsedText = (seconds) => `Elapsed time is ${Number(seconds).toFixed(6)} seconds.\n`;
+
+/**
+ * Chamada de função do registro como INSTRUÇÃO (sem atribuição; docs/SCRIPT-RUNTIME.md "Funções chamadas
+ * como instrução"). Devolve o array de saídas: vazio quando nada deve ir para `ans`.
+ *   maxOut 0 (disp, clc, ...)  -> chama sem saída e devolve [];
+ *   toc                        -> imprime "Elapsed time is X seconds." por writeOutput e devolve [];
+ *   tic, rng, fprintf          -> valor descartado, devolve [];
+ *   demais                     -> as saídas (o código gerado atribui a primeira a `ans`).
+ */
+export function callStmt(name, args, io) {
+  const e = lookup(name);
+  if (!e) return fail('undefinedFunction', { name });
+  if (e.maxOut === 0) {
+    if (args.length < e.minIn) rtFail('tooFewInputs', { name: e.name, min: e.minIn });
+    if (args.length > e.maxIn) rtFail('tooManyInputs', { name: e.name, max: e.maxIn });
+    e.fn(args, 0, io);
+    return [];
+  }
+  const outs = callFunction(name, args, 1);
+  if (e.name === 'toc') {
+    writeOutput(elapsedText(outs[0]));
+    return [];
+  }
+  if (DISCARDED.has(e.name)) return [];
+  return outs;
+}
+
+/** Chamada com saída pedida (nargout >= 1): função sem saída (maxOut 0) é erro `noOutput`. */
+export function callValue(name, args, nargout) {
+  const e = lookup(name);
+  if (e && e.maxOut === 0) return fail('noOutput', { name: e.name });
+  return callFunction(name, args, nargout);
+}
+
+/** nargout só conhecido na execução (corpo de função anônima/handle): 0 = instrução, senão valor. */
+export function callAuto(name, args, nargout, io) {
+  return nargout <= 0 ? callStmt(name, args, io) : callValue(name, args, nargout);
 }
 
 // ---- funções do usuário --------------------------------------------------------------------------------

@@ -17,13 +17,13 @@ const rtNames = Object.keys(rt);
 
 // ---- registro de apoio: disp/print/pi/π só se a outra frente ainda não os acrescentou -------------------
 let currentIo = null;
-function ensure(name, fn, minIn, maxIn) {
+function ensure(name, fn, minIn, maxIn, maxOut = 1) {
   if (lookup(name)) return;
-  registry.set(name, { name, aliases: [], fn, minIn, maxIn, maxOut: 1, retClass: 'alwaysReal', onComplex: 'n/a', retKind: 'double', pure: false });
+  registry.set(name, { name, aliases: [], fn, minIn, maxIn, maxOut, retClass: 'alwaysReal', onComplex: 'n/a', retKind: 'double', pure: false });
 }
 const showAll = (args) => { for (const a of args) currentIo.write(formatDisp(a, { format: currentIo.format, lang: currentIo.lang })); return []; };
-ensure('disp', showAll, 1, Infinity);
-ensure('print', showAll, 1, Infinity);
+ensure('disp', showAll, 1, Infinity, 0);
+ensure('print', showAll, 1, Infinity, 0);
 ensure('pi', () => [Math.PI], 0, 0);
 ensure('π', () => [Math.PI], 0, 0);
 
@@ -779,8 +779,8 @@ test('nomes gregos: chave do env é a letra; dentro de função vira v_u03C9', a
 
 test('π e pi leem as funções do registro (chamada emitida)', async () => {
   const t = translate('x = π;\ny = pi;\n', { validate: true });
-  assert.match(t.code, /rt\.callFunction\("π", \[\], 1, io\)/);
-  assert.match(t.code, /rt\.callFunction\("pi", \[\], 1, io\)/);
+  assert.match(t.code, /rt\.callFunction\("π", \[\], 1\)/);
+  assert.match(t.code, /rt\.callFunction\("pi", \[\], 1\)/);
   const r = await ok('x = π;\ny = pi * 2;\n');
   assert.equal(r.env.x, Math.PI);
   assert.equal(r.env.y, Math.PI * 2);
@@ -866,10 +866,14 @@ test('campo de valor comum é erro de execução; atribuição de campo é erro 
   assert.deepEqual(compileErrors('a(1)(2) = 1;\n'), ['nestedIndexAssign']);
 });
 
-test('getField de objeto sys usa value.getField ou value.fields', () => {
-  assert.equal(support.getField({ type: 'sys', getField: (n) => `f:${n}` }, 'num'), 'f:num');
-  assert.equal(support.getField({ type: 'sys', fields: { den: 3 } }, 'den'), 3);
-  assert.throws(() => support.getField({ type: 'sys', fields: {} }, 'x'), (e) => e.code === 'fieldNotFound');
+test('getField: sys usa sysProperty; outros valores dão fieldAccess; propriedade desconhecida vem do runtime', () => {
+  const G = runtime.callFunction('tf', [1, fromRows([[1, 1]])], 1)[0];
+  assert.equal(G.type, 'sys');
+  assert.deepEqual(rows(support.getField(G, 'num')), rows(runtime.sysProperty(G, 'num')));
+  assert.equal(support.getField(G, 'Ts'), 0);
+  assert.throws(() => support.getField(G, 'xyz'), (e) => e.code === 'sysNoProperty');
+  assert.throws(() => support.getField(3, 'num'), (e) => e.code === 'fieldAccess');
+  assert.throws(() => support.getField({ type: 'function' }, 'num'), (e) => e.code === 'fieldAccess');
 });
 
 test('erros de compilação: break/continue fora de laço, end em função, nome nomeado, handle qualificado', () => {
@@ -1055,4 +1059,151 @@ test('script grande (~5000 linhas) traduz em bem menos de 1 s', async () => {
 test('Object.prototype segue intacto após todas as execuções', () => {
   assert.deepEqual(Object.getOwnPropertyNames(Object.prototype).filter((k) => /^\d+$|^v_|^t\d+$/.test(k)), []);
   assert.equal(fromRows([[1]]), 1);
+});
+
+// ---- contrato v2: callStmt, valores de função, sysProperty, registro real ---------------------------------
+test('v2: expressão-instrução usa rt.callStmt; valor usa rt.callFunction com 3 argumentos', () => {
+  const t = translate('tic\nx = abs(-1);\nfprintf("a\\n");\n', { validate: true });
+  assert.match(t.code, /rt\.callStmt\("tic", \[\], io\)/);
+  assert.match(t.code, /rt\.callFunction\("abs", \[[^\]]*\], 1\)/);
+  assert.match(t.code, /rt\.callStmt\("fprintf", \[/);
+  assert.doesNotMatch(t.code, /callFunction\([^)]*io\)/);
+});
+
+test('v2: tic; toc imprime "Elapsed time is X seconds." e não cria ans', async () => {
+  runtime.takeOutput();
+  const r = await ok('tic;\ntoc\n');
+  assert.match(runtime.takeOutput(), /^Elapsed time is \d+\.\d{6} seconds\.\n$/);
+  assert.equal(r.out, '');
+  assert.equal('ans' in r.env, false);
+});
+
+test('v2: toc com saída devolve número; toc sem tic é erro; tic com saída é valor', async () => {
+  const r = await ok('t = tic;\nx = toc;\ny = toc(t);\n');
+  assert.equal(typeof r.env.x, 'number');
+  assert.ok(r.env.y >= 0);
+  assert.equal(r.out, '');
+});
+
+test('v2: fprintf como instrução imprime e não define ans; com saída devolve a contagem', async () => {
+  const sink = [];
+  runtime.setOutputSink((t) => sink.push(t));
+  try {
+    const r = await ok('fprintf("%d\\n", 3)\nn = fprintf("ab\\n");\n');
+    assert.equal(sink.join(''), '3\nab\n');
+    assert.equal('ans' in r.env, false);
+    assert.equal(r.env.n, 3);
+    assert.equal(r.out, '');
+  } finally { runtime.setOutputSink(null); }
+});
+
+test('v2: rng como instrução não cria ans', async () => {
+  const r = await ok('rng(1)\n');
+  assert.equal('ans' in r.env, false);
+});
+
+test('v2: função com valor como instrução cria ans e exibe sem ;', async () => {
+  const r = await ok('abs(-3)\nmax([1 5 2]);\n');
+  assert.equal(r.out, 'ans = 3\n');
+  assert.equal(r.env.ans, 5);
+});
+
+test('v2: função sem saída (maxOut 0) usada como valor dá noOutput na linha', async () => {
+  const r = await run('x = disp(1);\n');
+  assert.equal(r.error.code, 'noOutput');
+  assert.equal(r.error.line, 1);
+  const r2 = await run('y = 1;\nz = 2 + disp(1);\n');
+  assert.equal(r2.error.code, 'noOutput');
+  assert.equal(r2.error.line, 2);
+});
+
+test('v2: callStmt: maxOut 0 devolve [], valida aridade; callValue/callAuto', () => {
+  const io = makeIo();
+  currentIo = io;
+  assert.deepEqual(support.callStmt('disp', [1], io), []);
+  assert.throws(() => support.callStmt('disp', [], io), (e) => e.code === 'tooFewInputs');
+  assert.throws(() => support.callStmt('nao_existe', [], io), (e) => e.code === 'undefinedFunction');
+  assert.deepEqual(support.callStmt('abs', [-2], io), [2]);
+  assert.throws(() => support.callValue('disp', [1], 1), (e) => e.code === 'noOutput');
+  assert.deepEqual(support.callAuto('abs', [-2], 1, io), [2]);
+  assert.deepEqual(support.callAuto('disp', [1], 0, io), []);
+  assert.equal(support.elapsedText(1.5), 'Elapsed time is 1.500000 seconds.\n');
+});
+
+test('v2: G.num e G.Ts passam por sysProperty', async () => {
+  const r = await ok('G = tf(1, [1 1]);\nn = G.num;\nd = G.den;\nT = G.Ts;\n');
+  assert.deepEqual(rows(r.env.n), rows(runtime.sysProperty(r.env.G, 'num')));
+  assert.deepEqual(rows(r.env.d), [[1, 1]]);
+  assert.equal(r.env.T, 0);
+  const bad = await run('G = tf(1, [1 1]);\nq = G.foo;\n');
+  assert.equal(bad.error.code, 'sysNoProperty');
+  assert.equal(bad.error.line, 2);
+});
+
+test('v2: valor de função tem call (gerador), callSync, type function e text', async () => {
+  const r = await ok('f = @(x) x.^2;\ng = @sin;\nh = @dob;\nfunction r = dob(x)\n  r = 2*x;\nend\n');
+  for (const k of ['f', 'g', 'h']) {
+    const fv = r.env[k];
+    assert.equal(fv.type, 'function');
+    assert.equal(typeof fv.call, 'function');
+    assert.equal(typeof fv.callSync, 'function');
+    assert.equal(typeof fv.call([1], 1, r.io).next, 'function');
+  }
+  assert.equal(r.env.f.text, '@(x) x.^2');
+  assert.deepEqual(r.env.f.callSync([3], 1), [9]);
+  assert.deepEqual(r.env.g.callSync([0], 1), [0]);
+  assert.deepEqual(r.env.h.callSync([4], 1), [8]);
+});
+
+test('v2: f = @(x) x.^2; f(3) e g = @sin; g(0) como instrução', async () => {
+  const r = await ok('f = @(x) x.^2;\nf(3)\ng = @sin;\ng(0)\n');
+  assert.equal(r.out, 'ans = 9\nans = 0\n');
+});
+
+test('v2: callSync de anônima que chama função do usuário (com saída implícita local)', async () => {
+  const r = await ok('k = @(x) trip(x) + 1;\nfunction r = trip(x)\n  r = 3*x\nend\n');
+  assert.deepEqual(r.env.k.callSync([2], 1), [7]);
+  assert.ok(r.io.out.join('').includes('r = 6'));
+});
+
+test('v2: callSync propaga ScriptError e ignora yields', async () => {
+  const r2 = await ok('f = @(x) x;\n');
+  assert.throws(() => r2.env.f.callSync([1, 2], 1), (e) => e.code === 'tooManyInputs');
+});
+
+test('v2: handle de função sem saída: instrução funciona, valor dá noOutput', async () => {
+  const r = await ok('h = @disp;\nh(5)\n');
+  assert.equal(r.out, formatDisp(5).endsWith('\n') ? formatDisp(5) : `${formatDisp(5)}\n`);
+  assert.equal('ans' in r.env, false);
+  const bad = await run('h = @disp;\nx = h(5);\n');
+  assert.equal(bad.error.code, 'noOutput');
+  const anon = await ok('p = @(x) disp(x);\np(1)\n');
+  assert.equal('ans' in anon.env, false);
+  const bad2 = await run('p = @(x) disp(x);\ny = p(1);\n');
+  assert.equal(bad2.error.code, 'noOutput');
+});
+
+test('v2: função do usuário como instrução segue as regras de ans', async () => {
+  const r = await ok('dois(4)\nnada(1)\nfunction r = dois(x)\n  r = 2*x;\nend\nfunction nada(x)\n  y = x;\nend\n');
+  assert.equal(r.out, 'ans = 8\n');
+  assert.equal(r.env.ans, 8);
+});
+
+test('v2: nomes do registro real resolvem (213 funções) e indexOrCall continua indexando', async () => {
+  assert.ok(registry.size >= 213);
+  const r = await ok('v = [10 20 30];\na = v(2);\nf = @(t) v(t);\nb = f(3);\nc = numel(v);\n');
+  assert.deepEqual([r.env.a, r.env.b, r.env.c], [20, 30, 3]);
+});
+
+test('v2: exemplo da seção 5 com a saída exata (disp real do registro, se existir)', async () => {
+  const r = await ok('x = 0\nfor k = 1:5\n    x = x + k\nend\nprint(x)\n');
+  assert.equal(r.out.split('\n').slice(0, 6).join('|'), 'x = 0|x = 1|x = 3|x = 6|x = 10|x = 15');
+  assert.equal(r.env.x, 15);
+  assert.deepEqual(r.io.published.slice(-1), ['pub:x']);
+});
+
+test('v2: validador continua estrito para nomes após rt.', () => {
+  const v = validateGenerated('export function* main(rt, env, io) { rt.evil(); }', { allowedRt: rtNames });
+  assert.equal(v.ok, false);
+  for (const n of ['callStmt', 'callValue', 'callAuto']) assert.ok(rtNames.includes(n));
 });
