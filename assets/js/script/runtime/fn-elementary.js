@@ -101,12 +101,12 @@ function cacosCore(x, y, out) {
 
 function casin(x, y, out) {
   casinCore(x, y, out);
-  if (y === 0 && x > 1) out.im = -out.im; // convenção do MATLAB (conjugado do C99)
+  if (y === 0 && x > 1) out.im = -Math.abs(out.im); // convenção do MATLAB para y = +0 e y = -0 (conjugado do C99 em +0)
 }
 
 function cacos(x, y, out) {
   cacosCore(x, y, out);
-  if (y === 0 && x > 1) out.im = -out.im;
+  if (y === 0 && x > 1) out.im = Math.abs(out.im);
 }
 
 function casinh(a, b, out) {
@@ -126,6 +126,13 @@ function cacosh(x, y, out) {
 }
 
 function catanh(x, y, out) {
+  if (x < 0) {
+    // atanh é ímpar (também nos cortes, com zero com sinal): calcular com Re z ≥ 0 evita o cancelamento de
+    // log1p(4x/d) perto de x = -1, onde 4x/d ≈ -1.
+    catanh(-x, -y, out);
+    out.re = -out.re; out.im = -out.im;
+    return;
+  }
   const h = Math.hypot(x, y);
   if (h > 1e150 && Number.isFinite(h)) {
     out.re = (x / h) / h;

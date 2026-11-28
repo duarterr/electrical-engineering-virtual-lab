@@ -5989,8 +5989,7 @@
      ],
      "logical": false
     }
-   ],
-   "skip": "divergência conhecida (cabeçalho de fn-elementary.js, item 2): corte de asin/acos com x > 1; o runtime usa C99 para parte imaginária -0 (o cabeçalho diz MATLAB para qualquer sinal de zero, ver relatório)"
+   ]
   },
   {
    "id": "asin(-2.0 + 0.0i)",
@@ -6950,8 +6949,7 @@
      ],
      "logical": false
     }
-   ],
-   "skip": "divergência conhecida (cabeçalho de fn-elementary.js, item 2): corte de asin/acos com x > 1; o runtime usa C99 para parte imaginária -0 (o cabeçalho diz MATLAB para qualquer sinal de zero, ver relatório)"
+   ]
   },
   {
    "id": "complexasin(-2.0 + 0.0i)",
@@ -8151,8 +8149,7 @@
      ],
      "logical": false
     }
-   ],
-   "skip": "divergência conhecida (cabeçalho de fn-elementary.js, item 2): corte de asin/acos com x > 1; o runtime usa C99 para parte imaginária -0 (o cabeçalho diz MATLAB para qualquer sinal de zero, ver relatório)"
+   ]
   },
   {
    "id": "acos(-2.0 + 0.0i)",
@@ -9112,8 +9109,7 @@
      ],
      "logical": false
     }
-   ],
-   "skip": "divergência conhecida (cabeçalho de fn-elementary.js, item 2): corte de asin/acos com x > 1; o runtime usa C99 para parte imaginária -0 (o cabeçalho diz MATLAB para qualquer sinal de zero, ver relatório)"
+   ]
   },
   {
    "id": "complexacos(-2.0 + 0.0i)",
@@ -12153,8 +12149,7 @@
      ],
      "logical": false
     }
-   ],
-   "skip": "BUG (a): catanh calcula a parte real como 0.25*log1p(4x/d) (fn-elementary.js, catanh); com Re z perto de -1, 4x/d arredonda para quase -1 e log1p cancela: perde precisão ou dá -Inf"
+   ]
   },
   {
    "id": "atanh(1.0 + 1e-10i)",
@@ -12218,8 +12213,7 @@
      ],
      "logical": false
     }
-   ],
-   "skip": "BUG (a): catanh calcula a parte real como 0.25*log1p(4x/d) (fn-elementary.js, catanh); com Re z perto de -1, 4x/d arredonda para quase -1 e log1p cancela: perde precisão ou dá -Inf"
+   ]
   },
   {
    "id": "atanh(10000000000.0 + 10000000000.0i)",
@@ -12795,8 +12789,7 @@
      ],
      "logical": false
     }
-   ],
-   "skip": "BUG (a): catanh calcula a parte real como 0.25*log1p(4x/d) (fn-elementary.js, catanh); com Re z perto de -1, 4x/d arredonda para quase -1 e log1p cancela: perde precisão ou dá -Inf"
+   ]
   },
   {
    "id": "atanh(-0.999999 + 0.001i)",
@@ -12828,8 +12821,7 @@
      ],
      "logical": false
     }
-   ],
-   "skip": "BUG (a): catanh calcula a parte real como 0.25*log1p(4x/d) (fn-elementary.js, catanh); com Re z perto de -1, 4x/d arredonda para quase -1 e log1p cancela: perde precisão ou dá -Inf"
+   ]
   },
   {
    "id": "atanh(-0.9999999999 - 1e-10i)",
@@ -12861,8 +12853,7 @@
      ],
      "logical": false
     }
-   ],
-   "skip": "BUG (a): catanh calcula a parte real como 0.25*log1p(4x/d) (fn-elementary.js, catanh); com Re z perto de -1, 4x/d arredonda para quase -1 e log1p cancela: perde precisão ou dá -Inf"
+   ]
   },
   {
    "id": "atanh(0.9999999999 + 1e-10i)",
@@ -13118,8 +13109,7 @@
      ],
      "logical": false
     }
-   ],
-   "skip": "BUG (a): catanh calcula a parte real como 0.25*log1p(4x/d) (fn-elementary.js, catanh); com Re z perto de -1, 4x/d arredonda para quase -1 e log1p cancela: perde precisão ou dá -Inf"
+   ]
   },
   {
    "id": "complexatanh(1.0 + 1e-10i)",
@@ -13183,8 +13173,7 @@
      ],
      "logical": false
     }
-   ],
-   "skip": "BUG (a): catanh calcula a parte real como 0.25*log1p(4x/d) (fn-elementary.js, catanh); com Re z perto de -1, 4x/d arredonda para quase -1 e log1p cancela: perde precisão ou dá -Inf"
+   ]
   },
   {
    "id": "complexatanh(10000000000.0 + 10000000000.0i)",
@@ -13760,8 +13749,7 @@
      ],
      "logical": false
     }
-   ],
-   "skip": "BUG (a): catanh calcula a parte real como 0.25*log1p(4x/d) (fn-elementary.js, catanh); com Re z perto de -1, 4x/d arredonda para quase -1 e log1p cancela: perde precisão ou dá -Inf"
+   ]
   },
   {
    "id": "complexatanh(-0.999999 + 0.001i)",
@@ -13793,8 +13781,7 @@
      ],
      "logical": false
     }
-   ],
-   "skip": "BUG (a): catanh calcula a parte real como 0.25*log1p(4x/d) (fn-elementary.js, catanh); com Re z perto de -1, 4x/d arredonda para quase -1 e log1p cancela: perde precisão ou dá -Inf"
+   ]
   },
   {
    "id": "complexatanh(-0.9999999999 - 1e-10i)",
@@ -13826,8 +13813,7 @@
      ],
      "logical": false
     }
-   ],
-   "skip": "BUG (a): catanh calcula a parte real como 0.25*log1p(4x/d) (fn-elementary.js, catanh); com Re z perto de -1, 4x/d arredonda para quase -1 e log1p cancela: perde precisão ou dá -Inf"
+   ]
   },
   {
    "id": "complexatanh(0.9999999999 + 1e-10i)",

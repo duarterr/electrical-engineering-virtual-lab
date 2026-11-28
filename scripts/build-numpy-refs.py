@@ -30,20 +30,6 @@ mp.mp.dps = 30
 
 CASES = []
 SKIPS = {
-    'asin(2.0 - 0.0i)': 'divergência conhecida (cabeçalho de fn-elementary.js, item 2): corte de asin/acos com x > 1; o runtime usa C99 para parte imaginária -0 (o cabeçalho diz MATLAB para qualquer sinal de zero, ver relatório)',
-    'complexasin(2.0 - 0.0i)': 'divergência conhecida (cabeçalho de fn-elementary.js, item 2): corte de asin/acos com x > 1; o runtime usa C99 para parte imaginária -0 (o cabeçalho diz MATLAB para qualquer sinal de zero, ver relatório)',
-    'acos(2.0 - 0.0i)': 'divergência conhecida (cabeçalho de fn-elementary.js, item 2): corte de asin/acos com x > 1; o runtime usa C99 para parte imaginária -0 (o cabeçalho diz MATLAB para qualquer sinal de zero, ver relatório)',
-    'complexacos(2.0 - 0.0i)': 'divergência conhecida (cabeçalho de fn-elementary.js, item 2): corte de asin/acos com x > 1; o runtime usa C99 para parte imaginária -0 (o cabeçalho diz MATLAB para qualquer sinal de zero, ver relatório)',
-    'atanh(-0.999999 - 0.001i)': 'BUG (a): catanh calcula a parte real como 0.25*log1p(4x/d) (fn-elementary.js, catanh); com Re z perto de -1, 4x/d arredonda para quase -1 e log1p cancela: perde precisão ou dá -Inf',
-    'atanh(-1.0 - 1e-10i)': 'BUG (a): catanh calcula a parte real como 0.25*log1p(4x/d) (fn-elementary.js, catanh); com Re z perto de -1, 4x/d arredonda para quase -1 e log1p cancela: perde precisão ou dá -Inf',
-    'atanh(-1.0 + 1e-10i)': 'BUG (a): catanh calcula a parte real como 0.25*log1p(4x/d) (fn-elementary.js, catanh); com Re z perto de -1, 4x/d arredonda para quase -1 e log1p cancela: perde precisão ou dá -Inf',
-    'atanh(-0.999999 + 0.001i)': 'BUG (a): catanh calcula a parte real como 0.25*log1p(4x/d) (fn-elementary.js, catanh); com Re z perto de -1, 4x/d arredonda para quase -1 e log1p cancela: perde precisão ou dá -Inf',
-    'atanh(-0.9999999999 - 1e-10i)': 'BUG (a): catanh calcula a parte real como 0.25*log1p(4x/d) (fn-elementary.js, catanh); com Re z perto de -1, 4x/d arredonda para quase -1 e log1p cancela: perde precisão ou dá -Inf',
-    'complexatanh(-0.999999 - 0.001i)': 'BUG (a): catanh calcula a parte real como 0.25*log1p(4x/d) (fn-elementary.js, catanh); com Re z perto de -1, 4x/d arredonda para quase -1 e log1p cancela: perde precisão ou dá -Inf',
-    'complexatanh(-1.0 - 1e-10i)': 'BUG (a): catanh calcula a parte real como 0.25*log1p(4x/d) (fn-elementary.js, catanh); com Re z perto de -1, 4x/d arredonda para quase -1 e log1p cancela: perde precisão ou dá -Inf',
-    'complexatanh(-1.0 + 1e-10i)': 'BUG (a): catanh calcula a parte real como 0.25*log1p(4x/d) (fn-elementary.js, catanh); com Re z perto de -1, 4x/d arredonda para quase -1 e log1p cancela: perde precisão ou dá -Inf',
-    'complexatanh(-0.999999 + 0.001i)': 'BUG (a): catanh calcula a parte real como 0.25*log1p(4x/d) (fn-elementary.js, catanh); com Re z perto de -1, 4x/d arredonda para quase -1 e log1p cancela: perde precisão ou dá -Inf',
-    'complexatanh(-0.9999999999 - 1e-10i)': 'BUG (a): catanh calcula a parte real como 0.25*log1p(4x/d) (fn-elementary.js, catanh); com Re z perto de -1, 4x/d arredonda para quase -1 e log1p cancela: perde precisão ou dá -Inf',
     'rem(0.3,0.1) arredondamento': 'divergência conhecida (cabeçalho de fn-elementary.js, item 4): rem/mod arredondam para 0 quando x/y é inteiro dentro de eps (rem(0.3,0.1) = 0)',
 }
 
