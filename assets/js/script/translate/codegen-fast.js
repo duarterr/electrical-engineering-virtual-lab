@@ -49,15 +49,37 @@ function hasEnvCall(node, info) {
   return false;
 }
 
+/**
+ * O programa menciona `clear` ou `who` em QUALQUER lugar (instrução, função do usuário, função anônima ou
+ * handle `@clear`)? Então as variáveis do script ficam em `env`, como no modo de depuração: uma chamada
+ * dentro de uma função ou por um handle precisa ver e alterar o workspace real (revisão da fase 4).
+ */
+function mentionsEnvFunction(ast) {
+  const stack = [ast];
+  while (stack.length) {
+    const n = stack.pop();
+    if ((n.type === 'Ident' || n.type === 'FuncHandle') && ENV_SENSITIVE.has(n.name)) return true;
+    for (const k in n) {
+      if (k === 'loc') continue;
+      const v = n[k];
+      if (Array.isArray(v)) { for (const c of v) if (c && typeof c === 'object') stack.push(c); }
+      else if (v && typeof v === 'object' && typeof v.type === 'string') stack.push(v);
+    }
+  }
+  return false;
+}
+
 class FastGen extends Gen {
-  constructor(info, source, known) {
+  constructor(info, source, known, envMode = false) {
     super(info, source);
     this.implicitDisplay = false;
     this.known = new Set(known);
     this.scriptUsed = new Set();
+    this.envMode = envMode; // variáveis do script em env["x"] (programa usa clear/who)
   }
 
   varRef(name) {
+    if (this.envMode) return super.varRef(name);
     if (this.frame.kind === 'script') this.scriptUsed.add(name);
     return `v_${mangle(name)}`;
   }
@@ -75,7 +97,7 @@ class FastGen extends Gen {
 
   stmt(s) {
     const simple = s.type === 'Assign' || s.type === 'ExprStmt' || s.type === 'Decl';
-    if (simple && this.frame.kind === 'script' && hasEnvCall(s, this.info)) {
+    if (!this.envMode && simple && this.frame.kind === 'script' && hasEnvCall(s, this.info)) {
       this.emit(SYNC_OUT);
       super.stmt(s);
       this.emit(SYNC_IN);
@@ -90,7 +112,7 @@ class FastGen extends Gen {
     this.lines = [];
     this.ind = 2;
     this.block(ast.body);
-    const names = [...new Set([...this.info.scriptVars, ...this.scriptUsed])];
+    const names = this.envMode ? [] : [...new Set([...this.info.scriptVars, ...this.scriptUsed])];
     const ind = '  '.repeat(2);
     const body = this.lines.flatMap((l) => {
       const t = l.trim();
@@ -103,6 +125,10 @@ class FastGen extends Gen {
       out.push(`  let ${names.map((n) => (this.known.has(n) ? `v_${mangle(n)} = env[${str(n)}]` : `v_${mangle(n)}`)).join(', ')};`);
     }
     if (frame.temps.length) out.push(`  let ${frame.temps.join(', ')};`);
+    if (this.envMode) {
+      out.push('  try {', ...body, '  } catch (e) {', '    throw rt.atLine(e, ln, null);', '  }', '}');
+      return out;
+    }
     out.push('  try {', ...body, '  } catch (e) {', '    throw rt.atLine(e, ln, null);', '  } finally {');
     for (const n of names) out.push(`    if (v_${mangle(n)} !== undefined) env[${str(n)}] = v_${mangle(n)};`);
     out.push('  }', '}');
@@ -123,7 +149,7 @@ export function scriptNameCollision(info) {
 
 /** Gera o texto do módulo (modo rápido). `knownVariables`: nomes lidos do `env` ao começar. */
 export function generateFast(ast, info, { source = '', knownVariables = [] } = {}) {
-  const g = new FastGen(info, source, knownVariables);
+  const g = new FastGen(info, source, knownVariables, mentionsEnvFunction(ast));
   const parts = ['//# sourceURL=eevl-script-fast.js'];
   parts.push(...g.genMain(ast));
   for (const fn of info.funcs.values()) parts.push(...g.genFunction(fn));

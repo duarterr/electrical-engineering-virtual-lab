@@ -136,6 +136,9 @@ async function doRun(m) {
     // Run do editor: as declarações recomeçam (editar `real A = zeros(2)` para `zeros(3)` e rodar de novo
     // não pode dar declSize); os valores do workspace continuam. Na linha de comando elas são mantidas.
     if (m.kind !== 'command') session.decls = Object.create(null);
+    // Run do editor: o gerador aleatório recomeça na semente 0, como cada Fast Run (Worker novo) e como o
+    // MATLAB ao abrir; assim `rand` dá a mesma sequência nos dois modos. A linha de comando continua a sequência.
+    if (m.kind !== 'command' && typeof rt.resetRandom === 'function') rt.resetRandom(0);
     const translate = translator.translate || translator.default;
     let tr;
     try {
