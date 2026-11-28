@@ -98,7 +98,8 @@ function tokenize(code, problems) {
   return { tokens, lineAt };
 }
 
-export function validateGenerated(code, { allowedRt = null } = {}) {
+export function validateGenerated(code, { allowedRt = null, mode = 'debug' } = {}) {
+  const fast = mode === 'fast';
   const problems = [];
   if (typeof code !== 'string') return { ok: false, problems: [{ message: 'código não é texto', index: 0, line: 1 }] };
   const allowRt = allowedRt ? new Set(allowedRt) : null;
@@ -166,8 +167,8 @@ export function validateGenerated(code, { allowedRt = null } = {}) {
           && (T(k - 4).value === 'env' ? !isPunct(T(k - 5), '.') : T(k - 4).value === 'decls' && isPunct(T(k - 5), '.') && T(k - 6).value === 'io');
         if (!okWord && !okIndex) bad('alvo de atribuição não permitido', t);
       }
-      if (t.value === '*' && !(prev.type === 'word' && (prev.value === 'function' || prev.value === 'yield'))) {
-        bad("'*' só é permitido em function* e yield*", t);
+      if (t.value === '*' && (fast || !(prev.type === 'word' && (prev.value === 'function' || prev.value === 'yield')))) {
+        bad(fast ? "'*' não é permitido no modo rápido" : "'*' só é permitido em function* e yield*", t);
       }
       continue;
     }
@@ -175,12 +176,25 @@ export function validateGenerated(code, { allowedRt = null } = {}) {
     if (t.type === 'word') {
       const v = t.value;
       if (isPunct(prev, '.')) continue; // propriedade: já verificada no ponto
+      if (fast && v === 'finally') {
+        // Modo rápido: o `finally` de main copia as variáveis locais para env.
+        if (!(isPunct(prev, '}') && isPunct(next, '{'))) bad("'finally' só como } finally {", t);
+        continue;
+      }
       if (KEYWORDS.has(v)) {
+        if (fast && v === 'yield') { bad("'yield' não é permitido no modo rápido", t); continue; }
         if (v === 'export' && !(next.type === 'word' && next.value === 'function')) bad("'export' só antes de function", t);
-        // Só geradores: function* main, function* uf_x ou function* (...) das funções anônimas.
-        if (v === 'function' && !isPunct(next, '*')) bad("'function' só como function*", t);
-        // function* sem nome só como argumento (rt.makeAnon(..., function* (...) {...}, io)).
-        if (v === 'function' && isPunct(T(k + 2), '(') && !isPunct(prev, ',')) bad('function* anônima fora de rt.makeAnon', t);
+        if (v === 'function' && fast) {
+          // Modo rápido: só funções comuns: function main(, function uf_x( ou function ( dos corpos anônimos.
+          const named = next.type === 'word' && (next.value === 'main' || /^uf_[A-Za-z0-9_]+$/.test(next.value)) && isPunct(T(k + 2), '(');
+          const anon = isPunct(next, '(') && isPunct(prev, ',');
+          if (!named && !anon) bad("'function' só como function main(, function uf_x( ou function ( anônima", t);
+        } else {
+          // Só geradores: function* main, function* uf_x ou function* (...) das funções anônimas.
+          if (v === 'function' && !isPunct(next, '*')) bad("'function' só como function*", t);
+          // function* sem nome só como argumento (rt.makeAnon(..., function* (...) {...}, io)).
+          if (v === 'function' && isPunct(T(k + 2), '(') && !isPunct(prev, ',')) bad('function* anônima fora de rt.makeAnon', t);
+        }
         if (v === 'throw' && !(next.value === 'rt' && isPunct(T(k + 2), '.') && T(k + 3).value === 'atLine')) bad("'throw' só com rt.atLine(...)", t);
         continue;
       }

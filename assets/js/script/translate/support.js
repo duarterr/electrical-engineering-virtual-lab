@@ -58,7 +58,7 @@ export const SUPPORT_MESSAGES_PT = {
   declAfterUse: (p) => `A variável ${q(p.name)} é declarada depois de já ter sido atribuída; declare antes do primeiro uso.`,
   nestingTooDeep: (p) => `O script tem aninhamento profundo demais (${p.depth} níveis; o máximo é ${p.max}). Divida a expressão ou o bloco em partes.`,
   nameCollision: (p) => `Os nomes ${q(p.a)} e ${q(p.b)} geram o mesmo identificador interno; renomeie um deles.`,
-  unsupportedMode: (p) => `Modo de tradução ${q(p.mode)} não é suportado por este tradutor (só 'debug').`,
+  unsupportedMode: (p) => `Modo de tradução ${q(p.mode)} não é suportado por este tradutor ('debug' e 'fast').`,
   generatedCodeRejected: (p) => `O código gerado foi rejeitado pelo validador de segurança: ${p.detail}`,
 };
 
@@ -251,6 +251,46 @@ export function makeAnon(text, nparams, gen, io) {
       if (args.length > nparams) fail('tooManyInputs', { name: text, max: nparams });
       return yield* gen(args, nargout, io2 === undefined ? io : io2);
     }, io);
+}
+
+// ---- valores de função, modo rápido (fase 4) -----------------------------------------------------------
+// Mesmo formato de valor ({type:'function', kind, name, text, nargin, call, callSync}); aqui `fn` é uma função
+// COMUM e `callSync` a chama direto. `call` é um gerador trivial em volta dela (um handle criado no modo rápido
+// continua utilizável pelos auxiliares do modo de depuração).
+
+function makeFunctionValueSync(fields, fn, io) {
+  return Object.freeze({
+    type: 'function', ...fields,
+    call: function* call(args, nargout, io2) { return fn(args, nargout, io2 === undefined ? (activeIo || io) : io2); },
+    callSync(args, nargout = 1) { return fn(args, nargout, activeIo || io); },
+  });
+}
+
+/** Handle de função local do usuário (`@nome`); `fn` é uf_<nome>(rt, io, nargout, args), função comum. */
+export function userHandleSync(rt, name, fn, io) {
+  return makeFunctionValueSync({ kind: 'handle', name, text: `@${name}`, nargin: -1 },
+    (args, nargout, io2) => fn(rt, io2, nargout, args), io);
+}
+
+/** Handle de função do registro (`@sin`), modo rápido. */
+export function registryHandleSync(name, io) {
+  return makeFunctionValueSync({ kind: 'handle', name, text: `@${name}`, nargin: -1 },
+    (args, nargout, io2) => callAuto(name, args, nargout, io2), io);
+}
+
+/** Função anônima, modo rápido: `fn(args, nargout, io)` é o corpo (função comum que devolve o array de saídas). */
+export function makeAnonSync(text, nparams, fn, io) {
+  return makeFunctionValueSync({ kind: 'anonymous', name: null, text, nargin: nparams },
+    (args, nargout, io2) => {
+      if (args.length > nparams) fail('tooManyInputs', { name: text, max: nparams });
+      return fn(args, nargout, io2);
+    }, io);
+}
+
+/** Índice ou chamada, modo rápido: devolve SEMPRE um array de saídas. */
+export function indexOrCallSync(value, args, nargout, io) {
+  if (isFunctionValue(value)) return value.callSync(args, nargout);
+  return [subsref(value, args)];
 }
 
 /**

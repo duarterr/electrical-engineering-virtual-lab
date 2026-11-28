@@ -899,7 +899,7 @@ test('erros de sintaxe são devolvidos, não lançados', () => {
   assert.equal(r.ok, false);
   assert.equal(r.code, null);
   assert.ok(r.errors.length > 0 && r.errors[0].loc.line === 1);
-  assert.equal(translate('x = 1;', { mode: 'fast' }).errors[0].code, 'unsupportedMode');
+  assert.equal(translate('x = 1;', { mode: 'turbo' }).errors[0].code, 'unsupportedMode');
 });
 
 test('nameCollision: nomes que geram o mesmo identificador interno em função', () => {

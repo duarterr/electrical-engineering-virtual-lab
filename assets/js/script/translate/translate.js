@@ -1,4 +1,4 @@
-// Ponto de entrada do tradutor do Script Studio (fase 3): fonte -> texto de um módulo ES (modo de depuração).
+// Ponto de entrada do tradutor do Script Studio (fase 3): fonte -> texto de um módulo ES (modo de depuração 'debug' ou rápido 'fast', fase 4).
 // Módulo ESM puro, sem DOM. Referência: docs/SCRIPT-STUDIO.md seções 3, 5 e 10; contrato em codegen-debug.js.
 //
 //   translate(source, {mode: 'debug', knownVariables: [], name: 'script', validate})
@@ -17,6 +17,7 @@ import { resolve } from './resolve.js';
 import { generateDebug } from './codegen-debug.js';
 import { validateGenerated } from './validate.js';
 import { EMITTED_RT } from './codegen-debug.js';
+import { generateFast, scriptNameCollision, EMITTED_RT_FAST } from './codegen-fast.js';
 import { makeCompileError } from './support.js';
 
 const IS_NODE = typeof process !== 'undefined' && !!(process.versions && process.versions.node);
@@ -56,7 +57,7 @@ export function translate(source, options = {}) {
   const doValidate = options.validate === undefined ? IS_NODE : !!options.validate;
   const fail = (errors) => ({ ok: false, code: null, errors, sections: [], functions: [], name });
 
-  if (mode !== 'debug') return fail([makeCompileError('unsupportedMode', { mode }, null)]);
+  if (mode !== 'debug' && mode !== 'fast') return fail([makeCompileError('unsupportedMode', { mode }, null)]);
 
   // Aninhamento profundo demais estoura a pilha do parser ou do carregamento do módulo no navegador:
   // vira erro de compilação comum (nestingTooDeep), nunca uma exceção do JavaScript.
@@ -69,7 +70,11 @@ export function translate(source, options = {}) {
     if (depth > MAX_DEPTH) return tooDeep(depth);
     resolved = resolve(parsed.ast, { knownVariables });
     if (resolved.errors.length) return fail(resolved.errors);
-    code = generateDebug(parsed.ast, resolved.info, { source: String(source) });
+    if (mode === 'fast') {
+      const clash = scriptNameCollision(resolved.info);
+      if (clash) return fail([makeCompileError('nameCollision', { a: clash[0], b: clash[1] }, null)]);
+      code = generateFast(parsed.ast, resolved.info, { source: String(source), knownVariables });
+    } else code = generateDebug(parsed.ast, resolved.info, { source: String(source) });
   } catch (e) {
     if (e instanceof RangeError) return tooDeep('>' + MAX_DEPTH);
     throw e;
@@ -77,7 +82,7 @@ export function translate(source, options = {}) {
   const { info } = resolved;
 
   if (doValidate) {
-    const v = validateGenerated(code, { allowedRt: EMITTED_RT, ...(options.validateOptions || {}) });
+    const v = validateGenerated(code, { allowedRt: mode === 'fast' ? EMITTED_RT_FAST : EMITTED_RT, mode, ...(options.validateOptions || {}) });
     if (!v.ok) {
       return fail([makeCompileError('generatedCodeRejected', { detail: v.problems[0].message, problems: v.problems }, null)]);
     }
