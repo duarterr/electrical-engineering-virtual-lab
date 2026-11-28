@@ -51,12 +51,21 @@ O Worker é criado a partir de um Blob mínimo que só importa `runtime-worker.j
 
 `createSession({workerUrl, onMessage, onLongRun})` → `{run, stop, pause, step, cont, setFormat, setBreakpoints, dispose}`. Stop encerra o Worker com `terminate()`, cria outro e restaura o último snapshot do workspace. Não há tempo máximo por padrão; `onLongRun` é chamado depois de 10 s (seção 4). O console guarda as últimas 10 000 linhas, com aviso traduzido quando há corte.
 
+## Execução no modo rápido (Fast Run)
+
+`session.run(source, {mode: 'fast', format, lang})` cria um Worker NOVO por execução (mesmo Blob bootstrap); o Worker de depuração e o seu workspace não são tocados e cada Fast Run começa com workspace vazio (docs/SCRIPT-STUDIO.md, seção 4 e decisão 2). Só uma execução por vez (`run` devolve `false` se houver outra). Stop = `terminate()` do Worker rápido (sem restore, sem criar outro Worker) e a UI recebe `stopped`; no fim normal o host encerra o Worker depois do `done`.
+
+Página → Worker: `run {mode: 'fast', source, format, lang}`. O Worker traduz com `mode: 'fast'` (sem `knownVariables`), carrega o módulo por Blob `import()`, instala os mesmos canais do runtime que a depuração (`setOutputSink`, `setWarningSink`, `resetWarningState`, `setSession`) e chama `main(rt, env, io)` de forma SÍNCRONA (`Conductor.runFast`): sem `yield`, `line`, pausa nem passo. A saída (`out`) e as variáveis publicadas (`ws`) saem em lotes por tempo (~50 ms, avaliados a cada `io.write`/`io.publish`, e acima de 200 itens), porque `postMessage` de um Worker ocupado é entregue mesmo durante o laço. Um laço que não escreve nada só entrega o que ficou pendente no fim ou na próxima escrita. Ao terminar: `out`, `ws` (só o que foi publicado explicitamente por `io.publish`/`disp`; as demais variáveis ficam em `env` mas não vão ao painel), `error` (mesma forma e mesmo código/linha da depuração) e `done {stats: {ms, statements: 0, ok}}`. Não há `snapshot`: o workspace do modo rápido não volta à sessão de depuração. `format` mudado por um Fast Run é repassado ao Worker de depuração (só o formato numérico). Falha ao carregar o Worker rápido vira `error workerFailed` + `done`.
+
+Na página experimental, Fast Run chama `run(source, {mode: 'fast'})`; enquanto roda, Run e Fast Run ficam desabilitados e Stop habilitado, e a barra de status mostra o modo ("rápido" / "fast" / "rápido"). O painel de workspace é esvaziado no início e mostra o que o Fast Run publicar; o Run seguinte volta ao workspace da depuração (`session.restoreWorkspace()`). Se `translate` devolver `unsupportedMode`, o erro aparece como qualquer erro de tradução.
+
 ## Testes
 
 | Arquivo | Cobertura |
 | --- | --- |
 | `tests/script-translate.test.mjs` | todas as construções, linhas de erro, persistência, declarações, segurança (casos maliciosos e nomes perigosos) |
 | `tests/script-exec-conductor.test.mjs` | condutor com geradores escritos à mão e de ponta a ponta com o tradutor |
+| `tests/script-exec-fast.test.mjs` | `Conductor.runFast` com módulos rápidos escritos à mão e o host do Fast Run (Worker novo, Stop, isolamento) |
 | `tests/script-security.test.mjs` | bateria adversarial: nomes e textos perigosos, poluição de protótipos, recursão, aninhamento, validador com ~190 módulos maliciosos e mutações; verifica que `Object.prototype`, `Array.prototype` e os globais ficam intactos |
 | `tests/script-e2e-octave.test.mjs` | 27 scripts de ponta a ponta (tradutor + runtime) comparados com o GNU Octave 8.4, variável por variável (`scripts/build-e2e-refs.mjs`) |
 | `tests/script-runtime-session.test.mjs`, `tests/script-runtime-handles.test.mjs` | funções de sessão e funções com handle |

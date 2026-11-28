@@ -581,6 +581,8 @@ let session = null;
 let currentFormat = 'short';
 let running = false;
 let runKind = 'script'; // 'script' | 'command'
+let runMode = 'debug'; // 'debug' | 'fast'
+let fastPanel = false; // o painel mostra o workspace de um Fast Run (o da sessão de depuração está intacto no Worker)
 let t0 = 0;
 let longRun = false;
 let timer = 0;
@@ -590,7 +592,7 @@ let statusLine = 0;
 function setState(key, params = {}) { state = { key, params }; renderStatus(); }
 function renderStatus() {
   const s = running ? (longRun ? { key: 'stateLongRunning', params: { s: Math.floor((performance.now() - t0) / 1000) } } : { key: 'stateRunning', params: {} }) : state;
-  $('st-mode').textContent = tr('statusMode', { mode: tr('modeDebug') });
+  $('st-mode').textContent = tr('statusMode', { mode: tr(runMode === 'fast' ? 'modeFast' : 'modeDebug') });
   const elapsed = running ? ((performance.now() - t0) / 1000).toFixed(1) : (state.params.secs ?? '0.0');
   $('st-time').textContent = tr('statusTime', { s: elapsed });
   $('st-line').textContent = statusLine ? tr('statusLine', { line: statusLine }) : tr('statusLineNone');
@@ -600,6 +602,7 @@ function renderStatus() {
 }
 function setRunningUi() {
   runBtn.disabled = running;
+  fastBtn.disabled = running;
   stopBtn.disabled = !running;
   stopBtn.classList.toggle('hot', running && longRun);
   cmd.disabled = running;
@@ -615,15 +618,26 @@ function ensureSession() {
   });
   return session;
 }
-function startRun(kind, source = editor.value) {
+function startRun(kind, source = editor.value, mode = 'debug') {
   if (running) return;
   runKind = kind;
+  runMode = mode;
   errorLine = 0;
   currentLine = 0;
   statusLine = 0;
   markLines();
   try {
     const s = ensureSession();
+    if (mode === 'fast') {
+      // Fast Run começa com workspace vazio (docs/SCRIPT-STUDIO.md, decisão 2); o painel mostra só o que ele publicar.
+      wsVars.clear();
+      renderWorkspace();
+      fastPanel = true;
+    } else if (fastPanel) {
+      fastPanel = false; // volta ao workspace da sessão de depuração (o Worker de depuração não foi tocado)
+      wsVars.clear();
+      s.restoreWorkspace();
+    }
     running = true;
     longRun = false;
     t0 = performance.now();
@@ -631,7 +645,7 @@ function startRun(kind, source = editor.value) {
     clearInterval(timer);
     timer = setInterval(renderStatus, 250);
     renderStatus();
-    s.run(source, { format: currentFormat, lang, kind: runKind });
+    s.run(source, { format: currentFormat, lang, kind: runKind, mode });
   } catch (err) {
     finishRun({ key: 'stateNoHost', params: {} });
     consoleAppend(String(err && err.message ? err.message : err), 's-err');
@@ -656,7 +670,7 @@ function showLine(n) {
   if (lineFrame) return;
   lineFrame = requestAnimationFrame(() => {
     lineFrame = 0;
-    if (!running || runKind !== 'script') return;
+    if (!running || runKind !== 'script' || runMode === 'fast') return;
     currentLine = pendingLine;
     statusLine = pendingLine;
     markLines();
@@ -681,7 +695,7 @@ function handleMessage(msg) {
     case 'format':
       if (['short', 'long', 'shortEng', 'longEng'].includes(msg.format)) { currentFormat = msg.format; formatSel.value = msg.format; renderWorkspace(); }
       break;
-    case 'line': if (runKind === 'script') showLine(msg.line); break;
+    case 'line': if (runKind === 'script' && runMode !== 'fast') showLine(msg.line); break;
     case 'paused': setState('statePaused', { line: msg.line }); break;
     case 'error': {
       const e = msg.error || {};
@@ -700,7 +714,7 @@ function handleMessage(msg) {
   }
 }
 runBtn.addEventListener('click', () => startRun('script'));
-fastBtn.addEventListener('click', (e) => { e.preventDefault(); });
+fastBtn.addEventListener('click', () => startRun('script', editor.value, 'fast'));
 stopBtn.addEventListener('click', () => {
   if (!running) return;
   try { session?.stop(); } catch { /* o host recria o Worker */ }
