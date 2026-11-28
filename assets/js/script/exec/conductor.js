@@ -117,6 +117,10 @@ export function makeSender(post, counter = { n: 0 }) {
   return (msg) => { counter.n += 1; post({ ...msg, seq: counter.n }); };
 }
 
+/** Prefixo traduzido dos avisos (`warning`) no console. */
+export const WARNING_PREFIX = Object.freeze({ 'pt-BR': 'Aviso: ', en: 'Warning: ', es: 'Advertencia: ' });
+export const warningPrefix = (lang) => WARNING_PREFIX[lang] ?? WARNING_PREFIX['pt-BR'];
+
 const defaultYield = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 // ---- condutor --------------------------------------------------------------------------------
@@ -160,7 +164,33 @@ export class Conductor {
     this.pending = new Map(); // nome -> entrada de ws (coalescência por lote)
     this.sentLine = null;
     this.lastFlush = 0;
+    this.rt = o.rt || null; // runtime (módulo ou objeto congelado); sem ele o condutor não instala canais
     this.io = this.#makeIo();
+  }
+
+  /**
+   * Instala os canais do runtime no começo de CADA execução: saída, avisos (com prefixo traduzido),
+   * estado de avisos zerado e ganchos de sessão (format/lang/clc/clear/who). Tolera runtime sem
+   * `setSession` (antes da integração).
+   */
+  installRuntime(rt = this.rt) {
+    if (!rt) return;
+    const self = this;
+    if (typeof rt.setOutputSink === 'function') rt.setOutputSink((text) => self.io.write(text));
+    if (typeof rt.setWarningSink === 'function') {
+      rt.setWarningSink((w) => self.io.writeWarning(`${warningPrefix(self.lang)}${w && w.message !== undefined ? w.message : ''}`));
+    }
+    if (typeof rt.resetWarningState === 'function') rt.resetWarningState();
+    if (typeof rt.setSession === 'function') {
+      rt.setSession({
+        format: () => self.format,
+        setFormat: (f) => self.io.setFormat(f),
+        lang: () => self.lang,
+        clc: () => self.io.clc(),
+        clearVars: (names) => self.io.clearVars(names),
+        variableNames: () => Object.keys(self.env),
+      });
+    }
   }
 
   // -- io do contrato --
@@ -176,6 +206,12 @@ export class Conductor {
         const s = String(text);
         self.outItems.push(s.endsWith('\n') ? s : `${s}\n`);
         if (self.outItems.length > self.maxItems) self.flush();
+      },
+      /** Aviso: sai como mensagem `out` própria (`kind: 'warning'`), para a UI dar estilo. */
+      writeWarning(text) {
+        const s = String(text);
+        self.flush();
+        self.send({ type: 'out', text: s.endsWith('\n') ? s : `${s}\n`, kind: 'warning' });
       },
       display(name, value) {
         self.io.write(formatValue(value, { name, format: self.format, lang: self.lang }));
@@ -288,6 +324,7 @@ export class Conductor {
     this.pauseReq = false;
     this.stepReq = false;
     let failed = false;
+    this.installRuntime();
     try {
       let finished = false;
       while (!finished) {

@@ -1,6 +1,6 @@
 /* Script Studio · fase 3 (experimental). Reutiliza os tokens de assets/css/main.css (--paper, --ink, --blue...). */
-:root{--s-err:#b3261e;--s-err-bg:#fdeceb;--s-cur:#fff3c4;--s-mono:ui-monospace,"Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace;--s-lh:20px;--s-hot:#b3261e}
-:root[data-theme=dark]{--s-err:#ff9a92;--s-err-bg:#3a1f22;--s-cur:#4a4217;--s-hot:#ff9a92}
+:root{--s-err:#b3261e;--s-err-bg:#fdeceb;--s-warn:#8a5a00;--s-cur:#fff3c4;--s-mono:ui-monospace,"Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace;--s-lh:20px;--s-hot:#b3261e}
+:root[data-theme=dark]{--s-err:#ff9a92;--s-err-bg:#3a1f22;--s-warn:#f0c060;--s-cur:#4a4217;--s-hot:#ff9a92}
 
 body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden;font-size:14px;line-height:1.4}
 .studio .skip{z-index:50}
@@ -56,6 +56,7 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
 /* Console */
 .s-console{flex:1;min-height:0;margin:0;padding:8px 10px;overflow:auto;background:var(--paper);color:var(--ink);font:13px/1.45 var(--s-mono);white-space:pre;tab-size:8}
 .s-err{color:var(--s-err);font-weight:700}
+.s-warn{color:var(--s-warn);font-weight:600}
 .s-echo{color:var(--blue);font-weight:600}
 .s-dropped{color:var(--muted);font-style:italic}
 .s-cmd{display:flex;align-items:center;gap:8px;padding:6px 10px;border-top:1px solid var(--line);background:var(--soft)}

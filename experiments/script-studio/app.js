@@ -661,7 +661,7 @@ function showLine(n) {
 }
 function handleMessage(msg) {
   switch (msg.type) {
-    case 'out': consoleAppend(msg.text); break;
+    case 'out': consoleAppend(msg.text, msg.kind === 'warning' ? 's-warn' : undefined); break; // aviso: classe própria (sem estilo inline, por causa da CSP)
     case 'ws':
       if (msg.replace) wsVars.clear(); // estado restaurado depois de um Stop
       for (const v of msg.vars || []) wsVars.set(v.name, { value: v.value, summary: v.summary });
@@ -669,7 +669,7 @@ function handleMessage(msg) {
       markChanged('workspace');
       break;
     case 'cleared':
-      if (!msg.names) wsVars.clear(); else for (const n of msg.names) wsVars.delete(n);
+      if (msg.all || !msg.names) wsVars.clear(); else for (const n of msg.names) wsVars.delete(n);
       renderWorkspace();
       break;
     case 'clc': consoleClear(); break;

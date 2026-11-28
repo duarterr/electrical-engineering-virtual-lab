@@ -151,6 +151,7 @@ async function doRun(m) {
       format: session.format,
       lang: session.lang,
       yieldFn: yielder,
+      rt,
     });
     if (m.breakpoints) conductor.setBreakpoints(m.breakpoints);
     let gen;

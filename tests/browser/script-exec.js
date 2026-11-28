@@ -51,11 +51,13 @@ async function test(name, fn, { needsReal = false } = {}) {
   if (needsReal && !REAL) { report(name, null, 'tradutor real ainda não existe: não verificado'); return; }
   try {
     const r = await fn();
+    if (r && r.pending) { report(name, null, `esperado após a integração: ${r.pending}`); return; }
     report(name, true, typeof r === 'string' ? r : '');
   } catch (e) {
     report(name, false, e && e.message ? e.message : e);
   }
 }
+const pending = (why) => ({ pending: why });
 const must = (cond, msg) => { if (!cond) throw new Error(msg); };
 
 // 1. Worker de módulo por Blob bootstrap carrega runtime + tradutor + suporte sob a CSP
@@ -245,6 +247,58 @@ await test('12 script real: Stop em while true', async () => {
     t.s.run('k');
     await t.waitFor((m) => m.type === 'done', 8000, k);
     must(t.text(k) === 'ans = 7\n' || t.text(k) === 'k = 7\n', `saída: ${JSON.stringify(t.text(k))}`);
+  } finally { t.s.dispose(); }
+}, { needsReal: true });
+
+await test('13 script real: fprintf chega ao console pelo output sink', async () => {
+  const t = newSession();
+  try {
+    await t.runAndWait('fprintf("ola %d\\n", 5);');
+    const err = t.msgs.find((m) => m.type === 'error');
+    must(!err, `erro: ${JSON.stringify(err)}`);
+    must(t.text() === 'ola 5\n', `saída: ${JSON.stringify(t.text())}`);
+  } finally { t.s.dispose(); }
+}, { needsReal: true });
+
+await test('14 script real: warning("x") chega ao console com prefixo e kind warning', async () => {
+  const t = newSession();
+  try {
+    await t.runAndWait('warning("x");', { lang: 'en' });
+    const w = t.msgs.find((m) => m.type === 'out' && m.kind === 'warning');
+    must(w && w.text === 'Warning: x\n', `mensagens out: ${JSON.stringify(t.msgs.filter((m) => m.type === 'out'))}`);
+    const from = await t.runAndWait('warning("y");', { lang: 'pt-BR' });
+    must(t.text(from) === 'Aviso: y\n', `pt-BR: ${JSON.stringify(t.text(from))}`);
+  } finally { t.s.dispose(); }
+}, { needsReal: true });
+
+await test('15 script real: error("msg") mostra exatamente msg', async () => {
+  const t = newSession();
+  try {
+    await t.runAndWait('a = 1;\nerror("msg");');
+    const e = t.msgs.find((m) => m.type === 'error');
+    must(e && e.error.code === 'userError' && e.error.message === 'msg' && e.error.line === 2, `error: ${JSON.stringify(e)}`);
+  } finally { t.s.dispose(); }
+}, { needsReal: true });
+
+await test('16 script real: tic; toc imprime Elapsed time (depende do callStmt do tradutor)', async () => {
+  const t = newSession();
+  try {
+    await t.runAndWait('tic;\ntoc');
+    const err = t.msgs.find((m) => m.type === 'error');
+    must(!err, `erro: ${JSON.stringify(err)}`);
+    if (/^ans = /.test(t.text())) return pending('tr/callStmt ainda não integrado: toc imprimiu ' + JSON.stringify(t.text()));
+    must(/^Elapsed time is [0-9.]+ seconds\.\n$/.test(t.text()), `saída: ${JSON.stringify(t.text())}`);
+  } finally { t.s.dispose(); }
+}, { needsReal: true });
+
+await test('17 script real: disp, format e clear usam a sessão (depende de fn-session)', async () => {
+  const t = newSession();
+  try {
+    await t.runAndWait('x = 2;\nclear("x");\nwho();');
+    const err = t.msgs.find((m) => m.type === 'error');
+    if (err && err.error.code === 'undefinedFunction') return pending('sess/fn-session ainda não integrado: ' + err.error.message);
+    must(!err, `erro: ${JSON.stringify(err)}`);
+    must(t.msgs.some((m) => m.type === 'cleared'), 'sem mensagem cleared');
   } finally { t.s.dispose(); }
 }, { needsReal: true });
 

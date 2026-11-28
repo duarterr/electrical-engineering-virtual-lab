@@ -343,3 +343,60 @@ test('valor de função (opaco) vai ao workspace como resumo e fica fora do snap
   assert.deepEqual(Object.keys(snap.env), ['k']);
   assert.deepEqual(snap.skipped, ['f']);
 });
+
+// ---- instalação do runtime a cada execução (contrato v2, seção 3) ----
+
+function fakeRt(withSession = true) {
+  const rt = { calls: [], sinks: {} };
+  rt.setOutputSink = (f) => { rt.sinks.out = f; };
+  rt.setWarningSink = (f) => { rt.sinks.warn = f; };
+  rt.resetWarningState = () => { rt.calls.push('reset'); };
+  if (withSession) rt.setSession = (h) => { rt.hooks = h; };
+  return rt;
+}
+
+test('installRuntime: saída, avisos traduzidos, reset e ganchos de sessão a cada execução', async () => {
+  const rt = fakeRt();
+  const { c, msgs, env } = setup({ extra: { rt, lang: 'en' } });
+  env.a = 1;
+  function* main() {
+    rt.sinks.out('via sink');
+    rt.sinks.warn({ identifier: '', message: 'cuidado' });
+    rt.hooks.setFormat('long');
+    env.b = 2;
+    rt.hooks.clearVars(['a']);
+    yield 1;
+    rt.hooks.clc();
+  }
+  await c.run(main());
+  assert.deepEqual(rt.calls, ['reset']);
+  const outs = ofType(msgs, 'out');
+  assert.equal(outs[0].text, 'via sink\n');
+  assert.equal(outs[1].text, 'Warning: cuidado\n');
+  assert.equal(outs[1].kind, 'warning');
+  assert.equal(rt.hooks.format(), 'long');
+  assert.equal(rt.hooks.lang(), 'en');
+  assert.deepEqual(rt.hooks.variableNames(), ['b']);
+  assert.equal(ofType(msgs, 'format')[0].format, 'long');
+  assert.deepEqual(ofType(msgs, 'cleared')[0].names, ['a']);
+  assert.equal(ofType(msgs, 'clc').length, 1);
+  await c.run((function* () { yield 1; })());
+  assert.deepEqual(rt.calls, ['reset', 'reset']);
+});
+
+test('installRuntime: prefixo de aviso por idioma e runtime sem setSession', async () => {
+  for (const [lang, pre] of [['pt-BR', 'Aviso: '], ['es', 'Advertencia: ']]) {
+    const rt = fakeRt(false);
+    const { c, msgs } = setup({ extra: { rt, lang } });
+    await c.run((function* () { yield 1; rt.sinks.warn({ message: 'x' }); })());
+    assert.equal(ofType(msgs, 'out')[0].text, `${pre}x\n`);
+  }
+});
+
+test('erro do usuário (userError) mantém a mensagem exata, sem prefixo', async () => {
+  const { c, msgs } = setup();
+  await c.run((function* () { yield 1; throw new ScriptError('userError', { identifier: '', message: 'minha mensagem' }); })());
+  const e = ofType(msgs, 'error')[0].error;
+  assert.equal(e.code, 'userError');
+  assert.equal(e.message, 'minha mensagem');
+});
