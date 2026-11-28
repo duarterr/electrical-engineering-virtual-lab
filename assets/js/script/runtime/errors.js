@@ -50,6 +50,9 @@ export const RUNTIME_MESSAGES_PT = {
   // ---- fn-env ----
   ticNotCalled: () => "Chame 'tic' antes de 'toc'.",
   // ---- fim fn-env ----
+  // ---- fn-text ----
+  userError: (p) => p.message,
+  // ---- fim fn-text ----
 };
 
 export function formatRuntimeMessage(code, params = {}) {
