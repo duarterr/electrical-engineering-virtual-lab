@@ -208,12 +208,20 @@ function runSync(it) {
   return r.value;
 }
 
+// `io` da execução corrente, instalado pelo condutor a cada execução (setActiveIo). Um handle guardado no
+// workspace numa execução anterior capturou o `io` daquela execução; callSync usa o ativo, para que a saída
+// de funções chamadas por ode45, fzero etc. chegue ao console da execução atual.
+let activeIo = null;
+
+/** Instala o `io` da execução corrente (chamado pelo condutor no início de cada execução). */
+export function setActiveIo(io) { activeIo = io || null; }
+
 /** Monta um valor de função (contrato v2 §4): `call` é gerador; `callSync` o executa de forma síncrona. */
 function makeFunctionValue(fields, call, io) {
   const fv = {
     type: 'function', ...fields,
     call,
-    callSync(args, nargout = 1) { return runSync(call(args, nargout, io)); },
+    callSync(args, nargout = 1) { return runSync(call(args, nargout, activeIo || io)); },
   };
   return Object.freeze(fv);
 }

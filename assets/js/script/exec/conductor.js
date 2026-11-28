@@ -181,6 +181,7 @@ export class Conductor {
       rt.setWarningSink((w) => self.io.writeWarning(`${warningPrefix(self.lang)}${w && w.message !== undefined ? w.message : ''}`));
     }
     if (typeof rt.resetWarningState === 'function') rt.resetWarningState();
+    if (typeof rt.setActiveIo === 'function') rt.setActiveIo(self.io);
     if (typeof rt.setSession === 'function') {
       rt.setSession({
         format: () => self.format,
