@@ -4,6 +4,7 @@
 
 let outputSink = null;
 let warningSink = null;
+let session = null;
 let outBuffer = '';
 let warnBuffer = [];
 
@@ -29,3 +30,12 @@ export function takeOutput() { const t = outBuffer; outBuffer = ''; return t; }
 
 /** Devolve e limpa os avisos acumulados no buffer interno. */
 export function takeWarnings() { const w = warnBuffer; warnBuffer = []; return w; }
+
+/**
+ * Instala os ganchos da sessão (ambiente do script): { format(), setFormat(f), lang(), clc(),
+ * clearVars(nomesOuNull), variableNames() }. null remove (as funções de sessão dão `noEnvironment`).
+ */
+export function setSession(hooks) { session = hooks && typeof hooks === 'object' ? hooks : null; }
+
+/** Ganchos da sessão instalados, ou null. */
+export function getSession() { return session; }

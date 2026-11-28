@@ -73,6 +73,11 @@ export const RUNTIME_MESSAGES_PT = {
   sysNotDiscrete: (p) => `${q(p.name)} exige um sistema de tempo discreto.`,
   sysNoProperty: (p) => `Sistemas não têm a propriedade ${q(p.name)} (use num, den, z, p, k, A, B, C, D, Ts, nin ou nout).`,
   // ---- fim fn-control ----
+  // ---- fn-session / fn-handles ----
+  noEnvironment: (p) => `${q(p.name)} precisa do ambiente do script (console e workspace); não está disponível neste contexto.`,
+  badFormat: (p) => `Formato ${q(p.name)} desconhecido; use short, long, shortEng ou longEng.`,
+  noOutput: (p) => `${q(p.name)} não devolve valor.`,
+  // ---- fim fn-session / fn-handles ----
 };
 
 export function formatRuntimeMessage(code, params = {}) {
