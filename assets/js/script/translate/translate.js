@@ -70,9 +70,11 @@ export function translate(source, options = {}) {
     if (depth > MAX_DEPTH) return tooDeep(depth);
     resolved = resolve(parsed.ast, { knownVariables });
     if (resolved.errors.length) return fail(resolved.errors);
+    // Colisão de nomes do script depois da conversão para ASCII (ω e _u03C9): erro nos DOIS modos (requisito 1:
+    // um script que roda num modo roda no outro), embora só o modo rápido use locais v_<mangled>.
+    const clash = scriptNameCollision(resolved.info);
+    if (clash) return fail([makeCompileError('nameCollision', { a: clash[0], b: clash[1] }, null)]);
     if (mode === 'fast') {
-      const clash = scriptNameCollision(resolved.info);
-      if (clash) return fail([makeCompileError('nameCollision', { a: clash[0], b: clash[1] }, null)]);
       code = generateFast(parsed.ast, resolved.info, { source: String(source), knownVariables });
     } else code = generateDebug(parsed.ast, resolved.info, { source: String(source) });
   } catch (e) {
