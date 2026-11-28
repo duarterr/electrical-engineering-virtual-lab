@@ -1,0 +1,1150 @@
+{
+ "generator": "scripts/build-octave-refs.mjs",
+ "octave": "8.4.0",
+ "results": {
+  "plus-broadcast": {
+   "class": "double",
+   "size": [
+    2,
+    2
+   ],
+   "re": [
+    11,
+    23,
+    12,
+    24
+   ]
+  },
+  "minus-row-col": {
+   "class": "double",
+   "size": [
+    2,
+    3
+   ],
+   "re": [
+    0,
+    -1,
+    1,
+    0,
+    2,
+    1
+   ]
+  },
+  "times-elementwise": {
+   "class": "double",
+   "size": [
+    2,
+    2
+   ],
+   "re": [
+    3,
+    -3,
+    -8,
+    2
+   ]
+  },
+  "rdivide-zero": {
+   "class": "double",
+   "size": [
+    1,
+    3
+   ],
+   "re": [
+    "Inf",
+    "-Inf",
+    "NaN"
+   ]
+  },
+  "ldivide": {
+   "class": "double",
+   "size": [
+    1,
+    2
+   ],
+   "re": [
+    2,
+    3
+   ]
+  },
+  "power-int-negbase": {
+   "class": "double",
+   "size": [
+    1,
+    3
+   ],
+   "re": [
+    -8,
+    4,
+    -0.5
+   ]
+  },
+  "power-fraction": {
+   "class": "double",
+   "size": [
+    1,
+    3
+   ],
+   "re": [
+    2,
+    3,
+    1.4142135623730951
+   ]
+  },
+  "complexpower-cuberoot": {
+   "class": "double",
+   "size": [
+    1,
+    1
+   ],
+   "re": [
+    1
+   ],
+   "im": [
+    1.732050807568877
+   ]
+  },
+  "complex-times": {
+   "class": "double",
+   "size": [
+    1,
+    1
+   ],
+   "re": [
+    11
+   ],
+   "im": [
+    2
+   ]
+  },
+  "complex-divide": {
+   "class": "double",
+   "size": [
+    1,
+    1
+   ],
+   "re": [
+    -0.2
+   ],
+   "im": [
+    0.4
+   ]
+  },
+  "complex-power-int": {
+   "class": "double",
+   "size": [
+    1,
+    1
+   ],
+   "re": [
+    0
+   ],
+   "im": [
+    32
+   ]
+  },
+  "complex-power-frac": {
+   "class": "double",
+   "size": [
+    1,
+    1
+   ],
+   "re": [
+    1.0789119792303026
+   ],
+   "im": [
+    0.2590238491302829
+   ]
+  },
+  "char-arith": {
+   "class": "double",
+   "size": [
+    1,
+    3
+   ],
+   "re": [
+    98,
+    99,
+    100
+   ]
+  },
+  "logical-arith": {
+   "class": "double",
+   "size": [
+    1,
+    1
+   ],
+   "re": [
+    2
+   ]
+  },
+  "uminus-complex": {
+   "class": "double",
+   "size": [
+    1,
+    2
+   ],
+   "re": [
+    -1,
+    -3
+   ],
+   "im": [
+    -2,
+    0
+   ]
+  },
+  "compare-broadcast": {
+   "class": "logical",
+   "size": [
+    2,
+    3
+   ],
+   "re": [
+    1,
+    1,
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  "eq-complex": {
+   "class": "logical",
+   "size": [
+    1,
+    2
+   ],
+   "re": [
+    1,
+    0
+   ]
+  },
+  "and-or": {
+   "class": "logical",
+   "size": [
+    1,
+    3
+   ],
+   "re": [
+    1,
+    0,
+    1
+   ]
+  },
+  "not-matrix": {
+   "class": "logical",
+   "size": [
+    2,
+    2
+   ],
+   "re": [
+    1,
+    0,
+    0,
+    1
+   ]
+  },
+  "ctranspose": {
+   "class": "double",
+   "size": [
+    2,
+    2
+   ],
+   "re": [
+    1,
+    3,
+    4,
+    5
+   ],
+   "im": [
+    -2,
+    0,
+    0,
+    1
+   ]
+  },
+  "transpose": {
+   "class": "double",
+   "size": [
+    2,
+    2
+   ],
+   "re": [
+    1,
+    3,
+    4,
+    5
+   ],
+   "im": [
+    2,
+    0,
+    0,
+    -1
+   ]
+  },
+  "mtimes": {
+   "class": "double",
+   "size": [
+    2,
+    1
+   ],
+   "re": [
+    50,
+    122
+   ]
+  },
+  "mtimes-complex": {
+   "class": "double",
+   "size": [
+    2,
+    1
+   ],
+   "re": [
+    -1,
+    2
+   ],
+   "im": [
+    -1,
+    4
+   ]
+  },
+  "mldivide-square": {
+   "class": "double",
+   "size": [
+    3,
+    1
+   ],
+   "re": [
+    0.9999999999999999,
+    -2.0000000000000004,
+    2.9999999999999996
+   ]
+  },
+  "mldivide-lstsq": {
+   "class": "double",
+   "size": [
+    2,
+    1
+   ],
+   "re": [
+    3.4999999999999996,
+    1.4000000000000001
+   ]
+  },
+  "mldivide-complex": {
+   "class": "double",
+   "size": [
+    2,
+    1
+   ],
+   "re": [
+    0.7999999999999999,
+    0
+   ],
+   "im": [
+    0,
+    0.6
+   ]
+  },
+  "mrdivide": {
+   "class": "double",
+   "size": [
+    1,
+    2
+   ],
+   "re": [
+    2,
+    -1
+   ]
+  },
+  "mpower-int": {
+   "class": "double",
+   "size": [
+    2,
+    2
+   ],
+   "re": [
+    10946,
+    6765,
+    6765,
+    4181
+   ]
+  },
+  "mpower-neg": {
+   "class": "double",
+   "size": [
+    2,
+    2
+   ],
+   "re": [
+    0.3999999999999998,
+    -0.19999999999999996,
+    -0.19999999999999996,
+    0.2
+   ]
+  },
+  "colon-float": {
+   "class": "double",
+   "size": [
+    1,
+    11
+   ],
+   "re": [
+    0,
+    0.1,
+    0.2,
+    0.30000000000000004,
+    0.4,
+    0.5,
+    0.6000000000000001,
+    0.7000000000000001,
+    0.8,
+    0.9,
+    1
+   ]
+  },
+  "colon-third": {
+   "class": "double",
+   "size": [
+    1,
+    4
+   ],
+   "re": [
+    0,
+    0.3333333333333333,
+    0.6666666666666666,
+    1
+   ]
+  },
+  "colon-negative": {
+   "class": "double",
+   "size": [
+    1,
+    7
+   ],
+   "re": [
+    1,
+    0.75,
+    0.5,
+    0.25,
+    0,
+    -0.25,
+    -0.5
+   ]
+  },
+  "colon-empty": {
+   "class": "double",
+   "size": [
+    1,
+    0
+   ],
+   "re": []
+  },
+  "colon-shifted": {
+   "class": "double",
+   "size": [
+    1,
+    11
+   ],
+   "re": [
+    -1,
+    -0.8,
+    -0.6,
+    -0.3999999999999999,
+    -0.19999999999999996,
+    0,
+    0.20000000000000018,
+    0.40000000000000013,
+    0.6000000000000001,
+    0.8,
+    1
+   ]
+  },
+  "subsref-block": {
+   "class": "double",
+   "size": [
+    2,
+    2
+   ],
+   "re": [
+    5,
+    9,
+    8,
+    12
+   ]
+  },
+  "subsref-colon": {
+   "class": "double",
+   "size": [
+    9,
+    1
+   ],
+   "re": [
+    8,
+    3,
+    4,
+    1,
+    5,
+    9,
+    6,
+    7,
+    2
+   ]
+  },
+  "subsref-mask": {
+   "class": "double",
+   "size": [
+    5,
+    1
+   ],
+   "re": [
+    8,
+    5,
+    9,
+    6,
+    7
+   ]
+  },
+  "subsref-row-colidx": {
+   "class": "double",
+   "size": [
+    1,
+    2
+   ],
+   "re": [
+    10,
+    30
+   ]
+  },
+  "subsref-end": {
+   "class": "double",
+   "size": [
+    1,
+    2
+   ],
+   "re": [
+    5,
+    6
+   ]
+  },
+  "subsasgn-grow": {
+   "class": "double",
+   "size": [
+    2,
+    3
+   ],
+   "re": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    7
+   ]
+  },
+  "subsasgn-grow-col": {
+   "class": "double",
+   "size": [
+    5,
+    1
+   ],
+   "re": [
+    0,
+    0,
+    0,
+    0,
+    2
+   ]
+  },
+  "subsasgn-complex": {
+   "class": "double",
+   "size": [
+    1,
+    3
+   ],
+   "re": [
+    1,
+    0,
+    3
+   ],
+   "im": [
+    0,
+    1,
+    0
+   ]
+  },
+  "subsasgn-row": {
+   "class": "double",
+   "size": [
+    2,
+    3
+   ],
+   "re": [
+    0,
+    4,
+    0,
+    5,
+    0,
+    6
+   ]
+  },
+  "delete-col": {
+   "class": "double",
+   "size": [
+    3,
+    2
+   ],
+   "re": [
+    8,
+    3,
+    4,
+    6,
+    7,
+    2
+   ]
+  },
+  "delete-vector": {
+   "class": "double",
+   "size": [
+    1,
+    3
+   ],
+   "re": [
+    1,
+    3,
+    5
+   ]
+  },
+  "char-index": {
+   "class": "char",
+   "size": [
+    1,
+    2
+   ],
+   "re": [
+    116,
+    111
+   ]
+  },
+  "concat-mixed": {
+   "class": "double",
+   "size": [
+    3,
+    3
+   ],
+   "re": [
+    1,
+    3,
+    7,
+    2,
+    4,
+    8,
+    5,
+    6,
+    9
+   ]
+  },
+  "concat-char": {
+   "class": "char",
+   "size": [
+    1,
+    6
+   ],
+   "re": [
+    86,
+    32,
+    61,
+    32,
+    65,
+    66
+   ]
+  },
+  "concat-logical": {
+   "class": "logical",
+   "size": [
+    2,
+    2
+   ],
+   "re": [
+    1,
+    0,
+    0,
+    1
+   ]
+  },
+  "concat-skip-empty": {
+   "class": "double",
+   "size": [
+    1,
+    2
+   ],
+   "re": [
+    1,
+    2
+   ]
+  },
+  "fn-zeros": {
+   "class": "double",
+   "size": [
+    2,
+    3
+   ],
+   "re": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  "fn-eye": {
+   "class": "double",
+   "size": [
+    3,
+    3
+   ],
+   "re": [
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  "fn-size": {
+   "class": "double",
+   "size": [
+    1,
+    2
+   ],
+   "re": [
+    2,
+    5
+   ]
+  },
+  "fn-linspace": {
+   "class": "double",
+   "size": [
+    1,
+    7
+   ],
+   "re": [
+    0,
+    0.16666666666666666,
+    0.3333333333333333,
+    0.5,
+    0.6666666666666667,
+    0.8333333333333334,
+    1
+   ]
+  },
+  "fn-repmat": {
+   "class": "double",
+   "size": [
+    4,
+    6
+   ],
+   "re": [
+    1,
+    3,
+    1,
+    3,
+    2,
+    4,
+    2,
+    4,
+    1,
+    3,
+    1,
+    3,
+    2,
+    4,
+    2,
+    4,
+    1,
+    3,
+    1,
+    3,
+    2,
+    4,
+    2,
+    4
+   ]
+  },
+  "fn-abs-complex": {
+   "class": "double",
+   "size": [
+    1,
+    3
+   ],
+   "re": [
+    5,
+    2,
+    1
+   ]
+  },
+  "fn-sqrt": {
+   "class": "double",
+   "size": [
+    1,
+    4
+   ],
+   "re": [
+    0,
+    1.4142135623730951,
+    1e-150,
+    1e+150
+   ]
+  },
+  "fn-sqrt-complex": {
+   "class": "double",
+   "size": [
+    1,
+    3
+   ],
+   "re": [
+    0,
+    2,
+    0.7071067811865476
+   ],
+   "im": [
+    2,
+    1,
+    -0.7071067811865476
+   ]
+  },
+  "fn-complexsqrt": {
+   "class": "double",
+   "size": [
+    1,
+    2
+   ],
+   "re": [
+    0,
+    2
+   ],
+   "im": [
+    2,
+    0
+   ]
+  },
+  "fn-complexlog": {
+   "class": "double",
+   "size": [
+    1,
+    1
+   ],
+   "re": [
+    0
+   ],
+   "im": [
+    3.141592653589793
+   ]
+  },
+  "fn-exp-complex": {
+   "class": "double",
+   "size": [
+    1,
+    2
+   ],
+   "re": [
+    -1,
+    -1.1312043837568135
+   ],
+   "im": [
+    1.2246467991473532e-16,
+    2.4717266720048188
+   ]
+  },
+  "fn-log": {
+   "class": "double",
+   "size": [
+    1,
+    4
+   ],
+   "re": [
+    0,
+    2.302585092994046,
+    -0.6931471805599453,
+    "-Inf"
+   ]
+  },
+  "fn-sin-cos": {
+   "class": "double",
+   "size": [
+    1,
+    2
+   ],
+   "re": [
+    1.2984575814159773,
+    -4.189625690968807
+   ],
+   "im": [
+    0.6349639147847361,
+    9.109227893755337
+   ]
+  },
+  "fn-angle": {
+   "class": "double",
+   "size": [
+    1,
+    3
+   ],
+   "re": [
+    1.5707963267948966,
+    3.141592653589793,
+    -0.7853981633974483
+   ]
+  },
+  "fn-mod": {
+   "class": "double",
+   "size": [
+    1,
+    4
+   ],
+   "re": [
+    -0.5,
+    2,
+    0,
+    0
+   ]
+  },
+  "fn-round": {
+   "class": "double",
+   "size": [
+    1,
+    4
+   ],
+   "re": [
+    3,
+    -3,
+    0,
+    2
+   ]
+  },
+  "fn-sum-cols": {
+   "class": "double",
+   "size": [
+    1,
+    3
+   ],
+   "re": [
+    5,
+    7,
+    9
+   ]
+  },
+  "fn-sum-dim2": {
+   "class": "double",
+   "size": [
+    2,
+    1
+   ],
+   "re": [
+    6,
+    15
+   ]
+  },
+  "fn-sum-empty": {
+   "class": "double",
+   "size": [
+    1,
+    3
+   ],
+   "re": [
+    0,
+    0,
+    0
+   ]
+  },
+  "fn-prod": {
+   "class": "double",
+   "size": [
+    1,
+    2
+   ],
+   "re": [
+    15,
+    48
+   ]
+  },
+  "fn-mean": {
+   "class": "double",
+   "size": [
+    1,
+    2
+   ],
+   "re": [
+    2,
+    3.5
+   ]
+  },
+  "fn-mean-empty": {
+   "class": "double",
+   "size": [
+    1,
+    3
+   ],
+   "re": [
+    "NaN",
+    "NaN",
+    "NaN"
+   ]
+  },
+  "fn-max-value": {
+   "class": "double",
+   "size": [
+    1,
+    3
+   ],
+   "re": [
+    9,
+    2,
+    7
+   ]
+  },
+  "fn-max-index": {
+   "class": "double",
+   "size": [
+    1,
+    3
+   ],
+   "re": [
+    2,
+    2,
+    1
+   ]
+  },
+  "fn-min-two": {
+   "class": "double",
+   "size": [
+    2,
+    3
+   ],
+   "re": [
+    1,
+    1,
+    4,
+    2,
+    3,
+    2
+   ]
+  },
+  "fn-max-complex": {
+   "class": "double",
+   "size": [
+    1,
+    1
+   ],
+   "re": [
+    -2
+   ]
+  },
+  "ieee-mtimes-inf-zero": {
+   "class": "double",
+   "size": [
+    2,
+    2
+   ],
+   "re": [
+    "NaN",
+    "NaN",
+    "Inf",
+    "NaN"
+   ]
+  },
+  "ieee-power-one": {
+   "class": "double",
+   "size": [
+    1,
+    4
+   ],
+   "re": [
+    1,
+    1,
+    "Inf",
+    "Inf"
+   ]
+  },
+  "ieee-times-mixed": {
+   "class": "double",
+   "size": [
+    1,
+    2
+   ],
+   "re": [
+    "Inf",
+    "Inf"
+   ],
+   "im": [
+    2,
+    3
+   ]
+  },
+  "ieee-divide": {
+   "class": "double",
+   "size": [
+    1,
+    4
+   ],
+   "re": [
+    "Inf",
+    "-Inf",
+    "NaN",
+    "NaN"
+   ]
+  },
+  "ieee-compare-nan": {
+   "class": "logical",
+   "size": [
+    1,
+    2
+   ],
+   "re": [
+    0,
+    1
+   ]
+  },
+  "fn-sqrt-huge-complex": {
+   "class": "double",
+   "size": [
+    1,
+    1
+   ],
+   "re": [
+    1.09868411346781e+154
+   ],
+   "im": [
+    4.5508986056222734e+153
+   ]
+  },
+  "fn-log-near-one": {
+   "class": "double",
+   "size": [
+    1,
+    1
+   ],
+   "re": [
+    5e-19
+   ],
+   "im": [
+    1e-9
+   ]
+  },
+  "fn-max-nan-inf": {
+   "class": "double",
+   "size": [
+    1,
+    2
+   ],
+   "re": [
+    "-Inf",
+    "NaN"
+   ]
+  }
+ }
+}
