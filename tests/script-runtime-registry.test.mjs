@@ -5,6 +5,9 @@ import { ScriptError } from '../assets/js/script/runtime/errors.js';
 import {
   fromRows, toRows, complexScalar, makeMatrix, isMatrix, isComplex, classOf, sizeOf,
 } from '../assets/js/script/runtime/value.js';
+import { SAMPLES as LINALG_SAMPLES } from '../assets/js/script/runtime/fn-linalg.js';
+import { SAMPLES as SIGNAL_SAMPLES } from '../assets/js/script/runtime/fn-signal.js';
+import { SAMPLES as CONTROL_SAMPLES } from '../assets/js/script/runtime/fn-control.js';
 
 const call = (name, ...args) => callFunction(name, args)[0];
 const err = (fn) => { try { fn(); } catch (e) { assert.ok(e instanceof ScriptError, String(e)); return e; } return assert.fail('esperava ScriptError'); };
@@ -552,6 +555,7 @@ test('todas as entradas funcionam via callFunction com valores básicos', () => 
     sprintf: ['%d', 1], fprintf: ['x'], strcmp: ['a', 'a'], strcmpi: ['a', 'a'], strncmp: ['a', 'a', 1],
     strncmpi: ['a', 'a', 1], strrep: ['a', 'a', 'b'], str2double: ['1'], warning: ['x'], assert: [1], strcat: ['a', 'b'], strtrim: [' a '],
   };
+  Object.assign(sample, LINALG_SAMPLES, SIGNAL_SAMPLES, CONTROL_SAMPLES);
   for (const n of names()) {
     if (n === 'error') continue; // sempre lança; coberto em script-runtime-fn-text.test.mjs
     const args = sample[n] || [2];
