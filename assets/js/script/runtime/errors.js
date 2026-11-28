@@ -53,6 +53,10 @@ export const RUNTIME_MESSAGES_PT = {
   // ---- fn-text ----
   userError: (p) => p.message,
   // ---- fim fn-text ----
+  // ---- fn-linalg ----
+  nonFiniteMatrix: (p) => `${q(p.op)}: a matriz não pode conter NaN ou Inf.`,
+  notPositiveDefinite: () => 'A matriz deve ser definida positiva.',
+  // ---- fim fn-linalg ----
 };
 
 export function formatRuntimeMessage(code, params = {}) {
