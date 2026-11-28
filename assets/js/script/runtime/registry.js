@@ -59,6 +59,8 @@ import { ENTRIES as TEXT } from './fn-text.js';
 import { ENTRIES as LINALG } from './fn-linalg.js';
 import { ENTRIES as SIGNAL } from './fn-signal.js';
 import { ENTRIES as CONTROL } from './fn-control.js';
+import { ENTRIES as SESSION } from './fn-session.js';
+import { ENTRIES as HANDLES } from './fn-handles.js';
 
 // ---- construção e forma ------------------------------------------------------------------------
 
@@ -411,7 +413,7 @@ const ENTRIES = [
   }),
 ];
 
-const ALL_ENTRIES = [...ENTRIES, ...ELEMENTARY, ...ARRAYS, ...PREDICATES_ENV, ...TEXT, ...LINALG, ...SIGNAL, ...CONTROL];
+const ALL_ENTRIES = [...ENTRIES, ...ELEMENTARY, ...ARRAYS, ...PREDICATES_ENV, ...TEXT, ...LINALG, ...SIGNAL, ...CONTROL, ...SESSION, ...HANDLES];
 
 export const registry = new Map();
 for (const e of ALL_ENTRIES) {
@@ -434,8 +436,11 @@ export function callFunction(name, args, nargout = 1) {
   if (args.length < e.minIn) fail('tooFewInputs', { name: e.name, min: e.minIn });
   if (args.length > e.maxIn) fail('tooManyInputs', { name: e.name, max: e.maxIn });
   const want = Math.max(1, nargout);
-  if (want > e.maxOut) fail('tooManyOutputs', { name: e.name, max: e.maxOut });
+  // Entradas com maxOut 0 (disp, clc...) aceitam nargout ≤ 1 (o chamador sempre passa ≥ 1) e devolvem [];
+  // pedir um valor delas (x = disp(1)) é erro `noOutput` do executor.
+  if (want > Math.max(1, e.maxOut)) fail('tooManyOutputs', { name: e.name, max: e.maxOut });
   const res = e.fn(args, want);
+  if (e.maxOut === 0) return [];
   const outs = Array.isArray(res) ? res : [res];
   return outs.slice(0, want);
 }
