@@ -74,6 +74,56 @@ add({
   example: 'isreal(3+4i)',
 });
 
+// ---- conversões de tipo: logical e complex ---------------------------------------------------------
+// logical(x): números e lógicos; texto e complexo são erro (como o MATLAB); NaN é erro (logicalNaN).
+// complex(a) e complex(a, b): resultado SEMPRE complexo, mesmo com parte imaginária zero (seção 6.1:
+// complex é a forma explícita de pedir complexo); a e b reais, do mesmo tamanho ou um deles escalar.
+
+add({
+  name: 'logical',
+  fn: (a) => {
+    const c = classOf(a[0]);
+    if (c === 'logical') return [a[0]];
+    if (c !== 'double' || (isMatrix(a[0]) && a[0].im !== null)) bad('logical', 'só converte números reais e lógicos para lógico.');
+    const M = toMatrix(a[0]);
+    const out = makeMatrix(M.rows, M.cols, null, null, true);
+    for (let k = 0; k < M.re.length; k++) {
+      if (Number.isNaN(M.re[k])) fail('logicalNaN');
+      out.re[k] = M.re[k] !== 0 ? 1 : 0;
+    }
+    return [canon(out)];
+  },
+  onComplex: 'error', retKind: 'logical',
+  doc: 'Converte números em lógicos: diferente de zero vira verdadeiro. NaN é erro.',
+  example: 'logical([2 0 -1])',
+});
+
+add({
+  name: 'complex',
+  fn: (a) => {
+    const parts = a.map((v) => {
+      if (isMatrix(v) && v.im !== null) bad('complex', 'as partes real e imaginária devem ser reais.');
+      return numeric(v, 'complex');
+    });
+    const A = parts[0];
+    const B = parts[1] || makeMatrix(1, 1);
+    const scalarA = A.rows * A.cols === 1, scalarB = B.rows * B.cols === 1;
+    if (!scalarA && !scalarB && (A.rows !== B.rows || A.cols !== B.cols)) {
+      fail('dimMismatch', { op: 'complex', r1: A.rows, c1: A.cols, r2: B.rows, c2: B.cols });
+    }
+    const R = scalarA && !scalarB ? B : A;
+    const out = makeMatrix(R.rows, R.cols, null, true);
+    for (let k = 0; k < out.re.length; k++) {
+      out.re[k] = A.re[scalarA ? 0 : k];
+      out.im[k] = B.re[scalarB ? 0 : k];
+    }
+    return [canon(out)];
+  },
+  maxIn: 2, retClass: 'alwaysComplex', onComplex: 'error',
+  doc: 'Monta um valor complexo a partir das partes real e imaginária; o resultado é sempre complexo.',
+  example: 'complex(3, 4)',
+});
+
 // ---- predicados elemento a elemento ----------------------------------------------------------------
 
 function elementwiseTest(fname, v, f) {

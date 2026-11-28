@@ -20,25 +20,9 @@ const TOL = 1e-12;
  * descreve o comportamento observado; o teste confere que ele continua igual (se mudar, o teste falha e
  * esta entrada deve ser revista). `error`: o script para com este código de erro na linha indicada.
  */
-const KNOWN_DIFFERENCES = [
-  {
-    script: '21-complexos-com-complex',
-    error: 'undefinedFunction',
-    line: 2,
-    detail:
-      "complex(a, b) não está no Function Registry (runtime/registry.js): o script para na linha 2 com undefinedFunction ('complex'). " +
-      'SCRIPT-STUDIO.md (seção 6, exemplo `sqrt(complex(x))`) e SCRIPT-RUNTIME.md tratam complex() como função disponível. ' +
-      'O Octave executa o script inteiro.',
-  },
-  {
-    script: '02-indexacao-crescimento',
-    error: 'undefinedFunction',
-    line: 12,
-    detail:
-      "logical(x) não está no Function Registry: o script para na linha 12 (`B(logical([1 0]), [1 3])`) com undefinedFunction ('logical'). " +
-      'Não é uma divergência documentada (nenhum documento cita logical()); o Octave executa o script inteiro.',
-  },
-];
+// Diferenças conhecidas em relação ao Octave (cada uma com o erro e a linha). complex() e logical() faltavam no
+// registro e foram acrescentados na integração da fase 3 (fn-env.js); hoje os 27 scripts batem.
+const KNOWN_DIFFERENCES = [];
 
 /** Tradução + execução de um script; devolve o workspace (env) e o erro de execução, se houver. */
 async function runScript(source, name) {

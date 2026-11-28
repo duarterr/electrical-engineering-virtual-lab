@@ -60,11 +60,20 @@ async function run(src, { io = makeIo(), known } = {}) {
   currentIo = io;
   const lines = [];
   let error = null;
+  // Como o condutor: sessão (disp, print, format, clear...) e canal de saída (fprintf, toc) ligados ao io.
+  runtime.setSession({
+    format: () => io.format, setFormat: (f) => io.setFormat(f), lang: () => io.lang,
+    clc: () => io.clc(), clearVars: (n) => io.clearVars(n), variableNames: () => Object.keys(io.env),
+  });
+  runtime.setOutputSink((t) => io.write(t));
   try {
     const gen = mod.main(rt, io.env, io);
     for (let r = gen.next(); !r.done; r = gen.next()) lines.push(r.value);
   } catch (e) {
     error = e;
+  } finally {
+    runtime.setOutputSink(null);
+    runtime.setSession(null);
   }
   return { io, env: io.env, out: io.out.join(''), lines, error, code: tr.code };
 }
@@ -1071,10 +1080,8 @@ test('v2: expressão-instrução usa rt.callStmt; valor usa rt.callFunction com 
 });
 
 test('v2: tic; toc imprime "Elapsed time is X seconds." e não cria ans', async () => {
-  runtime.takeOutput();
   const r = await ok('tic;\ntoc\n');
-  assert.match(runtime.takeOutput(), /^Elapsed time is \d+\.\d{6} seconds\.\n$/);
-  assert.equal(r.out, '');
+  assert.match(r.out, /^Elapsed time is \d+\.\d{6} seconds\.\n$/);
   assert.equal('ans' in r.env, false);
 });
 
@@ -1086,15 +1093,10 @@ test('v2: toc com saída devolve número; toc sem tic é erro; tic com saída é
 });
 
 test('v2: fprintf como instrução imprime e não define ans; com saída devolve a contagem', async () => {
-  const sink = [];
-  runtime.setOutputSink((t) => sink.push(t));
-  try {
-    const r = await ok('fprintf("%d\\n", 3)\nn = fprintf("ab\\n");\n');
-    assert.equal(sink.join(''), '3\nab\n');
-    assert.equal('ans' in r.env, false);
-    assert.equal(r.env.n, 3);
-    assert.equal(r.out, '');
-  } finally { runtime.setOutputSink(null); }
+  const r = await ok('fprintf("%d\\n", 3)\nn = fprintf("ab\\n");\n');
+  assert.equal(r.out, '3\nab\n');
+  assert.equal('ans' in r.env, false);
+  assert.equal(r.env.n, 3);
 });
 
 test('v2: rng como instrução não cria ans', async () => {
@@ -1120,6 +1122,9 @@ test('v2: função sem saída (maxOut 0) usada como valor dá noOutput na linha'
 test('v2: callStmt: maxOut 0 devolve [], valida aridade; callValue/callAuto', () => {
   const io = makeIo();
   currentIo = io;
+  runtime.setSession({ format: () => 'short', setFormat() {}, lang: () => 'pt-BR', clc() {}, clearVars() {}, variableNames: () => [] });
+  runtime.setOutputSink(() => {});
+  try {
   assert.deepEqual(support.callStmt('disp', [1], io), []);
   assert.throws(() => support.callStmt('disp', [], io), (e) => e.code === 'tooFewInputs');
   assert.throws(() => support.callStmt('nao_existe', [], io), (e) => e.code === 'undefinedFunction');
@@ -1128,6 +1133,7 @@ test('v2: callStmt: maxOut 0 devolve [], valida aridade; callValue/callAuto', ()
   assert.deepEqual(support.callAuto('abs', [-2], 1, io), [2]);
   assert.deepEqual(support.callAuto('disp', [1], 0, io), []);
   assert.equal(support.elapsedText(1.5), 'Elapsed time is 1.500000 seconds.\n');
+  } finally { runtime.setOutputSink(null); runtime.setSession(null); }
 });
 
 test('v2: G.num e G.Ts passam por sysProperty', async () => {
