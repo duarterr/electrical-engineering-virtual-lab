@@ -13,7 +13,13 @@
 | `indexing.js` | `subsref`, `subsasgn` (com crescimento e remoção por `[]`), `endValue`, `colon` (intervalos), `horzcat`/`vertcat` |
 | `format.js` | `formatValue` e `formatDisp`: `format short`, `long`, `shortEng`, `longEng`; textos fixos em pt-BR, en e es |
 | `decl.js` | `declare`, `checkAssign`, `redeclare`: verificação dinâmica de `int real complex bool char sys`, tamanho fixo e `varsize` |
-| `registry.js` | Function Registry com 28 funções escritas à mão (`lookup`, `callFunction`) |
+| `registry.js` | Function Registry (`lookup`, `callFunction`, `names`): junta as entradas próprias (construção, `sqrt`, `log`, `sin`, reduções, `max`/`min`) com as dos módulos `fn-*.js` e rejeita nomes repetidos |
+| `fnlib.js` | Utilitários dos módulos de funções: conversão de argumentos, `unary` (elemento a elemento), `zip` (broadcasting de dois argumentos), núcleos complexos, `entry` (formato das entradas) |
+| `fn-elementary.js` | Trigonométricas, hiperbólicas, `log10`, `log2`, `floor`/`ceil`/`fix`/`sign`, `rem`, `hypot`, `nthroot` e as variantes `complexasin`, `complexacos`, `complexacosh`, `complexatanh`, `complexlog10`, `complexlog2` |
+| `fn-arrays.js` | `horzcat`/`vertcat`/`cat`, `fliplr`, `flipud`, `circshift`, `tril`, `triu`, `find`, `any`, `all`, `nnz`, `sort`, `cumsum`, `cumprod`, `dot`, `cross` |
+| `fn-env.js` | Testes (`isequal`, `isnan`, `isreal`, `ismember`, `isscalar`...), `xor`, constantes (`pi`, `Inf`, `NaN`, `eps`, `i`/`j`, `true`/`false`, `intmax`...), `rand`, `randn`, `randi`, `rng`, `tic`, `toc` |
+| `fn-text.js` | `sprintf`, `fprintf`, `num2str`, `mat2str`, `str2double`, `strcmp` e variantes, `strcat`, `upper`, `lower`, `strtrim`, `strrep`, `error`, `warning`, `assert`; exporta `sprintfCore` para o executor |
+| `io.js` | Canais de saída (`fprintf`) e de avisos (`warning`): o executor instala os destinos com `setOutputSink`/`setWarningSink`; sem destino, o texto fica num buffer (`takeOutput`, `takeWarnings`) |
 
 Módulos ESM puros, sem DOM e sem dependências; funcionam no navegador e no Node. As regras detalhadas e as divergências deliberadas do Octave estão no comentário inicial de cada arquivo, para não haver duas cópias que possam divergir.
 
@@ -45,12 +51,20 @@ O Script Studio segue o MATLAB nos pontos abaixo (detalhes nos comentários inic
 - `<`, `<=`, `>`, `>=` com complexos comparam a parte real; `&`, `|` e `~` com complexos dão `typeError`.
 - `sum([], 1)` dá 1×0, como o MATLAB (o Octave dá 1×1).
 - `max`/`min` de lógico ou texto devolvem double; com complexos, comparam módulo e depois ângulo.
+- As funções dos módulos `fn-*.js` listam as próprias divergências no comentário inicial de cada módulo. As principais: `asin(2)` e afins com argumento real dão `domainError` (use `complexasin` etc.), e nos cortes de ramo `complexasin(2)` segue o MATLAB (`1.5708 - 1.3170i`, conjugado do C99); `sprintf('%.0f', 2.5)` dá `3` (metade se afasta de zero); `sprintf` usa só a parte real de complexos; `num2str` de matriz com mais de uma linha dá `charRows`.
 
 ## Pendências para a fase 3
 
 - **Semântica de valor:** o runtime nunca altera argumentos e às vezes devolve o próprio argumento (por exemplo, `subsref(A, [])`). Se o caminho rápido escrever direto no `Float64Array` (`A.re[k] = v`, seção 6.1), o executor precisa de cópia na primeira escrita (seção 6.3) para que `B = A; B(1) = 0` não altere `A`.
 - **Avisos:** `A\b` de posto deficiente e conversões de texto não têm aviso ainda; o MATLAB avisa nesses casos. O canal de avisos entra com o console.
 - **Limites do executor:** memória total estimada, linhas do console e envio ao workspace (seção 4).
+
+### Pendências das funções para o executor
+
+- **Funções chamadas como instrução:** o registro sempre recebe `nargout ≥ 1`. Numa instrução sem saída, o executor precisa: imprimir `Elapsed time is X seconds.` com o valor de `toc` (via `writeOutput`); descartar o valor devolvido por `tic`, `rng(...)` e `fprintf` (contagem de bytes).
+- **Estado por execução:** instalar `setOutputSink`/`setWarningSink` e chamar `resetWarningState()` (fn-text.js) no início de cada execução; o gerador aleatório começa com semente 0 a cada carga do módulo (`resetRandom` em fn-env.js).
+- **`error`/`assert`:** lançam `userError`, cuja mensagem é exatamente o texto do usuário; o identificador fica em `params.identifier`.
+- **Números aleatórios:** gerador mulberry32 (core), não o Mersenne Twister do MATLAB; as sequências são reprodutíveis com `rng(s)`, mas diferentes das do MATLAB.
 
 ## Erros
 
@@ -65,6 +79,8 @@ O Script Studio segue o MATLAB nos pontos abaixo (detalhes nos comentários inic
 | `tests/script-runtime-format.test.mjs` | formatação, incluindo todos os exemplos da seção 9.1 |
 | `tests/script-runtime-decl.test.mjs` | declarações |
 | `tests/script-runtime-registry.test.mjs` | registro de funções |
+| `tests/script-runtime-fn-elementary.test.mjs`, `-fn-arrays`, `-fn-env`, `-fn-text` | funções dos módulos `fn-*.js` |
+| `tests/script-runtime-numpy.test.mjs` | comparação independente das funções numéricas dos módulos `fn-*.js` com referências de mpmath (30 dígitos) e numpy (`tests/script-studio/numpy/refs.json`) |
 | `tests/script-runtime-octave.test.mjs` | comparação com referências do GNU Octave ([tests/script-studio/octave/README.md](../tests/script-studio/octave/README.md)) |
 
-As referências do Octave são geradas por `node scripts/build-octave-refs.mjs` (ferramenta de desenvolvimento) e comparadas com tolerância relativa de 10⁻¹², relativa à escala da matriz.
+As referências de mpmath/numpy são geradas por `python3 scripts/build-numpy-refs.py` (ferramenta de desenvolvimento; exige numpy e mpmath), que cobre as funções novas enquanto não há Octave disponível para elas. As referências do Octave são geradas por `node scripts/build-octave-refs.mjs` (ferramenta de desenvolvimento) e comparadas com tolerância relativa de 10⁻¹², relativa à escala da matriz.
