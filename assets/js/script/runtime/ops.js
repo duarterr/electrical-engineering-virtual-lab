@@ -15,6 +15,7 @@ import {
   makeMatrix, canon, isMatrix, toMatrix, isComplex, describe, classOf,
 } from './value.js';
 import { msolve, lstsq } from '../../core/matrix.js';
+import { isSys, sysOp } from './sys.js';
 
 const SYMBOL = {
   plus: '+', minus: '-', times: '.*', rdivide: './', ldivide: '.\\', power: '.^',
@@ -117,6 +118,7 @@ function cpow(ar, ai, br, bi, ore, oim, k) {
 
 export function plus(a, b) {
   if (typeof a === 'number' && typeof b === 'number') return a + b;
+  if (isSys(a) || isSys(b)) return sysOp('plus', a, b);
   assertOperand(a, 'plus'); assertOperand(b, 'plus');
   const c = anyComplex(a, b);
   return elementwise(a, b, 'plus', c
@@ -126,6 +128,7 @@ export function plus(a, b) {
 
 export function minus(a, b) {
   if (typeof a === 'number' && typeof b === 'number') return a - b;
+  if (isSys(a) || isSys(b)) return sysOp('minus', a, b);
   assertOperand(a, 'minus'); assertOperand(b, 'minus');
   const c = anyComplex(a, b);
   return elementwise(a, b, 'minus', c
@@ -145,12 +148,14 @@ const timesKernel = (ca, cb) => (ca && cb
 
 export function times(a, b) {
   if (typeof a === 'number' && typeof b === 'number') return a * b;
+  if (isSys(a) || isSys(b)) return sysOp('times', a, b);
   assertOperand(a, 'times'); assertOperand(b, 'times');
   return elementwise(a, b, 'times', timesKernel(isComplex(a), isComplex(b)), { complexOut: anyComplex(a, b) });
 }
 
 export function rdivide(a, b) {
   if (typeof a === 'number' && typeof b === 'number') return a / b;
+  if (isSys(a) || isSys(b)) return sysOp('rdivide', a, b);
   assertOperand(a, 'rdivide'); assertOperand(b, 'rdivide');
   const c = anyComplex(a, b);
   return elementwise(a, b, 'rdivide', c ? cdiv
@@ -159,6 +164,7 @@ export function rdivide(a, b) {
 
 export function ldivide(a, b) {
   if (typeof a === 'number' && typeof b === 'number') return b / a;
+  if (isSys(a) || isSys(b)) return sysOp('ldivide', a, b);
   return rdivide(b, a);
 }
 
@@ -179,6 +185,7 @@ export function power(a, b) {
     if (a < 0 && !Number.isInteger(b) && Number.isFinite(b)) powerDomain(0, a, b);
     return realPow(a, b);
   }
+  if (isSys(a) || isSys(b)) return sysOp('power', a, b);
   assertOperand(a, 'power'); assertOperand(b, 'power');
   if (anyComplex(a, b)) return elementwise(a, b, 'power', cpow, { complexOut: true });
   return elementwise(a, b, 'power', (ar, ai, br, bi, ore, oim, k) => {
@@ -204,8 +211,8 @@ function compare(a, b, op, test, useIm) {
 }
 
 // == e ~= comparam real e imaginário; <, <=, >, >= comparam só a parte real, como no MATLAB.
-export const eq = (a, b) => compare(a, b, 'eq', (x, y, xi = 0, yi = 0) => x === y && xi === yi, true);
-export const ne = (a, b) => compare(a, b, 'ne', (x, y, xi = 0, yi = 0) => x !== y || xi !== yi, true);
+export const eq = (a, b) => (isSys(a) || isSys(b) ? sysOp('eq', a, b) : compare(a, b, 'eq', (x, y, xi = 0, yi = 0) => x === y && xi === yi, true));
+export const ne = (a, b) => (isSys(a) || isSys(b) ? sysOp('ne', a, b) : compare(a, b, 'ne', (x, y, xi = 0, yi = 0) => x !== y || xi !== yi, true));
 export const lt = (a, b) => compare(a, b, 'lt', (x, y) => x < y, false);
 export const le = (a, b) => compare(a, b, 'le', (x, y) => x <= y, false);
 export const gt = (a, b) => compare(a, b, 'gt', (x, y) => x > y, false);
@@ -245,6 +252,7 @@ export function not(a) {
 
 export function uminus(a) {
   if (typeof a === 'number') return -a;
+  if (isSys(a)) return sysOp('uminus', a);
   assertOperand(a, '-');
   const A = toMatrix(a);
   const out = makeMatrix(A.rows, A.cols, null, A.im ? new Float64Array(A.re.length) : null);
@@ -255,6 +263,7 @@ export function uminus(a) {
 /** +a: lógico e texto viram double, como no MATLAB. */
 export function uplus(a) {
   if (typeof a === 'number') return a;
+  if (isSys(a)) return a;
   assertOperand(a, '+');
   const A = toMatrix(a);
   if (!A.logical && A !== a) return canon(A);
@@ -292,6 +301,7 @@ const isScalarLike = (v) => typeof v === 'number' || typeof v === 'boolean' || (
 
 export function mtimes(a, b) {
   if (typeof a === 'number' && typeof b === 'number') return a * b;
+  if (isSys(a) || isSys(b)) return sysOp('mtimes', a, b);
   assertOperand(a, 'mtimes'); assertOperand(b, 'mtimes');
   if (isScalarLike(a) || isScalarLike(b)) return times(a, b);
   const A = toMatrix(a), B = toMatrix(b);
@@ -371,6 +381,7 @@ function embedRhs(M) {
 
 /** A \ B. Quadrada: eliminação de Gauss (msolve do core); retangular: mínimos quadrados (lstsq). */
 export function mldivide(a, b) {
+  if (isSys(a) || isSys(b)) return sysOp('mldivide', a, b);
   assertOperand(a, 'mldivide'); assertOperand(b, 'mldivide');
   if (isScalarLike(a)) return ldivide(a, b);
   const A = toMatrix(a), B = toMatrix(b);
@@ -408,6 +419,7 @@ export function mldivide(a, b) {
 
 /** A / B = (B.' \ A.').' */
 export function mrdivide(a, b) {
+  if (isSys(a) || isSys(b)) return sysOp('mrdivide', a, b);
   assertOperand(a, 'mrdivide'); assertOperand(b, 'mrdivide');
   if (isScalarLike(b)) return rdivide(a, b);
   const A = toMatrix(a), B = toMatrix(b);
@@ -424,6 +436,7 @@ function identity(n, complex) {
 /** A ^ p: escalares como power; matriz quadrada com p escalar inteiro (quadrados sucessivos). */
 export function mpower(a, b) {
   if (typeof a === 'number' && typeof b === 'number') return power(a, b);
+  if (isSys(a) || isSys(b)) return sysOp('mpower', a, b);
   assertOperand(a, 'mpower'); assertOperand(b, 'mpower');
   if (isScalarLike(a) && isScalarLike(b)) return power(a, b);
   if (!isScalarLike(b) || isComplex(b)) return fail('matrixPowerExponent');

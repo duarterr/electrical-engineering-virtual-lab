@@ -47,13 +47,39 @@
 //     complexo cuja parte imaginária é toda zero (sem NaN) é exibido como real (`roots`).
 //  9. Vazios: [] (0×0) -> `e = []`; outros -> descrição traduzida (TEXTS), p.ex.
 //     `f = 1×0 empty double row vector`. Texto vazio -> `s = ''`. Lógicos: 0/1, sem cabeçalho.
-// 10. Tipos desconhecidos: `<sys>`, `<function>` (sys real é a fase 6).
+// 10. Sistemas (sys): como o MATLAB (tf, zpk e ss), com a variável s (contínuo) ou z (discreto), as linhas
+//     ` ` (um espaço) em volta do corpo, o rodapé traduzido ("Continuous-time transfer function.") e, em
+//     discreto, a linha "Sample time: T seconds" antes dele. Coeficientes com 4 algarismos significativos
+//     (short) ou 15 (long); inteiros sem casas. Sistema sem dados (objeto {type:'sys'} cru) vira `<sys>`.
+//     Tipos desconhecidos: `<function>` etc.
 
 import { isMatrix } from './value.js';
+import { tfCore, zpkCore, ssCore } from './sys.js';
 
 // ---- textos fixos traduzidos -------------------------------------------------------------------
 
 const cls = { 'pt-BR': { double: 'double', logical: 'lógico' }, en: { double: 'double', logical: 'logical' }, es: { double: 'double', logical: 'lógico' } };
+
+const SYS_TEXTS = {
+  'pt-BR': {
+    tfCt: 'Função de transferência de tempo contínuo.', tfDt: 'Função de transferência de tempo discreto.',
+    zpkCt: 'Modelo zero/polo/ganho de tempo contínuo.', zpkDt: 'Modelo zero/polo/ganho de tempo discreto.',
+    ssCt: 'Modelo em espaço de estados de tempo contínuo.', ssDt: 'Modelo em espaço de estados de tempo discreto.',
+    gain: 'Ganho estático.', ts: (T) => `Tempo de amostragem: ${T} segundos`,
+  },
+  en: {
+    tfCt: 'Continuous-time transfer function.', tfDt: 'Discrete-time transfer function.',
+    zpkCt: 'Continuous-time zero/pole/gain model.', zpkDt: 'Discrete-time zero/pole/gain model.',
+    ssCt: 'Continuous-time state-space model.', ssDt: 'Discrete-time state-space model.',
+    gain: 'Static gain.', ts: (T) => `Sample time: ${T} seconds`,
+  },
+  es: {
+    tfCt: 'Función de transferencia de tiempo continuo.', tfDt: 'Función de transferencia de tiempo discreto.',
+    zpkCt: 'Modelo cero/polo/ganancia de tiempo continuo.', zpkDt: 'Modelo cero/polo/ganancia de tiempo discreto.',
+    ssCt: 'Modelo en espacio de estados de tiempo continuo.', ssDt: 'Modelo en espacio de estados de tiempo discreto.',
+    gain: 'Ganancia estática.', ts: (T) => `Tiempo de muestreo: ${T} segundos`,
+  },
+};
 
 export const TEXTS = {
   'pt-BR': {
@@ -255,6 +281,138 @@ function emptyDescription(rows, cols, logical, texts) {
   return texts.empty(kind, rows, cols, logical ? 'logical' : 'double');
 }
 
+
+// ---- sistemas (sys) ----------------------------------------------------------------------------
+
+/** Número com `dig` algarismos significativos (estilo %g do MATLAB): sem zeros à direita, expoente com 2 dígitos. */
+function gStr(x, dig) {
+  if (Number.isNaN(x)) return 'NaN';
+  if (!Number.isFinite(x)) return x < 0 ? '-Inf' : 'Inf';
+  if (x === 0) return '0';
+  const a = Math.abs(x);
+  const sign = x < 0 ? '-' : '';
+  if ((a >= 1e5 && !(Number.isInteger(a) && a < INT_LIMIT && dig >= 15)) || a < 1e-4) {
+    const [m, e] = a.toExponential(dig - 1).split('e');
+    const mm = m.includes('.') ? m.replace(/\.?0+$/, '') : m;
+    return `${sign}${mm}e${expStr(Number(e))}`;
+  }
+  return sign + String(Number(a.toPrecision(dig)));
+}
+
+function polyText(c, v, dig) {
+  const deg = c.length - 1;
+  let out = '';
+  for (let i = 0; i < c.length; i++) {
+    const k = deg - i;
+    const x = c[i];
+    if (x === 0) continue;
+    const num = gStr(Math.abs(x), dig);
+    let term;
+    if (k === 0) term = num;
+    else term = `${num === '1' ? '' : `${num} `}${v}${k > 1 ? `^${k}` : ''}`;
+    out += out === '' ? (x < 0 ? '-' : '') + term : ` ${x < 0 ? '-' : '+'} ${term}`;
+  }
+  return out === '' ? '0' : out;
+}
+
+/** Agrupa raízes iguais (tolerância relativa 1e-8): [{re, im, n}], só im >= 0 para complexas. */
+function groupRoots(rs) {
+  const reals = [];
+  const cplx = [];
+  for (const [re, im] of rs) {
+    const isReal = Math.abs(im) <= 1e-9 * (1 + Math.hypot(re, im));
+    if (isReal) reals.push([re, 0]);
+    else if (im > 0) cplx.push([re, im]);
+  }
+  const pack = (list) => {
+    const out = [];
+    for (const r of list) {
+      const g = out.find((q) => Math.hypot(q.re - r[0], q.im - r[1]) <= 1e-8 * (1 + Math.hypot(r[0], r[1])));
+      if (g) g.n++;
+      else out.push({ re: r[0], im: r[1], n: 1 });
+    }
+    return out;
+  };
+  return { reals: pack(reals).sort((a, b) => b.re - a.re), cplx: pack(cplx).sort((a, b) => b.re - a.re || a.im - b.im) };
+}
+
+function factorTexts(rs, v, dig) {
+  const { reals, cplx } = groupRoots(rs);
+  const out = [];
+  for (const g of reals) {
+    const base = Math.abs(g.re) < 1e-12 ? v : `(${v}${g.re < 0 ? '+' : '-'}${gStr(Math.abs(g.re), dig)})`;
+    out.push(g.n > 1 ? `${base}^${g.n}` : base);
+  }
+  for (const g of cplx) {
+    const c1 = -2 * g.re;
+    const c0 = g.re * g.re + g.im * g.im;
+    let t = `${v}^2`;
+    if (c1 !== 0) t += ` ${c1 < 0 ? '-' : '+'} ${Math.abs(c1) === 1 ? '' : gStr(Math.abs(c1), dig)}${v}`;
+    t += ` + ${gStr(c0, dig)}`;
+    out.push(`(${t})${g.n > 1 ? `^${g.n}` : ''}`);
+  }
+  return out;
+}
+
+function fraction(numStr, denStr) {
+  const w = Math.max(numStr.length, denStr.length);
+  const ctr = (s) => `  ${' '.repeat(Math.floor((w - s.length) / 2))}${s}`;
+  return [ctr(numStr), `  ${'-'.repeat(w)}`, ctr(denStr)];
+}
+
+function ssBlock(label, M, rows, rl, cl, dig) {
+  const cells = M.map((r) => r.map((x) => gStr(x, dig)));
+  const rw = Math.max(...rl.map((s) => s.length));
+  const widths = cl.map((c, j) => Math.max(c.length, ...cells.map((r) => r[j].length)));
+  const lines = [`  ${label} =`];
+  lines.push(`   ${' '.repeat(rw)}${cl.map((c, j) => `  ${c.padStart(widths[j])}`).join('')}`);
+  for (let i = 0; i < rows; i++) lines.push(`   ${rl[i].padEnd(rw)}${cells[i].map((c, j) => `  ${c.padStart(widths[j])}`).join('')}`);
+  return lines;
+}
+
+function sysBody(s, spec, lang) {
+  const T = SYS_TEXTS[resolveLang(lang)];
+  const dig = spec.dec === 4 ? 4 : 15;
+  const dt = s.Ts > 0;
+  const v = dt ? 'z' : 's';
+  const lines = [' '];
+  let footer;
+  if (s.kind === 'tf') {
+    const c = tfCore(s);
+    lines.push(...fraction(polyText(c.num, v, dig), polyText(c.den, v, dig)));
+    footer = c.num.length === 1 && c.den.length === 1 ? T.gain : dt ? T.tfDt : T.tfCt;
+  } else if (s.kind === 'zpk') {
+    const c = zpkCore(s);
+    const zf = factorTexts(c.z, v, dig);
+    const k = c.k;
+    const kt = Math.abs(k) === 1 && zf.length ? (k < 0 ? '-' : '') : `${gStr(k, dig)}${zf.length ? ' ' : ''}`;
+    const pf = factorTexts(c.p, v, dig);
+    const numStr = `${kt}${zf.join(' ')}`;
+    if (pf.length === 0) lines.push(`  ${numStr}`);
+    else lines.push(...fraction(numStr, pf.join(' ')));
+    footer = c.z.length === 0 && c.p.length === 0 ? T.gain : dt ? T.zpkDt : T.zpkCt;
+  } else {
+    const c = ssCore(s);
+    const n = c.A.length;
+    const p = c.D.length;
+    const m = p ? c.D[0].length : 0;
+    const xs = Array.from({ length: n }, (_, i) => `x${i + 1}`);
+    const us = Array.from({ length: m }, (_, i) => `u${i + 1}`);
+    const ys = Array.from({ length: p }, (_, i) => `y${i + 1}`);
+    if (n > 0) {
+      lines.push(...ssBlock('A', c.A, n, xs, xs, dig), ' ');
+      lines.push(...ssBlock('B', c.B, n, xs, us, dig), ' ');
+      lines.push(...ssBlock('C', c.C, p, ys, xs, dig), ' ');
+    }
+    lines.push(...ssBlock('D', c.D, p, ys, us, dig));
+    footer = n === 0 ? T.gain : dt ? T.ssDt : T.ssCt;
+  }
+  lines.push(' ');
+  if (dt) lines.push(T.ts(String(s.Ts)));
+  lines.push(footer);
+  return lines.join('\n');
+}
+
 // ---- API ---------------------------------------------------------------------------------------
 
 function body(value, o, forDisp) {
@@ -279,6 +437,7 @@ function body(value, o, forDisp) {
     }
     return { text: matrixBody(value, spec, texts, o.width), scalar: false };
   }
+  if (value && value.type === 'sys' && value.core) return { text: sysBody(value, spec, o.lang), scalar: false };
   const t = value && value.type === 'sys' ? texts.sys : value && value.type === 'function' ? texts.fn : `<${(value && value.type) || typeof value}>`;
   return { text: t, scalar: true };
 }
