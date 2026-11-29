@@ -11,7 +11,8 @@
 //   compilação (usados por resolve.js): structAssignNotSupported, nestedIndexAssign, breakOutsideLoop,
 //             endInFunctionCall, endOutsideIndex, duplicateFunction, duplicateParam, varargUnsupported,
 //             argumentsUnsupported, argumentsUnknownName, namedArgNotSupported, handleQualified,
-//             declAfterUse, nameCollision, unsupportedMode, generatedCodeRejected.
+//             declAfterUse, nameCollision, unsupportedMode, generatedCodeRejected;
+//   depuração (exec/debug.js): noSection, emptySelection, badSelection.
 // Os erros já existentes do runtime (undefinedFunction, tooManyInputs, tooManyOutputs) são reaproveitados.
 
 import { ScriptError, fail as rtFail } from '../runtime/errors.js';
@@ -59,6 +60,10 @@ export const SUPPORT_MESSAGES_PT = {
   nestingTooDeep: (p) => `O script tem aninhamento profundo demais (${p.depth} níveis; o máximo é ${p.max}). Divida a expressão ou o bloco em partes.`,
   nameCollision: (p) => `Os nomes ${q(p.a)} e ${q(p.b)} geram o mesmo identificador interno; renomeie um deles.`,
   unsupportedMode: (p) => `Modo de tradução ${q(p.mode)} não é suportado por este tradutor ('debug' e 'fast').`,
+  // Depuração (docs/SCRIPT-EXECUTION.md, "Depuração")
+  noSection: (p) => `Não há seção (%%) na linha ${p.line}.`,
+  emptySelection: () => 'A seleção está vazia: não há nada para executar.',
+  badSelection: () => 'A seleção é inválida para este texto.',
   generatedCodeRejected: (p) => `O código gerado foi rejeitado pelo validador de segurança: ${p.detail}`,
 };
 
@@ -86,7 +91,7 @@ export function makeCompileError(code, params, loc) {
  * erros inesperados do JavaScript em ScriptError `internalError` (ou `recursionTooDeep`).
  * Devolve o erro, para `throw rt.atLine(e, ln, "f")`.
  */
-export function atLine(e, line, func) {
+export function atLine(e, line, func, io) {
   let err = e;
   if (!(e instanceof ScriptError)) {
     let detail;
@@ -106,8 +111,20 @@ export function atLine(e, line, func) {
     err.line = line;
     err.func = func === undefined ? null : func;
   }
+  // Modo de depuração: cada quadro por onde o erro passa registra sua linha (pilha do erro, innermost primeiro).
+  if (io && typeof io.unwind === 'function') io.unwind(err, func === undefined ? null : func, line);
   if (func === null || func === undefined) callDepth = 0; // o erro chegou ao script: a pilha de funções acabou
   return err;
+}
+
+/** Depuração: a função do usuário entrou em cena. `getter()` devolve os valores das variáveis `names` (na ordem). */
+export function enterFrame(io, name, names, getter) {
+  if (io && typeof io.enterFrame === 'function') io.enterFrame(name, names, getter);
+}
+
+/** Depuração: a função do usuário terminou (normalmente ou por erro). */
+export function leaveFrame(io) {
+  if (io && typeof io.leaveFrame === 'function') io.leaveFrame();
 }
 
 export function undefinedName(name) {

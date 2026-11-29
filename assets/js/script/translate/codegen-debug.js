@@ -39,7 +39,7 @@ const BINARY = {
  */
 export const EMITTED_RT = Object.freeze(new Set([
   ...Object.values(BINARY), 'uminus', 'uplus', 'not', 'ctranspose', 'transpose',
-  'COLON', 'argCheck', 'atLine', 'callAuto', 'callFunction', 'callStmt', 'callValue', 'checkAssign', 'checkCall',
+  'COLON', 'argCheck', 'atLine', 'enterFrame', 'leaveFrame', 'callAuto', 'callFunction', 'callStmt', 'callValue', 'checkAssign', 'checkCall',
   'checkSwitch', 'colon', 'forRange', 'complexScalar', 'declCheck', 'declare', 'displayLocal', 'empty', 'endValue', 'forValues',
   'getField', 'horzcat', 'indexOrCall', 'len', 'makeAnon', 'one', 'outputs', 'rangeValues', 'redeclare', 'registryHandle',
   'share', 'shortCircuit', 'subsasgn', 'subsasgnOwned', 'switchMatch', 'takeOutputs', 'truthy', 'undefinedName', 'userHandle', 'vertcat',
@@ -67,6 +67,7 @@ export class Gen {
     this.ownerTemp = new Map();
     this.nullableOwners = new Set();
     this.implicitDisplay = true; // o modo rápido não exibe nada sem `;`
+    this.execLines = new Set(); // linhas com `yield (ln = N)`: onde um breakpoint pode parar (modo de depuração)
   }
 
   emit(s) { this.lines.push(`${'  '.repeat(this.ind)}${s}`); }
@@ -136,7 +137,18 @@ export class Gen {
   userCall(name, argsJs, nargoutJs) { return `(yield* uf_${mangle(name)}(rt, io, ${nargoutJs}, ${argsJs}))`; }
 
   // Pontos de variação do modo rápido (codegen-fast.js sobrescreve): linha, indexação, valores de função.
-  lineStmt(line) { return `yield (ln = ${line});`; }
+  lineStmt(line) { this.execLines.add(line); return `yield (ln = ${line});`; }
+  // Depuração: quadro da função (pilha de chamadas e variáveis locais) e linha do erro por quadro. O modo rápido não tem.
+  frameEnterLines(fn, fi) {
+    const seen = new Set();
+    const names = [];
+    for (const p of fn.params) if (!p.ignored && !seen.has(p.name)) { seen.add(p.name); names.push(p.name); }
+    for (const v of fi.vars) if (!seen.has(v)) { seen.add(v); names.push(v); }
+    return [`  rt.enterFrame(io, ${str(fn.name)}, [${names.map(str).join(', ')}], () => [${names.map((n) => `v_${mangle(n)}`).join(', ')}]);`];
+  }
+  frameCatchLines(nm) {
+    return ['  } catch (e) {', `    throw rt.atLine(e, ln, ${nm}, io);`, '  } finally {', '    rt.leaveFrame(io);', '  }', '}'];
+  }
   indexCallJs(baseJs, argsJs, nargoutJs) { return `(yield* rt.indexOrCall(${baseJs}, [${argsJs}], ${nargoutJs}, io))`; }
   userHandleJs(name) { return `rt.userHandle(rt, ${str(name)}, uf_${mangle(name)}, io)`; }
   registryHandleJs(name) { return `rt.registryHandle(${str(name)}, io)`; }
@@ -513,7 +525,8 @@ export class Gen {
     if (others.length) out.push(`  let ${others.join(', ')};`);
     if (frame.temps.length) out.push(`  let ${frame.temps.join(', ')};`);
     out.push(...pre);
-    out.push('  try {', ...body, '  } catch (e) {', `    throw rt.atLine(e, ln, ${nm});`, '  }', '}');
+    out.push(...this.frameEnterLines(fn, fi));
+    out.push('  try {', ...body, ...this.frameCatchLines(nm));
 
     this.lines = savedLines;
     this.ind = savedInd;
@@ -549,14 +562,18 @@ export class Gen {
     const body = this.lines;
     const out = ['export function* main(rt, env, io) {', '  let ln = 0;'];
     if (frame.temps.length) out.push(`  let ${frame.temps.join(', ')};`);
-    out.push('  try {', ...body, '  } catch (e) {', '    throw rt.atLine(e, ln, null);', '  }', '}');
+    out.push('  try {', ...body, '  } catch (e) {', '    throw rt.atLine(e, ln, null, io);', '  }', '}');
     return out;
   }
 }
 
-/** Gera o texto do módulo (modo de depuração). */
-export function generateDebug(ast, info, { source = '' } = {}) {
+/**
+ * Gera o texto do módulo (modo de depuração). `execLines` (opcional): Set que recebe as linhas executáveis
+ * (as que têm `yield (ln = N)`), usadas para ajustar breakpoints.
+ */
+export function generateDebug(ast, info, { source = '', execLines = null } = {}) {
   const g = new Gen(info, source);
+  if (execLines) g.execLines = execLines;
   const parts = ['//# sourceURL=eevl-script.js'];
   parts.push(...g.genMain(ast));
   for (const fn of info.funcs.values()) parts.push(...g.genFunction(fn));

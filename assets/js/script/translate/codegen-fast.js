@@ -32,7 +32,7 @@ const NATIVE_BINARY = {
 
 /** Nomes que o gerador rápido pode emitir depois de `rt.` (os do debug, menos os de gerador, mais os síncronos). */
 export const EMITTED_RT_FAST = Object.freeze(new Set([
-  ...[...EMITTED_RT].filter((n) => !['indexOrCall', 'makeAnon', 'userHandle', 'registryHandle', 'displayLocal'].includes(n)),
+  ...[...EMITTED_RT].filter((n) => !['indexOrCall', 'makeAnon', 'userHandle', 'registryHandle', 'displayLocal', 'enterFrame', 'leaveFrame'].includes(n)),
   'indexOrCallSync', 'makeAnonSync', 'userHandleSync', 'registryHandleSync',
   'callNum1', 'callNum2',
   'hoistReal', 'matRe', 'matRows', 'matCols', 'isInt',
@@ -354,6 +354,8 @@ class FastGen extends Gen {
   }
 
   lineStmt(line) { return `ln = ${line};`; }
+  frameEnterLines() { return []; }
+  frameCatchLines(nm) { return ['  } catch (e) {', `    throw rt.atLine(e, ln, ${nm});`, '  }', '}']; }
   userCall(name, argsJs, nargoutJs) { return `uf_${mangle(name)}(rt, io, ${nargoutJs}, ${argsJs})`; }
   indexCallJs(baseJs, argsJs, nargoutJs) { return `rt.indexOrCallSync(${baseJs}, [${argsJs}], ${nargoutJs}, io)`; }
   userHandleJs(name) { return `rt.userHandleSync(rt, ${str(name)}, uf_${mangle(name)}, io)`; }
