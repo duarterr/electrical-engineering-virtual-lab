@@ -3,7 +3,7 @@
 // O parser NÃO decide se `f(x)` é chamada ou indexação (CallOrIndex), nem resolve nomes,
 // nem checa tipos ou número de dimensões: isso é da análise semântica.
 
-import { tokenize, FUTURE_RESERVED, UNSUPPORTED_V1, DECL_TYPES, CONSTANT_NAMES } from './lexer.js';
+import { tokenize, FUTURE_RESERVED, UNSUPPORTED_V1, DECL_TYPES, DECL_MODIFIER, CONSTANT_NAMES } from './lexer.js';
 import { makeError } from './errors.js';
 
 class ParseError extends Error {
@@ -432,7 +432,7 @@ class Parser {
     const t = this.peek();
     if (t.type !== 'ident') return false;
     if (DECL_TYPES.has(t.value)) return this.peek(1).type === 'ident';
-    if (t.value === 'varsize') {
+    if (t.value === DECL_MODIFIER) {
       const a = this.peek(1);
       return a.type === 'ident' && DECL_TYPES.has(a.value) && this.peek(2).type === 'ident';
     }
@@ -442,7 +442,7 @@ class Parser {
   parseDecl() {
     const start = this.peek();
     let varsize = false;
-    if (start.value === 'varsize') { this.next(); varsize = true; }
+    if (start.value === DECL_MODIFIER) { this.next(); varsize = true; }
     const typeTok = this.next();
     const declarators = [];
     let anyInit = false;

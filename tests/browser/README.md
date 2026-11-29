@@ -1,6 +1,8 @@
 # Verificação em navegador do Script Studio (execução)
 
-Ferramenta de desenvolvimento; **não faz parte de `npm test`**. Verifica, num Chrome real e sob a
+Ferramenta de desenvolvimento; **não faz parte de `npm test`**. Depois da camada de execução, o mesmo comando
+verifica o **editor CodeMirror da página real** (`experiments/script-studio/index.html`; ver "Editor do Script
+Studio" abaixo). Verifica, num Chrome real e sob a
 CSP da seção 3 de [docs/SCRIPT-STUDIO.md](../../docs/SCRIPT-STUDIO.md), a camada de execução
 (`assets/js/script/exec/`): Worker de módulo criado por Blob bootstrap, `eval` bloqueado,
 capacidades neutralizadas, ordem das mensagens, Pause/Step/Continue, Stop com restauração do
@@ -38,3 +40,16 @@ Chrome headless e verifica o editor vendorizado em `assets/vendor/codemirror/` (
 busca, lint, autocompletar, ausência de eval) e as violações de CSP, em modo ShadowRoot (sem violações) e em
 modo document (o `style-mod` injeta `<style>`, bloqueado por `style-src 'self'`; ver o README do vendor).
 Também fora de `npm test`.
+
+## Editor do Script Studio (CodeMirror 6 na página real)
+
+`node scripts/check-script-studio-browser.mjs` termina abrindo `experiments/script-studio/index.html` (CSP por `<meta>`,
+a da página) e dirige o editor com eventos reais do DevTools (`Input.dispatchKeyEvent`, `Input.insertText`,
+`Input.dispatchMouseEvent`); o código está em `scripts/lib/studio-editor-checks.mjs`. `--only-editor` pula a página de
+execução. Confere: montagem no ShadowRoot sem violações de CSP nem erros de página; rótulo acessível; digitar + Ctrl+Enter e
+o botão Run produzem a saída no console; realce de `real`/`varsize`/`π`/grego/palavra-chave/comentário (cores calculadas);
+autocompletar (função do registro com a primeira forma, variável do workspace, `\alp` + Tab, `A\b` + Enter intacto);
+paleta α; lint na linha certa; linha do erro de execução; F1 e Ctrl+Shift+clique; Tab/Shift+Tab, desfazer/refazer,
+indentação ao dar Enter/digitar `end`; Ctrl+F e Ctrl+D; Esc (fecha a paleta, depois sai do editor); troca de tema e de
+idioma; e a reserva `<textarea>` quando o import do CodeMirror é bloqueado (`Network.setBlockedURLs`). Não cobre
+leitores de tela, Firefox/Safari nem toque real (só eventos de mouse e teclado).

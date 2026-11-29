@@ -24,6 +24,8 @@ export const UNSUPPORTED_V1 = new Set(['try', 'catch', 'global', 'persistent', '
 export const KEYWORDS = new Set([...MATLAB_KEYWORDS, ...FUTURE_RESERVED]);
 // Palavras de declaração: só valem no início da instrução, seguidas de identificador.
 export const DECL_TYPES = new Set(['int', 'real', 'complex', 'bool', 'char', 'sys']);
+// Modificador de declaração (`varsize real x`): vale só antes de um tipo, no início da instrução.
+export const DECL_MODIFIER = 'varsize';
 
 // ---- REGRA OCTAVE (confirmada pelo autor) ------------------------------------------
 // Toda a detecção de sintaxe exclusiva do Octave está neste bloco e em `octaveStep`.
@@ -56,8 +58,8 @@ const isGreekChar = (c) => c !== undefined && (isGreekLetter(c) || c in GREEK_VA
 // -----------------------------------------------------------------------------------
 
 const isDigit = (c) => c >= '0' && c <= '9';
-const isIdentStart = (c) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c === '_' || isGreekChar(c);
-const isIdentChar = (c) => isIdentStart(c) || isDigit(c);
+export const isIdentStart = (c) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c === '_' || isGreekChar(c);
+export const isIdentChar = (c) => isIdentStart(c) || isDigit(c);
 
 export function createLocator(source) {
   const starts = [0];
