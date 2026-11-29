@@ -11,6 +11,7 @@
 // `validate` (padrão: ligado quando roda no Node, ou seja, em desenvolvimento e testes; desligado no
 // navegador): roda validate.js sobre o JavaScript emitido, como rede de segurança contra bugs do gerador.
 // `sections`: marcadores `%%` ({line, title}) para o Run Section; ignorados em tempo de execução.
+// `executableLines`: linhas com instrução (modo de depuração; vazio no rápido), para ajustar breakpoints.
 
 import { parse } from '../parser.js';
 import { resolve } from './resolve.js';
@@ -63,6 +64,7 @@ export function translate(source, options = {}) {
   // vira erro de compilação comum (nestingTooDeep), nunca uma exceção do JavaScript.
   const tooDeep = (depth) => fail([makeCompileError('nestingTooDeep', { depth, max: MAX_DEPTH }, null)]);
   let parsed, resolved, code;
+  const execLines = new Set();
   try {
     parsed = parse(String(source));
     if (!parsed.ok || parsed.errors.length) return fail(parsed.errors);
@@ -76,7 +78,7 @@ export function translate(source, options = {}) {
     if (clash) return fail([makeCompileError('nameCollision', { a: clash[0], b: clash[1] }, null)]);
     if (mode === 'fast') {
       code = generateFast(parsed.ast, resolved.info, { source: String(source), knownVariables });
-    } else code = generateDebug(parsed.ast, resolved.info, { source: String(source) });
+    } else code = generateDebug(parsed.ast, resolved.info, { source: String(source), execLines });
   } catch (e) {
     if (e instanceof RangeError) return tooDeep('>' + MAX_DEPTH);
     throw e;
@@ -94,6 +96,7 @@ export function translate(source, options = {}) {
     code,
     errors: [],
     sections: collectSections(parsed.ast),
+    executableLines: [...execLines].sort((a, b) => a - b), // modo debug: linhas onde um breakpoint pode parar
     functions: [...info.funcs.keys()],
     name,
   };

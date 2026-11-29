@@ -121,6 +121,45 @@ Leitura dos números: o ganho é grande onde o código é escalar ou indexa com 
 - **Tamanho fixo, limites:** `A(:)`, `A(:,j)`, índices vetoriais, `A(end)` e escritas com valor ou índice não `num` ficam no caminho genérico (a variável deixa de ser içada no laço); não há prova de que `for i = 1:size(A,1)` está dentro dos limites (a verificação de limites continua em cada acesso, barata); variável usada no intervalo de um `for` interno (`for j = 1:numel(A)`) não é içada no laço externo. Linhas e colunas do crescimento (`A(:,end+1) = c`) não têm caminho próprio.
 - **Outras otimizações da seção 6.3** não implementadas: constantes calculadas na tradução, reaproveitamento de memória em `y = A*x`, funções anônimas especializadas (`ode45`), fusão de laços, `mod`/`rem` nativos, SIMD/WebAssembly.
 
+## Depuração (fase 8, núcleo)
+
+**Estado: núcleo pronto, sem interface.** Condutor, Worker, host e tradutor implementam breakpoints, passos, pilha de chamadas, variáveis locais e Run Section/Selection, cobertos por `tests/script-debug.test.mjs`. A UI (margem do editor, painel de pilha, botões) virá num pacote posterior sobre o editor CodeMirror.
+
+### Estados e regras
+
+Estados do condutor: `idle`, `running`, `paused`. Só o modo de depuração (Run, Run Section, Run Selection, linha de comando) depura; **o Fast Run ignora breakpoints, pausa e passos** (não há `yield`; as mensagens são aceitas e não têm efeito).
+
+- **Breakpoints** são linhas pedidas pela página (conjunto, substituído a cada mensagem, atualizável durante a execução e durante a pausa). Cada linha vale a **próxima linha executável** (menor linha com instrução >= a pedida), como no MATLAB; depois da última instrução fica sem efeito (`resolved: null`). Linhas executáveis: as instruções do script e das funções locais, os `elseif`/`case`, a linha de um laço/`if` e o `end` de cada função do usuário (o código de depuração pausa ali, com as saídas já atribuídas, antes de voltar ao chamador). A linha `function f(...)` e os `end`/`else` de blocos não são executáveis. O tradutor devolve `executableLines`.
+- **Granularidade:** cada instrução (cada `yield`) é um ponto de parada, não cada linha: `a = 1; b = 2` tem dois passos e um breakpoint na linha para nas duas; um breakpoint no corpo de um laço pausa a cada iteração.
+- **Step Into** (`step`, `mode: 'into'`, o padrão): próxima instrução em qualquer quadro; entra na função do usuário chamada. **Step Over**: próxima instrução no mesmo quadro ou num mais externo (chamadas rodam sem parar, exceto em breakpoints). **Step Out**: primeira instrução num quadro mais externo que o atual; ao sair de uma função isso é o `end` do quadro chamador (se ele ainda não terminou) ou a próxima instrução dele. **Continue**: até o próximo breakpoint ou o fim. **Pause**: pausa na próxima instrução (`reason: 'pause'`). `step` com a execução rodando equivale a Pause. Um breakpoint tem prioridade sobre o passo em andamento. **Stop** continua sendo `terminate()` do Worker (o host reenvia os breakpoints ao Worker novo).
+- **Funções anônimas** não têm quadro nem linhas: o corpo é uma expressão e Step Into passa por cima dela (se ela chama uma função do usuário, Step Into entra nessa função). **Funções chamadas por rotinas do registro** (`ode45`, `ode23`, `fzero`, `integral`, `fminsearch`, `fminbnd`) rodam por `callSync` e **não são depuráveis**: breakpoints dentro delas não param e elas não aparecem na pilha de pausas.
+- **Pilha de chamadas:** o mais interno primeiro (`index` 0); o último quadro é o script (`kind: 'script'`, nome = `name` da mensagem `run`, padrão `script`). `line` é a linha atual do quadro (nos quadros chamadores, a linha da chamada). Cada quadro tem escopo próprio.
+- **Variáveis:** o quadro de função mostra seus parâmetros, saídas e locais já atribuídos; o quadro do script mostra **todo o workspace da sessão** (`env`), não só o que foi publicado no painel. Mesmo formato e limites de `ws` (`wsEntry`: valor completo até 10⁶ elementos, senão resumo; valores opacos como funções, só resumo).
+- **Pilha do erro:** a mensagem `error` ganha `stack: [{name, kind, line}]`, a mais interna primeiro, com a linha em cada quadro (inclui funções chamadas por `callSync`). `error.line` e `error.func` continuam o quadro mais interno.
+- **Paridade:** sem breakpoints nem passos, a saída, os erros (código, linha, func), o workspace e o snapshot são os de antes; o que mudou no código gerado é só o registro dos quadros (`rt.enterFrame`/`rt.leaveFrame`/`rt.atLine(..., io)`) e o `yield` no `end` de cada função (conta uma instrução a mais em `stats.statements`). O modo rápido não tem nada disso.
+
+### Mensagens
+
+Página -> Worker (o host tem os métodos correspondentes):
+
+| Mensagem | Efeito |
+| --- | --- |
+| `run {source, kind, name?, breakpoints?, ...}` | `kind`: `script` (recomeça declarações e semente), `command`, `section`, `selection` (as duas últimas e `command` mantêm declarações, semente e workspace). `breakpoints` substitui o conjunto |
+| `breakpoints {lines}` | define o conjunto (a qualquer momento). Resposta: `breakpoints {breakpoints: [{line, resolved}]}`; também é enviada no início de cada execução com breakpoints. Sem execução, usa as linhas executáveis da última tradução |
+| `step {mode: 'into' \| 'over' \| 'out'}` | parado: retoma no modo (sem `mode`: `into`); rodando: pausa |
+| `continue`, `pause` | como acima |
+| `selectFrame {index}` | só parado; resposta `frame {selected, line, vars}`; índice inválido é ignorado |
+
+`run` com `kind: 'section'` leva `line` (qualquer linha da seção) ou `index`; com `kind: 'selection'` leva `from` e `to` (deslocamentos UTF-16 do texto selecionado, `to` exclusivo). Host: `stepInto()`, `stepOver()`, `stepOut()`, `cont()`, `pause()`, `selectFrame(i)`, `setBreakpoints(lines)`, `runSection(source, {line|index})`, `runSelection(source, {from, to})`.
+
+Worker -> página: `paused {line, reason: 'breakpoint' | 'step' | 'pause', frames: [{index, name, kind, line}], selected: 0, vars}` (a saída e o workspace pendentes são enviados antes), `frame {selected, line, vars}`, `breakpoints {...}` e, a cada retomada, nada além das mensagens de execução (`out`, `ws`, `line`...). Erros de Run Section/Selection sem trecho: `noSection`, `emptySelection`, `badSelection` (mensagens em pt-BR em `support.js`; **faltam as traduções en/es na UI**).
+
+### Run Section e Run Selection
+
+`exec/debug.js` (`sectionRanges`, `prepareRun`, `resolveBreakpoints`; sem DOM). **Seções:** uma linha cujo texto, sem espaços nas pontas, começa com `%%` (o lexer já a reconhece como token `section`; o resto da linha é o título, e o parser a devolve como nó `Section` e em `translate().sections`) abre uma seção que vai até a linha antes do próximo `%%`; o trecho antes do primeiro `%%` é a seção 0. Só valem os `%%` do nível do script (não dentro de `for`/`if`/funções); se o arquivo tem erro de sintaxe, valem os do lexer.
+
+Em vez de recortar o texto, o trecho é **mascarado**: tudo fora dele vira espaço, mantendo as quebras de linha, de modo que o texto tem o mesmo tamanho, linhas e colunas do original e os erros de sintaxe e de execução já saem com a linha do arquivo original. As funções locais do arquivo continuam disponíveis (a seção sempre as leva; na seleção, as que ficam inteiras fora ou dentro dela). Se o arquivo inteiro tem erro de sintaxe, as funções não são levadas. Os trechos executam no workspace atual da sessão de depuração, com breakpoints, passos e pilha como no Run.
+
 ## Ajuda (help.html e comando help)
 
 ## Interface e editor (página experimental)
@@ -157,7 +196,7 @@ A ajuda é uma página à parte (`experiments/script-studio/help.html`), aberta 
 
 **Estado: implementado** (gráficos 2-D de linhas, hastes, degraus, barras, dispersão e área; sem 3-D, imagens nem handles). Código: `assets/js/script/runtime/figures.js` (estado, sem DOM), `fn-graphics.js` (funções do registro), `figures-auto.js` (gráficos das funções de controle/sinais sem saída) e, na página, `experiments/script-studio/figures.js`, `figures-plot.js`, `figures.css`, `figures-locales.json`. Funções e semântica em [SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md) ("Gráficos").
 
-**Estado no Worker.** Por sessão: figura atual, eixos atuais, `hold` por eixos, grade de `subplot`. Cada Run do editor e cada Fast Run **recomeçam sem figuras** (como as declarações e o gerador aleatório); a linha de comando continua as figuras da sessão. Stop encerra o Worker de depuração: as figuras já enviadas continuam na página, mas o novo Worker começa sem estado (um `plot` seguinte recria a figura 1 e a substitui na página). Decisão provisória.
+**Estado no Worker.** Por sessão: figura atual, eixos atuais, `hold` por eixos, grade de `subplot`. Cada Run do editor e cada Fast Run **recomeçam sem figuras** (como as declarações e o gerador aleatório); a linha de comando, Run Section e Run Selection (fase 8) **continuam as figuras da sessão** (sem `reset`). Em pausa (breakpoint, passo) as figuras pendentes saem antes de `paused`, na ordem `out`, `ws`, `fig`, `paused`. Stop encerra o Worker de depuração: as figuras já enviadas continuam na página, mas o novo Worker começa sem estado (um `plot` seguinte recria a figura 1 e a substitui na página). Decisão provisória.
 
 **Protocolo.** O condutor chama `rt.takeFigureOps()` em cada lote e envia, na ordem `out`, `ws`, `fig`, `line`:
 
@@ -190,6 +229,7 @@ Várias alterações da mesma figura no lote viram uma só `set` com a especific
 | `tests/script-translate.test.mjs` | todas as construções, linhas de erro, persistência, declarações, segurança (casos maliciosos e nomes perigosos) |
 | `tests/script-exec-conductor.test.mjs` | condutor com geradores escritos à mão e de ponta a ponta com o tradutor |
 | `tests/script-exec-fast.test.mjs` | `Conductor.runFast` com módulos rápidos escritos à mão e o host do Fast Run (Worker novo, Stop, isolamento) |
+| `tests/script-debug.test.mjs` | depuração: breakpoints (laço, if, recursão, função local, anônima, `callSync`), passos Into/Over/Out, pilha e variáveis por quadro, pilha de erro, breakpoint durante a pausa, Pause, Run Section/Selection, paridade e validador |
 | `tests/script-security.test.mjs` | bateria adversarial: nomes e textos perigosos, poluição de protótipos, recursão, aninhamento, validador com ~190 módulos maliciosos e mutações; verifica que `Object.prototype`, `Array.prototype` e os globais ficam intactos |
 | `tests/script-e2e-octave.test.mjs` | 27 scripts de ponta a ponta (tradutor + runtime) comparados com o GNU Octave 8.4, variável por variável (`scripts/build-e2e-refs.mjs`) |
 | `tests/script-runtime-session.test.mjs`, `tests/script-runtime-handles.test.mjs` | funções de sessão e funções com handle |

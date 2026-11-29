@@ -120,7 +120,7 @@ test('seção 5: código gerado tem a forma do contrato', () => {
   assert.match(code, /rt\.plus\(/);
   assert.match(code, /io\.display\("x", env\["x"\]\);/);
   assert.match(code, /io\.publish\("x", env\["x"\]\);/);
-  assert.match(code, /throw rt\.atLine\(e, ln, null\);/);
+  assert.match(code, /throw rt\.atLine\(e, ln, null, io\);/);
 });
 
 // ---- expressões -----------------------------------------------------------------------------------------------------

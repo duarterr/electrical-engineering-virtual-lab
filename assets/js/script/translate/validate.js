@@ -195,9 +195,24 @@ export function validateGenerated(code, { allowedRt = null, mode = 'debug' } = {
           && T(k + 3).type === 'word' && T(k + 3).value === 'true' && isPunct(T(k + 4), '}');
         if (!okObj) bad('objeto literal não permitido', t);
       }
-      if (t.value === '=>' && !(isPunct(prev, ')') && next.type === 'word' && next.value === 'rt')) {
-        // Única seta emitida: ((v_a, v_b) => rt.makeAnon(...))(...), a captura por valor das funções anônimas.
-        bad("'=>' só na captura das funções anônimas", t);
+      if (t.value === '=>') {
+        // Setas emitidas: ((v_a, v_b) => rt.makeAnon(...))(...), a captura por valor das funções anônimas; e, só no
+        // modo de depuração, o leitor das variáveis locais da função: rt.enterFrame(io, "f", [...], () => [v_a, v_b]).
+        const capture = isPunct(prev, ')') && next.type === 'word' && next.value === 'rt';
+        let getter = false;
+        if (!fast && isPunct(prev, ')') && isPunct(T(k - 2), '(') && isPunct(T(k - 3), ',') && isPunct(next, '[')) {
+          let j = k + 2;
+          getter = true;
+          for (; j < tokens.length && !isPunct(T(j), ']'); j++) {
+            const x = T(j);
+            const needName = (j - (k + 2)) % 2 === 0;
+            if (needName ? !(x.type === 'word' && /^v_[A-Za-z0-9_]+$/.test(x.value)) : !isPunct(x, ',')) { getter = false; break; }
+          }
+          // sem variáveis (vazio) vale; terminado em vírgula não; depois do `]` vem o `)` que fecha rt.enterFrame
+          const count = j - (k + 2);
+          if (j >= tokens.length || (count !== 0 && count % 2 === 0) || !isPunct(T(j + 1), ')') || !isPunct(T(j + 2), ';')) getter = false;
+        }
+        if (!capture && !getter) bad("'=>' só na captura das funções anônimas ou no leitor de variáveis da função", t);
       }
       if (t.value === '=') {
         // Alvos de atribuição permitidos: env["x"], io.decls["x"], v_*, t<n>, ln (opcionalmente depois de let).
@@ -223,6 +238,14 @@ export function validateGenerated(code, { allowedRt = null, mode = 'debug' } = {
       if (fast && v === 'finally') {
         // Modo rápido: o `finally` de main copia as variáveis locais para env.
         if (!(isPunct(prev, '}') && isPunct(next, '{'))) bad("'finally' só como } finally {", t);
+        continue;
+      }
+      if (!fast && v === 'finally') {
+        // Modo de depuração: só o `finally { rt.leaveFrame(io); }` das funções do usuário.
+        const shape = isPunct(prev, '}') && isPunct(next, '{') && T(k + 2).value === 'rt' && isPunct(T(k + 3), '.')
+          && T(k + 4).value === 'leaveFrame' && isPunct(T(k + 5), '(') && T(k + 6).value === 'io' && isPunct(T(k + 7), ')')
+          && isPunct(T(k + 8), ';') && isPunct(T(k + 9), '}');
+        if (!shape) bad("'finally' só como } finally { rt.leaveFrame(io); }", t);
         continue;
       }
       if (KEYWORDS.has(v)) {

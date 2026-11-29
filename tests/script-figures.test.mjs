@@ -6,6 +6,7 @@ import * as runtime from '../assets/js/script/runtime/runtime.js';
 import * as support from '../assets/js/script/translate/support.js';
 import { takeOutput, takeWarnings } from '../assets/js/script/runtime/io.js';
 import { FIGURE_LIMITS, decimate } from '../assets/js/script/runtime/figures.js';
+import { readFile } from 'node:fs/promises';
 import { Conductor } from '../assets/js/script/exec/conductor.js';
 
 const rt = Object.freeze({ ...runtime, ...support });
@@ -201,4 +202,52 @@ test('mensagens fig do condutor: ops coalescidas por lote, na ordem out, ws, fig
     assert.deepEqual(figs[0].ops[1].spec.axes[0].traces[0].y, [1, 2, 3, 4].slice(0, 4).length === 4 ? [1, 2, 3, 4] : []);
     assert.ok(sent.findIndex((m) => m.type === 'out') < sent.findIndex((m) => m.type === 'fig'));
   }
+});
+
+// ---- depuração (fase 8): pausa, Run Section e Run Selection ------------------------------------------------
+const tickFig = () => new Promise((r) => setImmediate(r));
+
+async function conduct(source, { bps = [], env = Object.create(null) } = {}) {
+  const tr = translate(source, { mode: 'debug', knownVariables: Object.keys(env) });
+  assert.ok(tr.ok, JSON.stringify(tr.errors));
+  const mod = await import(`data:text/javascript;base64,${Buffer.from(tr.code).toString('base64')}`);
+  const msgs = [];
+  const c = new Conductor({ post: (m) => msgs.push(m), env, decls: Object.create(null), now: () => 0, yieldFn: async () => {}, rt });
+  c.setBreakpoints(bps);
+  let finished = false;
+  const done = c.run(mod.main(rt, env, c.io), { executableLines: tr.executableLines }).then(() => { finished = true; });
+  let seen = 0;
+  while (!finished) {
+    await tickFig();
+    const ps = msgs.filter((m) => m.type === 'paused');
+    if (ps.length > seen && c.state === 'paused') { seen = ps.length; c.handle('continue'); }
+  }
+  await done;
+  return msgs;
+}
+
+test('em pausa as figuras pendentes saem antes de `paused` (ordem out, ws, fig, paused)', async () => {
+  runtime.resetFigures();
+  const msgs = await conduct("fprintf('a\\n');\nx = 1;\nplot(1:3);\ny = 2;\n", { bps: [4] });
+  const types = msgs.map((m) => m.type);
+  const iFig = types.indexOf('fig'); const iPaused = types.indexOf('paused');
+  assert.ok(iFig >= 0 && iPaused >= 0 && iFig < iPaused, types.join(','));
+  assert.deepEqual(msgs[iFig].ops.map((o) => o.op), ['reset', 'set']);
+  assert.equal(types.filter((t) => t === 'fig').length, 1); // nada novo depois da pausa
+});
+
+test('Run Section e Run Selection continuam as figuras da sessão (sem reset); só o Run do editor as recomeça', async () => {
+  runtime.resetFigures();
+  await conduct("plot(1:3);\n");
+  runtime.takeFigureOps();
+  // trecho (Run Section/Selection): o Worker não chama resetFigures; hold off substitui o conteúdo dos mesmos eixos da figura 1
+  const sec = await conduct("hold('on'); plot(4:6);\n");
+  const fig = sec.find((m) => m.type === 'fig');
+  assert.ok(fig && !fig.ops.some((o) => o.op === 'reset'));
+  const spec = fig.ops.find((o) => o.op === 'set').spec;
+  assert.equal(spec.id, 1);
+  assert.deepEqual(spec.axes[0].traces.map((t) => t.y), [[1, 2, 3], [4, 5, 6]]);
+  const worker = await readFile(new URL('../assets/js/script/exec/runtime-worker.js', import.meta.url), 'utf8');
+  assert.match(worker, /wholeScript && typeof rt\.resetFigures === 'function'/);
+  assert.equal((worker.match(/rt\.resetFigures\(\)/g) || []).length, 2); // Run (depuração) e Fast Run
 });

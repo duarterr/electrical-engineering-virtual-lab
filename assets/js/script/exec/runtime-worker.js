@@ -12,6 +12,7 @@ import * as runtime from '../runtime/runtime.js';
 import * as translator from '../translate/translate.js';
 import * as support from '../translate/support.js';
 import { Conductor, makeSender, wsEntry } from './conductor.js';
+import { prepareRun, resolveBreakpoints } from './debug.js';
 
 const rt = Object.freeze({ ...runtime, ...support });
 
@@ -90,6 +91,8 @@ const session = {
 };
 let conductor = null;
 let busy = false;
+let breakpoints = []; // linhas pedidas pela página; valem para a próxima execução e para a em andamento
+let lastExecLines = null; // linhas executáveis da última tradução (resposta a `breakpoints` com a sessão ociosa)
 
 function restore(snapshot) {
   session.env = Object.assign(Object.create(null), (snapshot && snapshot.env) || {});
@@ -105,13 +108,13 @@ function restore(snapshot) {
 
 /** Normaliza o resultado do tradutor: {code} ou {errors}. Aceita string, {ok, code|js|text|source|module, errors}. */
 function normalizeTranslation(res) {
-  if (typeof res === 'string') return { code: res };
+  if (typeof res === 'string') return { code: res, executableLines: null };
   if (!res || typeof res !== 'object') return { errors: [{ code: 'internalError', params: { detail: 'tradutor sem resultado' } }] };
   const errors = res.errors && res.errors.length ? res.errors : res.ok === false && res.error ? [res.error] : null;
   if (errors) return { errors };
   const code = res.code ?? res.js ?? res.text ?? res.source ?? res.module;
   if (typeof code !== 'string') return { errors: [{ code: 'internalError', params: { detail: 'tradutor não devolveu código' } }] };
-  return { code };
+  return { code, executableLines: res.executableLines || null };
 }
 
 function errorMessageFrom(e, line = null) {
@@ -135,16 +138,25 @@ async function doRun(m) {
     if (m.lang) session.lang = m.lang;
     // Run do editor: as declarações recomeçam (editar `real A = zeros(2)` para `zeros(3)` e rodar de novo
     // não pode dar declSize); os valores do workspace continuam. Na linha de comando elas são mantidas.
-    if (m.kind !== 'command') session.decls = Object.create(null);
+    // Run Section / Run Selection (kind 'section' | 'selection') rodam no workspace atual: nada é recomeçado.
+    const wholeScript = m.kind === undefined || m.kind === 'script';
+    if (wholeScript) session.decls = Object.create(null);
     // Run do editor: o gerador aleatório recomeça na semente 0, como cada Fast Run (Worker novo) e como o
     // MATLAB ao abrir; assim `rand` dá a mesma sequência nos dois modos. A linha de comando continua a sequência.
-    if (m.kind !== 'command' && typeof rt.resetRandom === 'function') rt.resetRandom(0);
-    if (m.kind !== 'command' && typeof rt.resetFigures === 'function') rt.resetFigures(); // Run do editor: figuras recomeçam
+    if (wholeScript && typeof rt.resetRandom === 'function') rt.resetRandom(0);
+    // Run do editor: as figuras recomeçam. Run Section/Selection e a linha de comando continuam as da sessão.
+    if (wholeScript && typeof rt.resetFigures === 'function') rt.resetFigures();
     const translate = translator.translate || translator.default;
     let tr;
+    let source = String(m.source ?? '');
+    if (m.kind === 'section' || m.kind === 'selection') {
+      const prep = prepareRun(m);
+      if (!prep.ok) { reportFailure([prep.error], t0); return; }
+      source = prep.source;
+    }
     try {
       if (typeof translate !== 'function') throw new Error('translate.js não exporta translate()');
-      tr = normalizeTranslation(translate(String(m.source ?? ''), { validate: true, mode: 'debug', knownVariables: [...new Set([...Object.keys(session.env), ...Object.keys(session.decls)])], lang: session.lang }));
+      tr = normalizeTranslation(translate(source, { validate: true, mode: 'debug', knownVariables: [...new Set([...Object.keys(session.env), ...Object.keys(session.decls)])], lang: session.lang }));
     } catch (e) {
       reportFailure([e], t0);
       return;
@@ -173,10 +185,12 @@ async function doRun(m) {
       yieldFn: yielder,
       rt,
     });
-    if (m.breakpoints) conductor.setBreakpoints(m.breakpoints);
+    if (Array.isArray(m.breakpoints)) breakpoints = m.breakpoints;
+    lastExecLines = tr.executableLines;
+    conductor.requested = [...breakpoints];
     let gen;
     try { gen = mod.main(rt, session.env, conductor.io); } catch (e) { reportFailure([e], t0); return; }
-    await conductor.run(gen);
+    await conductor.run(gen, { executableLines: tr.executableLines, name: m.name });
     session.format = conductor.format;
   } finally {
     conductor = null;
@@ -240,8 +254,13 @@ self.onmessage = (ev) => {
   const m = ev.data;
   switch (m && m.type) {
     case 'run': if (!busy) { if (m.mode === 'fast') doRunFast(m); else doRun(m); } break;
-    case 'pause': case 'step': case 'continue': if (conductor) conductor.handle(m.type); break;
-    case 'breakpoints': if (conductor) conductor.setBreakpoints(m.lines); break;
+    case 'pause': case 'step': case 'continue': if (conductor) conductor.handle(m.type, m); break;
+    case 'selectFrame': if (conductor) conductor.selectFrame(m.index); break;
+    case 'breakpoints':
+      breakpoints = Array.isArray(m.lines) ? m.lines : [];
+      if (conductor) conductor.setBreakpoints(breakpoints);
+      else send({ type: 'breakpoints', breakpoints: resolveBreakpoints(lastExecLines, breakpoints) });
+      break;
     case 'setFormat':
       if (['short', 'long', 'shortEng', 'longEng'].includes(m.format)) {
         session.format = m.format;
