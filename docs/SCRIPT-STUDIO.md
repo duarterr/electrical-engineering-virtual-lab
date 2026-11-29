@@ -700,7 +700,7 @@ Sistemas discretos usam `z` e indicam o período de amostragem (`Sample time: 0.
 | Arquivos | Scripts do projeto, reaproveitando a infraestrutura de arquivos e sessões do EEVL | logo depois |
 | Visualizador de variável | Matriz como tabela (duplo clique no workspace), carregada sob demanda | logo depois |
 | Problemas | Erros de sintaxe, avisos da análise de tipos, painel de desempenho | logo depois |
-| Ajuda | Documentação da função sob o cursor, a partir do Function Registry | logo depois |
+| Ajuda | Documentação da função sob o cursor, a partir do Function Registry | logo depois. **Já existe, em forma reduzida:** a página `experiments/script-studio/help.html` (A linguagem, tutoriais e todas as funções com formas de uso e botão de copiar), o botão `?` e o comando `help nome` na Command Window; ver [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md#ajuda-helphtml-e-comando-help). A ajuda sensível ao cursor, no painel esquerdo, continua pendente |
 | Depuração | Breakpoints na margem, pilha de chamadas, variáveis locais | fase 8 |
 | Futuro | Visualização do JavaScript gerado; configurações (formato, limites, tema, idioma) | depois |
 

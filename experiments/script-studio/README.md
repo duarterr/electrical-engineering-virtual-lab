@@ -9,7 +9,9 @@ Página experimental: console, workspace e editor simples para o Script Studio. 
 | `index.html` | Página com a CSP por `<meta>` (`default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; style-src 'self'; img-src 'self' data:`), sem script ou estilo inline |
 | `app.js` | Interface; importa `createSession` de `assets/js/script/exec/host.js`, `tokenize` do lexer e `formatDisp` do runtime |
 | `studio.css` | Layout e componentes, reutilizando os tokens de `assets/css/main.css` (tema claro/escuro) |
-| `locales.json` | Textos em pt-BR, en e es (chaves idênticas, conferidas por `tests/script-studio-ui.test.mjs`) |
+| `locales.json` | Textos em pt-BR, en e es (chaves idênticas, conferidas por `tests/script-studio-ui.test.mjs`), inclusive os da ajuda |
+| `help.html`, `help.js`, `help.css`, `help-core.js` | Página de ajuda (mesma CSP), aberta pelo botão `?` e por `help`; ver abaixo |
+| `help-content/` | Textos de A linguagem e dos tutoriais (`language.js`, `tutorials.js`) e as saídas geradas (`outputs.json`) |
 
 ## O que a página faz
 
@@ -20,6 +22,13 @@ Página experimental: console, workspace e editor simples para o Script Studio. 
 - Workspace: tabela nome, valor resumido, tamanho e classe, atualizada pelas mensagens `ws` e esvaziada por `cleared`; é redesenhada ao mudar o formato.
 - Layout: em tela larga, editor ao centro, Command Window embaixo e workspace à direita; abaixo de 820 px, um painel por vez com navegação inferior (Editor, Console, Workspace) e ponto de aviso na aba escondida que mudou.
 - Idioma: seletor próprio (PT-BR, EN, Español) que usa a mesma chave `eevl-language` do site; padrão pt-BR quando o navegador é português.
+
+## Ajuda
+
+- **Botão `?`** na barra da Command Window abre `help.html` em nova aba. **`help`** na linha de comando faz o mesmo; **`help nome`** (ou `help("nome")`) mostra no console a descrição, as formas de uso e o link `help.html#nome`, e nome inexistente sugere nomes parecidos. `help` é tratado só pela página: em scripts, `help sin` dá erro de sintaxe de comando e `help("sin")` função não definida.
+- **`help.html`** é montada no navegador a partir do Function Registry (228 funções hoje) e de `assets/js/script/runtime/help-forms.js`: barra lateral com busca (nome, descrição e formas; sem acentos) e categorias, menu recolhível em tela estreita, âncora por função (`help.html#sin`), formas de uso em blocos com botão de copiar, links para funções relacionadas, a seção **A linguagem** (princípios, diferenças em relação ao Octave/MATLAB, tipos e declarações) e **tutoriais** com a saída real do runtime.
+- **Idiomas:** interface em pt-BR, en e es; o conteúdo (descrições, formas de uso, tutoriais, linguagem) só em pt-BR por enquanto, com aviso nos outros idiomas.
+- **Manutenção:** função nova no registro faz `tests/script-help-forms.test.mjs` falhar até ganhar formas em `help-forms.js` (proposital); exemplos novos pedem `node scripts/build-help-outputs.mjs`.
 
 ## Acessibilidade
 
