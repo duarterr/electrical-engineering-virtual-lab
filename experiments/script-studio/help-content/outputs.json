@@ -135,6 +135,10 @@
   "out": "area = 12.5664\ns = 7\np = 12\nans = 10\nans = 1\nans = 6\n",
   "error": null
  },
+ "tut-debug-1": {
+  "out": "tau = 0.001 s\nv = 4.751 V\n",
+  "error": null
+ },
  "tut-complex-1": {
   "out": "z = 3 + 4i\nans = 5\nans = 0.9273\nans = 3 - 4i\nans =\n   -1 + 2i\n   -1 - 2i\nans = 0 + 2i\nans = 0 + 2i\n",
   "error": null
