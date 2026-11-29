@@ -30,3 +30,11 @@ começam com `//js:` são devolvidas como o texto do módulo gerado; qualquer ou
 tradutor real (servido como `translate.real.js`). Se `translate.js` ou `support.js` ainda não existem,
 o servidor fornece stubs mínimos e os testes com scripts reais (10 a 12) aparecem como `SKIP`.
 O restante (Worker, runtime, conductor, host, CSP) é o código real de produção.
+
+## CodeMirror 6 vendorizado
+
+`node scripts/check-codemirror-browser.mjs` abre `tests/browser/codemirror.html` (mesma CSP do Studio) num
+Chrome headless e verifica o editor vendorizado em `assets/vendor/codemirror/` (destaque Octave, undo/redo,
+busca, lint, autocompletar, ausência de eval) e as violações de CSP, em modo ShadowRoot (sem violações) e em
+modo document (o `style-mod` injeta `<style>`, bloqueado por `style-src 'self'`; ver o README do vendor).
+Também fora de `npm test`.
