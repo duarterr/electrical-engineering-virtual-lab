@@ -360,5 +360,6 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
 }
 @media (max-width:820px){
   .s-font{display:block}
+  .s-font select{min-height:44px;width:100%}
 }
 @media (forced-colors:active){.s-split::after{background:CanvasText}.s-fitem[aria-current=true]{outline:2px solid Highlight}}
