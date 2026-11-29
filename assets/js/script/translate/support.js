@@ -19,7 +19,7 @@ import { formatMessage as syntaxMessage } from '../errors.js';
 import {
   truthy, isMatrix, classOf, describe, sizeOf, makeMatrix, canon, toMatrix, complexScalar,
 } from '../runtime/value.js';
-import { subsref, } from '../runtime/indexing.js';
+import { subsref, subsasgn as rtSubsasgn, rangeSpec } from '../runtime/indexing.js';
 import { checkAssign } from '../runtime/decl.js';
 import { callFunction, lookup } from '../runtime/registry.js';
 import { writeOutput } from '../runtime/io.js';
@@ -466,4 +466,96 @@ export function argCheck(func, name, value, dims, cls, validators) {
     }
   }
   return value;
+}
+
+
+// ---- escrita sem cópia (docs/SCRIPT-STUDIO.md seção 6.3) ------------------------------------------------
+// Uma matriz com `owner === nome` pertence só à variável `nome`: foi criada por uma atribuição indexada a ela e
+// nenhuma leitura criou outra referência desde então (toda leitura passa por share, que zera a posse). Nesse
+// caso A(i) = v e A(i,j) = v com índices válidos e valor real escalar escrevem no próprio array, sem copiar:
+// preencher uma matriz elemento a elemento passa de O(n²) para O(n). Mesmo resultado que subsasgn (que copia).
+
+/** Leitura de variável que pode criar outra referência: a matriz deixa de ter posse exclusiva. */
+export function share(v) {
+  if (v !== null && typeof v === 'object' && v.type === 'matrix') v.owner = null;
+  return v;
+}
+
+/** A(subs...) = V para a variável `token`: no próprio array quando possível, senão subsasgn (cópia nova, possuída). */
+export function subsasgnOwned(A, subs, V, token) {
+  if (typeof V === 'number' && A !== undefined && A !== null && typeof A === 'object' && A.owner === token
+    && A.type === 'matrix' && A.im === null && !A.logical) {
+    if (subs.length === 1) {
+      const i = subs[0];
+      if (typeof i === 'number' && Number.isInteger(i) && i >= 1 && i <= A.rows * A.cols) { A.re[i - 1] = V; return A; }
+    } else if (subs.length === 2) {
+      const i = subs[0], j = subs[1];
+      if (typeof i === 'number' && typeof j === 'number' && Number.isInteger(i) && Number.isInteger(j)
+        && i >= 1 && j >= 1 && i <= A.rows && j <= A.cols) { A.re[(j - 1) * A.rows + (i - 1)] = V; return A; }
+    }
+  }
+  const r = rtSubsasgn(A, subs, V);
+  // Só reivindica a posse de um resultado novo, sem buffer compartilhado com A ou V.
+  if (r !== null && typeof r === 'object' && r.type === 'matrix' && r !== A && r !== V
+    && !(A && typeof A === 'object' && A.re === r.re) && !(V && typeof V === 'object' && V.re === r.re)) r.owner = token;
+  return r;
+}
+
+
+// ---- tamanho fixo no laço (docs/SCRIPT-STUDIO.md seção 6.3, fase 5) ------------------------------------------------
+// Antes de um laço em que a variável A só aparece como A(i) ou A(i,j) (leitura, ou escrita com índices e valor
+// number), o código gerado chama rt.hoistReal(A, escreve, "A"): se A é uma matriz real (não lógica, não complexa),
+// devolve a própria matriz (ou, se o laço escreve e a posse não é da variável, uma cópia só dela, igual ao que a
+// primeira escrita indexada faria); senão null. O código lê então o Float64Array e as dimensões UMA vez
+// (rt.matRe, rt.matRows, rt.matCols) e, dentro do laço, lê/escreve direto com a verificação de limites
+// `1 <= i <= n` e rt.isInt(i); qualquer outro caso (fora dos limites, não inteiro, não matriz real) cai no
+// caminho genérico, que dá o mesmo resultado ou o mesmo erro (mesmo código, mesma linha) da depuração.
+
+/** Matriz real não lógica de A (ou null); com `own`, garante que a posse é da variável `token` (copia se preciso). */
+export function hoistReal(A, own, token) {
+  if (A === null || typeof A !== 'object' || A.type !== 'matrix' || A.im !== null || A.logical) return null;
+  if (own && A.owner !== token) {
+    const c = makeMatrix(A.rows, A.cols, A.re.slice(), null, false);
+    c.owner = token;
+    return c;
+  }
+  return A;
+}
+export const matRe = (A) => A.re;
+export const matRows = (A) => A.rows;
+export const matCols = (A) => A.cols;
+/** Number.isInteger: índices do caminho direto (um número inteiro entre 1 e o tamanho da dimensão). */
+export const isInt = Number.isInteger;
+
+
+// ---- laço for sobre um intervalo (fase 5) ------------------------------------------------------------------
+// `for k = a:s:b` não aloca o vetor (como no MATLAB, o laço não tem o limite de elementos de uma matriz):
+// os dois modos usam a mesma descrição [n, base, inc, last] de rangeSpec, e o elemento i vale
+// base + i·inc (o último vale `last`), exatamente os valores de a:s:b.
+
+/** [n, base, inc, last] de a:b ou a:s:b para um laço for. */
+export function forRange(a, b, c) {
+  const { n, base, inc, last } = rangeSpec(a, b, c);
+  if (!Number.isFinite(n)) rtFail('rangeTooLong', { n, limit: Number.MAX_SAFE_INTEGER });
+  return [n, base, inc, last];
+}
+
+/** Valores do laço (modo de depuração): os mesmos que o laço nativo do modo rápido calcula. */
+export function* rangeValues(spec) {
+  const n = spec[0], base = spec[1], inc = spec[2], last = spec[3];
+  for (let i = 0; i < n; i++) yield i === n - 1 ? last : base + i * inc;
+}
+
+
+// ---- chamadas escalares do modo rápido (fase 5) -------------------------------------------------------------
+// Para as funções de types.js NUM_FUNCTIONS com argumentos number: a mesma implementação do registro (e.fn),
+// sem as verificações de aridade (o tradutor só emite com a aridade certa) nem os arrays de saída.
+// Resultado idêntico a rt.one(rt.callFunction(nome, args, 1), nome).
+export function callNum1(name, a) {
+  const r = lookup(name).fn([a], 1);
+  return Array.isArray(r) ? r[0] : r;
+}
+export function callNum2(name, a, b) {
+  const r = lookup(name).fn([a, b], 1);
+  return Array.isArray(r) ? r[0] : r;
 }

@@ -3,7 +3,7 @@
 //
 // É uma rede contra bugs do gerador, não a defesa principal (a defesa é a geração controlada). Um
 // tokenizador mínimo de JavaScript verifica que o texto só usa:
-//   - identificadores permitidos: rt, env, io, main, args, nargout, ln, e, uf_*, t<número>, v_*;
+//   - identificadores permitidos: rt, env, io, main, args, nargout, ln, e, uf_*, t<número>, a<número> (só modo rápido), v_*;
 //   - palavras do JavaScript necessárias (let const if else for of while break continue return try catch
 //     throw yield function export true false null undefined);
 //   - propriedades SÓ depois de `rt.` e `io.` (`io.decls` e os demais nomes de io permitidos);
@@ -26,7 +26,12 @@ const DENY_PROPS = new Set([
   '__lookupSetter__', 'hasOwnProperty', 'toString', 'valueOf', 'call', 'apply', 'bind',
 ]);
 // Ordem importa: mais longos primeiro.
-const PUNCT = ['===', '!==', '=>', '??', '&&', '||', '<', '>', '=', '!', '?', ':', ';', ',', '.', '(', ')', '[', ']', '{', '}', '*'];
+const PUNCT = ['===', '!==', '=>', '??', '&&', '||', '<=', '>=', '<', '>', '=', '!', '?', ':', ';', ',', '.', '(', ')', '[', ']', '{', '}', '*', '+', '-', '/'];
+// Operadores aritméticos do caminho nativo do modo rápido (fase 5). Só como operador BINÁRIO depois de um
+// valor (identificador, número, `)` que não fecha if/while/for/catch, `]`) e antes de um valor; o `-` também
+// como unário logo depois de `(`, na forma `(-x)` que o gerador emite. Assim `/` nunca inicia uma regex nem um
+// comentário, e não há `++`, `--`, `**`, `+=` nem `+x` (conversão).
+const ARITH_OPS = new Set(['+', '-', '*', '/']);
 const NUMBER = /^(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/;
 const IDENT_START = /[A-Za-z_]/;
 const IDENT_PART = /[A-Za-z0-9_]/;
@@ -44,9 +49,8 @@ function tokenize(code, problems) {
     if (ch === '/') {
       const m = i === 0 ? SOURCE_URL.exec(code) : null;
       if (m) { i += m[0].length; continue; }
-      bad('comentário ou barra não permitidos', i);
-      i++;
-      continue;
+      if (code[i + 1] === '/' || code[i + 1] === '*') { bad('comentário ou barra não permitidos', i); i++; continue; }
+      // Barra simples: divisão (a posição é verificada em validateGenerated).
     }
     if (ch === '"') {
       let j = i + 1;
@@ -110,6 +114,20 @@ export function validateGenerated(code, { allowedRt = null, mode = 'debug' } = {
 
   const stack = [];
   const pairs = { ')': '(', ']': '[', '}': '{' };
+  const openerPrev = new Map(); // índice do `)` -> token anterior ao `(` correspondente
+  // Fim de um valor: um operador binário depois dele é aritmética (nunca regex/comentário em JS).
+  const valueEnd = (k) => {
+    const p = T(k);
+    if (p.type === 'num') return true;
+    if (p.type === 'word') return isPunct(T(k - 1), '.') || !KEYWORDS.has(p.value); // propriedade ou nome
+    if (isPunct(p, ']')) return true;
+    if (isPunct(p, ')')) {
+      const before = openerPrev.get(k);
+      return !(before && before.type === 'word' && KEYWORDS.has(before.value));
+    }
+    return false;
+  };
+  const valueStart = (t) => t.type === 'word' || t.type === 'num' || isPunct(t, '(');
 
   for (let k = 0; k < tokens.length; k++) {
     const t = tokens[k];
@@ -117,10 +135,18 @@ export function validateGenerated(code, { allowedRt = null, mode = 'debug' } = {
     const next = T(k + 1);
 
     if (t.type === 'punct') {
-      if (t.value === '(' || t.value === '[' || t.value === '{') stack.push(t);
+      if (t.value === '(' || t.value === '[' || t.value === '{') stack.push({ ...t, k });
       else if (pairs[t.value]) {
         const open = stack.pop();
         if (!open || open.value !== pairs[t.value]) bad('delimitadores desbalanceados', t);
+        else if (t.value === ')') openerPrev.set(k, T(open.k - 1));
+      }
+      if (ARITH_OPS.has(t.value)) {
+        const generatorStar = !fast && t.value === '*' && prev.type === 'word' && (prev.value === 'function' || prev.value === 'yield');
+        const binary = valueEnd(k - 1) && valueStart(next);
+        const unaryMinus = t.value === '-' && isPunct(prev, '(') && valueStart(next);
+        if (!generatorStar && !binary && !unaryMinus) bad(`operador '${t.value}' fora da forma permitida`, t);
+        continue;
       }
       if (t.value === '.') {
         // Acesso a propriedade: só depois de `rt` ou `io`.
@@ -136,6 +162,20 @@ export function validateGenerated(code, { allowedRt = null, mode = 'debug' } = {
         // `[` depois de qualquer valor é acesso por colchetes (inclusive depois de `}`, número ou texto:
         // `function(){}["constructor"]`, `{}["__proto__"]`, `"env"["x"]`); só depois de pontuação de
         // expressão ou de palavra-chave é um array literal.
+        const arrayAccess = fast && prev.type === 'word' && /^a\d+$/.test(prev.value) && !isPunct(T(k - 2), '.');
+        if (arrayAccess) {
+          // Float64Array do caminho direto: a<n>[ ... ] com só t<n>, números, ( ) - * + dentro (valor numérico).
+          let j = k + 1;
+          let okIdx = true;
+          for (; j < tokens.length && !isPunct(T(j), ']'); j++) {
+            const x = T(j);
+            const good = (x.type === 'word' && /^t\d+$/.test(x.value)) || x.type === 'num'
+              || (x.type === 'punct' && ['(', ')', '-', '*', '+'].includes(x.value));
+            if (!good) okIdx = false;
+          }
+          if (!okIdx || j >= tokens.length || j === k + 1) bad('índice do array direto não permitido', t);
+          continue;
+        }
         const memberAccess = (prev.type === 'word' && !KEYWORDS.has(prev.value)) || isPunct(prev, ')') || isPunct(prev, ']')
           || isPunct(prev, '}') || prev.type === 'str' || prev.type === 'num';
         if (memberAccess) {
@@ -162,13 +202,17 @@ export function validateGenerated(code, { allowedRt = null, mode = 'debug' } = {
       if (t.value === '=') {
         // Alvos de atribuição permitidos: env["x"], io.decls["x"], v_*, t<n>, ln (opcionalmente depois de let).
         const p1 = T(k - 1);
-        const okWord = p1.type === 'word' && (/^v_[A-Za-z0-9_]+$/.test(p1.value) || /^t\d+$/.test(p1.value) || p1.value === 'ln');
+        const okWord = p1.type === 'word' && (/^v_[A-Za-z0-9_]+$/.test(p1.value) || /^t\d+$/.test(p1.value) || p1.value === 'ln'
+          || (fast && /^a\d+$/.test(p1.value)));
+        let okArray = false;
+        if (fast && isPunct(p1, ']')) {
+          let j = k - 2;
+          while (j >= 0 && !isPunct(T(j), '[')) j--;
+          okArray = j > 0 && T(j - 1).type === 'word' && /^a\d+$/.test(T(j - 1).value);
+        }
         const okIndex = isPunct(p1, ']') && T(k - 2).type === 'str' && isPunct(T(k - 3), '[') && T(k - 4).type === 'word'
           && (T(k - 4).value === 'env' ? !isPunct(T(k - 5), '.') : T(k - 4).value === 'decls' && isPunct(T(k - 5), '.') && T(k - 6).value === 'io');
-        if (!okWord && !okIndex) bad('alvo de atribuição não permitido', t);
-      }
-      if (t.value === '*' && (fast || !(prev.type === 'word' && (prev.value === 'function' || prev.value === 'yield')))) {
-        bad(fast ? "'*' não é permitido no modo rápido" : "'*' só é permitido em function* e yield*", t);
+        if (!okWord && !okIndex && !okArray) bad('alvo de atribuição não permitido', t);
       }
       continue;
     }
@@ -198,7 +242,7 @@ export function validateGenerated(code, { allowedRt = null, mode = 'debug' } = {
         if (v === 'throw' && !(next.value === 'rt' && isPunct(T(k + 2), '.') && T(k + 3).value === 'atLine')) bad("'throw' só com rt.atLine(...)", t);
         continue;
       }
-      if (BARE.has(v) || /^uf_[A-Za-z0-9_]+$/.test(v) || /^t\d+$/.test(v) || /^v_[A-Za-z0-9_]+$/.test(v)) {
+      if (BARE.has(v) || /^uf_[A-Za-z0-9_]+$/.test(v) || /^t\d+$/.test(v) || /^v_[A-Za-z0-9_]+$/.test(v) || (fast && /^a\d+$/.test(v))) {
         if (v === 'env' && !(isPunct(next, '[') || isPunct(next, ',') || isPunct(next, ')'))) bad("'env' só pode ser indexado com texto", t);
         continue;
       }

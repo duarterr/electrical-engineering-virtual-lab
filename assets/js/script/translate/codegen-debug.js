@@ -40,9 +40,9 @@ const BINARY = {
 export const EMITTED_RT = Object.freeze(new Set([
   ...Object.values(BINARY), 'uminus', 'uplus', 'not', 'ctranspose', 'transpose',
   'COLON', 'argCheck', 'atLine', 'callAuto', 'callFunction', 'callStmt', 'callValue', 'checkAssign', 'checkCall',
-  'checkSwitch', 'colon', 'complexScalar', 'declCheck', 'declare', 'displayLocal', 'empty', 'endValue', 'forValues',
-  'getField', 'horzcat', 'indexOrCall', 'len', 'makeAnon', 'one', 'outputs', 'redeclare', 'registryHandle',
-  'shortCircuit', 'subsasgn', 'switchMatch', 'takeOutputs', 'truthy', 'undefinedName', 'userHandle', 'vertcat',
+  'checkSwitch', 'colon', 'forRange', 'complexScalar', 'declCheck', 'declare', 'displayLocal', 'empty', 'endValue', 'forValues',
+  'getField', 'horzcat', 'indexOrCall', 'len', 'makeAnon', 'one', 'outputs', 'rangeValues', 'redeclare', 'registryHandle',
+  'share', 'shortCircuit', 'subsasgn', 'subsasgnOwned', 'switchMatch', 'takeOutputs', 'truthy', 'undefinedName', 'userHandle', 'vertcat',
 ]));
 
 export class Frame {
@@ -98,7 +98,12 @@ export class Gen {
     return this.frame.kind === 'script' ? `env[${str(name)}]` : `v_${mangle(name)}`;
   }
 
-  varRead(name) { return `(${this.varRef(name)} ?? rt.undefinedName(${str(name)}))`; }
+  // Escrita sem cópia (seção 6.3): toda leitura de variável que pode criar outra referência ao valor passa por
+  // rt.share, que tira a posse exclusiva (`owner`) da matriz; a base de uma indexação A(i,...) não passa, porque
+  // subsref sempre copia. rt.subsasgnOwned só escreve no próprio array quando a posse continua com a variável.
+  varRead(name) { return `rt.share(${this.varReadBase(name)})`; }
+
+  varReadBase(name) { return `(${this.varRef(name)} ?? rt.undefinedName(${str(name)}))`; }
 
   declRef(name) {
     if (this.frame.kind === 'script') return `io.decls[${str(name)}]`;
@@ -215,7 +220,10 @@ export class Gen {
     const kind = this.info.call.get(n);
     if (kind === 'undefined') return `rt.undefinedName(${str(n.callee.name)})`;
     if (kind === 'index') {
-      const base = n.callee.type === 'Ident' ? this.varRead(n.callee.name) : this.expr(n.callee);
+      // Base sem rt.share só com índices (A() sem índice devolve o próprio A).
+      const base = n.callee.type === 'Ident'
+        ? (n.args.length ? this.varReadBase(n.callee.name) : this.varRead(n.callee.name))
+        : this.expr(n.callee);
       if (this.info.endOwners.has(n)) {
         const t = this.temp();
         this.ownerTemp.set(n, t);
@@ -253,6 +261,9 @@ export class Gen {
   }
 
   // ---- instruções ----------------------------------------------------------------------------------
+  /** Condição de if/elseif/while como boolean do JS (o modo rápido pula rt.truthy quando já é boolean). */
+  condJs(n) { return `rt.truthy(${this.expr(n)})`; }
+
   at(s) { this.emit(this.lineStmt(s.loc.line)); }
 
   block(body) {
@@ -293,7 +304,10 @@ export class Gen {
       base = tmp;
     }
     const args = t.args.map((a) => this.arg(a)).join(', ');
-    this.emit(`${this.varRef(name)} = ${this.checked(name, `rt.subsasgn(${base}, [${args}], ${valueJs})`, this.info.checked.has(t))};`);
+    const chk = this.info.checked.has(t) && this.declRef(name);
+    // Com declaração a verificar, sempre copia: um erro de declCheck não pode deixar a variável alterada.
+    const set = chk ? `rt.subsasgn(${base}, [${args}], ${valueJs})` : `rt.subsasgnOwned(${base}, [${args}], ${valueJs}, ${str(name)})`;
+    this.emit(`${this.varRef(name)} = ${this.checked(name, set, this.info.checked.has(t))};`);
   }
 
   assign(s) {
@@ -407,8 +421,8 @@ export class Gen {
 
   ifStmt(s) {
     this.at(s);
-    const items = [{ line: s.loc.line, cond: () => `rt.truthy(${this.expr(s.condition)})`, body: s.body }];
-    for (const ei of s.elseifs) items.push({ line: ei.loc.line, cond: () => `rt.truthy(${this.expr(ei.condition)})`, body: ei.body });
+    const items = [{ line: s.loc.line, cond: () => this.condJs(s.condition), body: s.body }];
+    for (const ei of s.elseifs) items.push({ line: ei.loc.line, cond: () => this.condJs(ei.condition), body: ei.body });
     this.chain(items, s.elseBody || null, true);
   }
 
@@ -416,16 +430,24 @@ export class Gen {
     this.emit('while (true) {');
     this.ind++;
     this.at(s);
-    this.emit(`if (!rt.truthy(${this.expr(s.condition)})) break;`);
+    this.emit(`if (!${this.condJs(s.condition)}) break;`);
     this.block(s.body);
     this.ind--;
     this.emit('}');
   }
 
+  /** Argumentos JS de a:b ou a:s:b (para rt.colon e rt.forRange). */
+  rangeArgs(n) {
+    return n.step ? `${this.expr(n.start)}, ${this.expr(n.step)}, ${this.expr(n.stop)}` : `${this.expr(n.start)}, ${this.expr(n.stop)}`;
+  }
+
   forStmt(s) {
     this.at(s);
     const t = `t${++this.counter}`;
-    this.emit(`for (const ${t} of rt.forValues(${this.expr(s.iterable)})) {`);
+    const it = s.iterable.type === 'Range'
+      ? `rt.rangeValues(rt.forRange(${this.rangeArgs(s.iterable)}))` // intervalo: sem alocar o vetor
+      : `rt.forValues(${this.expr(s.iterable)})`;
+    this.emit(`for (const ${t} of ${it}) {`);
     this.ind++;
     this.assignTo(s.variable, t);
     this.block(s.body);

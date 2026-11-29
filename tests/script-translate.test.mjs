@@ -116,7 +116,7 @@ test('seção 5: código gerado tem a forma do contrato', () => {
   assert.match(code, /^\/\/# sourceURL=eevl-script\.js\nexport function\* main\(rt, env, io\) \{/);
   assert.match(code, /yield \(ln = 1\);/);
   assert.match(code, /env\["x"\] = 0;/);
-  assert.match(code, /for \(const t\d+ of rt\.forValues\(rt\.colon\(1, 5\)\)\)/);
+  assert.match(code, /for \(const t\d+ of rt\.rangeValues\(rt\.forRange\(1, 5\)\)\)/);
   assert.match(code, /rt\.plus\(/);
   assert.match(code, /io\.display\("x", env\["x"\]\);/);
   assert.match(code, /io\.publish\("x", env\["x"\]\);/);
@@ -957,7 +957,8 @@ const MALICIOUS = {
   'with': 'with (rt) {}',
   'arrow com corpo de objeto': 'export function* main(rt, env, io) { let t1 = () => rt.x; t1.call; }',
   'sourceURL extra': '//# sourceURL=a.js\n//# sourceMappingURL=data:x\n',
-  'operador +': 'export function* main(rt, env, io) { rt.x(1 + 2); }',
+  'operador ++': 'export function* main(rt, env, io) { rt.x(t1++); }',
+  'operador **': 'export function* main(rt, env, io) { rt.x(t1 ** 2); }',
   'virgula-ponto de acesso a numero': 'export function* main(rt, env, io) { rt.x(1.e); }',
 };
 for (const [name, code] of Object.entries(MALICIOUS)) {

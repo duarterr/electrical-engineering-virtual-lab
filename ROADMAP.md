@@ -57,8 +57,11 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
    [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md), com página experimental fora do
    catálogo em `experiments/script-studio/`), o modo rápido básico (fase 4, mesma tradução
    sem instrumentação, verificada pelo corpus diferencial) e a prova de conceito da fase 0.
-   Ainda não existem o desempenho com análise de tipos (fase 5), a interface completa com
-   gráficos (fase 7) e a depuração completa (fase 8).
+   O desempenho com análise de tipos (fase 5) está parcialmente implementado: escalares nativos,
+   laços nativos, escrita sem cópia e acesso direto de `A(i)`/`A(i,j)` em laços (meta de 20×
+   atingida); faltam crescimento com capacidade reservada, avisos de desempenho e a especialização
+   por tipo (ver "Pendente" em [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md)). Ainda não
+   existem a interface completa com gráficos (fase 7) e a depuração completa (fase 8).
 10. **Motor e editor:** somente após contratos e consumidores comprovados; não prometer
     DAE universal a partir de solvers específicos.
 11. **IA:** documentação, skills, APIs e validação determinística primeiro. Integrações
