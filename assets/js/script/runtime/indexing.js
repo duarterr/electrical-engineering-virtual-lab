@@ -372,15 +372,20 @@ function rangeArg(v, what) {
 }
 
 /** Intervalo a:b (passo 1) ou a:passo:b, vetor linha double; algoritmo do Octave (contagem tolerante). */
-export function colon(a, b, c) {
+/**
+ * Descrição de a:b ou a:s:b sem alocar: {n, base, inc, last}. Elemento i (0 ≤ i < n) vale base + i·inc, exceto
+ * o último, que vale `last` (nunca passa do fim; com n === 1 vale base). n pode ser Infinity (quem usa decide o
+ * limite). Mesmas validações e mensagens de colon; usada também pelo laço for (support.js forRange).
+ */
+export function rangeSpec(a, b, c) {
   const hasStep = c !== undefined;
   const base = rangeArg(a, 'início do intervalo');
   const inc = hasStep ? rangeArg(b, 'passo do intervalo') : 1;
   const limit = rangeArg(hasStep ? c : b, 'fim do intervalo');
   if (Number.isNaN(base) || Number.isNaN(inc) || Number.isNaN(limit)) fail('rangeStep');
-  if (inc === 0 || (limit > base && inc < 0) || (limit < base && inc > 0)) return makeMatrix(1, 0);
+  if (inc === 0 || (limit > base && inc < 0) || (limit < base && inc > 0)) return { n: 0, base, inc, last: base };
   // Passo infinito com início finito no sentido certo: só o início (1:Inf:5 é 1, como no MATLAB/Octave).
-  if (!Number.isFinite(inc) && Number.isFinite(base)) return base;
+  if (!Number.isFinite(inc) && Number.isFinite(base)) return { n: 1, base, inc, last: base };
   const ct = 3 * EPS;
   let n = Math.max(tfloor((limit - base + inc) / inc, ct), 0);
   if (Number.isFinite(n)) {
@@ -389,18 +394,23 @@ export function colon(a, b, c) {
       else if (teq(base + n * inc, limit)) n++;
     }
   }
+  let last = base;
+  if (n > 1) {
+    // Último elemento nunca passa de `limit` (clamp).
+    last = base + (n - 1) * inc;
+    if ((inc > 0 && last >= limit) || (inc < 0 && last <= limit)) last = limit;
+  }
+  return { n, base, inc, last };
+}
+
+export function colon(a, b, c) {
+  const { n, base, inc, last } = rangeSpec(a, b, c);
+  if (n === 1 && !Number.isFinite(inc)) return base;
   if (!Number.isFinite(n) || n > limits.maxElements) fail('rangeTooLong', { n, limit: limits.maxElements });
   const out = makeMatrix(1, n);
   const re = out.re;
   for (let i = 0; i < n; i++) re[i] = base + i * inc;
-  if (n > 0) {
-    // Último elemento nunca passa de `limit` (clamp); com n === 1 vale `base`.
-    if (n > 1) {
-      let fin = base + (n - 1) * inc;
-      if ((inc > 0 && fin >= limit) || (inc < 0 && fin <= limit)) fin = limit;
-      re[n - 1] = fin;
-    }
-  }
+  if (n > 1) re[n - 1] = last;
   return canon(out);
 }
 

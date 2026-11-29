@@ -40,7 +40,9 @@ function normalize(env) {
   for (const k of Object.keys(env).sort()) {
     if (k.startsWith('tm_')) continue;
     const v = env[k];
-    o[k] = v && typeof v === 'object' && v.type === 'function' ? { type: 'function', kind: v.kind, name: v.name, text: v.text, nargin: v.nargin } : v;
+    // `owner` é contabilidade interna da escrita sem cópia (quem pode escrever no array), não faz parte do valor.
+    if (v && typeof v === 'object' && v.type === 'function') o[k] = { type: 'function', kind: v.kind, name: v.name, text: v.text, nargin: v.nargin };
+    else o[k] = v && typeof v === 'object' && v.type === 'matrix' ? { ...v, owner: null } : v;
   }
   return o;
 }
@@ -241,7 +243,9 @@ test('fast validator: rejects hostile mutations of valid fast output', () => {
     t.code.replace('v_x = 1;', 'v_x = function () { return 1; };'),
     t.code.replace('v_x = 1;', 'v_x = `a`;'),
     t.code.replace('v_x = 1;', "v_x = 'a';"),
-    t.code.replace('v_x = 1;', 'v_x = 2 * 3;'),
+    t.code.replace('v_x = 1;', 'v_x = 2 ** 3;'),
+    t.code.replace('v_x = 1;', 'v_x = +v_x;'),
+    t.code.replace('v_x = 1;', 'v_x = /a/;'),
     t.code.replace('v_x = 1;', 'v_x = new Object();'),
     t.code.replace('v_x = 1;', 'v_x = globalThis;'),
     t.code.replace('v_x = 1;', 'v_x = rt["constructor"];'),
