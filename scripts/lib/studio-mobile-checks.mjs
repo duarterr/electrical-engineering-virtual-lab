@@ -96,6 +96,24 @@ export async function runMobileChecks({ cdp, events, base }) {
       const r = await ev(`({ out: document.getElementById('console').textContent, dots: ${SH}.querySelectorAll('.cm-bp-dot').length, busy: document.getElementById('stop').disabled === false })`);
       return !r.dots && !r.busy && !/\S/.test(r.out) ? true : JSON.stringify(r);
     });
+    await test('celular: botão "?" com o cursor em 1:1 abre help.html; sobre linspace mostra a dica da função', async () => {
+      await setDoc('% comentario\nx = linspace(0, 1, 5);\n', 0);
+      await ev("window.__opened = []; window.open = (...a) => { window.__opened.push(a[0]); return null; }, true");
+      await ev("document.getElementById('help-cursor').click(), true");
+      const op = await ev('window.__opened');
+      if (op.length !== 1 || !/help\.html$/.test(op[0])) return `1:1 não abriu a página: ${JSON.stringify(op)}`;
+      await setDoc('x = linspace(0, 1, 5);\n', 6);
+      await ev("document.getElementById('help-cursor').click(), true");
+      const tip = await waitFor(`!!${SH}.querySelector('[role=dialog]') && /linspace/.test(${SH}.querySelector('[role=dialog]').textContent)`, 3000);
+      const op2 = await ev('window.__opened.length');
+      return tip && op2 === 1 ? true : `dica=${tip} aberturas=${op2}`;
+    });
+    await test('celular: o menu de configurações traz "Ajuda e tutoriais" (link para help.html em nova aba)', async () => {
+      await ev("document.getElementById('settings-btn').click(), true");
+      const r = await ev("(() => { const a = document.getElementById('help-menu'); const b = a.getBoundingClientRect(); return { href: a.getAttribute('href'), target: a.target, w: b.width, h: b.height, name: a.textContent.trim() }; })()");
+      await ev("document.getElementById('settings-btn').click(), true");
+      return r.href === 'help.html' && r.target === '_blank' && r.w > 0 && r.h >= 43.5 && r.name ? true : JSON.stringify(r);
+    });
     await test('celular: menu de configurações abre/fecha pelo teclado (aria-haspopup/expanded, foco volta ao botão)', async () => {
       const a = await ev("(() => { const b = document.getElementById('settings-btn'); return [b.getAttribute('aria-haspopup'), b.getAttribute('aria-expanded'), b.getBoundingClientRect().width > 0]; })()");
       if (!a[0] || a[1] !== 'false' || !a[2]) return `estado inicial ${a}`;

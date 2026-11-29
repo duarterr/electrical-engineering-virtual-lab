@@ -709,7 +709,13 @@ export function createEditor(o) {
       view.dispatch({ effects: [phraseComp.reconfigure(EditorState.phrases.of(CM_PHRASES[lang] || {})), attrComp.reconfigure(contentAttrs())] }); // as legendas dos marcadores são refeitas a cada atualização
       forceLinting(view);
     },
-    showHelp: () => showHelpAt(view, view.state.selection.main.head),
+    /** Botão "?": dica da função conhecida sob o cursor; sem palavra, ou palavra que não é do registro, abre a página de ajuda (F1 só anuncia). */
+    showHelp() {
+      const found = wordAt(view.state.doc.toString(), view.state.selection.main.head);
+      if (found && helpEntry(found.word)) return showHelpAt(view, view.state.selection.main.head);
+      if (on.onOpenHelp) on.onOpenHelp(null);
+      return true;
+    },
     refresh: () => view.requestMeasure(),
     destroy() { observer.disconnect(); view.destroy(); },
   };

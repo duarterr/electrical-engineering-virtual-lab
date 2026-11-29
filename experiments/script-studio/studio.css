@@ -199,6 +199,7 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
 .s-menu-btn{display:none}
 .s-menu-pop{display:contents}
 .s-menu-label{font-size:12px;margin-right:6px}
+.s-menu-help{display:none;text-decoration:none;color:inherit}
 .s-editor-head{gap:6px 10px}
 .s-editor-head .s-files-menu{display:contents}
 .s-editor-head .s-bar{margin-left:0}
@@ -233,6 +234,7 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
   .s-menu-pop .s-btn:hover:not(:disabled){background:var(--blue-soft)}
   .s-menu-pop .s-lbl{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto}
   .s-menu-pop select{min-height:44px;width:100%}
+  .s-menu-pop .s-menu-help{display:flex}
   .s-menu-label{display:block;margin:4px 6px}
   .s-status{flex-wrap:nowrap;gap:12px;padding:4px 10px;overflow:hidden;font-size:12px}
   .s-status #st-mode,.s-status #st-time,.s-status #st-line{display:none}

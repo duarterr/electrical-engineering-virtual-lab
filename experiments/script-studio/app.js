@@ -86,7 +86,7 @@ const narrowMq = window.matchMedia('(max-width: 820px)');
 // compacto (narrowMq); no celular nenhum breakpoint vai ao host, então a execução nunca pausa sem controles para continuar.
 const liteUi = () => narrowMq.matches;
 const menus = [...document.querySelectorAll('.s-menu')].map((box) => ({ box, btn: box.querySelector('.s-menu-btn'), pop: box.querySelector('.s-menu-pop') }));
-const menuItems = (m) => [...m.pop.querySelectorAll('button:not(:disabled), select:not(:disabled)')].filter((x) => !x.closest('[hidden]'));
+const menuItems = (m) => [...m.pop.querySelectorAll('button:not(:disabled), select:not(:disabled), a[href]')].filter((x) => !x.closest('[hidden]'));
 function menuIsOpen(m) { return m.box.classList.contains('is-open'); }
 function closeMenu(m, restoreFocus) {
   if (!menuIsOpen(m)) return;
