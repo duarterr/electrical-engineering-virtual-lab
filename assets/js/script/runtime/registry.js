@@ -24,9 +24,8 @@
 //             Mesmo com `outputs`, o tipo de cada saída depende só dos tipos dos argumentos;
 //   plotsWithoutOutput  (opcional) texto com um exemplo de chamada COM saída, para funções que no MATLAB desenham um gráfico
 //             quando chamadas sem argumentos de saída (freqz, nyquist, rlocus, pzmap, nichols). Chamada como instrução
-//             (`nyquist(G)`, rt.callStmt) dá `graphicsNotAvailable` enquanto não há camada gráfica (fase 7); `x = f(...)` e
-//             `[a, b] = f(...)` calculam normalmente. Não afeta callFunction. bode, step, impulse, margin etc. (anteriores
-//             à fase 6) ainda não têm o campo: como instrução devolvem os dados e os mostram em `ans`;
+//             (`nyquist(G)`, rt.callStmt) DESENHA o gráfico (figures-auto.js, fase 7); `x = f(...)` e `[a, b] = f(...)`
+//             calculam normalmente. Não afeta callFunction. Vale também para bode, step, impulse, lsim, initial, margin e hist;
 //   pure      true se não tem efeitos (permite avaliação em tempo de compilação);
 //   doc, example   texto curto em pt-BR e um exemplo.
 // Tipo do resultado depende só dos tipos dos argumentos, nunca dos valores (requisito 2).
@@ -76,6 +75,7 @@ import { ENTRIES as SPECIAL } from './fn-special.js';
 import { ENTRIES as CONTROL } from './fn-control.js';
 import { ENTRIES as SESSION } from './fn-session.js';
 import { ENTRIES as HANDLES } from './fn-handles.js';
+import { ENTRIES as GRAPHICS } from './fn-graphics.js';
 
 // ---- construção e forma ------------------------------------------------------------------------
 
@@ -428,7 +428,7 @@ const ENTRIES = [
   }),
 ];
 
-const ALL_ENTRIES = [...ENTRIES, ...ELEMENTARY, ...ARRAYS, ...PREDICATES_ENV, ...TEXT, ...LINALG, ...SIGNAL, ...STATS, ...SPECIAL, ...CONTROL, ...SESSION, ...HANDLES];
+const ALL_ENTRIES = [...ENTRIES, ...ELEMENTARY, ...ARRAYS, ...PREDICATES_ENV, ...TEXT, ...LINALG, ...SIGNAL, ...STATS, ...SPECIAL, ...CONTROL, ...SESSION, ...HANDLES, ...GRAPHICS];
 
 export const registry = new Map();
 for (const e of ALL_ENTRIES) {

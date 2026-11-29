@@ -465,7 +465,7 @@ test('hist: centros, contagens, empate nos pontos médios, centers dados, consta
   err(() => call('hist', complexScalar(1, 1)));
 });
 
-test('hist como instrução (sem saída) dá graphicsNotAvailable até a fase 7', () => {
+test('hist como instrução (sem saída) desenha o histograma (fase 7)', () => {
   const e = lookup('hist');
   assert.match(e.plotsWithoutOutput, /^\[.*\] = hist/);
   assert.equal(lookup('histcounts').plotsWithoutOutput, undefined);

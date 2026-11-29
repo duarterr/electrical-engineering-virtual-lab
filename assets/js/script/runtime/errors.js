@@ -77,6 +77,7 @@ export const RUNTIME_MESSAGES_PT = {
   noEnvironment: (p) => `${q(p.name)} precisa do ambiente do script (console e workspace); não está disponível neste contexto.`,
   badFormat: (p) => `Formato ${q(p.name)} desconhecido; use short, long, shortEng ou longEng.`,
   noOutput: (p) => `${q(p.name)} não devolve valor.`,
+  figureLimit: (p) => `Limite de gráficos atingido: ${p.what} (máximo ${p.limit}).`,
   graphicsNotAvailable: (p) => `${q(p.name)} sem argumentos de saída desenha um gráfico, e os gráficos chegam na fase 7 do Script Studio; peça os dados com saídas, por exemplo ${p.hint}.`,
   // ---- fim fn-session / fn-handles ----
 };

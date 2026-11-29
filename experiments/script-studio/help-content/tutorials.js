@@ -69,11 +69,20 @@ export const TUTORIALS = {
       id: 'tut-control',
       title: 'Sistemas de controle',
       blocks: [
-        { k: 'p', t: 'Crie sistemas com `tf`, `zpk` e `ss`, combine-os com `*`, `+`, `series`, `parallel` e `feedback`, e analise com `pole`, `zero`, `damp`, `step`, `bode`, `margin` e `stepinfo`. As funções de resposta não desenham gráficos: devolvem os vetores.' },
+        { k: 'p', t: 'Crie sistemas com `tf`, `zpk` e `ss`, combine-os com `*`, `+`, `series`, `parallel` e `feedback`, e analise com `pole`, `zero`, `damp`, `step`, `bode`, `margin` e `stepinfo`. Com saídas (`[y, t] = step(G)`) elas devolvem os vetores; sem saídas (`step(G)`, `bode(G)`) desenham no painel Figuras.' },
         { k: 'code', id: 'tut-control-1', mode: 'debug', code: 'G = tf(10, [1 2 10])\npole(G)\n[wn, zeta, p] = damp(G);\nfprintf(\'wn = %.4f rad/s, zeta = %.4f\\n\', wn(1), zeta(1));' },
         { k: 'code', id: 'tut-control-2', code: "G = tf(10, [1 2 10]);\n[y, t] = step(G);\nfprintf('valor final: %.4f\\n', y(end));\nS = stepinfo(G);\nfprintf('sobressinal: %.1f %%\\n', S(5));" },
         { k: 'code', id: 'tut-control-3', mode: 'debug', code: 's = tf(\'s\');\nL = 5/(s^3 + 3*s^2 + 3*s + 1);\n[Gm, Pm, Wcg, Wcp] = margin(L)\nT = feedback(L, 1);\nisstable(T)' },
         { k: 'code', id: 'tut-control-4', code: "[mag, fase, w] = bode(tf(1, [1 1]), [0.1 1 10]);\ndisp([w mag fase])" },
+      ],
+    },
+    {
+      id: 'tut-graphics',
+      title: 'Gráficos',
+      blocks: [
+        { k: 'p', t: 'Os gráficos aparecem no painel Figuras, uma aba por figura, com barra de ferramentas (zoom, pan, ajuste de escala, exportar PNG) e *datatips*: passe o mouse para ver os valores e clique num ponto para fixar o valor (clique de novo ou Esc remove). O Script Studio não tem sintaxe de comando: escreva `hold(\'on\')`, `grid(\'on\')` e `close(\'all\')`, nunca `hold on`. Nada é impresso no console, o código abaixo só calcula e desenha.' },
+        { k: 'code', id: 'tut-graphics-1', code: "t = 0:0.01:1;\nsubplot(2, 1, 1);\nplot(t, sin(2*pi*5*t), '-b', 'LineWidth', 1.5);\nhold('on');\nplot(t, 0.5*sin(2*pi*10*t), '--r');\ntitle('Duas senoides'); ylabel('v (V)'); grid('on');\nlegend('5 Hz', '10 Hz');\nsubplot(2, 1, 2);\nstem(0:7, [1 3 2 5 4 6 5 7]);\nxlabel('n');\nfprintf('%d figura(s)\\n', gcf());" },
+        { k: 'code', id: 'tut-graphics-2', code: "G = tf(10, [1 2 10]);\nfigure(2);\nbode(G);\nfigure(3);\nstep(G);\nfigure(4);\nnyquist(G);\nclose('all');\nfprintf('feito\\n');" },
       ],
     },
     {
