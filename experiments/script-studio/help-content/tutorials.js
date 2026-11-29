@@ -4,7 +4,7 @@
 // `mode: 'debug'` marca exemplos cuja saída depende da exibição implícita (atribuição sem `;`), que só o Run faz.
 
 export const TUTORIALS = {
-  id: 'tutorials',
+  id: 'sec-tutorials',
   title: 'Tutoriais',
   topics: [
     {

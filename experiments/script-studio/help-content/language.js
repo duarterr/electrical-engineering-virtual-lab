@@ -7,7 +7,7 @@
 //    (modo de depuração, como no botão Run). `error: 'código'` marca um exemplo que PARA com esse erro.
 
 export const LANGUAGE = {
-  id: 'language',
+  id: 'sec-language',
   title: 'A linguagem',
   topics: [
     {
