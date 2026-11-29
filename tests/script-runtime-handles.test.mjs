@@ -19,7 +19,7 @@ const colTimes = (v) => Array.from(v.re);
 
 test('metadados: 5 funções, impuras, nomes únicos', () => {
   assert.equal(new Set(names()).size, names().length);
-  for (const n of ['ode45', 'ode23', 'fzero', 'integral', 'fminsearch']) {
+  for (const n of ['ode45', 'ode23', 'fzero', 'integral', 'fminsearch', 'fminbnd']) {
     const e = lookup(n);
     assert.ok(e, n);
     assert.equal(e.pure, false, n);
@@ -87,7 +87,7 @@ test('ode45 com uma saída devolve t; erros de entrada', () => {
 test('erros da função do usuário atravessam sem alteração', () => {
   const boom = new ScriptError('userError', { message: 'falhou' });
   const f = { type: 'function', callSync: () => { throw boom; } };
-  for (const [name, args] of [['ode45', [f, R([[0, 1]]), 1]], ['fzero', [f, 1]], ['integral', [f, 0, 1]], ['fminsearch', [f, 1]]]) {
+  for (const [name, args] of [['ode45', [f, R([[0, 1]]), 1]], ['fzero', [f, 1]], ['integral', [f, 0, 1]], ['fminsearch', [f, 1]], ['fminbnd', [f, 0, 1]]]) {
     assert.equal(err(() => call(name, args, 1)), boom, name);
   }
 });
@@ -189,4 +189,38 @@ test('nelderMead direto (n = 1, ponto de partida nulo usa 0.00025)', () => {
   assert.equal(pts[1], 0.00025);
   near(r.x[0], 0.5, 1e-3);
   assert.equal(r.exitflag, 1);
+});
+
+test('fminbnd: parábola, TolX e saídas [x, fval, exitflag]', () => {
+  const [x, fval, flag] = call('fminbnd', [fn((x) => (x - 2) ** 2), 0, 5], 3);
+  near(x, 2, 1e-4);
+  near(fval, 0, 1e-8);
+  assert.equal(flag, 1);
+  const [x2] = call('fminbnd', [fn((x) => (x - 2) ** 2), 0, 5, 'tolx', 1e-10], 1);
+  near(x2, 2, 1e-7);
+  assert.equal(lookup('fminbnd').maxOut, 3);
+  // MATLAB: fminbnd(@cos, 3, 4) = pi
+  near(call('fminbnd', [fn((x) => Math.cos(x)), 3, 4])[0], Math.PI, 1e-4);
+});
+
+test('fminbnd: mínimo na fronteira, f recebe escalares reais nunca nos extremos', () => {
+  const seen = [];
+  const [x] = call('fminbnd', [fn((x) => { seen.push(typeof x); return x; }), 0, 1]);
+  assert.ok(x > 0 && x < 2e-4);
+  assert.ok(seen.every((t) => t === 'number'));
+});
+
+test('fminbnd: limite de avaliações dá exitflag 0; erros', () => {
+  const f = fn((x) => Math.abs(x - 0.3));
+  assert.equal(call('fminbnd', [f, 0, 1, 'TolX', 1e-12, 'MaxFunEvals', 4], 3)[2], 0);
+  assert.equal(call('fminbnd', [f, 0, 1, 'TolX', 1e-12, 'MaxIter', 2], 3)[2], 0);
+  assert.equal(err(() => call('fminbnd', [f, 2, 1])).code, 'badArgument'); // x1 > x2
+  assert.equal(err(() => call('fminbnd', [f, 0, Infinity])).code, 'badArgument');
+  assert.equal(err(() => call('fminbnd', [f, 0, 1, 'Foo', 1])).code, 'badArgument'); // opção desconhecida
+  assert.equal(err(() => call('fminbnd', [f, 0, 1, 'TolX'])).code, 'badArgument'); // par incompleto
+  assert.equal(err(() => call('fminbnd', [1, 0, 1])).code, 'badArgument'); // não é função
+  assert.equal(err(() => call('fminbnd', [f, 0])).code, 'tooFewInputs');
+  err(() => call('fminbnd', [f, 0, complexScalar(1, 1)])); // limite complexo é erro
+  assert.equal(err(() => call('fminbnd', [fn(() => complexScalar(1, 1)), 0, 1])).code, 'scalarRequired');
+  assert.equal(err(() => call('fminbnd', [f, 0, 1], 4)).code, 'tooManyOutputs');
 });

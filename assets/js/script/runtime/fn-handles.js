@@ -1,4 +1,4 @@
-// Function Registry do Script Studio: funções que recebem função (handle): ode45, ode23, fzero, integral, fminsearch.
+// Function Registry do Script Studio: funções que recebem função (handle): ode45, ode23, fzero, integral, fminsearch, fminbnd.
 // Módulo ESM puro. Formato das entradas e utilitários em fnlib.js; ver o comentário inicial de registry.js.
 //
 // Valor função (contrato do tradutor): { type: 'function', name, text, call, callSync(args, nargout) → array de saídas }.
@@ -11,6 +11,7 @@
 //   [x, fval, exitflag] = fzero(f, x0, 'TolX', v, 'MaxIter', v, 'MaxFunEvals', v)
 //   [q, errbnd] = integral(f, a, b, 'AbsTol', v, 'RelTol', v)
 //   [x, fval, exitflag] = fminsearch(f, x0, 'TolX', v, 'TolFun', v, 'MaxIter', v, 'MaxFunEvals', v)
+//   [x, fval, exitflag] = fminbnd(f, x1, x2, 'TolX', v, 'MaxIter', v, 'MaxFunEvals', v)
 //
 // Divergências deliberadas em relação ao MATLAB / Octave 8.4:
 //  1. Opções como pares nome/valor (ou omitidas), não como struct (optimset/odeset não existem). Nomes desconhecidos
@@ -32,6 +33,11 @@
 //     com +5% por coordenada, ρ=1, χ=2, ψ=½, σ=½; TolX = TolFun = 1e-4, MaxIter = MaxFunEvals = 200·n). O Octave usa outro
 //     algoritmo (nmsmax): os resultados coincidem só até a tolerância (~1e-4), não dígito a dígito. f recebe x com o mesmo
 //     formato de x0. exitflag 1 convergiu, 0 limite atingido.
+//  6. fminbnd: método de Brent (seção áurea + parábola) do core (core/solvers.js fminbnd), o algoritmo do fminbnd.m do
+//     MATLAB, com TolX 1e-4, MaxIter 500 e MaxFunEvals 500 (o Octave usa outros padrões, como TolX 1e-8; os resultados
+//     coincidem só até a tolerância, por isso as comparações usam TolX explícito). f é chamada com escalares reais, nunca
+//     nos extremos; mínimo na fronteira dá x a cerca de TolX dela. Mínimo LOCAL. x1 > x2 é `badArgument`. Sem a 4ª saída
+//     `output` nem opções em struct (como as demais funções deste módulo).
 //
 // Metadados do registro: pure false (chamam código do usuário, que pode ter efeitos, p.ex. disp), retClass
 // 'alwaysReal', onComplex 'n/a' (argumentos numéricos reais; complexo é erro).
@@ -41,7 +47,7 @@ import { makeMatrix, canon, toRealScalar } from './value.js';
 import { numeric, bad, entry } from './fnlib.js';
 import { emitWarning } from './io.js';
 import { ode45 as coreOde45, ode23 as coreOde23 } from '../../core/ode.js';
-import { fzero as coreFzero } from '../../core/solvers.js';
+import { fzero as coreFzero, fminbnd as coreFminbnd } from '../../core/solvers.js';
 import { quad as coreQuad } from '../../core/numeric.js';
 
 export const ENTRIES = [];
@@ -277,4 +283,22 @@ add({
   name: 'fminsearch', fn: fminsearchFn, minIn: 2, maxOut: 3,
   doc: '[x, fval, exitflag] = fminsearch(f, x0): mínimo local sem derivadas (simplex de Nelder–Mead). f recebe x com o formato de x0. Opções em pares: "TolX", "TolFun", "MaxIter", "MaxFunEvals".',
   example: '[x, fval] = fminsearch(@(x) (x(1)-1)^2 + (x(2)-2)^2, [0 0])',
+});
+
+// ---- fminbnd (Brent: seção áurea + interpolação parabólica) --------------------------------------
+
+const FMINBND_OPTS = { tolx: { key: 'TolX' }, maxiter: { key: 'MaxIter' }, maxfunevals: { key: 'MaxFunEvals' } };
+
+function fminbndFn(args) {
+  const f = needFn(args[0], 'fminbnd');
+  const x1 = toRealScalar(args[1], 'x1');
+  const x2 = toRealScalar(args[2], 'x2');
+  const opts = parseOptions(args.slice(3), 'fminbnd', FMINBND_OPTS);
+  const r = guarded('fminbnd', () => coreFminbnd((x) => realOut(f.callSync([x], 1)[0], 'fminbnd'), x1, x2, opts));
+  return [r.x, r.fval, r.exitflag];
+}
+add({
+  name: 'fminbnd', fn: fminbndFn, minIn: 3, maxOut: 3,
+  doc: '[x, fval, exitflag] = fminbnd(f, x1, x2): mínimo local de f(x) no intervalo [x1, x2] (Brent: seção áurea e parábola). f nunca é avaliada nos extremos. Opções em pares: "TolX" (1e-4), "MaxIter", "MaxFunEvals".',
+  example: '[x, fval] = fminbnd(@(x) (x - 2).^2, 0, 5)',
 });
