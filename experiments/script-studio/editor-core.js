@@ -4,8 +4,9 @@ import { MATLAB_KEYWORDS, UNSUPPORTED_V1, DECL_TYPES, DECL_MODIFIER, isIdentChar
 import { parse } from '../../assets/js/script/parser.js';
 import { names as functionNames, lookup } from '../../assets/js/script/runtime/registry.js';
 import { helpEntry, helpUrl } from './help-core.js';
+import { sectionRanges, sectionAtLine } from '../../assets/js/script/exec/debug.js';
 
-export { helpEntry, helpUrl };
+export { helpEntry, helpUrl, sectionRanges, sectionAtLine };
 
 /** Palavras-chave oferecidas (as do lexer, sem as que o Studio recusa ou reserva). */
 export const KEYWORD_COMPLETIONS = [...MATLAB_KEYWORDS].filter((w) => !UNSUPPORTED_V1.has(w) && w !== 'classdef').sort();
@@ -64,4 +65,32 @@ export function lintDiagnostics(source, limit = 50) {
     out.push({ from, to, line: e.loc.line, col: e.loc.col, code: e.code, message: e.message });
   }
   return out;
+}
+
+/**
+ * Breakpoints depois de uma edição: mapeia as posições (linhas pelo início) pelas mudanças do texto e descarta o que
+ * perdeu a linha inteira. Sem DOM nem CodeMirror: `changes` são os intervalos [fromA, toA] do texto antigo (`oldText`)
+ * e `mapPos(pos)` leva uma posição antiga à nova (assoc +1: inserir no início da linha leva o breakpoint com o texto).
+ * Devolve as novas posições, ordenadas e sem duas na mesma linha de `newText`.
+ */
+export function mapBreakpointPositions(positions, oldText, newText, changes, mapPos) {
+  const lineOf = (text, pos) => {
+    const from = pos <= 0 ? 0 : text.lastIndexOf('\n', pos - 1) + 1;
+    const nl = text.indexOf('\n', pos);
+    return { from, to: nl < 0 ? text.length : nl };
+  };
+  const out = [];
+  const seen = new Set();
+  for (const pos of positions) {
+    const l = lineOf(oldText, pos);
+    const hasNext = l.to < oldText.length;
+    const removed = changes.some(([fa, ta]) => ta > fa && fa <= l.from && ta >= l.to + (hasNext ? 1 : 0));
+    if (removed) continue;
+    const np = Math.min(mapPos(pos), newText.length);
+    const nl = lineOf(newText, np);
+    if (seen.has(nl.from)) continue;
+    seen.add(nl.from);
+    out.push(nl.from);
+  }
+  return out.sort((a, b) => a - b);
 }

@@ -71,6 +71,7 @@ function applyLanguage() {
   buildPalette();
   renderStatus();
   renderWorkspace();
+  renderDebug();
 }
 
 // ---- Tooltip (hover, foco e toque longo) -------------------------------------------
@@ -122,6 +123,7 @@ document.addEventListener('click', (e) => {
 let lineCount = 0;
 let currentLine = 0;
 let errorLine = 0;
+let currentIsCaller = false; // a linha atual é a da chamada (quadro escolhido que não é o mais interno)
 function rebuildGutter() {
   const n = editor.value.split('\n').length;
   if (n === lineCount) return;
@@ -137,7 +139,7 @@ function rebuildGutter() {
   markLines();
 }
 function markLines() {
-  if (cm) { cm.setMarks(currentLine, errorLine); return; }
+  if (cm) { cm.setMarks(currentLine, errorLine, currentIsCaller); return; }
   for (const el of gutter.querySelectorAll('.cur, .err')) el.classList.remove('cur', 'err');
   const cur = gutter.children[currentLine - 1];
   if (cur) cur.classList.add('cur');
@@ -545,12 +547,12 @@ function describe({ value, summary }) {
   const cls = typeof value === 'function' ? tr('classFunction') : (value && value.type) || typeof value;
   return { text: `[${cls}]`, size: `1${times}1`, cls: String(cls) };
 }
-function renderWorkspace() {
-  const body = $('ws-body');
+// Linhas de variáveis (nome, valor, tamanho, classe); usado pelo Workspace e pelas variáveis do quadro na depuração.
+function fillVarRows(body, vars) {
   body.replaceChildren();
-  const names = [...wsVars.keys()].sort((a, b) => a.localeCompare(b, lang));
+  const names = [...vars.keys()].sort((a, b) => a.localeCompare(b, lang));
   for (const name of names) {
-    const d = describe(wsVars.get(name));
+    const d = describe(vars.get(name));
     const tr_ = document.createElement('tr');
     const th = document.createElement('th'); th.scope = 'row'; th.textContent = name;
     const v = document.createElement('td'); v.className = 's-ws-val'; v.textContent = d.text;
@@ -559,15 +561,22 @@ function renderWorkspace() {
     tr_.append(th, v, s, c);
     body.appendChild(tr_);
   }
-  $('ws-empty').hidden = names.length > 0;
-  $('ws-table').hidden = names.length === 0;
+  return names.length;
+}
+function renderWorkspace() {
+  const n = fillVarRows($('ws-body'), wsVars);
+  $('ws-empty').hidden = n > 0;
+  $('ws-table').hidden = n === 0;
+  renderFrameVars();
 }
 
 // ---- Execução ----------------------------------------------------------------------
 let session = null;
 let currentFormat = 'short';
 let running = false;
-let runKind = 'script'; // 'script' | 'command'
+let runKind = 'script'; // 'script' | 'command' | 'section' | 'selection'
+let paused = false; // a execução de depuração está parada num breakpoint, passo ou pausa
+let pauseInfo = null; // {frames: [{index, name, kind, line}], selected, vars}
 let runMode = 'debug'; // 'debug' | 'fast'
 let fastPanel = false; // o painel mostra o workspace de um Fast Run (o da sessão de depuração está intacto no Worker)
 let t0 = 0;
@@ -578,18 +587,23 @@ let statusLine = 0;
 
 function setState(key, params = {}) { state = { key, params }; renderStatus(); }
 function renderStatus() {
-  const s = running ? (longRun ? { key: 'stateLongRunning', params: { s: Math.floor((performance.now() - t0) / 1000) } } : { key: 'stateRunning', params: {} }) : state;
+  const s = running && !paused ? (longRun ? { key: 'stateLongRunning', params: { s: Math.floor((performance.now() - t0) / 1000) } } : { key: 'stateRunning', params: {} }) : state;
   $('st-mode').textContent = tr('statusMode', { mode: tr(runMode === 'fast' ? 'modeFast' : 'modeDebug') });
-  const elapsed = running ? ((performance.now() - t0) / 1000).toFixed(1) : (state.params.secs ?? '0.0');
+  const elapsed = running && !paused ? ((performance.now() - t0) / 1000).toFixed(1) : (state.params.secs ?? '0.0');
   $('st-time').textContent = tr('statusTime', { s: elapsed });
   $('st-line').textContent = statusLine ? tr('statusLine', { line: statusLine }) : tr('statusLineNone');
   updateCursor();
   $('st-state').textContent = tr('statusState', { state: tr(s.key, s.params) });
   $('st-state').classList.toggle('is-error', s.key === 'stateError' || s.key === 'stateNoHost');
 }
+const dbgButtons = { pause: $('pause'), cont: $('continue'), over: $('step-over'), into: $('step-into'), out: $('step-out') };
 function setRunningUi() {
   runBtn.disabled = running;
   fastBtn.disabled = running;
+  $('run-section').disabled = running;
+  $('run-selection').disabled = running;
+  dbgButtons.pause.disabled = !(running && !paused && runMode === 'debug');
+  for (const k of ['cont', 'over', 'into', 'out']) dbgButtons[k].disabled = !paused;
   stopBtn.disabled = !running;
   stopBtn.classList.toggle('hot', running && longRun);
   cmd.disabled = running;
@@ -601,17 +615,20 @@ function ensureSession() {
   session = createSession({
     workerUrl: new URL('../../assets/js/script/exec/runtime-worker.js', import.meta.url).href,
     onMessage: handleMessage,
-    onLongRun: () => { longRun = true; setRunningUi(); renderStatus(); $('announce').textContent = tr('stateLongRunning', { s: 10 }); },
+    onLongRun: () => { if (paused) return; longRun = true; setRunningUi(); renderStatus(); $('announce').textContent = tr('stateLongRunning', { s: 10 }); },
   });
   return session;
 }
-function startRun(kind, source = edGet(), mode = 'debug') {
+function startRun(kind, source = edGet(), mode = 'debug', extra = {}) {
   if (running) return;
   runKind = kind;
   runMode = mode;
   errorLine = 0;
   currentLine = 0;
+  currentIsCaller = false;
   statusLine = 0;
+  paused = false;
+  pauseInfo = null;
   markLines();
   try {
     const s = ensureSession();
@@ -632,7 +649,7 @@ function startRun(kind, source = edGet(), mode = 'debug') {
     clearInterval(timer);
     timer = setInterval(renderStatus, 250);
     renderStatus();
-    s.run(source, { format: currentFormat, lang, kind: runKind, mode });
+    s.run(source, { format: currentFormat, lang, kind: runKind, mode, ...extra });
   } catch (err) {
     finishRun({ key: 'stateNoHost', params: {} });
     consoleAppend(String(err && err.message ? err.message : err), 's-err');
@@ -642,13 +659,19 @@ function finishRun(next) {
   const secs = ((performance.now() - t0) / 1000).toFixed(1);
   running = false;
   longRun = false;
+  paused = false;
+  pauseInfo = null;
   clearInterval(timer);
   state = { ...next, params: { ...next.params, secs } };
   setRunningUi();
   renderStatus();
   currentLine = 0;
+  currentIsCaller = false;
   markLines();
-  if (document.activeElement === document.body || document.activeElement === stopBtn) (runKind === 'command' ? cmd : runBtn).focus();
+  renderDebug();
+  if (!debugPinned) setDebugPanel(false);
+  const a = document.activeElement;
+  if (a === document.body || a === stopBtn || Object.values(dbgButtons).includes(a)) (runKind === 'command' ? cmd : runBtn).focus();
 }
 let pendingLine = 0;
 let lineFrame = 0;
@@ -657,8 +680,9 @@ function showLine(n) {
   if (lineFrame) return;
   lineFrame = requestAnimationFrame(() => {
     lineFrame = 0;
-    if (!running || runKind !== 'script' || runMode === 'fast') return;
+    if (!running || paused || runKind === 'command' || runMode === 'fast') return;
     currentLine = pendingLine;
+    currentIsCaller = false;
     statusLine = pendingLine;
     markLines();
     revealLine(currentLine);
@@ -683,14 +707,17 @@ function handleMessage(msg) {
     case 'format':
       if (['short', 'long', 'shortEng', 'longEng'].includes(msg.format)) { currentFormat = msg.format; formatSel.value = msg.format; renderWorkspace(); }
       break;
-    case 'line': if (runKind === 'script' && runMode !== 'fast') showLine(msg.line); break;
-    case 'paused': setState('statePaused', { line: msg.line }); break;
+    case 'line': if (runKind !== 'command' && runMode !== 'fast') showLine(msg.line); break;
+    case 'paused': onPaused(msg); break;
+    case 'frame': onFrame(msg); break;
+    case 'breakpoints': if (cm && Array.isArray(msg.breakpoints)) cm.setBreakpointInfo(msg.breakpoints); break;
     case 'error': {
       const e = msg.error || {};
-      const text = e.message || String(e.code || 'error');
-      const withLine = runKind === 'script' && e.line;
+            const withLine = runKind !== 'command' && e.line;
       if (withLine) { errorLine = e.line; markLines(); revealLine(e.line); }
-      consoleAppend(withLine ? tr(e.func ? 'errorAtIn' : 'errorAt', { line: e.line, func: e.func, message: text }) : tr('errorPlain', { message: text }), 's-err');
+      const shown = errorText(e);
+      consoleAppend(withLine ? tr(e.func ? 'errorAtIn' : 'errorAt', { line: e.line, func: e.func, message: shown }) : tr('errorPlain', { message: shown }), 's-err');
+      if (runKind !== 'command' && Array.isArray(e.stack) && e.stack.length > 1) consoleAppendStack(e.stack);
       if (running) finishRun({ key: 'stateError', params: {} });
       break;
     }
@@ -701,6 +728,12 @@ function handleMessage(msg) {
     default: break; // snapshot e outros: sem efeito na interface
   }
 }
+// Mensagem do erro: os códigos da depuração têm tradução própria (a do Worker é só pt-BR); os demais usam a do Worker.
+function errorText(e) {
+  const key = `err_${e.code}`;
+  if (dict[key] || locales.en?.[key]) return tr(key, e.params || {});
+  return e.message || String(e.code || 'error');
+}
 runBtn.addEventListener('click', () => startRun('script'));
 fastBtn.addEventListener('click', () => startRun('script', edGet(), 'fast'));
 stopBtn.addEventListener('click', () => {
@@ -708,7 +741,215 @@ stopBtn.addEventListener('click', () => {
   try { session?.stop(); } catch { /* o host recria o Worker */ }
   finishRun({ key: 'stateStopped', params: {} });
 });
-document.addEventListener('keydown', (e) => { if (e.key === 'F5') { e.preventDefault(); startRun('script'); } });
+// F5 executa; com a execução parada, continua (como no MATLAB). Os demais atalhos da depuração: ver debugKey.
+document.addEventListener('keydown', (e) => { if (!e.defaultPrevented && debugKey(e)) e.preventDefault(); });
+
+// ---- Depuração: Run Section/Selection, passos, pilha e breakpoints ----------------------
+// Atalhos (MATLAB, com a exceção de Ctrl+Enter, que sempre foi Run): F5 Run (parado: Continue), Shift+F5 Stop, F10 Step
+// Over, F11 Step Into, Shift+F11 Step Out, F9 Run Selection, F12 alterna o breakpoint, Ctrl+Shift+Enter Run Section.
+function runSection() { if (!running) startRun('section', edGet(), 'debug', { line: cursorInfo().line }); }
+function runSelection() {
+  if (running) return;
+  const sel = cm ? cm.getSelection() : { from: editor.selectionStart, to: editor.selectionEnd };
+  startRun('selection', edGet(), 'debug', sel);
+}
+let refocus = null;
+function debugAction(kind) {
+  if (!paused || !session) return;
+  const a = document.activeElement;
+  refocus = Object.keys(dbgButtons).find((k) => dbgButtons[k] === a) || null;
+  paused = false;
+  pauseInfo = null;
+  setRunningUi();
+  renderStatus();
+  renderDebug();
+  if (kind === 'cont') session.cont();
+  else if (kind === 'over') session.stepOver();
+  else if (kind === 'out') session.stepOut();
+  else session.stepInto();
+}
+function debugKey(e) {
+  if (e.altKey) return false;
+  const mod = e.ctrlKey || e.metaKey;
+  switch (e.key) {
+    case 'F5':
+      if (mod) return false;
+      if (e.shiftKey) { if (!running) return false; stopBtn.click(); return true; }
+      if (paused) debugAction('cont'); else startRun('script');
+      return true;
+    case 'F10': if (mod || e.shiftKey || !paused) return false; debugAction('over'); return true;
+    case 'F11': if (mod || !paused) return false; debugAction(e.shiftKey ? 'out' : 'into'); return true;
+    case 'F9': if (mod || e.shiftKey) return false; runSelection(); return true;
+    case 'F12': if (mod || e.shiftKey || !cm) return false; cm.toggleBreakpoint(); return true;
+    case 'Enter': if (mod && e.shiftKey) { runSection(); return true; } return false;
+    default: return false;
+  }
+}
+$('run-section').addEventListener('click', runSection);
+$('run-selection').addEventListener('click', runSelection);
+// O Worker ignora `pause` até a execução existir (logo depois de Run): repete o pedido até pausar ou terminar.
+let pauseTimer = 0;
+function stopPauseRetry() { clearInterval(pauseTimer); pauseTimer = 0; }
+dbgButtons.pause.addEventListener('click', () => {
+  if (!running || paused) return;
+  session?.pause();
+  stopPauseRetry();
+  pauseTimer = setInterval(() => { if (running && !paused) session?.pause(); else stopPauseRetry(); }, 200);
+});
+dbgButtons.cont.addEventListener('click', () => debugAction('cont'));
+dbgButtons.over.addEventListener('click', () => debugAction('over'));
+dbgButtons.into.addEventListener('click', () => debugAction('into'));
+dbgButtons.out.addEventListener('click', () => debugAction('out'));
+
+function gotoLine(n) {
+  if (!Number.isFinite(n) || n < 1) return;
+  showPanel('editor');
+  if (cm) { cm.gotoLine(n); return; }
+  const lines = editor.value.split('\n');
+  const at = Math.min(n, lines.length) - 1;
+  const off = lines.slice(0, at).reduce((a, l) => a + l.length + 1, 0);
+  editor.focus();
+  editor.setSelectionRange(off, off);
+  revealLine(at + 1);
+}
+function consoleAppendStack(stack) {
+  const stick = consoleEl.scrollHeight - consoleEl.scrollTop - consoleEl.clientHeight < 40;
+  if (!endsNewline) appendRaw('\n');
+  for (const f of stack) {
+    if (!Number.isFinite(f.line)) continue;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 's-stack-link';
+    const label = tr(f.kind === 'script' ? 'stackScript' : 'stackFunc', { name: f.name, line: f.line });
+    b.textContent = label;
+    b.addEventListener('click', () => gotoLine(f.line));
+    const nl = document.createTextNode('\n');
+    consoleEl.append(b, nl);
+    chunks.push({ node: b, nl: 0, len: label.length }, { node: nl, nl: 1, len: 1 });
+    consoleLines += 1;
+    consoleChars += label.length + 1;
+  }
+  endsNewline = true;
+  if (stick) consoleEl.scrollTop = consoleEl.scrollHeight;
+}
+
+const debugPanel = $('panel-debug');
+let debugPinned = false; // o painel foi aberto pelo botão (fica depois da execução); senão abre sozinho na pausa e fecha ao terminar
+let bpList = [];
+let sentBpKey = '';
+function setDebugPanel(open) {
+  debugPanel.hidden = !open;
+  layout.classList.toggle('has-debug', open);
+  $('tab-debug').hidden = !open;
+  $('debug-toggle').setAttribute('aria-pressed', String(open));
+  if (!open && layout.dataset.panel === 'debug') showPanel('editor');
+}
+$('debug-toggle').addEventListener('click', () => {
+  const open = debugPanel.hidden;
+  debugPinned = open;
+  setDebugPanel(open);
+});
+$('debug-close').addEventListener('click', () => { debugPinned = false; setDebugPanel(false); edFocus(); });
+$('bp-toggle').addEventListener('click', () => { if (cm) { cm.toggleBreakpoint(); cm.focus(); } });
+$('bp-clear').addEventListener('click', () => { if (cm) cm.clearBreakpoints(); });
+
+function showFrame(lineOverride) {
+  if (!pauseInfo) return;
+  const f = pauseInfo.frames.find((x) => x.index === pauseInfo.selected);
+  const line = lineOverride ?? (f ? f.line : statusLine);
+  currentLine = Number.isFinite(line) ? line : 0;
+  currentIsCaller = pauseInfo.selected > 0;
+  statusLine = currentLine;
+  markLines();
+  if (currentLine) revealLine(currentLine);
+  renderStatus();
+}
+function onPaused(msg) {
+  paused = true;
+  pauseInfo = { frames: msg.frames || [], selected: msg.selected || 0, vars: msg.vars || [] };
+  statusLine = msg.line;
+  setState('statePaused', { line: msg.line });
+  setRunningUi();
+  showFrame(msg.line);
+  setDebugPanel(true);
+  renderDebug();
+  markChanged('debug');
+  $('announce').textContent = tr('announcePaused', { line: msg.line, reason: tr(`reason_${msg.reason}`) });
+  if (refocus) { dbgButtons[refocus].focus(); refocus = null; }
+}
+function onFrame(msg) {
+  if (!paused || !pauseInfo) return;
+  pauseInfo.selected = msg.selected;
+  pauseInfo.vars = msg.vars || [];
+  showFrame(msg.line);
+  renderDebug();
+}
+function renderDebug() { renderStack(); renderFrameVars(); renderBreakpointList(); }
+function renderStack() {
+  const list = $('stack-list');
+  list.replaceChildren();
+  const frames = pauseInfo ? pauseInfo.frames : [];
+  $('stack-empty').hidden = frames.length > 0;
+  for (const f of frames) {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button';
+    const on = f.index === pauseInfo.selected;
+    b.className = `s-frame${on ? ' is-selected' : ''}`;
+    b.setAttribute('aria-current', on ? 'true' : 'false');
+    b.textContent = tr(f.kind === 'script' ? 'stackScript' : 'stackFunc', { name: f.name, line: f.line });
+    b.addEventListener('click', () => { if (paused && session) session.selectFrame(f.index); });
+    li.appendChild(b);
+    list.appendChild(li);
+  }
+}
+function renderFrameVars() {
+  const vars = new Map();
+  if (pauseInfo) for (const v of pauseInfo.vars) vars.set(v.name, { value: v.value, summary: v.summary });
+  const n = fillVarRows($('dbg-vars-body'), vars);
+  $('dbg-vars-empty').hidden = n > 0;
+  $('dbg-vars-table').hidden = n === 0;
+}
+function renderBreakpointList() {
+  const list = $('bp-list');
+  list.replaceChildren();
+  $('bp-empty').hidden = bpList.length > 0;
+  for (const it of bpList) {
+    const li = document.createElement('li');
+    const go = document.createElement('button');
+    go.type = 'button';
+    go.className = 's-bp-go';
+    const status = it.resolved === null ? tr('bpNoneShort') : it.resolved !== undefined && it.resolved !== it.line ? tr('bpMovedShort', { to: it.resolved }) : '';
+    go.textContent = status ? `${tr('bpLine', { line: it.line })} · ${status}` : tr('bpLine', { line: it.line });
+    go.addEventListener('click', () => gotoLine(it.line));
+    const rm = document.createElement('button');
+    rm.type = 'button';
+    rm.className = 's-bp-rm';
+    rm.textContent = '×';
+    rm.setAttribute('aria-label', tr('bpRemove', { line: it.line }));
+    rm.dataset.tip = tr('bpRemove', { line: it.line });
+    rm.addEventListener('click', () => { if (cm) cm.toggleBreakpoint(it.line); });
+    li.append(go, rm);
+    list.appendChild(li);
+  }
+}
+// O editor avisa de toda mudança nos breakpoints (clique, F12, edição do texto, resposta do Worker); o conjunto de linhas
+// vai ao host sempre que muda, também durante a pausa.
+function onBreakpoints(list) {
+  bpList = list.slice().sort((a, b) => a.line - b.line);
+  const lines = [...new Set(bpList.map((i) => i.line))];
+  const key = lines.join(',');
+  if (key !== sentBpKey) {
+    const was = new Set(sentBpKey ? sentBpKey.split(',').map(Number) : []);
+    sentBpKey = key;
+    try { ensureSession().setBreakpoints(lines); } catch { /* sem host */ }
+    const added = lines.filter((l) => !was.has(l));
+    const removed = [...was].filter((l) => !lines.includes(l));
+    if (added.length === 1 && !removed.length) $('announce').textContent = tr('bpAdded', { line: added[0] });
+    else if (removed.length === 1 && !added.length) $('announce').textContent = tr('bpRemoved', { line: removed[0] });
+  }
+  renderBreakpointList();
+}
 
 // Formato: equivale a format("..."); o comando aparece no console.
 formatSel.addEventListener('change', () => {
@@ -790,11 +1031,12 @@ function markChanged(name) {
 for (const t of tabs) {
   t.addEventListener('click', () => { showPanel(t.dataset.target); t.removeAttribute('aria-label'); });
   t.addEventListener('keydown', (e) => {
-    const i = tabs.indexOf(t);
+    const vis = tabs.filter((x) => !x.hidden);
+    const i = vis.indexOf(t);
     let j = -1;
-    if (e.key === 'ArrowRight') j = (i + 1) % tabs.length;
-    else if (e.key === 'ArrowLeft') j = (i + tabs.length - 1) % tabs.length;
-    if (j >= 0) { e.preventDefault(); tabs[j].focus(); tabs[j].click(); }
+    if (e.key === 'ArrowRight') j = (i + 1) % vis.length;
+    else if (e.key === 'ArrowLeft') j = (i + vis.length - 1) % vis.length;
+    if (j >= 0) { e.preventDefault(); vis[j].focus(); vis[j].click(); }
   });
 }
 
@@ -822,6 +1064,7 @@ async function mountEditor(doc) {
       on: {
         onCursor: () => updateCursor(),
         onRun: () => startRun('script'),
+        onBreakpoints,
         onEscape: () => { if (palette.hidden) return false; closePalette(true); return true; }, // Esc fecha antes a paleta de letras
         onExit: () => $('greek-editor').focus(), // Esc sai do editor (não prende o foco do teclado)
         onAnnounce: (text) => { $('announce').textContent = text; },
@@ -833,6 +1076,8 @@ async function mountEditor(doc) {
       },
     });
     cmHost.hidden = false;
+    $('bp-toggle').disabled = false;
+    $('bp-clear').disabled = false;
     $('help-cursor').hidden = false;
     return;
   } catch (err) {

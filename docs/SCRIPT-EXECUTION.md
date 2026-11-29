@@ -121,9 +121,9 @@ Leitura dos números: o ganho é grande onde o código é escalar ou indexa com 
 - **Tamanho fixo, limites:** `A(:)`, `A(:,j)`, índices vetoriais, `A(end)` e escritas com valor ou índice não `num` ficam no caminho genérico (a variável deixa de ser içada no laço); não há prova de que `for i = 1:size(A,1)` está dentro dos limites (a verificação de limites continua em cada acesso, barata); variável usada no intervalo de um `for` interno (`for j = 1:numel(A)`) não é içada no laço externo. Linhas e colunas do crescimento (`A(:,end+1) = c`) não têm caminho próprio.
 - **Outras otimizações da seção 6.3** não implementadas: constantes calculadas na tradução, reaproveitamento de memória em `y = A*x`, funções anônimas especializadas (`ode45`), fusão de laços, `mod`/`rem` nativos, SIMD/WebAssembly.
 
-## Depuração (fase 8, núcleo)
+## Depuração (fase 8)
 
-**Estado: núcleo pronto, sem interface.** Condutor, Worker, host e tradutor implementam breakpoints, passos, pilha de chamadas, variáveis locais e Run Section/Selection, cobertos por `tests/script-debug.test.mjs`. A UI (margem do editor, painel de pilha, botões) virá num pacote posterior sobre o editor CodeMirror.
+**Estado: núcleo e interface prontos** (a UI está descrita em "Interface da depuração", abaixo). Condutor, Worker, host e tradutor implementam breakpoints, passos, pilha de chamadas, variáveis locais e Run Section/Selection, cobertos por `tests/script-debug.test.mjs`. A interface da página experimental está em "Interface da depuração", abaixo.
 
 ### Estados e regras
 
@@ -152,13 +152,39 @@ Página -> Worker (o host tem os métodos correspondentes):
 
 `run` com `kind: 'section'` leva `line` (qualquer linha da seção) ou `index`; com `kind: 'selection'` leva `from` e `to` (deslocamentos UTF-16 do texto selecionado, `to` exclusivo). Host: `stepInto()`, `stepOver()`, `stepOut()`, `cont()`, `pause()`, `selectFrame(i)`, `setBreakpoints(lines)`, `runSection(source, {line|index})`, `runSelection(source, {from, to})`.
 
-Worker -> página: `paused {line, reason: 'breakpoint' | 'step' | 'pause', frames: [{index, name, kind, line}], selected: 0, vars}` (a saída e o workspace pendentes são enviados antes), `frame {selected, line, vars}`, `breakpoints {...}` e, a cada retomada, nada além das mensagens de execução (`out`, `ws`, `line`...). Erros de Run Section/Selection sem trecho: `noSection`, `emptySelection`, `badSelection` (mensagens em pt-BR em `support.js`; **faltam as traduções en/es na UI**).
+Worker -> página: `paused {line, reason: 'breakpoint' | 'step' | 'pause', frames: [{index, name, kind, line}], selected: 0, vars}` (a saída e o workspace pendentes são enviados antes), `frame {selected, line, vars}`, `breakpoints {...}` e, a cada retomada, nada além das mensagens de execução (`out`, `ws`, `line`...). Erros de Run Section/Selection sem trecho: `noSection`, `emptySelection`, `badSelection` (mensagens em pt-BR em `support.js`; a página as traduz para pt-BR, en e es pelas chaves `err_noSection`, `err_emptySelection` e `err_badSelection` de `locales.json`).
 
 ### Run Section e Run Selection
 
 `exec/debug.js` (`sectionRanges`, `prepareRun`, `resolveBreakpoints`; sem DOM). **Seções:** uma linha cujo texto, sem espaços nas pontas, começa com `%%` (o lexer já a reconhece como token `section`; o resto da linha é o título, e o parser a devolve como nó `Section` e em `translate().sections`) abre uma seção que vai até a linha antes do próximo `%%`; o trecho antes do primeiro `%%` é a seção 0. Só valem os `%%` do nível do script (não dentro de `for`/`if`/funções); se o arquivo tem erro de sintaxe, valem os do lexer.
 
 Em vez de recortar o texto, o trecho é **mascarado**: tudo fora dele vira espaço, mantendo as quebras de linha, de modo que o texto tem o mesmo tamanho, linhas e colunas do original e os erros de sintaxe e de execução já saem com a linha do arquivo original. As funções locais do arquivo continuam disponíveis (a seção sempre as leva; na seleção, as que ficam inteiras fora ou dentro dela). Se o arquivo inteiro tem erro de sintaxe, as funções não são levadas. Os trechos executam no workspace atual da sessão de depuração, com breakpoints, passos e pilha como no Run.
+
+### Interface da depuração (página experimental)
+
+`experiments/script-studio/` liga o protocolo acima à tela; o código está em `app.js` (barra, painel, mensagens), `editor.js` (margem e seções) e `editor-core.js` (`mapBreakpointPositions`, `sectionRanges`, sem DOM).
+
+- **Barra principal:** Run, Fast Run, Run Section, Run Selection | Pausar, Continuar, Passo sobre, Passo dentro, Passo fora | Stop. Habilitação por estado: **ocioso** (Run, Fast Run, Run Section e Run Selection; o resto desabilitado), **executando** em depuração (Pausar e Stop), **executando** em Fast Run (só Stop; Pausar e passos não existem no modo rápido), **pausado** (Continuar, os três passos e Stop). A linha de comando fica desabilitada enquanto houver execução, pausada ou não. Com a execução pausada o aviso de "executando há 10 s" é suprimido.
+- **Atalhos:** seguem o MATLAB, com uma exceção para não quebrar quem já usa a página.
+
+  | Ação | Atalho | Observação |
+  | --- | --- | --- |
+  | Run | Ctrl+Enter, F5 | Ctrl+Enter sempre foi Run aqui (no MATLAB é Run Section); mantido |
+  | Continue | F5 (pausado) | no MATLAB F5 também continua |
+  | Stop | Shift+F5 | só com execução em curso |
+  | Step Over / Into / Out | F10 / F11 / Shift+F11 | só pausado; fora da pausa o navegador mantém F11 (tela cheia) |
+  | Run Selection | F9 | como no MATLAB (avaliar seleção) |
+  | Alternar breakpoint | F12 ou clique na margem | como no MATLAB; F9 não serve porque é o Run Selection. Nos navegadores F12 também abre as ferramentas de desenvolvedor: a página consome o evento, mas isso pode variar |
+  | Run Section | Ctrl+Shift+Enter | Ctrl+Enter ficou com Run; o botão e a dica mostram o atalho |
+
+  Todos têm botão equivalente (inclusive o "Breakpoint", "Limpar breakpoints" e "Depuração" da barra do editor), então nada depende de tecla de função (teclados de celular, F12 reservada).
+- **Breakpoints:** margem própria do CodeMirror antes dos números de linha. Clique (ou F12, ou o botão) alterna; os marcadores seguem as edições do texto (inserir linhas acima os desloca, apagar a linha os remove, Enter no início da linha leva o breakpoint com o texto) e o conjunto de linhas vai ao host (`setBreakpoints`) a cada mudança, inclusive durante a pausa. A resposta `breakpoints {resolved}` troca o marcador: ponto cheio (vale onde está), ponto tracejado na linha pedida e ponto com halo na linha efetiva (`movido`/`resolvido`: a linha pedida não tem instrução) e ponto apagado e riscado (sem efeito, depois da última instrução). Cada marcador tem `role="img"` e `aria-label` traduzido; como a margem do CodeMirror é `aria-hidden`, o painel Depuração repete a lista de breakpoints como botões (ir à linha, remover).
+- **Linha atual:** a do quadro selecionado, com fundo da linha, marca na margem e seta (`▶`), e rolagem até ela. Quadros chamadores (selecionados na pilha) usam outro estilo (contorno tracejado, seta esmaecida).
+- **Seções:** linhas `%%` (as do núcleo, `sectionRanges`, recalculadas 150 ms depois de parar de digitar) ganham divisória e negrito; a seção do cursor tem fundo sutil (só quando há mais de uma). Run Section envia a linha do cursor.
+- **Painel Depuração** (coluna direita, abaixo do Workspace; com o painel Figuras visível, empilhado depois do Workspace; no celular é a aba Depuração): pilha de chamadas (botões; o quadro selecionado tem `aria-current` e destaque; clicar envia `selectFrame`), variáveis do quadro (a mesma tabela do Workspace, `fillVarRows`) e breakpoints. Abre sozinho ao parar e fecha ao terminar, a menos que tenha sido aberto pelo botão "Depuração".
+- **Erro:** `error.stack` com mais de um quadro vira linhas clicáveis no console ("g · linha 4"), que levam o cursor à linha.
+- **Limites:** com o `<textarea>` de reserva não há margem de breakpoints (Pausar, passos, Run Section e Run Selection funcionam). Funções chamadas por `ode45`, `fzero` etc. não são depuráveis (ver acima).
+- **Verificação:** `tests/script-studio-ui.test.mjs` (traduções, mapeamento dos breakpoints, seções, atalhos no código) e `node scripts/check-script-studio-browser.mjs --only-debug` (Chrome: clique real na margem, pausa, pilha, variáveis, passos, Continue, breakpoint durante a pausa, Pausar/Stop, edição, marcadores resolvido/sem efeito, F12, seções, Run Section/Selection, pilha do erro, CSP). Não testado com leitor de tela, Firefox, Safari nem toque.
 
 ## Ajuda (help.html e comando help)
 
@@ -172,8 +198,8 @@ A página `experiments/script-studio/` (fora do catálogo, do service worker e d
 | `editor-language.js`, `editor-core.js`, `greek.js`, `editor-phrases.js` | Sem DOM: linguagem (modo `octave` do legacy-modes + wrapper com as listas do lexer), autocompletar e diagnósticos, letras gregas, frases traduzidas |
 
 - **O que o editor usa da execução:** `parse` (lint: erros de sintaxe com linha e coluna, 500 ms depois de parar de digitar), `lookup`/`names` do registro e `HELP_FORMS` (autocompletar e ajuda sob o cursor, via `help-core.js`), o workspace publicado pelo Worker (variáveis oferecidas), e as mensagens `line` e `error` (linha em execução e linha do erro como decorações de linha e na margem). Erros de nome, tipo ou execução não aparecem no lint; só ao executar.
-- **Atalhos:** Ctrl+Enter e F5 executam (Run); Fast Run e Stop só pelos botões. Tab insere 4 espaços (recua as linhas selecionadas), Shift+Tab desfaz o recuo, Ctrl+Z / Ctrl+Y desfazem e refazem, Ctrl+F busca, Ctrl+D e Ctrl+clique fazem seleção múltipla, Ctrl+Espaço abre as sugestões, **F1** (ou Ctrl+Shift+clique, ou o botão "Ajuda (F1)") mostra a ajuda da função sob o cursor e F1 de novo abre `help.html#nome`. `\nome` + Tab insere a letra grega (Enter nunca aceita esta sugestão). **Esc** fecha o que estiver aberto e, não havendo nada, tira o foco do editor.
-- **Não feito:** o formatador de indentação da fase 1 não é chamado pela página; gráficos, abas de arquivos, painel Problemas, avisos da análise de tipos, breakpoints e persistência do script entre visitas. Offline: a página ainda não está no manifesto; ao entrar, listar `assets/vendor/codemirror` em `offlineDependencies`.
+- **Atalhos:** Ctrl+Enter e F5 executam (Run); os da depuração estão em "Interface da depuração". Tab insere 4 espaços (recua as linhas selecionadas), Shift+Tab desfaz o recuo, Ctrl+Z / Ctrl+Y desfazem e refazem, Ctrl+F busca, Ctrl+D e Ctrl+clique fazem seleção múltipla, Ctrl+Espaço abre as sugestões, **F1** (ou Ctrl+Shift+clique, ou o botão "Ajuda (F1)") mostra a ajuda da função sob o cursor e F1 de novo abre `help.html#nome`. `\nome` + Tab insere a letra grega (Enter nunca aceita esta sugestão). **Esc** fecha o que estiver aberto e, não havendo nada, tira o foco do editor.
+- **Não feito:** o formatador de indentação da fase 1 não é chamado pela página; gráficos, abas de arquivos, painel Problemas, avisos da análise de tipos, persistência do script entre visitas (breakpoints e seções já existem; ver "Interface da depuração"). Offline: a página ainda não está no manifesto; ao entrar, listar `assets/vendor/codemirror` em `offlineDependencies`.
 - **Verificação:** `tests/script-studio-ui.test.mjs` (sem DOM: realce, indentação, autocompletar, lint, frases, CSP) e `node scripts/check-script-studio-browser.mjs` (Chrome sem interface; digita, executa, confere realce, autocompletar, lint, Esc, tema, CSP sem violações e a reserva). Não testado com leitor de tela, Firefox, Safari nem toque real.
 
 A ajuda é uma página à parte (`experiments/script-studio/help.html`), aberta pelo botão `?` da Command Window (nova aba) e pelo comando `help`. Ela não executa código do usuário e tem a mesma CSP por `<meta>` da página do Studio.

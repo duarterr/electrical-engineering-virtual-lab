@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { StringStream, StreamLanguage, EditorState, getIndentation, octave, indentUnit } from '../assets/vendor/codemirror/index.js';
 import { createStudioParser } from '../experiments/script-studio/editor-language.js';
-import { staticCompletions, wordAt, lintDiagnostics, KEYWORD_COMPLETIONS, DECL_COMPLETIONS } from '../experiments/script-studio/editor-core.js';
+import { staticCompletions, wordAt, lintDiagnostics, sectionRanges, sectionAtLine, mapBreakpointPositions, KEYWORD_COMPLETIONS, DECL_COMPLETIONS } from '../experiments/script-studio/editor-core.js';
 import { greekQuery, matchGreek } from '../experiments/script-studio/greek.js';
 import { CM_PHRASES } from '../experiments/script-studio/editor-phrases.js';
 import { lookup } from '../assets/js/script/runtime/registry.js';
@@ -236,7 +236,8 @@ test('editor.js: ShadowRoot (sem tocar na CSP), sem eval, reserva no app, atalho
   const app = await read('app.js');
   assert.match(app, /import\('\.\/editor\.js'\)/);
   assert.match(app, /console\.warn\('Script Studio: o CodeMirror não pôde ser carregado; usando o <textarea> de reserva\./);
-  assert.match(app, /document\.addEventListener\('keydown', \(e\) => \{ if \(e\.key === 'F5'\)/, 'F5 (Run) preservado');
+  assert.match(app, /case 'F5':[\s\S]*?startRun\('script'\)/, 'F5 (Run) preservado');
+  assert.match(app, /Mod-Enter|onRun: \(\) => startRun\('script'\)/, 'Ctrl+Enter (Run) preservado');
   assert.match(app, /startRun\('script'\)/);
 });
 
@@ -244,4 +245,67 @@ test('lexer: DECL_MODIFIER é o varsize do parser (declarações com varsize con
   const { parse } = await import('../assets/js/script/parser.js');
   assert.equal(parse('varsize real v = [1 2];').ok, true);
   assert.equal(parse('varsize x = 1;').ok, false);
+});
+
+// ---- Depuração: UI (fase 8) ---------------------------------------------------------------------------------
+test('depuração: traduções novas completas (botões, painel, marcadores, erros de seção/seleção) em pt-BR, en e es', async () => {
+  const loc = JSON.parse(await read('locales.json'));
+  const need = ['runSection', 'runSectionTip', 'runSelection', 'runSelectionTip', 'pause', 'pauseTip', 'continue', 'continueTip', 'stepOver', 'stepOverTip',
+    'stepInto', 'stepIntoTip', 'stepOut', 'stepOutTip', 'bpToggle', 'bpToggleTip', 'bpClear', 'bpClearTip', 'debugToggle', 'debugTitle', 'stackTitle', 'stackEmpty',
+    'dbgVarsTitle', 'bpTitle', 'bpEmpty', 'navDebug', 'stackScript', 'stackFunc', 'bpLine', 'bpRemove', 'bpNoneShort', 'bpMovedShort', 'bpAdded', 'bpRemoved',
+    'bpOk', 'bpMoved', 'bpNone', 'bpTarget', 'curTop', 'curCaller', 'announcePaused', 'reason_breakpoint', 'reason_step', 'reason_pause',
+    'err_noSection', 'err_emptySelection', 'err_badSelection'];
+  for (const l of LANGS) for (const k of need) assert.ok(loc[l][k], `${l}/${k}`);
+  // os textos traduzidos não ficam iguais ao pt-BR nos botões de passo (traduzidos de fato)
+  for (const k of ['pause', 'stepOver', 'err_emptySelection']) assert.notEqual(loc.en[k], loc['pt-BR'][k], k);
+  assert.notEqual(loc.es.err_noSection, loc['pt-BR'].err_noSection);
+});
+
+test('depuração: os códigos de erro de seção/seleção do núcleo têm tradução e as chaves de editor.js e app.js existem', async () => {
+  const loc = JSON.parse(await read('locales.json'));
+  const support = await readFile(new URL('../assets/js/script/translate/support.js', import.meta.url), 'utf8');
+  for (const code of ['noSection', 'emptySelection', 'badSelection']) {
+    assert.match(support, new RegExp(`${code}:`));
+    for (const l of LANGS) assert.ok(loc[l][`err_${code}`], `${l}/err_${code}`);
+  }
+  const js = (await read('app.js')) + (await read('editor.js'));
+  for (const m of js.matchAll(/\b(?:bpText|tr)\('(\w+)'/g)) assert.ok(m[1] in loc.en, `chave ausente: ${m[1]}`);
+});
+
+test('depuração: index.html tem os botões (rótulo e dica traduzidos), o painel e a aba, sem estilo inline', async () => {
+  const html = await read('index.html');
+  for (const id of ['run', 'fast-run', 'run-section', 'run-selection', 'pause', 'continue', 'step-over', 'step-into', 'step-out', 'stop', 'bp-toggle', 'bp-clear', 'debug-toggle', 'panel-debug', 'stack-list', 'dbg-vars-body', 'bp-list', 'tab-debug']) assert.match(html, new RegExp(`id="${id}"`), id);
+  for (const id of ['pause', 'continue', 'step-over', 'step-into', 'step-out']) assert.match(html, new RegExp(`id="${id}"[^>]*disabled`), `${id} começa desabilitado`);
+  for (const m of html.matchAll(/<button[^>]*id="(?:run-section|run-selection|pause|continue|step-over|step-into|step-out)"[^>]*>/g)) assert.match(m[0], /data-m-tip=/);
+});
+
+test('depuração: app.js envia breakpoints ao host em toda mudança e usa os atalhos documentados', async () => {
+  const app = await read('app.js');
+  assert.match(app, /setBreakpoints\(lines\)/);
+  for (const k of ["case 'F10'", "case 'F11'", "case 'F9'", "case 'F12'", "case 'F5'"]) assert.ok(app.includes(k), k);
+  assert.match(app, /mod && e\.shiftKey\) \{ runSection/);
+  for (const m of ['stepOver()', 'stepInto()', 'stepOut()', 'cont()', 'pause()', 'selectFrame(']) assert.ok(app.includes(m), m);
+});
+
+test('breakpoints: mapeados pelas edições (linha deslocada, linha apagada, Enter no início da linha, sem duplicar)', () => {
+  // inserir uma linha antes: o breakpoint da 2ª linha vai para a 3ª (início 'b = 2' passa de 4 para 7)
+  const t0 = 'a=1\nb=2\nc=3';
+  const t1 = 'x=0\na=1\nb=2\nc=3';
+  assert.deepEqual(mapBreakpointPositions([4], t0, t1, [[0, 0]], (p) => p + 4), [8]);
+  // apagar a linha inteira remove o breakpoint
+  assert.deepEqual(mapBreakpointPositions([4], t0, 'a=1\nc=3', [[4, 8]], (p) => (p <= 4 ? p : p - 4)), []);
+  // digitar no início da linha mantém a linha
+  assert.deepEqual(mapBreakpointPositions([4], t0, 'a=1\nxb=2\nc=3', [[4, 4]], (p) => p + 1), [4]);
+  // Enter no início da linha: o breakpoint acompanha o texto
+  assert.deepEqual(mapBreakpointPositions([4], t0, 'a=1\n\nb=2\nc=3', [[4, 4]], (p) => p + 1), [5]);
+  // duas posições na mesma linha viram uma só
+  assert.deepEqual(mapBreakpointPositions([0, 4], 'a\nb', 'ab', [[1, 2]], (p) => (p > 1 ? 1 : p)), [0]);
+});
+
+test('seções: o editor usa sectionRanges do núcleo (limites pelo marcador %%) e acha a seção do cursor', () => {
+  const src = 'a = 1;\n%% um\nb = 2;\nc = 3;\n%% dois\nd = 4;';
+  const r = sectionRanges(src);
+  assert.deepEqual(r.map((x) => [x.startLine, x.endLine, x.marker]), [[1, 1, false], [2, 4, true], [5, 6, true]]);
+  assert.equal(sectionAtLine(r, 3).title.trim(), 'um');
+  assert.equal(sectionAtLine(r, 6).index, 2);
 });

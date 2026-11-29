@@ -18,6 +18,15 @@
   <div class="s-bar s-main-bar" role="toolbar" data-m-aria="mainBar" aria-label="Barra principal">
     <button type="button" id="run" class="s-btn s-primary" data-m-tip="runTip"><span data-m="run">Run</span></button>
     <button type="button" id="fast-run" class="s-btn" data-m-tip="fastRunTip"><span data-m="fastRun">Fast Run</span></button>
+    <button type="button" id="run-section" class="s-btn" data-m-tip="runSectionTip"><span data-m="runSection">Run Section</span></button>
+    <button type="button" id="run-selection" class="s-btn" data-m-tip="runSelectionTip"><span data-m="runSelection">Run Selection</span></button>
+    <span class="s-sep" aria-hidden="true"></span>
+    <button type="button" id="pause" class="s-btn" disabled data-m-tip="pauseTip"><span data-m="pause">Pausar</span></button>
+    <button type="button" id="continue" class="s-btn" disabled data-m-tip="continueTip"><span data-m="continue">Continuar</span></button>
+    <button type="button" id="step-over" class="s-btn" disabled data-m-tip="stepOverTip"><span data-m="stepOver">Passo sobre</span></button>
+    <button type="button" id="step-into" class="s-btn" disabled data-m-tip="stepIntoTip"><span data-m="stepInto">Passo dentro</span></button>
+    <button type="button" id="step-out" class="s-btn" disabled data-m-tip="stepOutTip"><span data-m="stepOut">Passo fora</span></button>
+    <span class="s-sep" aria-hidden="true"></span>
     <button type="button" id="stop" class="s-btn s-stop" disabled data-m-tip="stopTip"><span data-m="stop">Stop</span></button>
   </div>
   <div class="s-prefs">
@@ -37,6 +46,9 @@
       <h2 data-m="editorTitle">Editor de script</h2>
       <div class="s-bar" role="toolbar" data-m-aria="editorBar" aria-label="Barra do editor">
         <button type="button" class="s-btn s-greek-btn" id="greek-editor" aria-haspopup="true" aria-expanded="false" aria-controls="greek-palette" data-greek-for="editor" data-m-aria="greekButton" data-m-tip="greekButtonTip" aria-label="Letras gregas">α</button>
+        <button type="button" class="s-btn" id="bp-toggle" disabled data-m-tip="bpToggleTip"><span data-m="bpToggle">Breakpoint</span></button>
+        <button type="button" class="s-btn" id="bp-clear" disabled data-m-tip="bpClearTip"><span data-m="bpClear">Limpar breakpoints</span></button>
+        <button type="button" class="s-btn" id="debug-toggle" aria-pressed="false" aria-controls="panel-debug" data-m-tip="debugToggleTip"><span data-m="debugToggle">Depuração</span></button>
         <button type="button" class="s-btn" id="help-cursor" hidden data-m-tip="helpCursorTip"><span data-m="helpCursorBtn">Ajuda (F1)</span></button>
       </div>
       <span class="s-hint" id="tab-hint" data-m="tabHint"></span>
@@ -79,12 +91,30 @@
       <p class="s-empty" id="ws-empty" data-m="wsEmpty">Nenhuma variável publicada ainda.</p>
     </div>
   </section>
+<section class="s-panel s-debug-panel" id="panel-debug" role="tabpanel" aria-labelledby="tab-debug" hidden>
+    <div class="s-panel-head"><h2 data-m="debugTitle">Depuração</h2><button type="button" class="s-btn s-close" id="debug-close" data-m-aria="debugClose" aria-label="Fechar"><span aria-hidden="true">×</span></button></div>
+    <div class="s-debug-body" tabindex="0" role="region" data-m-aria="debugRegion" aria-label="Depuração">
+      <h3 data-m="stackTitle">Pilha de chamadas</h3>
+      <ol class="s-stack" id="stack-list" data-m-aria="stackLabel" aria-label="Pilha de chamadas"></ol>
+      <p class="s-empty" id="stack-empty" data-m="stackEmpty">A pilha aparece quando a execução para.</p>
+      <h3 data-m="dbgVarsTitle">Variáveis do quadro</h3>
+      <table class="s-ws" id="dbg-vars-table" hidden>
+        <thead><tr><th scope="col" data-m="wsName">Nome</th><th scope="col" data-m="wsValue">Valor</th><th scope="col" data-m="wsSize">Tamanho</th><th scope="col" data-m="wsClass">Classe</th></tr></thead>
+        <tbody id="dbg-vars-body"></tbody>
+      </table>
+      <p class="s-empty" id="dbg-vars-empty" data-m="dbgVarsEmpty">Sem variáveis neste quadro.</p>
+      <h3 data-m="bpTitle">Breakpoints</h3>
+      <ul class="s-bps" id="bp-list" data-m-aria="bpListLabel" aria-label="Breakpoints"></ul>
+      <p class="s-empty" id="bp-empty" data-m="bpEmpty">Nenhum breakpoint. Clique na margem do editor ou use F12.</p>
+    </div>
+  </section>
 </main>
 
 <nav class="s-nav" role="tablist" data-m-aria="navLabel" aria-label="Painéis">
   <button type="button" role="tab" id="tab-editor" class="s-tab" data-target="editor" aria-selected="true" aria-controls="panel-editor"><span data-m="navEditor">Editor</span><i class="s-dot" hidden></i></button>
   <button type="button" role="tab" id="tab-console" class="s-tab" data-target="console" aria-selected="false" aria-controls="panel-console" tabindex="-1"><span data-m="navConsole">Console</span><i class="s-dot" hidden></i></button>
   <button type="button" role="tab" id="tab-workspace" class="s-tab" data-target="workspace" aria-selected="false" aria-controls="panel-workspace" tabindex="-1"><span data-m="navWorkspace">Workspace</span><i class="s-dot" hidden></i></button>
+  <button type="button" role="tab" id="tab-debug" class="s-tab" data-target="debug" aria-selected="false" aria-controls="panel-debug" tabindex="-1" hidden><span data-m="navDebug">Depuração</span><i class="s-dot" hidden></i></button>
 </nav>
 
 <div class="s-palette" id="greek-palette" role="dialog" data-m-aria="greekPalette" aria-label="Letras gregas" hidden>

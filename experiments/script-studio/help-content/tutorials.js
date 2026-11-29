@@ -11,7 +11,7 @@ export const TUTORIALS = {
       id: 'tut-start',
       title: 'Primeiros passos',
       blocks: [
-        { k: 'p', t: 'Escreva o script no editor e use **Run** (ou Ctrl+Enter) para executar. Uma atribuição sem `;` mostra o valor no console e publica a variável no painel Workspace; com `;` o valor é calculado em silêncio. A linha `>>` da Command Window executa um comando de cada vez na mesma sessão.' },
+        { k: 'p', t: 'Escreva o script no editor e use **Run** (Ctrl+Enter ou F5) para executar. **Run Section** (Ctrl+Shift+Enter) executa só a seção do cursor e **Run Selection** (F9) só o texto selecionado; a depuração (breakpoints, passos) está em *Depuração e seções*. Uma atribuição sem `;` mostra o valor no console e publica a variável no painel Workspace; com `;` o valor é calculado em silêncio. A linha `>>` da Command Window executa um comando de cada vez na mesma sessão.' },
         { k: 'code', id: 'tut-start-1', mode: 'debug', code: 'tensao = 12\ncorrente = tensao / 4;\npotencia = tensao * corrente\ndisp(corrente)' },
         { k: 'p', t: 'Uma expressão sem atribuição guarda o resultado em `ans`. O formato de exibição muda com `format("long")` ou com a lista Formato da Command Window.' },
         { k: 'code', id: 'tut-start-2', mode: 'debug', code: "2 + 3\nans * 10\nformat(\"long\")\npi\nformat()\npi" },
@@ -55,6 +55,17 @@ export const TUTORIALS = {
         { k: 'p', t: 'Funções do usuário ficam no fim do script, depois de todo o código, com `end`. Há `nargin` e `nargout`, vários retornos e escopo próprio (sem `global`). Funções anônimas capturam as variáveis por valor, no momento da criação; `@nome` cria um handle.' },
         { k: 'code', id: 'tut-functions-1', mode: 'debug', code: "area = disco(2)\n[s, p] = somaprod(3, 4)\nf = @(x) x.^2 + 1;\nf(3)\ng = @sin;\ng(pi/2)\na = 2;\nh = @(x) a*x;\na = 10;\nh(3)\n\nfunction r = disco(raio)\n  r = pi * raio^2;\nend\n\nfunction [s, p] = somaprod(a, b)\n  s = a + b;\n  if nargout > 1\n    p = a * b;\n  end\nend" },
         { k: 'p', t: 'Funções que recebem outra função (`ode45`, `fzero`, `integral`, `fminsearch`, `fminbnd`) aceitam handles e funções anônimas.' },
+      ],
+    },
+    {
+      id: 'tut-debug',
+      title: 'Depuração e seções',
+      blocks: [
+        { k: 'p', t: 'Clique na margem esquerda do editor (ou use **F12** na linha do cursor) para pôr um *breakpoint*. Com **Run**, a execução para antes da linha marcada e abre o painel Depuração: a **pilha de chamadas** (clique num quadro para ver as variáveis e a linha da chamada) e as **variáveis do quadro**. Um breakpoint numa linha sem instrução vale na próxima linha executável, e depois da última instrução fica sem efeito (marcador apagado). Os breakpoints acompanham as edições e podem ser acrescentados durante a pausa. O **Fast Run** ignora breakpoints.' },
+        { k: 'p', t: 'Com a execução parada: **F5** continua, **F10** (Step Over) executa a próxima instrução sem entrar nas funções, **F11** (Step Into) entra na função chamada e **Shift+F11** (Step Out) sai dela; **Pausar** interrompe uma execução em andamento e **Stop** (Shift+F5) a encerra. Cada instrução é um passo: `a = 1; b = 2` na mesma linha tem dois.' },
+        { k: 'p', t: 'Uma linha que começa com `%%` abre uma **seção** (o título vem depois). O editor traça uma divisória e destaca de leve a seção do cursor. **Run Section** executa só ela, no workspace atual, com as funções do arquivo disponíveis; **Run Selection** faz o mesmo com o texto selecionado. Experimente pôr um breakpoint na linha `fprintf` da segunda seção, executar com Run e depois rodar só a primeira seção.' },
+        { k: 'code', id: 'tut-debug-1', code: "%% Constante de tempo\nR = 1e3; C = 1e-6;\ntau = R*C;\nfprintf('tau = %g s\\n', tau);\n\n%% Tensão após 3 constantes de tempo\nv = carga(5, 3*tau, tau);\nfprintf('v = %.3f V\\n', v);\n\nfunction y = carga(V0, t, tau)\n  y = V0*(1 - exp(-t/tau));\nend" },
+        { k: 'p', t: 'Quando um erro acontece dentro de funções, o console mostra a **pilha**: cada quadro é um link que leva à linha correspondente. No celular a depuração fica na aba Depuração, que aparece ao parar.' },
       ],
     },
     {
