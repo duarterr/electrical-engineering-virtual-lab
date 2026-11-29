@@ -5,6 +5,7 @@ import { parse } from '../../assets/js/script/parser.js';
 import { names as functionNames, lookup } from '../../assets/js/script/runtime/registry.js';
 import { helpEntry, helpUrl } from './help-core.js';
 import { sectionRanges, sectionAtLine } from '../../assets/js/script/exec/debug.js';
+import { formatIndentation } from '../../assets/js/script/format.js';
 
 export { helpEntry, helpUrl, sectionRanges, sectionAtLine };
 
@@ -93,4 +94,35 @@ export function mapBreakpointPositions(positions, oldText, newText, changes, map
     out.push(nl.from);
   }
   return out.sort((a, b) => a - b);
+}
+
+/**
+ * Formatador de indentação (fase 1) como mudanças do editor: só troca espaços no começo das linhas, nunca o resto do texto.
+ * `fromLine`/`toLine` (1-based, inclusivos) limitam as linhas alteradas à seleção; o alvo de cada bloco continua sendo
+ * calculado com o arquivo inteiro. Script com erro de sintaxe não é reformatado ({ok:false, errors}).
+ * Devolve {ok, changes: [{from, to, insert}], changedLines}; posições em UTF-16, no texto com quebras \n.
+ */
+export function formatChanges(text, { fromLine = 1, toLine = Infinity } = {}, options = {}) {
+  const r = formatIndentation(text, options);
+  if (!r.ok) return { ok: false, errors: r.errors, changes: [], changedLines: 0 };
+  const starts = [0];
+  for (let i = 0; i < text.length; i++) if (text[i] === '\n') starts.push(i + 1);
+  const changes = [];
+  for (const e of r.edits) {
+    if (e.line < fromLine || e.line > toLine) continue;
+    const from = starts[e.line - 1];
+    if (from === undefined) continue;
+    const to = from + e.oldIndent.length;
+    if (text.slice(from, to) !== e.oldIndent) continue; // defesa: só mexe onde o texto confere
+    changes.push({ from, to, insert: e.newIndent });
+  }
+  return { ok: true, changes, changedLines: changes.length };
+}
+
+/** Aplica `changes` (de formatChanges) a um texto; usado nos testes e como referência do que o editor faz. */
+export function applyChanges(text, changes) {
+  let out = '';
+  let at = 0;
+  for (const c of [...changes].sort((a, b) => a.from - b.from)) { out += text.slice(at, c.from) + c.insert; at = c.to; }
+  return out + text.slice(at);
 }

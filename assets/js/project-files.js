@@ -11,14 +11,15 @@ export function decodeProject(text, application, validate) {
  return project.data;
 }
 /** Save is initiated by a user gesture. Without the API, the browser downloads a JSON file. */
-export async function saveProject(text, filename, previousHandle=null) {
+export async function saveProject(text, filename, previousHandle=null, options={}) {
+ const types=options.types??[{description:'JSON',accept:{'application/json':['.json']}}],mime=options.mime??'application/json;charset=utf-8';
  if(typeof window.showSaveFilePicker==='function'){
-  const handle=previousHandle??await window.showSaveFilePicker({suggestedName:filename,types:[{description:'JSON',accept:{'application/json':['.json']}}]});
+  const handle=previousHandle??await window.showSaveFilePicker({suggestedName:filename,types});
   const stream=await handle.createWritable();
   try{await stream.write(text);await stream.close();}catch(error){await stream.abort().catch(()=>{});throw error;}
   return handle;
  }
- const url=URL.createObjectURL(new Blob([text],{type:'application/json;charset=utf-8'})),link=document.createElement('a');
+ const url=URL.createObjectURL(new Blob([text],{type:mime})),link=document.createElement('a');
  try{link.href=url;link.download=filename;link.click();}finally{setTimeout(()=>URL.revokeObjectURL(url),1500);}
  return null;
 }
