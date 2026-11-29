@@ -223,9 +223,11 @@ class BpMarker extends GutterMarker {
   toDOM() {
     const wrap = document.createElement('span');
     wrap.className = 'cm-bp-wrap';
-    wrap.setAttribute('role', 'img');
-    wrap.setAttribute('aria-label', this.label);
-    wrap.title = this.label;
+    if (this.label) {
+      wrap.setAttribute('role', 'img');
+      wrap.setAttribute('aria-label', this.label);
+      wrap.title = this.label;
+    }
     if (this.kind) {
       const dot = document.createElement('span');
       dot.className = `cm-bp cm-bp-dot${this.kind === 'moved' ? ' cm-bp-moved' : this.kind === 'none' ? ' cm-bp-none' : this.kind === 'target' ? ' cm-bp-target' : ''}`;
@@ -563,7 +565,7 @@ export function createEditor(o) {
       gutter({
         class: 'cm-bp-gutter',
         markers: (v) => bpGutterMarkers(v.state),
-        initialSpacer: () => new BpMarker('ok', 'top', ''),
+        initialSpacer: () => new BpMarker(null, 'top', ''),
         domEventHandlers: {
           mousedown(v, block, event) {
             if (event.button !== 0) return false;
