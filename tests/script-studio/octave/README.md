@@ -69,3 +69,19 @@ Outras divergências conhecidas do Octave, em que o Script Studio segue o MATLAB
 - `A\b` retangular ou de posto deficiente: solução básica (MATLAB); o Octave dá a de norma mínima.
 - `sum([], 1)`, `prod([], 1)`, `mean([], 1)`: 1×0 (MATLAB); o Octave dá 1×1.
 - Remoção linear numa matriz (`A([1 2]) = []`): vetor linha (MATLAB); o Octave dá coluna.
+
+## Referências da estatística (tier `STAT`)
+
+Os casos `stat-*` (quantile, prctile, iqr, range, bounds, skewness, kurtosis, mad, zscore, cummax, cummin, movmean, cov, corrcoef,
+hist, erf*, normpdf/normcdf/norminv, gamma*, beta*, factorial, nchoosek, randperm) estão em `cases.mjs` com `tier: 'STAT'`. Dos 56,
+**52 têm referência do GNU Octave 10.2.0** (com os pacotes statistics e control), geradas pelo autor com `--only-missing`. Ficam `todo`, com motivo:
+
+- `stat-histcounts-nbins`, `stat-histcounts-edges`, `stat-histcounts-edges-out`: `histcounts` não existe no Octave 10.2 (nem no statistics). A conferência é por `numpy.histogram` (`tests/fixtures/script-stats-python.json`) e testes analíticos.
+- `stat-norminv-broadcast`: o `norminv` do Octave exige p, mu e sigma de mesmo tamanho ou escalares ("must be of common size or scalars"); o Script Studio faz broadcasting (extensão, não conferida contra o MATLAB). Uma forma de tamanhos iguais precisa de referência nova.
+
+(Os 4 acima mais `p2-rlocus-roots-k5` são os únicos `todo` de funções; os demais `todo` do `npm test` são lacunas do validador.) Divergências encontradas na comparação e decididas:
+
+- `quantile`/`prctile` com x coluna e p linha: o Octave 10.2 devolve 1×N; o MATLAB e o Script Studio devolvem N×1 (numel(p) no lugar da dimensão operada). Os valores coincidem (método 5); o caso `stat-quantile-even-n` transpõe o resultado só para comparar valores, e a forma N×1 fica nos testes do runtime.
+- `erfinv` e `erfcinv`: o Octave é menos preciso (relativo ~6e-13 em `erfinv(0.999999)` e ~6e-10 em `erfcinv(1e-10)`); o Script Studio coincide com SciPy a 1 ulp. Por isso `tol` é 1e-11 e 1e-9 nesses dois casos.
+- Os demais casos passaram com as tolerâncias originais (inclusive `iqr`, `range`, polos de `gamma` e `normpdf`/`normcdf`/`norminv` com pkg statistics).
+- `randperm`: os casos checam propriedades, não valores; a sequência difere da do MATLAB/Octave.

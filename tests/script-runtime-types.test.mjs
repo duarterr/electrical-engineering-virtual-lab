@@ -564,6 +564,25 @@ const FUNCTION_SPECS = {
   // do the same): the shape follows the VALUE of dim, so that form is shapeFree; trapz(x, y) with a non-scalar y is checked in full.
   trapz: { variants: [{ args: [ANY] }, { args: [ANY, arg(['rr', 'rc', 'rm', 'e00', 'e10', 'cr', 'cc', 'cm', 'ce', 'lr', 'lm', 'ch', 'ch0'])] }, { args: [ANY, DIM], shapeFree: true }, { args: [ANY, ANY, DIM], shapeFree: true }] },
   cumtrapz: { variants: [{ args: [ANY] }, { args: [ANY, ANY] }, { args: [ANY, ANY, DIM], shapeFree: true }] },
+  // Statistics package (fn-stats.js, fn-special.js): reductions along `dim` (shape follows the VALUE of dim, like sum(A, dim)); the
+  // flag/opt arguments take [] as the placeholder. quantile/prctile: numel(p) positions along dim; histcounts/hist: the number
+  // of bins; nchoosek(v, k): C(n, k) rows (or a scalar for scalar v), 0 x k when k > numel(v).
+  quantile: { variants: [{ args: [ANY, ANY], shapeFree: true }, { args: [ANY, ANY, DIM], shapeFree: true }] },
+  prctile: { variants: [{ args: [ANY, ANY], shapeFree: true }, { args: [ANY, ANY, DIM], shapeFree: true }] },
+  iqr: { variants: [{ args: [ANY] }, { args: [ANY, DIM], shapeFree: true }] },
+  range: { variants: [{ args: [ANY] }, { args: [ANY, DIM], shapeFree: true }] },
+  bounds: { variants: [{ args: [ANY], nargouts: [1, 2] }, { args: [ANY, DIM], shapeFree: true, nargouts: [1, 2] }] },
+  skewness: { variants: [{ args: [ANY] }, { args: [ANY, ANY] }, { args: [ANY, ANY, DIM], shapeFree: true }] },
+  kurtosis: { variants: [{ args: [ANY] }, { args: [ANY, ANY] }, { args: [ANY, ANY, DIM], shapeFree: true }] },
+  mad: { variants: [{ args: [ANY] }, { args: [ANY, ANY] }, { args: [ANY, ANY, DIM], shapeFree: true }] },
+  zscore: { variants: [{ args: [ANY], nargouts: [1, 2, 3] }, { args: [ANY, ANY], nargouts: [1, 2, 3] }, { args: [ANY, ANY, DIM], shapeFree: true, nargouts: [1, 2, 3] }] },
+  cummax: { variants: [{ args: [ANY], nargouts: [1, 2] }, { args: [ANY, DIM], nargouts: [1, 2] }] },
+  cummin: { variants: [{ args: [ANY], nargouts: [1, 2] }, { args: [ANY, DIM], nargouts: [1, 2] }] },
+  movmean: { variants: [{ args: [ANY, ANY] }, { args: [ANY, ANY, DIM] }] },
+  histcounts: { variants: [{ args: [ANY], nargouts: [1, 2], shapeFree: true }, { args: [ANY, ANY], nargouts: [1, 2], shapeFree: true }] },
+  hist: { variants: [{ args: [ANY], nargouts: [1, 2], shapeFree: true }, { args: [ANY, ANY], nargouts: [1, 2], shapeFree: true }] },
+  nchoosek: { variants: [{ args: [ANY, ANY], shapeFree: true }] },
+  randperm: { variants: [{ args: [DIM], shapeFree: true }, { args: [DIM, DIM], shapeFree: true }] },
   // Need function handles or io: not exercised.
   feval: { skip: 'needs a function handle' },
   arrayfun: { skip: 'needs a function handle' },
@@ -622,7 +641,7 @@ const FUNCTION_SPECS = {
 };
 
 /** Not 'pure' (they advance the generator state) but their result TYPE must still follow the argument types. */
-const RANDOM_FNS = new Set(['rand', 'randn', 'randi']);
+const RANDOM_FNS = new Set(['rand', 'randn', 'randi', 'randperm']);
 
 function variantsFor(entry) {
   const spec = FUNCTION_SPECS[entry.name];

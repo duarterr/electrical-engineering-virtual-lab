@@ -16,6 +16,7 @@
 //     global, mesmo em `t = tic` (o MATLAB só zera o global quando tic não tem saída). toc devolve os
 //     segundos decorridos como double; a mensagem "Elapsed time is X seconds." de toc sem saída precisa ser
 //     impressa pelo executor (ver io.js writeOutput). toc sem tic anterior é erro `ticNotCalled`.
+//  3b. randperm(n[, k]) usa o mesmo gerador (reprodutível por rng); a permutação para uma dada semente NÃO coincide com a do MATLAB.
 //  4. Constantes e rand* aceitam só 2 dimensões (zeros-style, via parseDims); não há classes
 //     ('single', 'int32', ...). intmax aceita int8, int16, int32 (padrão), uint8, uint16 e uint32 e devolve
 //     double (não há tipos inteiros); int64/uint64 não são suportados. eps('single') não é suportado.
@@ -341,6 +342,45 @@ add({
     return randomFill('randi', args.slice(1), () => lo + Math.floor(gen.uniform() * span));
   },
   doc: 'Inteiros aleatórios uniformes: randi(imax, m, n) em 1..imax, randi([imin imax], m, n) em imin..imax.', example: 'randi([1 6], 1, 10)',
+});
+
+// randperm(n), randperm(n, k): permutação aleatória (ou k elementos sem reposição) de 1..n, como linha. Embaralhamento parcial de
+// Fisher–Yates com o MESMO gerador de rand/randi (reprodutível por rng). Até n = 4e6 usa um vetor de n posições; acima disso (k
+// pequeno, n enorme) guarda só as trocas feitas num Map. n deve ser um inteiro em [0, 2^32] (resolução do gerador uniforme).
+const PERM_DENSE_LIMIT = 4e6;
+function permArg(v, what, max) {
+  const x = toRealScalar(v, what);
+  if (!Number.isInteger(x) || x < 0 || x > max) return bad('randperm', `${what} deve ser um inteiro entre 0 e ${max}.`);
+  return x;
+}
+add({
+  name: 'randperm', minIn: 1, maxIn: 2, onComplex: 'error', pure: false,
+  fn: (args) => {
+    const n = permArg(args[0], 'n', 4294967296);
+    const k = args.length > 1 ? permArg(args[1], 'k', n) : n;
+    const out = makeMatrix(1, k); // confere o limite de tamanho antes de alocar o resto
+    if (n <= PERM_DENSE_LIMIT) {
+      const a = new Float64Array(n);
+      for (let i = 0; i < n; i++) a[i] = i + 1;
+      for (let i = 0; i < k; i++) {
+        const j = i + Math.floor(gen.uniform() * (n - i));
+        const t = a[i]; a[i] = a[j]; a[j] = t;
+        out.re[i] = a[i];
+      }
+    } else {
+      const moved = new Map();
+      const at = (i) => (moved.has(i) ? moved.get(i) : i + 1);
+      for (let i = 0; i < k; i++) {
+        const j = i + Math.floor(gen.uniform() * (n - i));
+        const vi = at(i), vj = at(j);
+        moved.set(j, vi);
+        moved.set(i, vj);
+        out.re[i] = vj;
+      }
+    }
+    return [canon(out)];
+  },
+  doc: 'Permutação aleatória de 1..n em linha: randperm(n), ou k valores sem repetição: randperm(n, k). Mesmo gerador de rand (rng a reproduz).', example: 'randperm(5)',
 });
 
 add({

@@ -15,7 +15,7 @@
 //    testes e na página de ajuda ("variáveis dos exemplos").
 
 /** Categorias, na ordem de exibição. Os títulos traduzidos estão em locales.json (helpCat_<id>). */
-export const CATEGORIES = ['construction', 'constants', 'elementary', 'reductions', 'logic', 'linalg',
+export const CATEGORIES = ['construction', 'constants', 'elementary', 'reductions', 'statistics', 'logic', 'linalg',
   'polynomials', 'signals', 'solvers', 'control', 'text', 'env'];
 
 /** Variáveis dos exemplos (script do Script Studio). Valem para todas as formas, no teste e na página. */
@@ -177,6 +177,10 @@ def('constants', 'randi', [
   ['A = randi([5 10], m, n)', 'matriz m×n de inteiros de 5 a 10'],
   ['A = randi(10, [m n])', 'as dimensões vêm de um vetor [m n]'],
 ]);
+def('constants', 'randperm', [
+  ['p = randperm(n)', 'permutação aleatória de 1..n, em linha (mesmo gerador de rand; rng a reproduz)'],
+  ['p = randperm(n, k)', 'k valores distintos sorteados de 1..n, sem repetição'],
+]);
 def('constants', 'rng', [
   ['rng(42)', 'reinicia o gerador com a semente 42 (sequência reproduzível)'],
   ["rng('default')", 'volta à semente padrão (0)'],
@@ -321,6 +325,109 @@ def('reductions', 'mode', [
   ['m = mode(x)', 'valor mais frequente (o menor em caso de empate)'],
   ['[m, f] = mode(x)', 'valor mais frequente e sua frequência'],
   ['m = mode(A, dim)', 'valor mais frequente ao longo da dimensão dim'],
+]);
+
+// ---- estatística e probabilidade ----------------------------------------------------------------
+// Convenções comuns: por coluna em matrizes (ao longo da primeira dimensão não singleton), `dim` escolhe a dimensão; quantile, prctile,
+// iqr, range, bounds, cummax e cummin ignoram NaN; skewness, kurtosis, mad, zscore, movmean, cov e corrcoef propagam NaN.
+def('statistics', 'quantile', [
+  ['q = quantile(x, 0.5)', 'quantil por coluna (método do MATLAB/Octave: interpolação linear entre os pontos médios das posições); NaN é ignorado'],
+  ['q = quantile(x, [0.25 0.5 0.75])', 'vários quantis de uma vez: o resultado tem uma posição por probabilidade'],
+  ['q = quantile(A, [0.1 0.9], dim)', 'quantis ao longo da dimensão dim'],
+]);
+def('statistics', 'prctile', [
+  ['q = prctile(x, 50)', 'percentil (p em 0 a 100) por coluna; NaN é ignorado'],
+  ['q = prctile(x, [25 50 75])', 'vários percentis de uma vez'],
+  ['q = prctile(A, [10 90], dim)', 'percentis ao longo da dimensão dim'],
+]);
+def('statistics', 'iqr', [
+  ['r = iqr(x)', 'intervalo interquartil (quantil 0,75 menos quantil 0,25) por coluna'],
+  ['r = iqr(A, dim)', 'ao longo da dimensão dim'],
+]);
+def('statistics', 'range', [
+  ['r = range(x)', 'máximo menos mínimo por coluna (NaN é ignorado)'],
+  ['r = range(A, dim)', 'ao longo da dimensão dim'],
+]);
+def('statistics', 'bounds', [
+  ['[s, l] = bounds(x)', 'menor e maior valor por coluna (NaN é ignorado)'],
+  ['[s, l] = bounds(A, dim)', 'menor e maior valor ao longo da dimensão dim'],
+]);
+def('statistics', 'skewness', [
+  ['g = skewness(x)', 'assimetria por coluna (momentos amostrais sem correção de viés); NaN se propaga; dado constante dá NaN'],
+  ['g = skewness(x, 0)', 'com correção de viés (exige mais de 2 amostras)'],
+  ['g = skewness(A, 1, dim)', 'assimetria ao longo da dimensão dim'],
+]);
+def('statistics', 'kurtosis', [
+  ['k = kurtosis(x)', 'curtose por coluna (a normal tem 3), sem correção de viés; NaN se propaga; dado constante dá NaN'],
+  ['k = kurtosis(x, 0)', 'com correção de viés (exige mais de 3 amostras)'],
+  ['k = kurtosis(A, 1, dim)', 'curtose ao longo da dimensão dim'],
+]);
+def('statistics', 'mad', [
+  ['d = mad(x)', 'desvio absoluto médio, mean(abs(x - mean(x))), por coluna'],
+  ['d = mad(x, 1)', 'desvio absoluto mediano, median(abs(x - median(x)))'],
+  ['d = mad(A, 0, dim)', 'ao longo da dimensão dim'],
+]);
+def('statistics', 'zscore', [
+  ['z = zscore(x)', '(x - média)/desvio por coluna (desvio com N-1); desvio nulo divide por 1'],
+  ['[z, mu, sigma] = zscore(x)', 'também a média e o desvio usados'],
+  ['z = zscore(A, 1, dim)', 'normaliza com N (flag 1) ao longo da dimensão dim'],
+]);
+def('statistics', 'cummax', [
+  ['c = cummax(x)', 'máximo acumulado por coluna (NaN é ignorado)'],
+  ['[c, i] = cummax(A, dim)', 'máximo acumulado ao longo da dimensão dim, com o índice onde o máximo foi atingido'],
+]);
+def('statistics', 'cummin', [
+  ['c = cummin(x)', 'mínimo acumulado por coluna (NaN é ignorado)'],
+  ['[c, i] = cummin(A, dim)', 'mínimo acumulado ao longo da dimensão dim, com o índice onde o mínimo foi atingido'],
+]);
+def('statistics', 'movmean', [
+  ['m = movmean(x, 3)', 'média móvel centrada de janela 3 (janelas pares: uma amostra a mais antes); nas pontas a janela é truncada'],
+  ['m = movmean(x, [2 0])', 'janela com 2 amostras antes e 0 depois (só o passado)'],
+  ['m = movmean(A, 2, dim)', 'ao longo da dimensão dim'],
+]);
+def('statistics', 'cov', [
+  ['c = cov(x)', 'variância de um vetor (N-1); para matriz, a matriz de covariância das colunas'],
+  ['c = cov(x, y)', 'matriz 2×2 de covariância de x(:) e y(:)'],
+  ['c = cov(x, 1)', 'normalização N (0 = N-1, 1 = N)'],
+  ['c = cov(x, y, 1)', 'x e y com normalização N'],
+]);
+def('statistics', 'corrcoef', [
+  ['r = corrcoef(x, y)', 'matriz 2×2 de correlação de Pearson entre x(:) e y(:)'],
+  ['r = corrcoef(A)', 'matriz de correlação das colunas'],
+]);
+def('statistics', 'histcounts', [
+  ['[n, e] = histcounts(x, 4)', 'contagens em 4 classes iguais entre o mínimo e o máximo; e são as bordas; NaN é ignorado'],
+  ['n = histcounts(x, [0 2 4 6])', 'contagens nas classes dadas por bordas crescentes ([e_k, e_k+1), a última fechada)'],
+]);
+def('statistics', 'hist', [
+  ['[c, xc] = hist(x, 4)', 'contagens e centros de 4 classes igualmente espaçadas (não desenha; sem saída seria um gráfico, fase 7)'],
+  ['[c, xc] = hist(x)', '10 classes por padrão'],
+  ['c = hist(x, [1 3 5])', 'contagens por centros dados (as classes se separam nos pontos médios)'],
+]);
+def('statistics', 'erf', [['y = erf(x)', 'função erro elemento a elemento (reais)']]);
+def('statistics', 'erfc', [['y = erfc(x)', 'função erro complementar, 1 - erf(x), sem perda de dígitos para x grande']]);
+def('statistics', 'erfinv', [['x = erfinv(0.5)', 'inversa de erf, para y em [-1, 1] (±1 dá ±Inf; fora do intervalo, NaN)']]);
+def('statistics', 'erfcinv', [['x = erfcinv(0.5)', 'inversa de erfc, para y em [0, 2] (0 dá Inf; 2 dá -Inf; fora do intervalo, NaN)']]);
+def('statistics', 'normpdf', [
+  ['f = normpdf(x)', 'densidade da normal padrão (média 0, desvio 1)'],
+  ['f = normpdf(x, 2, 0.5)', 'densidade com média mu e desvio sigma (sigma <= 0 dá NaN); x, mu e sigma com broadcasting'],
+]);
+def('statistics', 'normcdf', [
+  ['F = normcdf(x)', 'distribuição acumulada da normal padrão'],
+  ['F = normcdf(x, 2, 0.5)', 'com média mu e desvio sigma (sigma <= 0 dá NaN)'],
+]);
+def('statistics', 'norminv', [
+  ['x = norminv(0.975)', 'inversa da normal padrão (quantil de probabilidade 0,975)'],
+  ['x = norminv(0.9, 2, 0.5)', 'inversa com média mu e desvio sigma; p fora de [0, 1] dá NaN'],
+]);
+def('statistics', 'gamma', [['g = gamma(x)', 'função gama; gamma(n + 1) = n! (exato até 170!); polos 0, -1, -2... dão Inf; x > 171,6 dá Inf']]);
+def('statistics', 'gammaln', [['g = gammaln(x)', 'logaritmo de gamma(x) para x >= 0, sem estouro para x grande']]);
+def('statistics', 'beta', [['b = beta(2, 3)', 'função beta gamma(z)gamma(w)/gamma(z + w), z e w >= 0, com broadcasting']]);
+def('statistics', 'betaln', [['b = betaln(2, 3)', 'logaritmo da função beta, z e w >= 0']]);
+def('statistics', 'factorial', [['f = factorial(5)', 'fatorial de inteiros não negativos, elemento a elemento; acima de 170 dá Inf']]);
+def('statistics', 'nchoosek', [
+  ['c = nchoosek(5, 2)', 'coeficiente binomial C(n, k), exato (arredondado uma só vez)'],
+  ['C = nchoosek([10 20 30 40], 2)', 'todas as combinações de 2 elementos do vetor, uma por linha, em ordem lexicográfica'],
 ]);
 
 // ---- lógica, predicados e comparação ------------------------------------------------------------
@@ -791,8 +898,11 @@ const RELATED_GROUPS = [
   ['atanh', 'complexatanh'], ['sin', 'cos', 'tan'], ['asin', 'acos', 'atan', 'atan2'], ['sinh', 'cosh', 'tanh'],
   ['asinh', 'acosh', 'atanh'], ['mod', 'rem'], ['round', 'floor', 'ceil', 'fix'], ['real', 'imag', 'conj', 'angle', 'abs'],
   ['max', 'min'], ['sum', 'cumsum'], ['prod', 'cumprod'], ['mean', 'median', 'mode'], ['std', 'var'],
+  ['quantile', 'prctile', 'iqr', 'median'], ['range', 'bounds', 'iqr', 'mad'], ['skewness', 'kurtosis'], ['mad', 'std', 'var'], ['zscore', 'mean', 'std'],
+  ['cummax', 'cummin', 'cumsum'], ['movmean', 'mean'], ['cov', 'corrcoef'], ['histcounts', 'hist'], ['erf', 'erfc', 'erfinv', 'erfcinv'],
+  ['normpdf', 'normcdf', 'norminv'], ['gamma', 'gammaln', 'factorial', 'nchoosek'], ['beta', 'betaln', 'gamma'],
   ['zeros', 'ones', 'eye'], ['horzcat', 'vertcat', 'cat'], ['tril', 'triu'], ['fliplr', 'flipud', 'circshift'],
-  ['rand', 'randn', 'randi', 'rng'], ['linspace', 'logspace'], ['any', 'all', 'find'], ['isnan', 'isinf', 'isfinite'],
+  ['rand', 'randn', 'randi', 'randperm', 'rng'], ['linspace', 'logspace'], ['any', 'all', 'find'], ['isnan', 'isinf', 'isfinite'],
   ['size', 'numel', 'length', 'isempty'], ['strcmp', 'strcmpi', 'strncmp', 'strncmpi'], ['upper', 'lower'],
   ['sprintf', 'fprintf', 'num2str', 'mat2str'], ['disp', 'print'], ['tic', 'toc'], ['error', 'warning', 'assert'],
   ['det', 'inv', 'pinv', 'rank'], ['lu', 'qr', 'chol', 'svd', 'eig'], ['expm', 'logm', 'sqrtm'], ['null', 'orth'],

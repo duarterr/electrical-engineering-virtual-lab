@@ -71,6 +71,8 @@ import { ENTRIES as PREDICATES_ENV } from './fn-env.js';
 import { ENTRIES as TEXT } from './fn-text.js';
 import { ENTRIES as LINALG } from './fn-linalg.js';
 import { ENTRIES as SIGNAL } from './fn-signal.js';
+import { ENTRIES as STATS } from './fn-stats.js';
+import { ENTRIES as SPECIAL } from './fn-special.js';
 import { ENTRIES as CONTROL } from './fn-control.js';
 import { ENTRIES as SESSION } from './fn-session.js';
 import { ENTRIES as HANDLES } from './fn-handles.js';
@@ -426,7 +428,7 @@ const ENTRIES = [
   }),
 ];
 
-const ALL_ENTRIES = [...ENTRIES, ...ELEMENTARY, ...ARRAYS, ...PREDICATES_ENV, ...TEXT, ...LINALG, ...SIGNAL, ...CONTROL, ...SESSION, ...HANDLES];
+const ALL_ENTRIES = [...ENTRIES, ...ELEMENTARY, ...ARRAYS, ...PREDICATES_ENV, ...TEXT, ...LINALG, ...SIGNAL, ...STATS, ...SPECIAL, ...CONTROL, ...SESSION, ...HANDLES];
 
 export const registry = new Map();
 for (const e of ALL_ENTRIES) {
