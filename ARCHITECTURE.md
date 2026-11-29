@@ -74,7 +74,10 @@ Extrair quando houver necessidade real e contrato testável. Dependências de UI
 podem contaminar o modelo puro. Gráficos e 3D também devem ter interfaces próprias.
 
 Plotly 2.35.2 é uma dependência local herdada do SISO; KaTeX 0.16.22 renderiza equações
-localmente nos aplicativos originais. Licenças estão em `assets/vendor/`. A inclusão
+localmente nos aplicativos originais. Licenças estão em `assets/vendor/`. O CodeMirror 6
+(MIT) e suas dependências diretas ficam vendorizados em `assets/vendor/codemirror/`,
+gerados sem npm por `scripts/vendor-codemirror.mjs` (versões, commits e decisão pendente de
+CSP no README dessa pasta); ainda não estão integrados ao Script Studio. A inclusão
 de Math.js, ml-matrix ou Nerdamer exigirá avaliação de licença, tamanho, manutenção,
 confiabilidade, compatibilidade offline e ganho efetivo. Nada foi incluído automaticamente.
 
