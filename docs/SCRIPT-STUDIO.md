@@ -703,7 +703,7 @@ Sistemas discretos usam `z` e indicam o período de amostragem (`Sample time: 0.
 | Visualizador de variável | Matriz como tabela (duplo clique no workspace), carregada sob demanda | logo depois |
 | Problemas | Erros de sintaxe, avisos da análise de tipos, painel de desempenho | logo depois |
 | Ajuda | Documentação da função sob o cursor, a partir do Function Registry | logo depois. **Já existe, em forma reduzida:** a página `experiments/script-studio/help.html` (A linguagem, tutoriais e todas as funções com formas de uso e botão de copiar), o botão `?` e o comando `help nome` na Command Window; ver [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md#ajuda-helphtml-e-comando-help). A ajuda sensível ao cursor, no painel esquerdo, continua pendente |
-| Depuração | Breakpoints na margem, pilha de chamadas, variáveis locais | fase 8 |
+| Depuração | Breakpoints na margem, pilha de chamadas, variáveis locais | fase 8 (núcleo pronto; interface pendente) |
 | Futuro | Visualização do JavaScript gerado; configurações (formato, limites, tema, idioma) | depois |
 
 **Barra do editor** (logo acima do editor de script):
@@ -845,7 +845,7 @@ Há duas mudanças em relação à seção 15 da especificação. A prova de con
 | 5. Desempenho | Análise de tipos, caminho rápido para escalares, laços nativos, tamanho fixo | Meta de 20× no laço escalar em relação ao modo de depuração; benchmarks registrados |
 | 6. Registry e core | Function Registry completo (incluindo tipos de retorno e variantes `complex*`), adaptadores para álgebra linear, controle, sinais e polinômios | Funções documentadas e testadas contra o Octave. **Em andamento:** funções e documentação prontas; referências do Octave dos casos P2 pendentes (testes `todo`) |
 | 7. Interface e gráficos | Editor completo, abas, autocompletar e avisos a partir da análise de tipos, painel de gráficos | Uso de ponta a ponta no navegador |
-| 8. Depuração completa | Breakpoints, Step Into/Over/Out, Pause/Continue, Run Section/Selection, inspeção de escopos locais | Testes de depuração passando |
+| 8. Depuração completa | Breakpoints, Step Into/Over/Out, Pause/Continue, Run Section/Selection, inspeção de escopos locais | Testes de depuração passandoTestes de depuração passando. **Núcleo pronto** (protocolo, condutor, Worker, host e testes; ver "Depuração" em [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md)); **interface pendente** (margem do editor, pilha e variáveis locais, botões) |
 
 ## 12. Questões em aberto
 

@@ -67,7 +67,7 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
    laços nativos, escrita sem cópia e acesso direto de `A(i)`/`A(i,j)` em laços (meta de 20×
    atingida); faltam crescimento com capacidade reservada, avisos de desempenho e a especialização
    por tipo (ver "Pendente" em [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md)). Ainda não
-   existem a interface completa com gráficos (fase 7) e a depuração completa (fase 8).
+   existe a interface completa com gráficos (fase 7). O núcleo da depuração (fase 8: breakpoints, Step Into/Over/Out, pilha de chamadas, variáveis locais, Run Section/Selection) está pronto e testado, sem interface (ver [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md)); falta a UI da depuração.
 10. **Motor e editor:** somente após contratos e consumidores comprovados; não prometer
     DAE universal a partir de solvers específicos.
 11. **IA:** documentação, skills, APIs e validação determinística primeiro. Integrações
