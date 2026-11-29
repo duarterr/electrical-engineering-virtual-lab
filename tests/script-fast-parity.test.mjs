@@ -38,6 +38,10 @@ const CASES = {
   'who dentro de função': 'x = 1; y = 2; f();\nfunction f()\n  a = 1; who();\nend',
   'handle @who': 'x = 1; y = 2; h = @who; h();',
   'clear em bloco do script': "x = 1; y = 2;\nif true\n  clear('x');\nend\nwho();",
+  // Declaração que muda o valor guardado: a análise de tipos não pode tratar a variável como number.
+  'complex z = 1 usa o complexo guardado': 'complex z = 1\nw = z + 1;\ndisp(w)\ndisp(class(z)); disp(imag(z)); disp(isreal(w))',
+  'complex declarada depois, atribuída num laço': 'complex q;\nfor k = 1:3\n  q = k;\nend\ndisp(q * q); disp(isreal(q))',
+  'real e int declaradas continuam rápidas e iguais': 'real a = 2; int n = 3; s = 0;\nfor k = 1:n\n  s = s + a * k;\nend\ndisp(s)',
   'recursão 400 (cabe)': REC(400),
   'recursão 600 (passa do limite)': REC(600),
 };

@@ -51,8 +51,23 @@ const scalarLike = (t) => t === 'num' || t === 'bool';
 export function inferScope(body, info, seedUnknown = []) {
   const vars = new Map();
   for (const n of seedUnknown) vars.set(n, 'unknown');
+  // Variável declarada com outro tipo que não `real`/`int` (complex, bool, char, sys) pode guardar um valor
+  // diferente do atribuído (`complex z = 1` guarda um complexo; rt.checkAssign converte): sempre 'unknown'.
+  const declaredOther = new Set();
+  const scan = (stmts) => {
+    for (const s of stmts) {
+      if (s.type === 'Decl' && s.typeName !== 'real' && s.typeName !== 'int') for (const d of s.declarators) declaredOther.add(d.name);
+      if (s.body) scan(s.body);
+      if (s.elseifs) for (const ei of s.elseifs) scan(ei.body);
+      if (s.elseBody) scan(s.elseBody);
+      if (s.cases) for (const c of s.cases) scan(c.body);
+      if (s.otherwise) scan(s.otherwise.body);
+    }
+  };
+  scan(body);
   let changed = true;
-  const set = (name, t) => {
+  const set = (name, t0) => {
+    const t = declaredOther.has(name) ? 'unknown' : t0;
     const old = vars.get(name) || 'bottom';
     const nw = join(old, t);
     if (nw !== old) { vars.set(name, nw); changed = true; }
