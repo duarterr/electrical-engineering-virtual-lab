@@ -143,3 +143,116 @@ export function hann(L,flag){return cosineWindow(L,flag,[0.5,-0.5],'hann');}
  * como no MATLAB. L = 0 → []; L = 1 → [1].
  */
 export function blackman(L,flag){return cosineWindow(L,flag,[0.42,-0.5,0.08],'blackman');}
+
+/* ---- correlação cruzada e resposta em frequência de filtros digitais (semântica do MATLAB) ---- */
+
+/** Número de operações (lags × N) acima do qual xcorr usa a FFT em vez da soma direta. */
+const XCORR_FFT_THRESHOLD=2e6;
+
+/**
+ * Correlação cruzada (≈ xcorr do MATLAB). Para cada atraso m (inteiro):
+ *
+ *     r_xy(m) = Σ_n x(n+m)·conj(y(n)),     n = 0…N−1, com x e y estendidos por zeros fora de [0, N−1],
+ *
+ * em que N = max(length(x), length(y)) (o menor é completado com zeros no fim). Atraso positivo: x adiantado em
+ * relação a y (o pico de xcorr(x, y) fica em m > 0 quando x(n) = y(n − m)). Sem y é a autocorrelação r_xx (simétrica
+ * hermitiana: r(−m) = conj(r(m))).
+ *
+ * Opções: { maxlag, scale }
+ *   maxlag  inteiro ≥ 0 (padrão N − 1): devolve os atrasos −maxlag…maxlag (2·maxlag + 1 valores; fora de ±(N−1) o valor é 0)
+ *   scale   'none' (padrão) | 'biased' (r/N) | 'unbiased' (r(m)/(N − |m|), com divisor 1 quando N − |m| ≤ 0) |
+ *           'coeff' (r/√(Σ|x|²·Σ|y|²): autocorrelação em m = 0 igual a 1; 0/0 dá NaN)
+ *
+ * Retorno: { r, lags }; r tem 2·maxlag + 1 elementos (número, ou {re, im} se alguma entrada é complexa) e lags os
+ * inteiros −maxlag…maxlag em ordem crescente. Soma direta (exata, O(N·atrasos)) até XCORR_FFT_THRESHOLD operações e
+ * FFT acima disso (erro de arredondamento da ordem de ε·‖x‖·‖y‖, não relativo a cada atraso).
+ *
+ * Erros: TypeError/RangeError de validação (vetores vazios ou com valores não finitos, maxlag não inteiro ou negativo,
+ * scale desconhecida).
+ *
+ * @param {Array<number|{re:number,im:number}>} x
+ * @param {Array<number|{re:number,im:number}>|null} [y]
+ * @param {{maxlag?:number, scale?:string}} [opts]
+ */
+export function xcorr(x,y,opts={}){
+  if(opts===null||typeof opts!=='object')throw new TypeError('opts deve ser um objeto');
+  const X=vector(x,'x');
+  const hasY=y!==undefined&&y!==null;
+  const Y=hasY?vector(y,'y'):X;
+  if(!X.length||!Y.length)throw new RangeError('x e y não podem ser vazios.');
+  const complex=[...x,...(hasY?y:[])].some(isComplex);
+  const N=Math.max(X.length,Y.length);
+  const L=opts.maxlag===undefined?N-1:opts.maxlag;
+  if(typeof L!=='number'||!Number.isInteger(L)||L<0)throw new RangeError('maxlag deve ser um inteiro ≥ 0.');
+  const scale=opts.scale===undefined?'none':opts.scale;
+  if(!['none','biased','unbiased','coeff'].includes(scale))throw new RangeError("scale deve ser 'none', 'biased', 'unbiased' ou 'coeff'.");
+  const xs=Array.from({length:N},(_,i)=>X[i]||{re:0,im:0}),ys=hasY?Array.from({length:N},(_,i)=>Y[i]||{re:0,im:0}):xs;
+  const lags=Array.from({length:2*L+1},(_,i)=>i-L);
+  let r;
+  if(lags.length*N<=XCORR_FFT_THRESHOLD){
+    r=lags.map(m=>{let re=0,im=0;const lo=Math.max(0,-m),hi=Math.min(N,N-m);
+      for(let n=lo;n<hi;n++){const a=xs[n+m],b=ys[n];re+=a.re*b.re+a.im*b.im;im+=a.im*b.re-a.re*b.im;}
+      return {re,im};});
+  }else{
+    // Correlação circular com zeros suficientes (P ≥ 2N−1) = correlação linear; ifft(X·conj(Y)).
+    let P=1;while(P<2*N-1)P*=2;
+    const pad=v=>v.concat(Array.from({length:P-N},()=>({re:0,im:0})));
+    const FX=fft(pad(xs)),FY=hasY?fft(pad(ys)):FX;
+    const c=ifft(FX.map((z,k)=>{const w=FY[k];return {re:z.re*w.re+z.im*w.im,im:z.im*w.re-z.re*w.im};}));
+    r=lags.map(m=>Math.abs(m)>=N?{re:0,im:0}:c[(m+P)%P]); // |m| ≥ N: sem sobreposição (e evita o aliasing circular)
+  }
+  let div;
+  if(scale==='biased')div=()=>N;
+  else if(scale==='unbiased')div=m=>(N-Math.abs(m)>0?N-Math.abs(m):1);
+  else if(scale==='coeff'){
+    const e=v=>v.reduce((s,z)=>s+z.re*z.re+z.im*z.im,0),d=Math.sqrt(e(xs)*(hasY?e(ys):e(xs)));
+    div=()=>d;
+  }
+  if(div)r=r.map((z,i)=>{const d=div(lags[i]);return {re:z.re/d,im:z.im/d};});
+  return {r:r.map(z=>output(z,complex)),lags};
+}
+
+/**
+ * Resposta em frequência de um filtro digital (≈ freqz do MATLAB):
+ *
+ *     H(e^{jω}) = B(e^{jω}) / A(e^{jω}),   B(e^{jω}) = Σ_k b[k]·e^{−jωk},   A(e^{jω}) = Σ_k a[k]·e^{−jωk},
+ *
+ * com b e a em potências crescentes de z⁻¹ (como filter) e ω em rad/amostra. Avaliação direta por Horner em
+ * u = e^{−jω} (exata em ω = 0, sem FFT), O(n·(length(b)+length(a))). a não é normalizada por a[0] (H = B/A literal).
+ *
+ *   freqz(b, a, n)  n inteiro ≥ 1 (padrão 512): n pontos igualmente espaçados em [0, π): ω_k = π·k/n, k = 0…n−1
+ *                   (o ponto ω = π não é incluído, como no MATLAB sem 'whole')
+ *   freqz(b, a, w)  w: vetor de frequências (rad/amostra) com ≥ 2 elementos, qualquer valor real finito
+ *
+ * Quando A(e^{jω}) = 0 exatamente (polo sobre o círculo unitário numa frequência avaliada) o quociente segue a
+ * aritmética IEEE (±Inf, ou NaN se B também é 0). a = [1] por padrão. b e a podem ter coeficientes complexos.
+ *
+ * Retorno: { h: Array<{re, im}>, w: number[] }.
+ * Erros: TypeError/RangeError (vetores vazios ou não finitos, n não inteiro, w com não finitos).
+ *
+ * @param {Array<number|{re:number,im:number}>} b @param {Array<number|{re:number,im:number}>} [a=[1]]
+ * @param {number|number[]} [n=512]
+ */
+export function freqz(b,a=[1],n=512){
+  const B=vector(b,'b'),A=vector(a,'a');
+  if(!B.length||!A.length)throw new RangeError('b e a devem ter ao menos um coeficiente.');
+  let w;
+  if(Array.isArray(n)){
+    if(n.length<2)throw new RangeError('w deve ter pelo menos 2 frequências (para um só ponto use n = 1 ou xcorr de vetor).');
+    w=n.map((v,i)=>{if(typeof v!=='number'||!Number.isFinite(v))throw new TypeError(`w[${i}] deve ser um número finito.`);return v;});
+  }else{
+    if(typeof n!=='number'||!Number.isInteger(n)||n<1)throw new RangeError('n deve ser um inteiro ≥ 1.');
+    w=Array.from({length:n},(_,k)=>Math.PI*k/n);
+  }
+  const horner=(co,ur,ui)=>{ // Σ co[k]·u^k, u = ur + j·ui
+    let re=co[co.length-1].re,im=co[co.length-1].im;
+    for(let k=co.length-2;k>=0;k--){const t=re*ur-im*ui+co[k].re;im=re*ui+im*ur+co[k].im;re=t;}
+    return {re,im};
+  };
+  const h=w.map(x=>{
+    const ur=Math.cos(x),ui=-Math.sin(x),num=horner(B,ur,ui),den=horner(A,ur,ui);
+    if(den.re===0&&den.im===0)return {re:num.re/0,im:num.im/0};
+    return div(num,den);
+  });
+  return {h,w};
+}

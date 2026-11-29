@@ -550,6 +550,10 @@ const FUNCTION_SPECS = {
   // Transform length n (fft(x, n)) and polynomial degree (polyfit(x, y, n)): shape follows the VALUE of the size argument.
   fft: { variants: [{ args: [ANY] }, { args: [ANY, DIM], shapeFree: true }, { args: [ANY, DIM, DIM], shapeFree: true }] },
   ifft: { variants: [{ args: [ANY] }, { args: [ANY, DIM], shapeFree: true }, { args: [ANY, DIM, DIM], shapeFree: true }] },
+  // xcorr / freqz: the length of r (2·maxlag+1 or 2N-1) and of h/w (n or numel(w)) follow the VALUES (so scalar vs row vs column
+  // kind does too); class and complexity follow the argument types. A scalar second argument is maxlag, a vector one is y.
+  xcorr: { variants: [{ args: [ANY], nargouts: [1, 2], shapeFree: true }, { args: [ANY, ANY], nargouts: [1, 2], shapeFree: true }, { args: [ANY, ANY, ANY], nargouts: [1, 2], shapeFree: true }, { args: [ANY, ANY, ANY, CHR], nargouts: [1, 2], shapeFree: true }] },
+  freqz: { variants: [{ args: [ANY], nargouts: [1, 2], shapeFree: true }, { args: [ANY, ANY], nargouts: [1, 2], shapeFree: true }, { args: [ANY, ANY, ANY], nargouts: [1, 2], shapeFree: true }] },
   polyfit: { variants: [{ args: [ANY, ANY, DIM], shapeFree: true }] },
   // Statistics along a dimension: the dimension is a value (std/var take [] as the weight placeholder).
   std: { variants: [{ args: [ANY], nargouts: [1, 2] }, { args: [ANY, ANY], nargouts: [1, 2] }, { args: [ANY, ANY, DIM], shapeFree: true, nargouts: [1, 2] }] },

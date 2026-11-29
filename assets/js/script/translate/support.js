@@ -343,6 +343,7 @@ export const elapsedText = (seconds) => `Elapsed time is ${Number(seconds).toFix
 /**
  * Chamada de função do registro como INSTRUÇÃO (sem atribuição; docs/SCRIPT-RUNTIME.md "Funções chamadas
  * como instrução"). Devolve o array de saídas: vazio quando nada deve ir para `ans`.
+ *   plotsWithoutOutput         -> erro `graphicsNotAvailable` (gráficos chegam na fase 7);
  *   maxOut 0 (disp, clc, ...)  -> chama sem saída e devolve [];
  *   toc                        -> imprime "Elapsed time is X seconds." por writeOutput e devolve [];
  *   tic, rng, fprintf          -> valor descartado, devolve [];
@@ -351,6 +352,8 @@ export const elapsedText = (seconds) => `Elapsed time is ${Number(seconds).toFix
 export function callStmt(name, args, io) {
   const e = lookup(name);
   if (!e) return fail('undefinedFunction', { name });
+  // Funções que desenham quando chamadas sem saída: sem camada gráfica (fase 7), o erro diz como obter os dados.
+  if (e.plotsWithoutOutput) return fail('graphicsNotAvailable', { name: e.name, hint: e.plotsWithoutOutput });
   if (e.maxOut === 0) {
     if (args.length < e.minIn) rtFail('tooFewInputs', { name: e.name, min: e.minIn });
     if (args.length > e.maxIn) rtFail('tooManyInputs', { name: e.name, max: e.maxIn });
