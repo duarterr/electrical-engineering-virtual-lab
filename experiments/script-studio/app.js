@@ -787,7 +787,15 @@ function debugKey(e) {
 }
 $('run-section').addEventListener('click', runSection);
 $('run-selection').addEventListener('click', runSelection);
-dbgButtons.pause.addEventListener('click', () => { if (running && !paused) session?.pause(); });
+// O Worker ignora `pause` até a execução existir (logo depois de Run): repete o pedido até pausar ou terminar.
+let pauseTimer = 0;
+function stopPauseRetry() { clearInterval(pauseTimer); pauseTimer = 0; }
+dbgButtons.pause.addEventListener('click', () => {
+  if (!running || paused) return;
+  session?.pause();
+  stopPauseRetry();
+  pauseTimer = setInterval(() => { if (running && !paused) session?.pause(); else stopPauseRetry(); }, 200);
+});
 dbgButtons.cont.addEventListener('click', () => debugAction('cont'));
 dbgButtons.over.addEventListener('click', () => debugAction('over'));
 dbgButtons.into.addEventListener('click', () => debugAction('into'));
