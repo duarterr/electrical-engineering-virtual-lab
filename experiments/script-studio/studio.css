@@ -1,4 +1,4 @@
-/* Script Studio · fase 3 (experimental). Reutiliza os tokens de assets/css/main.css (--paper, --ink, --blue...). */
+/* Script Studio (experimental). Reutiliza os tokens de assets/css/main.css (--paper, --ink, --blue...). */
 :root{--s-err:#b3261e;--s-err-bg:#fdeceb;--s-warn:#8a5a00;--s-cur:#fff3c4;--s-mono:ui-monospace,"Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace;--s-lh:20px;--s-hot:#b3261e}
 :root[data-theme=dark]{--s-err:#ff9a92;--s-err-bg:#3a1f22;--s-warn:#f0c060;--s-cur:#4a4217;--s-hot:#ff9a92}
 /* Cores do editor (CodeMirror, num ShadowRoot: as variáveis atravessam o shadow; ver editor.js). Contraste mínimo 4,5:1 sobre --paper. */
@@ -154,11 +154,6 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
 @media (forced-colors:active){.s-ln.cur,.s-ln.err{outline:1px solid CanvasText}.s-sug-item.active{outline:2px solid Highlight}}
 
 /* Arquivos (abas), formatador e Problemas */
-.s-files-bar{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;padding:4px 10px;border-bottom:1px solid var(--line);background:var(--paper)}
-.s-files-bar .s-btn{min-height:32px;padding:4px 10px}
-.s-files-msg{font-size:12px;color:var(--muted)}
-.s-files-msg.is-error{color:var(--s-err);font-weight:600}
-.s-files-msg:empty{display:none}
 .s-filetabs{display:flex;overflow-x:auto;border-bottom:1px solid var(--line);background:var(--soft)}
 .s-ftab{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:36px;max-width:16rem;padding:4px 14px;border:0;border-right:1px solid var(--line);border-bottom:3px solid transparent;background:transparent;color:var(--ink);font-size:13px;white-space:nowrap}
 .s-ftab-name{overflow:hidden;text-overflow:ellipsis;font-family:var(--s-mono)}
@@ -179,7 +174,7 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
 .s-problem{display:block;width:100%;min-height:32px;padding:4px 10px 4px 14px;border:0;border-bottom:1px solid var(--line);border-left:3px solid var(--s-err);background:transparent;color:var(--ink);font:12px var(--s-mono);text-align:left}
 .s-problem:hover{background:var(--s-err-bg)}
 .s-status .is-error{color:var(--s-err);font-weight:700}
-@media (max-width:820px){.s-files-bar .s-btn{min-height:44px}.s-ftab,.s-problems-head,.s-problem{min-height:44px}}
+@media (max-width:820px){.s-ftab,.s-problems-head,.s-problem{min-height:44px}}
 @media (forced-colors:active){.s-ftab[aria-selected=true]{outline:2px solid Highlight}}
 /* Com a barra de arquivos, as abas e o painel Problemas, o painel do editor pode ficar mais baixo que o conteúdo: o editor
    nunca encolhe abaixo de ~7 linhas e o painel rola (sem isso o CodeMirror ficava com altura 0 em janelas baixas). */
@@ -187,3 +182,69 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
 .s-editor-box{min-height:9.5rem}
 .s-editor-box .s-cm-host{min-height:9.5rem}
 .s-problems{max-height:30vh;flex:none}
+
+/* ---- Ícones, barras compactas, menus e avisos temporários ---- */
+.s-sprite{position:absolute;width:0;height:0;overflow:hidden}
+.s-ico{width:20px;height:20px;flex:none;display:block;fill:none}
+.s-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:6px 8px;min-width:40px;min-height:40px}
+.s-greek-btn{font-size:20px}
+.s-lbl{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.s-lbl-show{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto}
+.s-help-btn{padding:6px 8px}
+.s-bar{gap:4px}
+.s-top{gap:6px 10px}
+.s-brand-text{display:inline}
+.s-dbg-bar{padding-left:10px;border-left:1px solid var(--line)}
+.s-menu{position:relative}
+.s-menu-btn{display:none}
+.s-menu-pop{display:contents}
+.s-menu-label{font-size:12px;margin-right:6px}
+.s-editor-head{gap:6px 10px}
+.s-editor-head .s-files-menu{display:contents}
+.s-editor-head .s-bar{margin-left:0}
+.s-sep{display:none}
+/* Avisos temporários (aria-live): flutuam sobre o editor e somem sozinhos; o texto também vai para #announce. */
+.s-toasts{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:55;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;max-width:calc(100vw - 16px)}
+.s-toast{pointer-events:auto;padding:8px 14px;border-radius:8px;background:var(--ink);color:var(--paper);font-size:13px;line-height:1.35;box-shadow:0 6px 20px #0005}
+.s-toast:empty,.s-toast.is-gone{display:none}
+.s-toast.is-error{background:var(--s-err);color:#fff;font-weight:600}
+:root[data-theme=dark] .s-toast.is-error{background:#5a2226;color:#ffd9d6}
+.s-editor-box{flex:1 1 auto}
+@media (min-width:821px){
+  .s-brand .s-badge{display:inline-block}
+  .s-lbl-show{margin-right:2px}
+}
+@media (max-width:820px){
+  .s-top{padding:4px 8px;gap:4px 6px;flex-wrap:wrap;align-items:center}
+  .s-brand{gap:0}
+  .s-brand-text,.s-brand .s-badge{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+  .s-btn{min-width:44px;min-height:44px;padding:6px}
+  .s-ico{width:24px;height:24px}
+  .s-lbl-show{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0)}
+  .s-tab{min-width:0;padding:0 2px;font-size:13px}
+  .s-nav{overflow:hidden}
+  .s-main-bar{flex:1 1 auto;margin-left:0;width:auto;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .s-dbg-bar{order:5;flex:1 0 100%;width:100%;padding:0;border:0;border-top:1px solid var(--line);padding-top:4px;justify-content:space-between}
+  .s-prefs{margin-left:auto}
+  .s-menu-btn{display:inline-flex}
+  .s-menu-pop{display:none;position:fixed;z-index:48;min-width:12rem;max-width:calc(100vw - 16px);padding:6px;background:var(--paper);color:var(--ink);border:1px solid var(--blue);border-radius:8px;box-shadow:0 8px 28px #0005;flex-direction:column;align-items:stretch;gap:2px}
+  .s-menu.is-open>.s-menu-pop,.s-files-menu.is-open>.s-menu-pop{display:flex}
+  .s-menu-pop .s-btn{justify-content:flex-start;gap:12px;padding:6px 12px;width:100%;border-color:transparent;background:transparent;font-weight:500;font-size:15px}
+  .s-menu-pop .s-btn:hover:not(:disabled){background:var(--blue-soft)}
+  .s-menu-pop .s-lbl{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto}
+  .s-menu-pop select{min-height:44px;width:100%}
+  .s-menu-label{display:block;margin:4px 6px}
+  .s-status{flex-wrap:nowrap;gap:12px;padding:4px 10px;overflow:hidden;font-size:12px}
+  .s-status #st-mode,.s-status #st-time,.s-status #st-line{display:none}
+  .s-status #st-state{margin-left:auto;overflow:hidden;text-overflow:ellipsis}
+  .s-editor-head{flex-wrap:nowrap;padding:4px 6px;gap:2px}
+  .s-editor-head h2{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+  .s-editor-head .s-editor-bar{flex:1 1 auto;min-width:0;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
+  .s-editor-head .s-files-menu{display:block;flex:none}
+  .s-editor-head .s-menu-pop.s-bar{flex-wrap:nowrap}
+  .s-toasts{bottom:calc(56px + env(safe-area-inset-bottom))}
+  .s-layout{padding:4px}
+}
+@media (forced-colors:active){.s-menu-pop{border:2px solid CanvasText}.s-toast{border:1px solid CanvasText}}
+@media (prefers-reduced-motion:reduce){.s-stop.hot{animation:none}}
+.s-filetabs{flex:none}

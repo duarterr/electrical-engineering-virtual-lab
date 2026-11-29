@@ -79,6 +79,73 @@ function applyLanguage() {
   renderFiles();
 }
 
+// ---- Menus (configurações e arquivos no celular) ------------------------------------------------------
+// No celular o botão abre um popover (aria-haspopup/aria-expanded); no computador os controles ficam na própria barra.
+const narrowMq = window.matchMedia('(max-width: 820px)');
+const menus = [...document.querySelectorAll('.s-menu')].map((box) => ({ box, btn: box.querySelector('.s-menu-btn'), pop: box.querySelector('.s-menu-pop') }));
+const menuItems = (m) => [...m.pop.querySelectorAll('button:not(:disabled), select:not(:disabled)')].filter((x) => !x.closest('[hidden]'));
+function menuIsOpen(m) { return m.box.classList.contains('is-open'); }
+function closeMenu(m, restoreFocus) {
+  if (!menuIsOpen(m)) return;
+  m.box.classList.remove('is-open');
+  m.btn.setAttribute('aria-expanded', 'false');
+  if (restoreFocus) m.btn.focus();
+}
+function openMenu(m) {
+  for (const o of menus) if (o !== m) closeMenu(o, false);
+  const r = m.btn.getBoundingClientRect();
+  m.pop.style.top = `${Math.round(r.bottom + 4)}px`;
+  m.pop.style.right = `${Math.max(8, Math.round(document.documentElement.clientWidth - r.right))}px`;
+  m.box.classList.add('is-open');
+  m.btn.setAttribute('aria-expanded', 'true');
+  const first = menuItems(m)[0];
+  if (first) first.focus();
+}
+function syncMenuRoles() {
+  for (const m of menus) {
+    const menuRole = m.btn.getAttribute('aria-haspopup') === 'menu';
+    if (narrowMq.matches) {
+      m.pop.setAttribute('role', menuRole ? 'menu' : 'dialog');
+      if (menuRole) for (const b of m.pop.querySelectorAll('button')) b.setAttribute('role', 'menuitem');
+    } else {
+      m.pop.removeAttribute('role');
+      for (const b of m.pop.querySelectorAll('button')) b.removeAttribute('role');
+      closeMenu(m, false);
+    }
+  }
+}
+for (const m of menus) {
+  m.btn.addEventListener('click', () => (menuIsOpen(m) ? closeMenu(m, true) : openMenu(m)));
+  // Escolher um comando do menu de arquivos fecha o menu (o foco volta ao editor pelo próprio comando).
+  m.pop.addEventListener('click', (e) => { if (e.target.closest('button') && m.btn.getAttribute('aria-haspopup') === 'menu') closeMenu(m, false); });
+  m.box.addEventListener('keydown', (e) => {
+    if (!menuIsOpen(m)) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(m, true); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+      const items = menuItems(m);
+      const i = items.indexOf(document.activeElement);
+      if (i < 0 || document.activeElement.tagName === 'SELECT') return;
+      e.preventDefault();
+      items[e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : (i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+    }
+  }, true);
+  m.box.addEventListener('focusout', (e) => { if (menuIsOpen(m) && e.relatedTarget && !m.box.contains(e.relatedTarget)) closeMenu(m, false); });
+}
+document.addEventListener('pointerdown', (e) => { for (const m of menus) if (menuIsOpen(m) && !m.box.contains(e.target)) closeMenu(m, false); });
+window.addEventListener('resize', () => { for (const m of menus) closeMenu(m, false); });
+narrowMq.addEventListener('change', syncMenuRoles);
+syncMenuRoles();
+// Teclado virtual: com interactive-widget=resizes-content o layout já encolhe; sem suporte (iOS), segue a viewport visual.
+if (window.visualViewport) {
+  const fit = () => {
+    const vv = window.visualViewport;
+    const shrunk = narrowMq.matches && Math.abs(vv.height - window.innerHeight) > 80;
+    document.body.style.height = shrunk ? `${Math.round(vv.height)}px` : '';
+    if (shrunk) window.scrollTo(0, 0);
+  };
+  window.visualViewport.addEventListener('resize', fit);
+}
+
 // ---- Tooltip (hover, foco e toque longo) -------------------------------------------
 const tooltip = $('tooltip');
 let tipTarget = null;
@@ -604,12 +671,17 @@ function renderStatus() {
   $('st-state').classList.toggle('is-error', s.key === 'stateError' || s.key === 'stateNoHost');
 }
 const dbgButtons = { pause: $('pause'), cont: $('continue'), over: $('step-over'), into: $('step-into'), out: $('step-out') };
+const DBG_SHOW_MS = 250;
 function setRunningUi() {
   runBtn.disabled = running;
   fastBtn.disabled = running;
   $('run-section').disabled = running;
   $('run-selection').disabled = running;
   dbgButtons.pause.disabled = !(running && !paused && runMode === 'debug');
+  // Pausar/Continuar/Passos só aparecem com execução de depuração ativa (depois de 250 ms, para não piscar em scripts curtos) ou pausada.
+  const dbgShown = paused || (running && runMode === 'debug' && performance.now() - t0 > DBG_SHOW_MS);
+  $('dbg-bar').hidden = !dbgShown;
+  if (running && !dbgShown && runMode === 'debug') setTimeout(() => { if (running) setRunningUi(); }, DBG_SHOW_MS + 20);
   for (const k of ['cont', 'over', 'into', 'out']) dbgButtons[k].disabled = !paused;
   stopBtn.disabled = !running;
   stopBtn.classList.toggle('hot', running && longRun);
@@ -1084,10 +1156,18 @@ function say(key, params = {}, error = false) {
   renderFileMsg();
   if (key) $('announce').textContent = tr(key, params);
 }
+// Aviso temporário: o texto fica no elemento (região aria-live) e ele só é escondido depois de alguns segundos.
+const toastTimers = new WeakMap();
+function flashToast(el, ms) {
+  clearTimeout(toastTimers.get(el));
+  el.classList.remove('is-gone');
+  if (el.textContent) toastTimers.set(el, setTimeout(() => el.classList.add('is-gone'), ms));
+}
 function renderFileMsg() {
   const el = $('files-status');
   el.textContent = fileMsg ? tr(fileMsg.key, fileMsg.params) : '';
   el.classList.toggle('is-error', !!(fileMsg && fileMsg.error));
+  flashToast(el, fileMsg && fileMsg.error ? 8000 : 3500);
 }
 const errorKey = (e) => (e instanceof FilesError ? `fileErr_${e.code}` : 'fileErr_generic');
 
@@ -1399,6 +1479,7 @@ function renderPersist() {
   $('filetabs').dataset.persist = persist;
   $('persist-status').textContent = persist === 'off' ? tr('persistOff') : persist === 'error' ? tr(persistFail || 'persistError') : '';
   $('persist-status').classList.toggle('is-error', persist === 'error' || persist === 'off');
+  flashToast($('persist-status'), 8000);
 }
 function persistSoon() {
   if (!filesStore) return;
