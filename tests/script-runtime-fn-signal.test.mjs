@@ -780,6 +780,11 @@ test('freqz: vetor de frequências w, n = 1 e coeficientes complexos', () => {
   const wv = [0, 0.5, 1, 2.5, 3.14159];
   const [h, w] = outs('freqz', [row(0.3, 0.6), row(1, -0.4), row(...wv)], 2);
   assert.deepEqual(Array.from(w.re), wv);
+  // orientação de w (Octave 10.2: freqz(b, a, [0 0.5 1 2]) é 1×4): w linha → h e w em linha; w coluna → colunas; n → colunas
+  assert.deepEqual([sizeOf(h), sizeOf(w)], [[1, 5], [1, 5]]);
+  const [hcol, wcol] = outs('freqz', [row(1, 2), 1, col(0, 1, 2)], 2);
+  assert.deepEqual([sizeOf(hcol), sizeOf(wcol)], [[3, 1], [3, 1]]);
+  assert.deepEqual(sizeOf(outs('freqz', [row(1, 2), 1, 4], 2)[0]), [4, 1]);
   wv.forEach((x, k) => { const ref = directFreqz([0.3, 0.6], [1, -0.4], x); closeTo(h.re[k], ref[0], 1e-14); closeTo(h.im[k], ref[1], 1e-14); });
   assert.deepEqual(sizeOf(outs('freqz', [row(1, 2), 1, col(0, 1, 2)], 2)[0]), [3, 1]); // w pode ser coluna
   // w pode passar de π e ser negativo (H(e^{-jw}) = conj(H(e^{jw})) para coeficientes reais)

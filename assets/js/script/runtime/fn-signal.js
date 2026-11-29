@@ -920,6 +920,7 @@ function freqzFn(args, nargout) {
   const A = args.length > 1 && !isEmptyArg(args[1]) ? coreVec(args[1], fname, 'a') : { arr: [1] };
   let n = 512;
   let w = null;
+  let wIsRow = false;
   if (args.length > 2 && !isEmptyArg(args[2])) {
     realAux(args[2], fname, 'n');
     const M = numeric(args[2], fname);
@@ -931,6 +932,7 @@ function freqzFn(args, nargout) {
     } else {
       needFinite(M, fname, 'w');
       w = Array.from(M.re);
+      wIsRow = M.rows === 1;
     }
   }
   const count = w ? w.length : n;
@@ -938,8 +940,10 @@ function freqzFn(args, nargout) {
   const r = core(fname, () => coreFreqz(B.arr, A.arr, w || n));
   const re = Float64Array.from(r.h, (z) => z.re);
   const im = Float64Array.from(r.h, (z) => z.im);
-  const out = [build(count, 1, re, im)];
-  if (nargout > 1) out.push(build(count, 1, Float64Array.from(r.w)));
+  // Com um vetor w, h (e w) têm a orientação de w (linha → 1×N), como no Octave 10.2 (p2-freqz-vector); com n, colunas.
+  const [rows, cols] = w && wIsRow ? [1, count] : [count, 1];
+  const out = [build(rows, cols, re, im)];
+  if (nargout > 1) out.push(build(rows, cols, Float64Array.from(r.w)));
   return out;
 }
 
@@ -1091,7 +1095,7 @@ ENTRIES.push(
     name: 'freqz', fn: freqzFn, minIn: 1, maxIn: 3, maxOut: 2, retClass: 'alwaysComplex', onComplex: 'complex',
     outputs: [null, { retClass: 'alwaysReal', onComplex: 'real' }],
     plotsWithoutOutput: '[h, w] = freqz(b, a, n)',
-    doc: 'Resposta em frequência de filtro digital H = B(e^{jw})/A(e^{jw}): [h, w] = freqz(b, a, n) com n pontos em [0, π) (padrão 512), ou freqz(b, a, w) em um vetor w (rad/amostra). h e w são colunas.',
+    doc: 'Resposta em frequência de filtro digital H = B(e^{jw})/A(e^{jw}): [h, w] = freqz(b, a, n) com n pontos em [0, π) (padrão 512), ou freqz(b, a, w) em um vetor w (rad/amostra). h e w são colunas (com um vetor w linha, h e w saem em linha).',
     example: '[h, w] = freqz([1 1], 1, 4)',
   }),
   entry({
