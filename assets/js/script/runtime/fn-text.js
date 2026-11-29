@@ -37,14 +37,18 @@
 //     que se sobrepõem, como o MATLAB ('222' com '22' → '*' dá '**'); padrão vazio devolve o texto.
 // 10. upper/lower aceitam não texto e o devolvem igual; strtrim exige texto e remove também \0.
 // 11. str2double: texto → double (NaN se inválido; não texto também dá NaN, como o MATLAB). Aceita sinal, expoente
-//     (e/E/d/D), vírgula como separador de milhar ('1,200'), Inf/Infinity/NaN em qualquer caixa, e complexo
-//     'a+bi', 'bi', 'i' (i ou j, espaços ao redor do sinal). Se há parte imaginária no texto o resultado é
-//     complexo, mesmo com imaginária zero.
+//     (e/E/d/D), vírgula como separador de milhar ('1,200') e Inf/Infinity/NaN em qualquer caixa. O resultado é
+//     SEMPRE real (requisito 2: o tipo não pode depender do texto). DECISÃO PARA O AUTOR: texto que é um número
+//     complexo válido ('1+2i', '3i', 'i', com i ou j) dá erro `badArgument` (requisito 6: nada de NaN nem de mudança
+//     de tipo escondida), com a sugestão de converter as partes e usar complex(a, b). Divergência do MATLAB, que devolve
+//     complexo para esse texto. A alternativa descartada, "sempre complexo", faria str2double('3.5') ser complexo
+//     (contra o requisito 3). Texto que não é número (inclusive vazio) continua dando NaN, como o MATLAB, e não texto
+//     também; essa é a convenção documentada da função (o NaN indica falha de leitura, não é resultado de cálculo).
 // 12. retKind 'char' é usado nas funções que devolvem texto (o registro não o valida).
 
 import { fail } from './errors.js';
 import { writeOutput, emitWarning } from './io.js';
-import { classOf, isMatrix, toRealScalar, truthy, complexScalar, empty } from './value.js';
+import { classOf, isMatrix, toRealScalar, truthy, empty } from './value.js';
 import { entry, numeric, bad } from './fnlib.js';
 
 // ---- formatação (núcleo de sprintf) --------------------------------------------------------------
@@ -536,12 +540,8 @@ function str2doubleOne(s) {
   if (t === '') return NaN;
   let m = RE_REAL.exec(t);
   if (m) return parseUns(m[1], m[2]);
-  m = RE_IMAG.exec(t);
-  if (m) return complexScalar(0, m[2] === undefined ? (m[1] === '-' ? -1 : 1) : parseUns(m[1], m[2]));
-  m = RE_FULL.exec(t);
-  if (m) {
-    const im = m[4] === undefined ? 1 : parseUns('', m[4]);
-    return complexScalar(parseUns(m[1], m[2]), m[3] === '-' ? -im : im);
+  if (RE_IMAG.test(t) || RE_FULL.test(t)) {
+    return bad('str2double', `o texto '${t.length > 40 ? `${t.slice(0, 40)}...` : t}' é um número complexo, mas str2double devolve sempre real (o tipo do resultado não pode depender do texto). Converta a parte real e a imaginária em separado e use complex(a, b).`);
   }
   return NaN;
 }
@@ -611,8 +611,8 @@ export const ENTRIES = [
     doc: 'Substitui as ocorrências de um trecho por outro: strrep(texto, antigo, novo).', example: "strrep('a-b-c', '-', '+')",
   }),
   entry({
-    name: 'str2double', fn: str2double, retClass: 'complexVariant', onComplex: 'n/a', retKind: 'double',
-    doc: 'Converte texto em número; NaN se o texto não for um número válido. Aceita Inf, NaN, notação científica e complexos como 3+4i.',
+    name: 'str2double', fn: str2double, retClass: 'alwaysReal', onComplex: 'n/a', retKind: 'double',
+    doc: 'Converte texto em número real; NaN se o texto não for um número válido. Aceita Inf, NaN e notação científica; texto complexo como 3+4i dá erro (use complex).',
     example: "str2double('2.5e3')",
   }),
   entry({

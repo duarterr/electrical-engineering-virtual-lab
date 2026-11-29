@@ -37,12 +37,12 @@
 //     cond(A,p) com p ≠ 2 exige matriz quadrada e dá Inf para singular exata.
 
 import { fail } from './errors.js';
-import { makeMatrix, canon, isMatrix, toRealScalar } from './value.js';
+import { makeMatrix, canon, isMatrix, toRealScalar, complexScalar } from './value.js';
 import { emitWarning } from './io.js';
 import * as MX from '../../core/matrix.js';
 import { eig as coreEig } from '../../core/eigen.js';
 import { cdet, cinv, cnorm1, cnormInf, cnormFro } from '../../core/cmatrix.js';
-import { numeric, build, bad, isEmptyArg, EPS, entry } from './fnlib.js';
+import { numeric, build, bad, isEmptyArg, EPS, entry, guardCore } from './fnlib.js';
 
 export const ENTRIES = [];
 
@@ -189,7 +189,7 @@ function charOut(m) {
 function det(args) {
   const A = numeric(args[0], 'det');
   mustSquare(A, 'det');
-  if (A.rows === 0) return [1];
+  if (A.rows === 0) return [A.im ? complexScalar(1, 0) : 1]; // det de vazio é 1; complexo continua complexo
   if (!allFinite(A)) return A.im ? [build(1, 1, Float64Array.of(NaN), Float64Array.of(NaN))] : [NaN];
   if (A.im) {
     const d = cdet(cRowsOf(A));
@@ -204,7 +204,7 @@ function inv(args) {
   const A = numeric(args[0], 'inv');
   mustSquare(A, 'inv');
   const n = A.rows;
-  if (n === 0) return [makeMatrix(0, 0)];
+  if (n === 0) return [makeMatrix(0, 0, null, A.im ? true : null)]; // vazio complexo continua complexo
   if (!allFinite(A)) return [build(n, n, new Float64Array(n * n).fill(NaN), A.im ? new Float64Array(n * n).fill(NaN) : null)];
   const cplx = A.im !== null;
   let out, rcond;
@@ -257,7 +257,7 @@ function pinv(args) {
   const A = numeric(args[0], 'pinv');
   const m = A.rows, n = A.cols;
   const tol = args.length > 1 ? tolArg(args[1], 'pinv') : undefined;
-  if (m === 0 || n === 0) return [makeMatrix(n, m, null, A.im ? new Float64Array(n * m) : null)];
+  if (m === 0 || n === 0) return [makeMatrix(n, m, null, A.im ? true : null)];
   mustFinite(A, 'pinv');
   const E = A.im ? embedRows(A) : rowsOf(A);
   const { U, s, Vh } = MX.svd(E);
@@ -387,11 +387,13 @@ function cond(args) {
     return [smin === 0 ? Infinity : s[0] / smin];
   }
   mustSquare(A, 'cond');
-  if (!A.im) return [MX.cond(rowsOf(A), p)];
-  let Ci;
-  try { Ci = cinv(cRowsOf(A)); } catch (e) { if (e && e.code === 'SINGULAR_MATRIX') return [Infinity]; throw e; }
-  const nrm = p === 1 ? cnorm1 : p === Infinity ? cnormInf : cnormFro;
-  return [nrm(cRowsOf(A)) * nrm(Ci)];
+  if (!A.im) return [guardCore('cond', () => MX.cond(rowsOf(A), p))];
+  return guardCore('cond', () => {
+    let Ci;
+    try { Ci = cinv(cRowsOf(A)); } catch (e) { if (e && e.code === 'SINGULAR_MATRIX') return [Infinity]; throw e; }
+    const nrm = p === 1 ? cnorm1 : p === Infinity ? cnormInf : cnormFro;
+    return [nrm(cRowsOf(A)) * nrm(Ci)];
+  });
 }
 
 // ---- fatorações -------------------------------------------------------------------------------------
@@ -533,7 +535,7 @@ function expm(args) {
   const A = numeric(args[0], 'expm');
   mustSquare(A, 'expm');
   const n = A.rows;
-  if (n === 0) return [makeMatrix(0, 0)];
+  if (n === 0) return [makeMatrix(0, 0, null, A.im ? true : null)]; // vazio complexo continua complexo
   if (!allFinite(A)) return [build(n, n, new Float64Array(n * n).fill(NaN), A.im ? new Float64Array(n * n).fill(NaN) : null)];
   if (!A.im) return [canon(fromRealRows(MX.expm(rowsOf(A)), n, n))];
   return [canon(unembed(MX.expm(embedRows(A)), n, n))];
@@ -582,7 +584,7 @@ function sqrtm(args) {
   const A = numeric(args[0], 'sqrtm');
   mustSquare(A, 'sqrtm');
   const n = A.rows;
-  if (n === 0) return [makeMatrix(0, 0)];
+  if (n === 0) return [makeMatrix(0, 0, null, A.im ? true : null)]; // vazio complexo continua complexo
   mustFinite(A, 'sqrtm');
   if (!A.im) return [canon(fromRealRows(sqrtmRealRows(rowsOf(A), n), n, n))];
   return [canon(unembed(sqrtmRealRows(embedRows(A), 2 * n), n, n))];
@@ -592,7 +594,7 @@ function logm(args) {
   const A = numeric(args[0], 'logm');
   mustSquare(A, 'logm');
   const n = A.rows;
-  if (n === 0) return [makeMatrix(0, 0)];
+  if (n === 0) return [makeMatrix(0, 0, null, A.im ? true : null)]; // vazio complexo continua complexo
   mustFinite(A, 'logm');
   const wrap = (R) => {
     try { return MX.logm(R); } catch (e) {
@@ -609,7 +611,7 @@ function logm(args) {
 function kron2(A, B) {
   const rows = A.rows * B.rows, cols = A.cols * B.cols;
   const cplx = A.im !== null || B.im !== null;
-  const out = makeMatrix(rows, cols, null, cplx ? new Float64Array(rows * cols) : null);
+  const out = makeMatrix(rows, cols, null, cplx ? true : null);
   for (let ja = 0; ja < A.cols; ja++) {
     for (let ia = 0; ia < A.rows; ia++) {
       const ar = A.re[ja * A.rows + ia], ai = A.im ? A.im[ja * A.rows + ia] : 0;
@@ -647,7 +649,7 @@ function diag(args) {
   if (A.rows === 1 || A.cols === 1) {
     const len = A.rows * A.cols;
     const n = len + Math.abs(k);
-    out = makeMatrix(n, n, null, cplx ? new Float64Array(n * n) : null, A.logical);
+    out = makeMatrix(n, n, null, cplx ? true : null, A.logical);
     const r0 = k < 0 ? -k : 0, c0 = k > 0 ? k : 0;
     for (let i = 0; i < len; i++) {
       const dst = (c0 + i) * n + r0 + i;
@@ -658,13 +660,13 @@ function diag(args) {
     const r = A.rows, c = A.cols;
     const i0 = Math.max(0, -k), j0 = Math.max(0, k);
     const len = Math.max(0, Math.min(r - i0, c - j0));
-    out = makeMatrix(len, 1, null, cplx ? new Float64Array(len) : null, A.logical);
+    out = makeMatrix(len, 1, null, cplx ? true : null, A.logical);
     for (let t = 0; t < len; t++) {
       const src = (j0 + t) * r + i0 + t;
       out.re[t] = A.re[src];
       if (cplx) out.im[t] = A.im[src];
     }
-    if (r === 0 && c === 0) out = makeMatrix(Math.abs(k), Math.abs(k));
+    if (r === 0 && c === 0) out = makeMatrix(Math.abs(k), Math.abs(k), null, cplx ? true : null);
   }
   if (isChar) return [charOut(out)];
   return [canon(out)];

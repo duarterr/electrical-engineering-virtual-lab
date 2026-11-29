@@ -51,7 +51,7 @@ function elementwise(a, b, op, kernel, opts) {
   const B = toMatrix(b);
   const [rows, cols] = broadcastShape(A, B, op);
   const n = rows * cols;
-  const out = makeMatrix(rows, cols, null, opts.complexOut ? new Float64Array(n) : null, opts.logical);
+  const out = makeMatrix(rows, cols, null, opts.complexOut ? true : null, opts.logical);
   const are = A.re, aim = A.im, bre = B.re, bim = B.im;
   const ore = out.re, oim = out.im;
   const sameA = A.rows === rows && A.cols === cols;
@@ -255,7 +255,7 @@ export function uminus(a) {
   if (isSys(a)) return sysOp('uminus', a);
   assertOperand(a, '-');
   const A = toMatrix(a);
-  const out = makeMatrix(A.rows, A.cols, null, A.im ? new Float64Array(A.re.length) : null);
+  const out = makeMatrix(A.rows, A.cols, null, A.im ? true : null);
   for (let k = 0; k < A.re.length; k++) { out.re[k] = -A.re[k]; if (A.im) out.im[k] = -A.im[k]; }
   return canon(out);
 }
@@ -279,7 +279,7 @@ function transposeImpl(a, conjugate) {
   }
   assertOperand(a, conjugate ? "'" : ".'");
   const A = a;
-  const out = makeMatrix(A.cols, A.rows, null, A.im ? new Float64Array(A.re.length) : null, A.logical);
+  const out = makeMatrix(A.cols, A.rows, null, A.im ? true : null, A.logical);
   for (let j = 0; j < A.cols; j++) {
     for (let i = 0; i < A.rows; i++) {
       const src = j * A.rows + i, dst = i * A.cols + j;
@@ -308,7 +308,7 @@ export function mtimes(a, b) {
   if (A.cols !== B.rows) fail('innerDimMismatch', { op: '*', r1: A.rows, c1: A.cols, r2: B.rows, c2: B.cols });
   const m = A.rows, n = B.cols, p = A.cols;
   const ca = A.im !== null, cb = B.im !== null;
-  const out = makeMatrix(m, n, null, ca || cb ? new Float64Array(m * n) : null);
+  const out = makeMatrix(m, n, null, ca || cb ? true : null);
   // Sem pular termos nulos: Inf·0 e NaN·0 precisam propagar NaN (IEEE), como no MATLAB/Octave.
   // Operando real não vira x + 0i (ver timesKernel).
   for (let j = 0; j < n; j++) {
@@ -388,7 +388,7 @@ export function mldivide(a, b) {
   if (A.rows !== B.rows) fail('dimMismatch', { op: '\\', r1: A.rows, c1: A.cols, r2: B.rows, c2: B.cols });
   // Sistema vazio: X é A.cols × B.cols de zeros, como no MATLAB.
   if (A.rows === 0 || A.cols === 0 || B.cols === 0) {
-    const z = makeMatrix(A.cols, B.cols, null, A.im || B.im ? new Float64Array(A.cols * B.cols) : null);
+    const z = makeMatrix(A.cols, B.cols, null, A.im || B.im ? true : null);
     return canon(z);
   }
   // O core (msolve/lstsq) exige valores finitos: NaN ou Inf no sistema é erro com código, não NaN silencioso.
@@ -428,7 +428,7 @@ export function mrdivide(a, b) {
 }
 
 function identity(n, complex) {
-  const out = makeMatrix(n, n, null, complex ? new Float64Array(n * n) : null);
+  const out = makeMatrix(n, n, null, complex ? true : null);
   for (let i = 0; i < n; i++) out.re[i * n + i] = 1;
   return out;
 }

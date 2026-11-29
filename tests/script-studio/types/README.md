@@ -68,8 +68,9 @@ especiais (tamanhos, handles, `sys`), acrescente uma entrada em `FUNCTION_SPECS`
   forma de saídas cujo tamanho é a ordem do sistema (`pole`, `tfdata`, `step`, ...) é marcada como dependente de valores.
 - `expm` e `lsim` recebem também valores enormes: `expm` não retornava para normas acima de ~9e307 (corrigido; `FORMER_HANGS`
   é a regressão, verificada em processo filho). `rand`, `randn` e `randi` entram no teste mesmo sendo impuras.
-- Lista de violações, divergências de metadados e exceções internas conhecidas: `KNOWN_VIOLATIONS`, `KNOWN_METADATA_MISMATCHES`,
-  `KNOWN_CRASHES` no teste (cada entrada tem a reprodução). `lqe` e `dlqe` não são exercitadas com sucesso
+- Listas do teste: `KNOWN_VIOLATIONS` guarda só os casos **aceitos** (inerentes, com a justificativa em cada entrada: forma de texto,
+  `null`, `orth`, `roots`, `polyder`, `diff`, `deconv`, `residue`); `KNOWN_METADATA_MISMATCHES` e `KNOWN_CRASHES` estão vazias (achados
+  corrigidos, ver docs/SCRIPT-RUNTIME.md); os antigos laços infinitos do core estão em `FORMER_HANGS` (regressão). Metadados por saída: campo `outputs` do registro. `lqe` e `dlqe` não são exercitadas com sucesso
   (`KNOWN_UNCOVERED`).
 - Depuração: `TYPES_ONLY=<função>` roda só uma função; `TYPES_TRACE=<função>` imprime cada chamada antes de executá-la (a última
   linha é a que trava); `TYPES_TIMING=1` mostra o tempo por função; `TYPES_DUMP=1` imprime todos os achados e as chamadas lentas

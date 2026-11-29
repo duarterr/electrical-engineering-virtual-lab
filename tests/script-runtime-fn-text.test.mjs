@@ -249,13 +249,10 @@ test('str2double', () => {
   assert.ok(Number.isNaN(call('str2double', '1e')));
   assert.ok(Number.isNaN(call('str2double', '12,34')));
   assert.ok(Number.isNaN(call('str2double', 5)));
-  const cx = (s) => { const v = call('str2double', s); assert.ok(isComplex(v), s); return toRows(v, { im: true }); };
-  assert.deepEqual(cx('3+4i'), { re: [[3]], im: [[4]] });
-  assert.deepEqual(cx('3 - 4j'), { re: [[3]], im: [[-4]] });
-  assert.deepEqual(cx('2i'), { re: [[0]], im: [[2]] });
-  assert.deepEqual(cx('-i'), { re: [[0]], im: [[-1]] });
-  assert.deepEqual(cx('1+i'), { re: [[1]], im: [[1]] });
-  assert.deepEqual(cx('1.5e1-2.5e-1i'), { re: [[15]], im: [[-0.25]] });
+  // Texto complexo: erro (o tipo do resultado nao pode depender do texto; ver o comentario de fn-text.js, item 11).
+  for (const t of ['3+4i', '3 - 4j', '2i', '-i', '1+i', '1.5e1-2.5e-1i']) {
+    assert.equal(err(() => call('str2double', t)).code, 'badArgument', t);
+  }
 });
 
 test('error: identificador, formato e mensagem exata', () => {
