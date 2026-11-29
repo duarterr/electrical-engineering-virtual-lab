@@ -415,7 +415,8 @@ test('nyquist/nichols/pzmap/rlocus: metadados (saídas, graphics como instruçã
   assert.equal(lookup('rlocus').retClass, 'alwaysComplex');
   assert.equal(lookup('rlocus').outputs[1].retClass, 'alwaysReal');
   assert.equal(lookup('nyquist').retClass, 'alwaysReal');
-  assert.equal(lookup('bode').plotsWithoutOutput, undefined); // funções anteriores não mudam
+  // bode, step, impulse, lsim, initial e margin também desenham como instrução (fase 7)
+  for (const n of ['bode', 'margin', 'step', 'impulse', 'lsim', 'initial']) assert.match(lookup(n).plotsWithoutOutput, /^\[.*\] = /, n);
 });
 
 test('nyquist: 1/(s+1) em forma fechada, coerente com evalfr/freqresp; colunas N×1 e w igual ao de bode', () => {

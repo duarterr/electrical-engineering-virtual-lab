@@ -24,6 +24,7 @@ import { subsref, subsasgn as rtSubsasgn, rangeSpec } from '../runtime/indexing.
 import { checkAssign } from '../runtime/decl.js';
 import { callFunction, lookup } from '../runtime/registry.js';
 import { writeOutput } from '../runtime/io.js';
+import { drawAuto } from '../runtime/figures-auto.js';
 import { sysProperty as rtSysProperty } from '../runtime/sys.js';
 import { formatValue } from '../runtime/format.js';
 
@@ -352,7 +353,7 @@ export function getField(value, name) {
 
 // Funções cujo valor é descartado numa instrução (o MATLAB não mostra nada): tic devolve o id, rng a semente
 // anterior, fprintf a contagem de bytes; warning, error e assert não têm saída útil.
-const DISCARDED = new Set(['tic', 'rng', 'fprintf', 'warning', 'error', 'assert']);
+const DISCARDED = new Set(['tic', 'rng', 'fprintf', 'warning', 'error', 'assert', 'figure', 'gcf']);
 
 /** Texto de toc sem saída ("Elapsed time is X seconds."), como o MATLAB: 6 casas decimais. */
 export const elapsedText = (seconds) => `Elapsed time is ${Number(seconds).toFixed(6)} seconds.\n`;
@@ -360,7 +361,7 @@ export const elapsedText = (seconds) => `Elapsed time is ${Number(seconds).toFix
 /**
  * Chamada de função do registro como INSTRUÇÃO (sem atribuição; docs/SCRIPT-RUNTIME.md "Funções chamadas
  * como instrução"). Devolve o array de saídas: vazio quando nada deve ir para `ans`.
- *   plotsWithoutOutput         -> erro `graphicsNotAvailable` (gráficos chegam na fase 7);
+ *   plotsWithoutOutput         -> desenha o gráfico (figures-auto.js) e devolve [];
  *   maxOut 0 (disp, clc, ...)  -> chama sem saída e devolve [];
  *   toc                        -> imprime "Elapsed time is X seconds." por writeOutput e devolve [];
  *   tic, rng, fprintf          -> valor descartado, devolve [];
@@ -369,8 +370,8 @@ export const elapsedText = (seconds) => `Elapsed time is ${Number(seconds).toFix
 export function callStmt(name, args, io) {
   const e = lookup(name);
   if (!e) return fail('undefinedFunction', { name });
-  // Funções que desenham quando chamadas sem saída: sem camada gráfica (fase 7), o erro diz como obter os dados.
-  if (e.plotsWithoutOutput) return fail('graphicsNotAvailable', { name: e.name, hint: e.plotsWithoutOutput });
+  // Funções que desenham quando chamadas sem saída (bode, step, nyquist, hist...).
+  if (e.plotsWithoutOutput) { drawAuto(e.name, args); return []; }
   if (e.maxOut === 0) {
     if (args.length < e.minIn) rtFail('tooFewInputs', { name: e.name, min: e.minIn });
     if (args.length > e.maxIn) rtFail('tooManyInputs', { name: e.name, max: e.maxIn });

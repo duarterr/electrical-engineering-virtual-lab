@@ -33,8 +33,8 @@
 //      Gm ou Pm = Inf e a frequência = NaN. Só a forma margin(sys), sem plotar.
 //  16. damp ordena por frequência natural crescente, como o MATLAB; em tempo discreto wn e zeta vêm
 //      dos polos equivalentes s = log(z)/Ts e p devolve os polos em z.
-//  21. nyquist, nichols, pzmap e rlocus só calculam dados (SISO; sem gráfico): sem argumentos de saída, como instrução, dão
-//      `graphicsNotAvailable` (plotsWithoutOutput, ver registry.js) até a fase 7. O MATLAB devolve re, im, mag e phase como
+//  21. nyquist, nichols, pzmap e rlocus calculam dados (SISO): sem argumentos de saída, como instrução, DESENHAM o gráfico
+//      (plotsWithoutOutput, ver registry.js e figures-auto.js; o mesmo vale para bode, step, impulse, lsim, initial e margin). O MATLAB devolve re, im, mag e phase como
 //      arrays 1×1×N para SISO; como o runtime só tem 2-D, aqui saem colunas N×1 (como bode e freqresp, divergência 14), e a
 //      frequência padrão é a de bode. [re, im, w] = nyquist(sys[, w]) dá a resposta em ω > 0 (o ramo em -ω é (re, -im));
 //      [mag, phase, w] = nichols(sys[, w]) dá exatamente os dados de bode (módulo absoluto, fase em graus desembrulhada);
@@ -478,7 +478,7 @@ ENTRIES.push(
     doc: 'Resposta em frequência H(jω) (ou H(e^{jωTs})) em um vetor de frequências rad/s; coluna complexa.', example: 'H = freqresp(G, [1 10 100])',
   }),
   entry({
-    name: 'bode', fn: (a) => {
+    name: 'bode', plotsWithoutOutput: '[mag, phase, w] = bode(G)', fn: (a) => {
       const s = needSys(a[0], 'bode');
       S.needSISO(s, 'bode');
       const w = freqVec(s, a[1], 'bode');
@@ -530,7 +530,7 @@ ENTRIES.push(
     example: '[r, k] = rlocus(G, 0:0.5:10)',
   }),
   entry({
-    name: 'margin', fn: (a) => {
+    name: 'margin', plotsWithoutOutput: '[Gm, Pm, Wcg, Wcp] = margin(L)', fn: (a) => {
       const s = needSys(a[0], 'margin');
       S.needSISO(s, 'margin');
       const m = S.guard('margin', () => cMargin(S.tfCore(s, 'margin')));
@@ -665,19 +665,19 @@ function stepinfoFn(a, nargout) {
 
 ENTRIES.push(
   entry({
-    name: 'step', fn: respFn('step'), minIn: 1, maxIn: 2, maxOut: 3, onComplex: 'n/a',
+    name: 'step', plotsWithoutOutput: '[y, t] = step(G)', fn: respFn('step'), minIn: 1, maxIn: 2, maxOut: 3, onComplex: 'n/a',
     doc: '[y, t, x] = step(sys[, t | Tfinal]): resposta ao degrau unitário (colunas), sem gráfico. Uma entrada.', example: '[y, t] = step(G)',
   }),
   entry({
-    name: 'impulse', fn: respFn('impulse'), minIn: 1, maxIn: 2, maxOut: 3, onComplex: 'n/a',
+    name: 'impulse', plotsWithoutOutput: '[y, t] = impulse(G)', fn: respFn('impulse'), minIn: 1, maxIn: 2, maxOut: 3, onComplex: 'n/a',
     doc: '[y, t, x] = impulse(sys[, t | Tfinal]): resposta ao impulso unitário (colunas), sem gráfico. Uma entrada.', example: '[y, t] = impulse(G)',
   }),
   entry({
-    name: 'lsim', fn: lsimFn, minIn: 3, maxIn: 4, maxOut: 3, onComplex: 'n/a',
+    name: 'lsim', plotsWithoutOutput: '[y, t] = lsim(G, u, t)', fn: lsimFn, minIn: 3, maxIn: 4, maxOut: 3, onComplex: 'n/a',
     doc: '[y, t, x] = lsim(sys, u, t[, x0]): simulação com entrada arbitrária (t uniforme; entrada mantida entre amostras).', example: '[y, t] = lsim(G, u, t)',
   }),
   entry({
-    name: 'initial', fn: initialFn, minIn: 2, maxIn: 3, maxOut: 3, onComplex: 'n/a',
+    name: 'initial', plotsWithoutOutput: '[y, t] = initial(Gss, x0)', fn: initialFn, minIn: 2, maxIn: 3, maxOut: 3, onComplex: 'n/a',
     doc: '[y, t, x] = initial(sys, x0[, t]): resposta livre à condição inicial x0 (sistema ss).', example: '[y, t] = initial(ss(G), [1; 0])',
   }),
   entry({

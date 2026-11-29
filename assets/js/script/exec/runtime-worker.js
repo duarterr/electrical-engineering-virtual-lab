@@ -144,6 +144,8 @@ async function doRun(m) {
     // Run do editor: o gerador aleatório recomeça na semente 0, como cada Fast Run (Worker novo) e como o
     // MATLAB ao abrir; assim `rand` dá a mesma sequência nos dois modos. A linha de comando continua a sequência.
     if (wholeScript && typeof rt.resetRandom === 'function') rt.resetRandom(0);
+    // Run do editor: as figuras recomeçam. Run Section/Selection e a linha de comando continuam as da sessão.
+    if (wholeScript && typeof rt.resetFigures === 'function') rt.resetFigures();
     const translate = translator.translate || translator.default;
     let tr;
     let source = String(m.source ?? '');
@@ -209,6 +211,7 @@ async function doRunFast(m) {
     if (m.lang) session.lang = m.lang;
     session.env = Object.create(null);
     session.decls = Object.create(null);
+    if (typeof rt.resetFigures === 'function') rt.resetFigures();
     const translate = translator.translate || translator.default;
     let tr;
     try {

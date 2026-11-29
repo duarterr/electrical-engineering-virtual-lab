@@ -70,8 +70,8 @@
  "lang-diff-plot": {
   "out": "",
   "error": {
-   "code": "undefinedFunction",
-   "message": "Função ou variável 'plot' não definida.",
+   "code": "noOutput",
+   "message": "'plot' não devolve valor, mas o resultado foi usado numa expressão.",
    "line": 1
   }
  },
@@ -153,6 +153,14 @@
  },
  "tut-control-4": {
   "out": "     0.1000     0.9950    -5.7106\n     1.0000     0.7071   -45.0000\n    10.0000     0.0995   -84.2894\n",
+  "error": null
+ },
+ "tut-graphics-1": {
+  "out": "1 figura(s)\n",
+  "error": null
+ },
+ "tut-graphics-2": {
+  "out": "feito\n",
   "error": null
  },
  "tut-ode-1": {

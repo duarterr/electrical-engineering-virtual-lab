@@ -204,6 +204,7 @@ export class Conductor {
     }
     if (typeof rt.resetWarningState === 'function') rt.resetWarningState();
     if (typeof rt.setActiveIo === 'function') rt.setActiveIo(self.io);
+    if (typeof rt.setFigureHook === 'function') rt.setFigureHook(() => { if (self.timeFlush) self.#tickFlush(); });
     if (typeof rt.setSession === 'function') {
       rt.setSession({
         format: () => self.format,
@@ -357,7 +358,7 @@ export class Conductor {
 
   // -- envio em lotes --
 
-  /** Envia saída e variáveis pendentes e a linha atual (se mudou). Ordem: out, ws, line. */
+  /** Envia saída e variáveis pendentes e a linha atual (se mudou). Ordem: out, ws, fig, line. */
   flush() {
     if (this.outItems.length) {
       const text = this.outItems.join('');
@@ -369,6 +370,8 @@ export class Conductor {
       this.pending.clear();
       this.send({ type: 'ws', vars });
     }
+    const fig = this.rt && typeof this.rt.takeFigureOps === 'function' ? this.rt.takeFigureOps() : null;
+    if (fig) this.send({ type: 'fig', ops: fig.ops, current: fig.current });
     if (this.line !== null && this.line !== this.sentLine) {
       this.sentLine = this.line;
       this.send({ type: 'line', line: this.line });

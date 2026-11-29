@@ -3,7 +3,7 @@
 // Sobe um servidor estático do repositório, abre tests/browser/script-exec.html num Chrome headless
 // (Chrome DevTools Protocol, sem dependências) e imprime PASS/FAIL/SKIP de cada teste.
 // Depois da página de execução, abre a página real do Script Studio e verifica o editor CodeMirror
-// (scripts/lib/studio-editor-checks.mjs). Uso: node scripts/check-script-studio-browser.mjs [--only-editor]
+// (scripts/lib/studio-editor-checks.mjs). Uso: node scripts/check-script-studio-browser.mjs [--only-editor | --only-figures]
 // (CHROME=/caminho/do/chrome para escolher o binário)
 import http from 'node:http';
 import net from 'node:net';
@@ -104,7 +104,8 @@ try {
   const url = `http://127.0.0.1:${port}/tests/browser/script-exec.html?real=${haveReal ? 1 : 0}`;
   console.log(`Chrome ${(await getJson(`http://127.0.0.1:${debugPort}/json/version`)).Browser} | ${url}`);
   console.log(haveReal ? 'Tradutor real: presente' : 'Tradutor real: AUSENTE (testes com scripts reais ficam SKIP; stubs servidos pelo verificador)');
-  const onlyEditor = process.argv.includes('--only-editor');
+  const onlyFigures = process.argv.includes('--only-figures');
+  const onlyEditor = process.argv.includes('--only-editor') || onlyFigures;
   if (!onlyEditor) await cdp('Page.navigate', { url });
 
   let state = null;
@@ -132,13 +133,23 @@ try {
     for (const e of extra) console.log(' -', e.method === 'Runtime.exceptionThrown' ? JSON.stringify(e.params.exceptionDetails.exception?.description || e.params.exceptionDetails.text) : `${e.params.entry.text} ${e.params.entry.url || ''}`);
   }
   // ---- editor CodeMirror na página real do Script Studio ----
-  console.log('\nEditor do Script Studio (CodeMirror 6 num ShadowRoot, sob a CSP da página):');
-  const { runEditorChecks } = await import('./lib/studio-editor-checks.mjs');
-  const editorResults = await runEditorChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
-  for (const r of editorResults) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
-  const editorFails = editorResults.filter((r) => r.status === 'FAIL').length;
-  console.log(`\n${editorResults.length - editorFails} PASS, ${editorFails} FAIL (editor)`);
-  if (editorFails) exitCode = 1;
+  if (!onlyFigures) {
+    console.log('\nEditor do Script Studio (CodeMirror 6 num ShadowRoot, sob a CSP da página):');
+    const { runEditorChecks } = await import('./lib/studio-editor-checks.mjs');
+    const editorResults = await runEditorChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
+    for (const r of editorResults) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
+    const editorFails = editorResults.filter((r) => r.status === 'FAIL').length;
+    console.log(`\n${editorResults.length - editorFails} PASS, ${editorFails} FAIL (editor)`);
+    if (editorFails) exitCode = 1;
+  }
+  // ---- painel Figuras (Plotly sob a CSP) na página real ----
+  console.log('\nPainel Figuras do Script Studio (Plotly SVG sob a CSP da página):');
+  const { runFigureChecks } = await import('./lib/studio-figures-checks.mjs');
+  const figResults = await runFigureChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
+  for (const r of figResults) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
+  const figFails = figResults.filter((r) => r.status === 'FAIL').length;
+  console.log(`\n${figResults.length - figFails} PASS, ${figFails} FAIL (figuras)`);
+  if (figFails) exitCode = 1;
   ws.close();
 } catch (e) {
   console.log(`FAIL  ${e.message}`);

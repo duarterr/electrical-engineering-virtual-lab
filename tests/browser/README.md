@@ -53,3 +53,13 @@ paleta α; lint na linha certa; linha do erro de execução; F1 e Ctrl+Shift+cli
 indentação ao dar Enter/digitar `end`; Ctrl+F e Ctrl+D; Esc (fecha a paleta, depois sai do editor); troca de tema e de
 idioma; e a reserva `<textarea>` quando o import do CodeMirror é bloqueado (`Network.setBlockedURLs`). Não cobre
 leitores de tela, Firefox/Safari nem toque real (só eventos de mouse e teclado).
+
+## Painel Figuras do Script Studio (Plotly na página real)
+
+Depois do editor, o mesmo comando abre de novo `experiments/script-studio/index.html` e roda um script com `subplot`, `plot`,
+`hold`, `legend`, `grid` e `stem` pelos botões Run e Fast Run (`scripts/lib/studio-figures-checks.mjs`; `--only-figures` roda só
+esta parte). Confere: SVG do Plotly no DOM (dois subplots, três linhas, legenda, barra de ferramentas) e nenhum canvas WebGL;
+**zero eventos `securitypolicyviolation` e zero erros do console**; hover com o valor; clique que fixa um datatip (anotação),
+clique nele que o remove e Esc que remove todos; zoom por caixa arrastada e "Restaurar escala"; exportação PNG (data URL);
+tema escuro e troca de idioma (rótulos do painel e dicas da barra do Plotly). Detalhes da CSP em
+[docs/SCRIPT-EXECUTION.md](../../docs/SCRIPT-EXECUTION.md#figuras-fase-7).
