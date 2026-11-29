@@ -62,7 +62,7 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
    conceito da fase 0. Um pacote de estatística e probabilidade (quantile, prctile, iqr,
    skewness, kurtosis, zscore, cov, corrcoef, histcounts, hist, erf/erfinv, normpdf/normcdf/norminv,
    gamma, beta, factorial, nchoosek, randperm e outras) está registrado e testado contra
-   NumPy/SciPy; as referências do Octave desses casos ainda estão pendentes (56 casos `stat-*`).
+   NumPy/SciPy e o Octave 10.2.0 (52 dos 56 casos `stat-*`; faltam `histcounts`, que o Octave não tem, e um caso de broadcasting em `norminv`).
    O desempenho com análise de tipos (fase 5) está parcialmente implementado: escalares nativos,
    laços nativos, escrita sem cópia e acesso direto de `A(i)`/`A(i,j)` em laços (meta de 20×
    atingida); faltam crescimento com capacidade reservada, avisos de desempenho e a especialização

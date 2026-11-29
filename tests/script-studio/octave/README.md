@@ -73,15 +73,15 @@ Outras divergências conhecidas do Octave, em que o Script Studio segue o MATLAB
 ## Referências da estatística (tier `STAT`)
 
 Os casos `stat-*` (quantile, prctile, iqr, range, bounds, skewness, kurtosis, mad, zscore, cummax, cummin, movmean, cov, corrcoef,
-histcounts, hist, erf*, normpdf/normcdf/norminv, gamma*, beta*, factorial, nchoosek, randperm) estão em `cases.mjs` com
-`tier: 'STAT'`. São **56 casos, todos sem referência** (testes `todo`); nada nesta pasta declara a estatística validada contra o
-Octave. Para gerar: `node scripts/build-octave-refs.mjs --only-missing --octave <caminho>` e `npm test` (como na seção acima).
-**10 casos têm `pkg: ['statistics']`** (`stat-iqr-cols`, `stat-range-cols`, `stat-histcounts-nbins`, `stat-histcounts-edges`,
-`stat-histcounts-edges-out`, `stat-normpdf`, `stat-normcdf`, `stat-normcdf-standard`, `stat-norminv`, `stat-norminv-broadcast`);
-sem o pacote o gerador os ignora com aviso. Pontos que podem divergir (documentar, não ajustar o valor):
+hist, erf*, normpdf/normcdf/norminv, gamma*, beta*, factorial, nchoosek, randperm) estão em `cases.mjs` com `tier: 'STAT'`. Dos 56,
+**52 têm referência do GNU Octave 10.2.0** (com os pacotes statistics e control), geradas pelo autor com `--only-missing`. Ficam `todo`, com motivo:
 
-- `iqr` e `range`: podem ser do pacote statistics, e o `iqr` do Octave pode usar outro método de quantil que o Hazen do MATLAB.
-- `histcounts`: pode não existir no Octave 10 nem no statistics; então o caso é ignorado e continua `todo`.
-- Polos de `gamma` (0, -1, ...): Inf no Script Studio (MATLAB); conferir. `gammaln` de negativo é erro aqui, enquanto o `lgamma` do Octave devolve ln|Γ|.
-- `normpdf`/`normcdf`/`norminv` com `sigma` = 0: NaN aqui; o Octave trata como distribuição degenerada.
-- `randperm`: os casos checam propriedades (permutação, tamanho), não valores; a sequência difere da do MATLAB/Octave.
+- `stat-histcounts-nbins`, `stat-histcounts-edges`, `stat-histcounts-edges-out`: `histcounts` não existe no Octave 10.2 (nem no statistics). A conferência é por `numpy.histogram` (`tests/fixtures/script-stats-python.json`) e testes analíticos.
+- `stat-norminv-broadcast`: o `norminv` do Octave exige p, mu e sigma de mesmo tamanho ou escalares ("must be of common size or scalars"); o Script Studio faz broadcasting (extensão, não conferida contra o MATLAB). Uma forma de tamanhos iguais precisa de referência nova.
+
+(Os 4 acima mais `p2-rlocus-roots-k5` são os únicos `todo` de funções; os demais `todo` do `npm test` são lacunas do validador.) Divergências encontradas na comparação e decididas:
+
+- `quantile`/`prctile` com x coluna e p linha: o Octave 10.2 devolve 1×N; o MATLAB e o Script Studio devolvem N×1 (numel(p) no lugar da dimensão operada). Os valores coincidem (método 5); o caso `stat-quantile-even-n` transpõe o resultado só para comparar valores, e a forma N×1 fica nos testes do runtime.
+- `erfinv` e `erfcinv`: o Octave é menos preciso (relativo ~6e-13 em `erfinv(0.999999)` e ~6e-10 em `erfcinv(1e-10)`); o Script Studio coincide com SciPy a 1 ulp. Por isso `tol` é 1e-11 e 1e-9 nesses dois casos.
+- Os demais casos passaram com as tolerâncias originais (inclusive `iqr`, `range`, polos de `gamma` e `normpdf`/`normcdf`/`norminv` com pkg statistics).
+- `randperm`: os casos checam propriedades, não valores; a sequência difere da do MATLAB/Octave.
