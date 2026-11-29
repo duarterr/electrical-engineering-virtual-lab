@@ -65,7 +65,7 @@ export async function runDebugChecks({ cdp, events, base, lang = 'en', theme = '
     await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', ...m });
     await sleep(120);
   };
-  const clearBps = async () => { await click('bp-clear'); await sleep(100); };
+  const clearBps = async () => { await click('bp-clear-all'); await sleep(100); };
   const run = async () => { await ev("document.getElementById('console').textContent = '', true"); await click('run'); };
 
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','${lang}');localStorage.setItem('eevl-theme','${theme}');window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI+' '+(e.sample||''));});` });
@@ -203,17 +203,21 @@ export async function runDebugChecks({ cdp, events, base, lang = 'en', theme = '
     return JSON.stringify(kinds) === JSON.stringify(want) && labels.every((x) => x && x.length > 3) ? true : JSON.stringify({ kinds, labels });
   });
 
-  await test('F12 alterna o breakpoint na linha do cursor e o botão Breakpoint também', async () => {
+  await test('computador: sem botões Breakpoint/Limpar breakpoints na barra do editor; F12 alterna o breakpoint; "Limpar todos" do painel de depuração remove todos', async () => {
     await clearBps();
     await withView('view.dispatch({ selection: { anchor: view.state.doc.line(3).from } }); view.focus();');
     await key('F12');
     const a = await bpPanel();
     await key('F12');
     const b = await bpPanel();
-    await click('bp-toggle');
+    const gone = await ev("!document.getElementById('bp-toggle') && !document.getElementById('bp-clear') && !document.querySelector('.s-editor-bar #debug-toggle')");
+    await key('F12');
     const c = await bpPanel();
+    const enabled = await ev("!document.getElementById('bp-clear-all').disabled");
     await clearBps();
-    return a.length === 1 && b.length === 0 && c.length === 1 ? true : JSON.stringify({ a, b, c });
+    const d = await bpPanel();
+    const disabled = await ev("document.getElementById('bp-clear-all').disabled");
+    return gone && a.length === 1 && b.length === 0 && c.length === 1 && enabled && d.length === 0 && disabled ? true : JSON.stringify({ gone, a, b, c, enabled, d, disabled });
   });
 
   await test('seções: linhas %% destacadas (divisória) e fundo da seção do cursor', async () => {

@@ -28,7 +28,7 @@ const isDark = () => document.documentElement.dataset.theme === 'dark';
 // ---- Tema --------------------------------------------------------------------------
 // Tokens do site (assets/css/main.css: --paper, --ink, --soft, --line, --blue, --muted) e do studio.css (--s-*).
 const themeSpec = {
-  '&': { height: '100%', fontSize: '13px', color: V('--ink', '#172f43'), backgroundColor: V('--paper', '#fff') },
+  '&': { height: '100%', fontSize: V('--s-fs', '13px'), color: V('--ink', '#172f43'), backgroundColor: V('--paper', '#fff') },
   '&.cm-focused': { outline: `3px solid ${V('--blue', '#1264a2')}`, outlineOffset: '-3px' },
   '.cm-scroller': { fontFamily: V('--s-mono', 'monospace'), lineHeight: V('--s-lh', '20px'), overflow: 'auto' },
   '.cm-content': { padding: '8px 0', caretColor: V('--ink', '#172f43') },

@@ -181,7 +181,7 @@ export async function runFilesChecks({ cdp, events, base, lang = 'en', theme = '
       await waitFor("!document.getElementById('run').disabled && /z =/.test(document.getElementById('console').textContent)", 15000);
       const out2 = await consoleText();
       await clickTab('example.evls');
-      await click('bp-clear');
+      await click('bp-clear-all');
       await click('clear');
       await click('run');
       await waitFor("!document.getElementById('run').disabled && /\\S/.test(document.getElementById('console').textContent)", 15000);

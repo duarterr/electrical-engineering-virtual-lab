@@ -251,7 +251,7 @@ test('lexer: DECL_MODIFIER é o varsize do parser (declarações com varsize con
 test('depuração: traduções novas completas (botões, painel, marcadores, erros de seção/seleção) em pt-BR, en e es', async () => {
   const loc = JSON.parse(await read('locales.json'));
   const need = ['runSection', 'runSectionTip', 'runSelection', 'runSelectionTip', 'pause', 'pauseTip', 'continue', 'continueTip', 'stepOver', 'stepOverTip',
-    'stepInto', 'stepIntoTip', 'stepOut', 'stepOutTip', 'bpToggle', 'bpToggleTip', 'bpClear', 'bpClearTip', 'debugToggle', 'debugTitle', 'stackTitle', 'stackEmpty',
+    'stepInto', 'stepIntoTip', 'stepOut', 'stepOutTip', 'bpClearAll', 'bpClearTip', 'debugToggle', 'debugTitle', 'stackTitle', 'stackEmpty',
     'dbgVarsTitle', 'bpTitle', 'bpEmpty', 'navDebug', 'stackScript', 'stackFunc', 'bpLine', 'bpRemove', 'bpNoneShort', 'bpMovedShort', 'bpAdded', 'bpRemoved',
     'bpOk', 'bpMoved', 'bpNone', 'bpTarget', 'curTop', 'curCaller', 'announcePaused', 'reason_breakpoint', 'reason_step', 'reason_pause',
     'err_noSection', 'err_emptySelection', 'err_badSelection'];
@@ -274,7 +274,7 @@ test('depuração: os códigos de erro de seção/seleção do núcleo têm trad
 
 test('depuração: index.html tem os botões (rótulo e dica traduzidos), o painel e a aba, sem estilo inline', async () => {
   const html = await read('index.html');
-  for (const id of ['run', 'fast-run', 'run-section', 'run-selection', 'pause', 'continue', 'step-over', 'step-into', 'step-out', 'stop', 'bp-toggle', 'bp-clear', 'debug-toggle', 'panel-debug', 'stack-list', 'dbg-vars-body', 'bp-list', 'tab-debug']) assert.match(html, new RegExp(`id="${id}"`), id);
+  for (const id of ['run', 'fast-run', 'run-section', 'run-selection', 'pause', 'continue', 'step-over', 'step-into', 'step-out', 'stop', 'bp-clear-all', 'debug-toggle', 'panel-debug', 'stack-list', 'dbg-vars-body', 'bp-list', 'tab-debug']) assert.match(html, new RegExp(`id="${id}"`), id);
   for (const id of ['pause', 'continue', 'step-over', 'step-into', 'step-out']) assert.match(html, new RegExp(`id="${id}"[^>]*disabled`), `${id} começa desabilitado`);
   for (const m of html.matchAll(/<button[^>]*id="(?:run-section|run-selection|pause|continue|step-over|step-into|step-out)"[^>]*>/g)) assert.match(m[0], /data-m-tip=/);
 });

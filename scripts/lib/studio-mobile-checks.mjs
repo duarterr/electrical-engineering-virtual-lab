@@ -1,7 +1,7 @@
 // Verificações da interface compacta do Script Studio (celular 390x844 com toque e desktop 1366x768) em Chrome real,
 // usadas por scripts/check-script-studio-browser.mjs (--only-mobile). Ferramenta de desenvolvimento; fora de `npm test`.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const KEYS = { Enter: { code: 'Enter', vk: 13, text: '\r' }, Escape: { code: 'Escape', vk: 27 }, ArrowDown: { code: 'ArrowDown', vk: 40 }, Space: { code: 'Space', vk: 32, text: ' ' } };
+const KEYS = { F12: { code: 'F12', vk: 123 }, Enter: { code: 'Enter', vk: 13, text: '\r' }, Escape: { code: 'Escape', vk: 27 }, ArrowDown: { code: 'ArrowDown', vk: 40 }, Space: { code: 'Space', vk: 32, text: ' ' } };
 
 export async function runMobileChecks({ cdp, events, base }) {
   const results = [];
@@ -108,7 +108,7 @@ export async function runMobileChecks({ cdp, events, base }) {
       return small.length ? JSON.stringify(small) : true;
     });
     await test('celular: interface reduzida (sem depuração nem Run Selection): controles ocultos, fora da ordem de foco, sem margem de breakpoints', async () => {
-      const gone = ['run-selection', 'bp-toggle', 'bp-clear', 'debug-toggle', 'dbg-bar', 'tab-debug', 'panel-debug', 'pause', 'continue', 'step-over', 'step-into', 'step-out'];
+      const gone = ['run-selection', 'debug-toggle', 'dbg-bar', 'tab-debug', 'panel-debug', 'pause', 'continue', 'step-over', 'step-into', 'step-out'];
       const r = await ev(`(() => { const out = { shown: [], focusable: [] };
         for (const id of ${JSON.stringify(gone)}) { const e = document.getElementById(id); const b = e.getBoundingClientRect(); if (getComputedStyle(e).display !== 'none' && e.getClientRects().length || b.width > 0) out.shown.push(id); if (e.focus) { e.focus(); if (document.activeElement === e) out.focusable.push(id); } }
         out.gutter = !!${SH}.querySelector('.cm-bp-gutter'); out.kept = ['run', 'fast-run', 'run-section', 'stop', 'greek-editor', 'help-cursor', 'files-menu-btn', 'settings-btn'].filter((id) => document.getElementById(id).getBoundingClientRect().width === 0);
@@ -204,7 +204,8 @@ export async function runMobileChecks({ cdp, events, base }) {
   try {
     await open({ mobile: false });
     await setDoc('a = 1;\nb = 2;\nc = a + b;\ndisp(c)\n', 0);
-    await ev("document.getElementById('bp-toggle').click(), true");
+    await ev(`${SH}.querySelector('.cm-content').focus(), true`);
+    await key('F12');
     if (!(await waitFor(`${SH}.querySelectorAll('.cm-bp-dot').length === 1`, 3000))) throw new Error('breakpoint não criado no desktop');
     await sleep(2000); // a sessão (com o breakpoint) é gravada com atraso
     await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
@@ -221,7 +222,7 @@ export async function runMobileChecks({ cdp, events, base }) {
     await cdp('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
     await cdp('Emulation.setTouchEmulationEnabled', { enabled: false });
     await test('desktop (largura restaurada sem recarregar): controles e margem de breakpoints voltam e o breakpoint pausa a execução', async () => {
-      const back = await waitFor(`['run-selection', 'bp-toggle', 'bp-clear', 'debug-toggle'].every((id) => document.getElementById(id).getBoundingClientRect().width > 0) && ${SH}.querySelectorAll('.cm-bp-dot').length === 1`, 4000);
+      const back = await waitFor(`['run-selection', 'debug-toggle'].every((id) => document.getElementById(id).getBoundingClientRect().width > 0) && ${SH}.querySelectorAll('.cm-bp-dot').length === 1`, 4000);
       if (!back) return 'controles ou breakpoint não voltaram';
       await ev("document.getElementById('run').click(), true");
       if (!(await waitFor("!document.getElementById('continue').disabled", 10000))) return 'não pausou no breakpoint';
@@ -237,14 +238,18 @@ export async function runMobileChecks({ cdp, events, base }) {
   let deskOk = true;
   try { await open({ mobile: false }); } catch (e) { record('desktop: a página monta', false, e.message); deskOk = false; }
   if (deskOk) {
-    await test('desktop: barra principal numa linha, idioma visível sem menu, menus de celular ocultos', async () => {
+    await test('desktop: barra superior numa linha, Configurações abre o idioma, Novo/Abrir/Salvar na pasta, menu de arquivos do celular oculto', async () => {
       const bs = await visibleButtons('.s-top');
       const rows = new Set(bs.map((b) => b.top)).size;
       const info = await ev("({ lang: document.getElementById('language').getBoundingClientRect().width > 0, menu: document.getElementById('settings-btn').getBoundingClientRect().width > 0, files: document.getElementById('files-menu-btn').getBoundingClientRect().width > 0, fileNew: document.getElementById('file-new').getBoundingClientRect().width > 0, dbg: document.getElementById('dbg-bar').hidden })");
-      return rows === 1 && info.lang && !info.menu && !info.files && info.fileNew && info.dbg ? true : JSON.stringify({ rows, ...info });
+      await ev("document.getElementById('settings-btn').click(), true");
+      const lang = await ev("document.getElementById('language').getBoundingClientRect().width > 0 && document.getElementById('settings-btn').getAttribute('aria-expanded') === 'true'");
+      await ev("document.getElementById('settings-btn').click(), true");
+      const inFolder = await ev("['file-new','file-open','file-save','file-saveas','file-rename','file-close'].every((id) => !!document.getElementById(id).closest('#panel-folder') && !document.getElementById(id).hasAttribute('role'))");
+      return rows === 1 && !info.lang && lang && info.menu && !info.files && info.fileNew && inFolder && info.dbg ? true : JSON.stringify({ rows, ...info });
     });
     await test('desktop: Run e Fast Run com ícone e texto; ícone nos demais', async () => {
-      const r = await ev("(() => { const w = (id) => document.getElementById(id).getBoundingClientRect().width; const svg = (id) => !!document.querySelector('#' + id + ' svg use'); return { run: w('run'), fast: w('fast-run'), sel: w('run-selection'), svgs: ['run','fast-run','run-section','run-selection','stop','bp-toggle','file-save','fmt-indent'].every(svg) }; })()");
+      const r = await ev("(() => { const w = (id) => document.getElementById(id).getBoundingClientRect().width; const svg = (id) => !!document.querySelector('#' + id + ' svg use'); return { run: w('run'), fast: w('fast-run'), sel: w('run-selection'), svgs: ['run','fast-run','run-section','run-selection','stop','file-save','fmt-indent'].every(svg) }; })()");
       return r.svgs && r.run > 70 && r.fast > 90 && r.sel < 50 ? true : JSON.stringify(r);
     });
   }
