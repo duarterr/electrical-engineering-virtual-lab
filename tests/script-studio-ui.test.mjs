@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { StringStream, StreamLanguage, EditorState, getIndentation, octave, indentUnit } from '../assets/vendor/codemirror/index.js';
+import { createStudioParser } from '../experiments/script-studio/editor-language.js';
+import { staticCompletions, wordAt, lintDiagnostics, KEYWORD_COMPLETIONS, DECL_COMPLETIONS } from '../experiments/script-studio/editor-core.js';
+import { greekQuery, matchGreek } from '../experiments/script-studio/greek.js';
+import { CM_PHRASES } from '../experiments/script-studio/editor-phrases.js';
+import { lookup } from '../assets/js/script/runtime/registry.js';
+import { KEYWORDS, DECL_TYPES, DECL_MODIFIER } from '../assets/js/script/lexer.js';
 
 const dir = new URL('../experiments/script-studio/', import.meta.url);
 const read = (name) => readFile(new URL(name, dir), 'utf8');
@@ -23,7 +30,7 @@ test('locales.json: mesmas chaves e mesmos placeholders em pt-BR, en e es', asyn
 test('todas as chaves usadas pela página existem em locales.json', async () => {
   const loc = JSON.parse(await read('locales.json'));
   const html = await read('index.html');
-  const js = await read('app.js');
+  const js = (await read('app.js')) + (await read('editor.js'));
   const used = new Set();
   for (const m of html.matchAll(/data-m(?:-aria|-tip|-placeholder)?="(\w+)"/g)) used.add(m[1]);
   for (const m of js.matchAll(/\btr\('(\w+)'/g)) used.add(m[1]);
@@ -52,5 +59,189 @@ test('app.js não usa eval nem new Function e importa o host real', async () => 
   const js = await read('app.js');
   assert.ok(!/\beval\s*\(/.test(js) && !/new\s+Function/.test(js));
   assert.match(js, /from '\.\.\/\.\.\/assets\/js\/script\/exec\/host\.js'/);
-  assert.match(js, /from '\.\.\/\.\.\/assets\/js\/script\/lexer\.js'/);
+  assert.match(js, /from '\.\/greek\.js'/);
+  assert.match(await read('greek.js'), /from '\.\.\/\.\.\/assets\/js\/script\/lexer\.js'/);
+});
+
+// ---- Editor CodeMirror (editor.js, editor-language.js, editor-core.js, greek.js) -----------------------------------
+const parserFor = () => createStudioParser(octave, { isFunction: (n) => !!lookup(n) });
+function tokensOf(src) {
+  const p = parserFor();
+  const st = p.startState();
+  const out = [];
+  for (const line of src.split('\n')) {
+    const s = new StringStream(line, 4, 4);
+    while (!s.eol()) {
+      s.start = s.pos;
+      const style = p.token(s, st);
+      if (s.pos === s.start) s.next();
+      const t = s.current();
+      if (t.trim()) out.push([t, style]);
+    }
+  }
+  return out;
+}
+const styleOf = (src, text, nth = 0) => tokensOf(src).filter(([t]) => t === text)[nth]?.[1];
+
+test('editor: o CodeMirror vendorizado carrega em Node e editor.js importa só nomes que o vendor exporta', async () => {
+  const mod = await import('../experiments/script-studio/editor.js');
+  assert.equal(typeof mod.createEditor, 'function');
+});
+
+test('editor: realce usa as listas do lexer (declarações, varsize, grego, π, palavras-chave)', () => {
+  for (const w of DECL_TYPES) assert.equal(styleOf(`${w} q = 1`, w), 'typeName', `declaração ${w}`);
+  assert.equal(DECL_MODIFIER, 'varsize');
+  assert.equal(styleOf('varsize real v', 'varsize'), 'modifier');
+  assert.equal(styleOf('varsize real v', 'real'), 'typeName');
+  for (const w of ['if', 'for', 'while', 'function', 'end', 'switch', 'case', 'otherwise', 'elseif', 'return', 'break', 'continue']) assert.ok(KEYWORDS.has(w) && styleOf(`${w} x`, w) === 'keyword', w);
+  assert.equal(styleOf('τ = 2*π', 'π'), 'atom');
+  assert.equal(styleOf('τ = 2*π', 'τ'), 'variable');
+  assert.equal(styleOf('αβ1 = Ω_2', 'αβ1'), 'variable');
+  assert.equal(styleOf('endα = 1', 'endα'), 'variable', 'letra grega colada num prefixo ASCII não vira a palavra-chave');
+  assert.equal(styleOf('sinθ = 1', 'sinθ'), 'variable');
+});
+
+test('editor: `real x` declara, `real(x)` chama a função; declaração só no início da instrução', () => {
+  assert.equal(styleOf('real x = 1', 'real'), 'typeName');
+  assert.equal(styleOf('y = real(z)', 'real'), 'builtin');
+  assert.equal(styleOf('real = 3', 'real'), 'builtin');
+  assert.equal(styleOf('x = 1, real y', 'real'), 'typeName');
+  assert.equal(styleOf('x = real y', 'real'), 'builtin');
+  assert.equal(styleOf('if a, bool b, end', 'bool'), 'typeName');
+  assert.equal(styleOf('f(real x)', 'real'), 'builtin');
+});
+
+test('editor: funções do registro são builtin; comentários, textos, transposta e comentário de bloco', () => {
+  assert.equal(styleOf('y = sin(1)', 'sin'), 'builtin');
+  assert.equal(styleOf('y = naoexiste(1)', 'naoexiste'), 'variable');
+  assert.equal(styleOf('x = 1 % nota', '% nota'), 'comment');
+  assert.equal(styleOf("s = 'a b'", "'a b'"), 'string');
+  assert.equal(styleOf("y = A'", "'"), 'operator');
+  assert.deepEqual(tokensOf('%{\n real x\n%}\nreal q'), [['%{', 'comment'], [' real x', 'comment'], ['%}', 'comment'], ['real', 'typeName'], ['q', 'variable']], 'dentro do comentário de bloco nada é realçado como código');
+  assert.equal(styleOf('endif', 'endif'), 'error');
+  assert.equal(styleOf('printf("a")', 'printf'), 'error');
+});
+
+test('editor: indentação por blocos (Enter depois de if/for/while/function/switch; end/else/case recuam)', () => {
+  const lang = StreamLanguage.define(parserFor());
+  const ind = (doc) => {
+    const state = EditorState.create({ doc, extensions: [lang, indentUnit.of('    ')] });
+    return getIndentation(state, doc.length);
+  };
+  assert.equal(ind('x = 1\n'), 0);
+  assert.equal(ind('if x\n'), 4);
+  assert.equal(ind('for k = 1:3\n    if k > 1\n'), 8);
+  assert.equal(ind('for k = 1:3\n    y = k\nend\n'), 0);
+  assert.equal(ind('function y = f(x)\n'), 4);
+  assert.equal(ind('switch a\ncase 1\n'), 8, 'corpo do case: switch(2) + 0 => 8');
+  assert.equal(ind('A = [1 2\n'), 0, 'colchete aberto não conta como bloco');
+  assert.equal(ind('x = A(end)\n'), 0, 'end dentro de índice não fecha bloco');
+  assert.equal(ind('if x, y = 1, end\n'), 0, 'bloco aberto e fechado na mesma linha');
+  assert.equal(ind('if x\n    y = 1\nend'), 0);
+  assert.equal(ind('if x\n    y = 1\n    else'), 0, 'else recua ao nível do if');
+});
+
+test('editor: autocompletar traz o registro (com a primeira forma como detalhe), palavras-chave e tipos do lexer', () => {
+  const all = staticCompletions();
+  const lin = all.find((e) => e.label === 'linspace');
+  assert.ok(lin && lin.kind === 'function' && /linspace\(/.test(lin.detail), JSON.stringify(lin));
+  for (const w of KEYWORD_COMPLETIONS) assert.ok(KEYWORDS.has(w) && all.some((e) => e.label === w && e.kind === 'keyword'), w);
+  assert.ok(!KEYWORD_COMPLETIONS.includes('classdef') && !KEYWORD_COMPLETIONS.includes('try'), 'não oferece o que o Studio recusa');
+  for (const w of DECL_COMPLETIONS) assert.ok(all.some((e) => e.label === w), w);
+  for (const w of ['int', 'bool', 'char', 'varsize', 'π']) assert.ok(all.some((e) => e.label === w), w);
+  const names = all.map((e) => e.label);
+  assert.equal(new Set(names).size, names.length, 'sem rótulos repetidos');
+  for (const e of all.filter((x) => x.kind === 'function')) assert.ok(lookup(e.label), `${e.label} no registro`);
+});
+
+test('editor: wordAt acha o identificador (com letras gregas) sob o cursor', () => {
+  assert.deepEqual(wordAt('y = sin(1)', 5), { word: 'sin', from: 4, to: 7 });
+  assert.deepEqual(wordAt('y = sin(1)', 4), { word: 'sin', from: 4, to: 7 });
+  assert.deepEqual(wordAt('y = sin(1)', 7), { word: 'sin', from: 4, to: 7 });
+  assert.deepEqual(wordAt('y = sin(1)', 1), { word: 'y', from: 0, to: 1 });
+  assert.equal(wordAt('y = sin(1)', 2), null);
+  assert.equal(wordAt('x = 3.5', 5), null, 'número não é nome');
+  assert.deepEqual(wordAt('τ_1 = 2', 1), { word: 'τ_1', from: 0, to: 3 });
+  assert.equal(wordAt('   ', 1), null);
+});
+
+test('editor: lint usa o parser do Studio (linha e coluna certas, mensagem do console, intervalo não vazio)', () => {
+  assert.deepEqual(lintDiagnostics(''), []);
+  assert.deepEqual(lintDiagnostics('x = 1;\ny = 2;\n'), []);
+  const d = lintDiagnostics('x = 1;\ny = (2 +;\nz = 3;\n');
+  assert.ok(d.length >= 1);
+  assert.equal(d[0].line, 2);
+  assert.ok(d[0].col >= 5);
+  assert.ok(d[0].from >= 7 && d[0].to > d[0].from && d[0].to <= 'x = 1;\ny = (2 +;\nz = 3;\n'.length);
+  assert.match(d[0].message, /Esperava|inesperado|Falta/);
+  const e = lintDiagnostics('if x\n');
+  assert.equal(e[0].code, 'missingEnd');
+  assert.equal(lintDiagnostics('x = 1;\n#c')[0].code, 'octaveComment');
+});
+
+test('editor: o exemplo de cada idioma e as formas de declaração não geram erros de sintaxe no lint', async () => {
+  const loc = JSON.parse(await read('locales.json'));
+  for (const l of LANGS) assert.deepEqual(lintDiagnostics(loc[l].sample), [], `exemplo ${l}`);
+  assert.deepEqual(lintDiagnostics('varsize real v = [1 2];\nint n = 3, m = 4;\nτ = π*2;\nchar s = \'a\';\n'), []);
+});
+
+test('letras gregas: greekQuery (\\nome em código, nunca em texto ou comentário)', () => {
+  assert.equal(greekQuery('x = '), null);
+  assert.equal(greekQuery('x = \\'), null, 'só a barra não abre a lista');
+  const q = greekQuery('x = \\alp');
+  assert.deepEqual([q.start, q.items[0].ch, q.items[0].cmd], [4, 'α', '\\alpha']);
+  assert.equal(greekQuery("fprintf('%d \\n')"), null);
+  assert.equal(greekQuery('x = 1 % usa \\al'), null);
+  assert.ok(matchGreek('om').some((i) => i.ch === 'ω') && matchGreek('Om').some((i) => i.ch === 'Ω') && !matchGreek('Om').some((i) => i.ch === 'ω'));
+  assert.ok(matchGreek('teta').some((i) => i.ch === 'θ'));
+});
+
+test('editor: frases do CodeMirror traduzidas (pt-BR e es) cobrem todas as que o código vendorizado usa', async () => {
+  const { readdir } = await import('node:fs/promises');
+  const vendor = new URL('../assets/vendor/codemirror/', import.meta.url);
+  const phrases = new Set();
+  const walk = async (u) => {
+    for (const e of await readdir(u, { withFileTypes: true })) {
+      if (e.isDirectory()) await walk(new URL(`${e.name}/`, u));
+      else if (e.name.endsWith('.js')) {
+        const src = await readFile(new URL(e.name, u), 'utf8');
+        for (const m of src.matchAll(/phrase\((?:view, )?"([^"]+)"/g)) phrases.add(m[1]);
+        for (const m of src.matchAll(/phrase\([^)]*\? "([^"]+)" : "([^"]+)"\)/g)) { phrases.add(m[1]); phrases.add(m[2]); }
+      }
+    }
+  };
+  await walk(vendor);
+  assert.ok(phrases.size > 20, `frases encontradas: ${phrases.size}`);
+  for (const l of ['pt-BR', 'es']) for (const p of phrases) assert.ok(p in CM_PHRASES[l], `${l}: falta "${p}"`);
+  for (const l of ['pt-BR', 'es']) for (const [k, v] of Object.entries(CM_PHRASES[l])) assert.equal((k.match(/\$/g) || []).length, (v.match(/\$/g) || []).length, `$ em ${l}/${k}`);
+});
+
+test('index.html: editor CodeMirror com reserva <textarea> oculta, sem afrouxar a CSP', async () => {
+  const html = await read('index.html');
+  const csp = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/)[1];
+  assert.ok(/style-src 'self'(;|$)/.test(csp) && !csp.includes('unsafe-inline') && !csp.includes('unsafe-eval'));
+  assert.match(html, /id="cm-host"[^>]*hidden/);
+  assert.match(html, /<textarea id="editor"[^>]*\bhidden\b/);
+  assert.match(html, /id="gutter"[^>]*hidden/);
+  assert.match(html, /id="help-cursor"/);
+});
+
+test('editor.js: ShadowRoot (sem tocar na CSP), sem eval, reserva no app, atalhos e Esc documentados no código', async () => {
+  const js = await read('editor.js');
+  assert.match(js, /attachShadow\(\{ mode: 'open' \}\)/);
+  assert.match(js, /root: shadow/);
+  assert.ok(!/\beval\s*\(/.test(js) && !/new\s+Function/.test(js) && !/\.innerHTML\s*=/.test(js));
+  assert.ok(!/document\.head|createElement\('style'\)|cspNonce/.test(js), 'não injeta <style> nem usa nonce');
+  for (const k of ["'Mod-Enter'", "'F1'", "'Tab'", "'Escape'"]) assert.ok(js.includes(k), k);
+  const app = await read('app.js');
+  assert.match(app, /import\('\.\/editor\.js'\)/);
+  assert.match(app, /console\.warn\('Script Studio: o CodeMirror não pôde ser carregado; usando o <textarea> de reserva\./);
+  assert.match(app, /document\.addEventListener\('keydown', \(e\) => \{ if \(e\.key === 'F5'\)/, 'F5 (Run) preservado');
+  assert.match(app, /startRun\('script'\)/);
+});
+
+test('lexer: DECL_MODIFIER é o varsize do parser (declarações com varsize continuam válidas)', async () => {
+  const { parse } = await import('../assets/js/script/parser.js');
+  assert.equal(parse('varsize real v = [1 2];').ok, true);
+  assert.equal(parse('varsize x = 1;').ok, false);
 });

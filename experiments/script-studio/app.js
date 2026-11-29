@@ -1,7 +1,8 @@
-// EEVL Script Studio · fase 3: interface mínima (console, workspace, editor simples).
-// Página experimental; o editor completo (CodeMirror 6) é a fase 7. Sem scripts nem estilos inline (CSP).
+// EEVL Script Studio · fase 3: interface mínima (console, workspace, editor).
+// Página experimental. O editor é o CodeMirror 6 (editor.js, num ShadowRoot); o <textarea> abaixo é a reserva usada se o
+// CodeMirror não carregar. Sem scripts nem estilos inline (CSP).
 import { createSession } from '../../assets/js/script/exec/host.js';
-import { tokenize } from '../../assets/js/script/lexer.js';
+import { GREEK_ENTRIES, cap, isConstant, greekQuery } from './greek.js';
 import { formatDisp } from '../../assets/js/script/runtime/format.js';
 import { parseHelpCommand, helpEntry, formatHelpText, formatNotFound, helpUrl } from './help-core.js';
 
@@ -37,26 +38,6 @@ function tr(key, params = {}) {
   return raw.replace(/\{(\w+)\}/g, (m, p) => (p in params ? String(params[p]) : m));
 }
 
-// ---- Letras gregas (seção 8: sem as maiúsculas iguais às latinas nem o ómicron) --------
-// [nome LaTeX, apelido em português (ASCII), minúscula, maiúscula]
-const GREEK = [
-  ['alpha', 'alfa', 'α'], ['beta', 'beta', 'β'], ['gamma', 'gama', 'γ', 'Γ'], ['delta', 'delta', 'δ', 'Δ'],
-  ['epsilon', 'epsilon', 'ε'], ['zeta', 'zeta', 'ζ'], ['eta', 'eta', 'η'], ['theta', 'teta', 'θ', 'Θ'],
-  ['iota', 'iota', 'ι'], ['kappa', 'capa', 'κ'], ['lambda', 'lambda', 'λ', 'Λ'], ['mu', 'mi', 'μ'],
-  ['nu', 'ni', 'ν'], ['xi', 'csi', 'ξ', 'Ξ'], ['pi', 'pi', 'π', 'Π'], ['rho', 'ro', 'ρ'],
-  ['sigma', 'sigma', 'σ', 'Σ'], ['tau', 'tau', 'τ'], ['upsilon', 'ipsilon', 'υ'], ['phi', 'fi', 'φ', 'Φ'],
-  ['chi', 'qui', 'χ'], ['psi', 'psi', 'ψ', 'Ψ'], ['omega', 'omega', 'ω', 'Ω'],
-];
-const cap = (s) => s[0].toUpperCase() + s.slice(1);
-const GREEK_ENTRIES = [];
-for (const [latex, pt, lower, upper] of GREEK) {
-  GREEK_ENTRIES.push({ ch: lower, key: latex, names: [latex, pt], upper: false });
-}
-for (const [latex, pt, , upper] of GREEK) {
-  if (upper) GREEK_ENTRIES.push({ ch: upper, key: latex, names: [cap(latex), cap(pt)], upper: true });
-}
-const isConstant = (ch) => ch === 'π';
-
 // ---- Referências do DOM ------------------------------------------------------------
 const editor = $('editor');
 const gutter = $('gutter');
@@ -67,6 +48,11 @@ const runBtn = $('run');
 const stopBtn = $('stop');
 const fastBtn = $('fast-run');
 const formatSel = $('format');
+const cmHost = $('cm-host');
+// Controlador do CodeMirror (editor.js) ou null quando o editor é o <textarea> de reserva.
+let cm = null;
+const edGet = () => (cm ? cm.getValue() : editor.value);
+const edFocus = () => { if (cm) cm.focus(); else editor.focus(); };
 
 // ---- Tradução da página ------------------------------------------------------------
 function applyLanguage() {
@@ -78,6 +64,8 @@ function applyLanguage() {
   for (const el of document.querySelectorAll('[data-m-tip]')) el.dataset.tip = tr(el.dataset.mTip);
   for (const b of document.querySelectorAll('.s-greek-btn')) b.setAttribute('aria-label', tr('greekButton'));
   $('language').value = lang;
+  $('tab-hint').textContent = tr(cm ? 'tabHintCm' : 'tabHint');
+  if (cm) cm.setLanguage(lang, tr);
   buildPalette();
   renderStatus();
   renderWorkspace();
@@ -147,6 +135,7 @@ function rebuildGutter() {
   markLines();
 }
 function markLines() {
+  if (cm) { cm.setMarks(currentLine, errorLine); return; }
   for (const el of gutter.querySelectorAll('.cur, .err')) el.classList.remove('cur', 'err');
   const cur = gutter.children[currentLine - 1];
   if (cur) cur.classList.add('cur');
@@ -159,6 +148,7 @@ editor.addEventListener('input', () => { rebuildGutter(); syncScroll(); });
 
 function lineHeightPx() { return parseFloat(getComputedStyle(editor).lineHeight) || 20; }
 function revealLine(n) {
+  if (cm) { cm.revealLine(n); return; }
   const lh = lineHeightPx();
   const top = (n - 1) * lh;
   if (top < editor.scrollTop) editor.scrollTop = top;
@@ -167,6 +157,7 @@ function revealLine(n) {
 }
 
 function cursorInfo() {
+  if (cm) return cm.getCursor();
   const before = editor.value.slice(0, editor.selectionStart);
   const line = before.split('\n').length;
   return { line, col: before.length - before.lastIndexOf('\n') };
@@ -206,45 +197,17 @@ const suggestEl = $('suggest');
 let sug = null; // {el, start, items, active}
 let dismissedStart = -1;
 
-// Está o ponto `col` da linha dentro de texto (aspas) ou comentário? Usa o lexer do Studio.
-function inStringOrComment(lineText, col) {
-  const prefix = lineText.slice(0, col);
-  let result;
-  try { result = tokenize(prefix); } catch { return false; }
-  const strs = result.tokens.filter((t) => t.type === 'str');
-  const open = result.errors.some((er) => er.code === 'unterminatedString');
-  if (open && strs.some((t) => t.end >= prefix.length)) return true;
-  for (let i = prefix.indexOf('%'); i >= 0; i = prefix.indexOf('%', i + 1)) {
-    if (!strs.some((t) => t.start < i && i < t.end)) return true;
-  }
-  return false;
-}
-
-function matchGreek(q) {
-  const upperQuery = q[0] >= 'A' && q[0] <= 'Z';
-  const low = q.toLowerCase();
-  const items = [];
-  for (const g of GREEK_ENTRIES) {
-    if (upperQuery && !g.upper) continue;
-    const name = g.names.find((n) => n.toLowerCase().startsWith(low));
-    if (name) items.push({ ch: g.ch, cmd: `\\${name}`, key: g.key });
-  }
-  return items.slice(0, 8);
-}
-
 function updateSuggest(el) {
   const caret = el.selectionStart;
   if (el.selectionEnd !== caret) return closeSuggest();
   const text = el.value;
   const lineStart = text.lastIndexOf('\n', caret - 1) + 1;
   const lineText = text.slice(lineStart, caret);
-  const m = /\\([A-Za-z]+)$/.exec(lineText);
-  if (!m) return closeSuggest();
-  const start = caret - m[0].length;
+  const q = greekQuery(lineText);
+  if (!q) return closeSuggest();
+  const start = caret - (lineText.length - q.start);
   if (start === dismissedStart) return closeSuggest(false);
-  if (inStringOrComment(lineText.slice(0, m.index), m.index)) return closeSuggest();
-  const items = matchGreek(m[1]);
-  if (!items.length) return closeSuggest();
+  const items = q.items;
   const prevActive = sug && sug.el === el && sug.start === start ? sug.active : 0;
   sug = { el, start, items, active: Math.min(prevActive, items.length - 1) };
   renderSuggest();
@@ -359,6 +322,8 @@ for (const el of [editor, cmd]) {
 // ---- Paleta de letras gregas -------------------------------------------------------
 const palette = $('greek-palette');
 let palTarget = editor;
+const focusTarget = (el) => { if (el === editor) edFocus(); else el.focus(); };
+const insertTarget = (el, text) => { if (el === editor && cm) cm.insertText(text); else insertAt(el, text); };
 let palButton = null;
 function buildPalette() {
   const wasOpen = !palette.hidden;
@@ -398,14 +363,14 @@ function openPalette(btn, focusFirst) {
   if (top + ph > window.innerHeight - 4) top = Math.max(4, r.top - ph - 4);
   palette.style.left = `${Math.max(6, left)}px`;
   palette.style.top = `${top}px`;
-  if (focusFirst) letters()[0]?.focus(); else palTarget.focus();
+  if (focusFirst) letters()[0]?.focus(); else focusTarget(palTarget);
 }
 function closePalette(refocus) {
   if (palette.hidden) return;
   palette.hidden = true;
   hideTip();
   if (palButton) palButton.setAttribute('aria-expanded', 'false');
-  if (refocus) palTarget.focus();
+  if (refocus) focusTarget(palTarget);
 }
 for (const btn of document.querySelectorAll('.s-greek-btn')) {
   btn.addEventListener('click', (e) => {
@@ -418,7 +383,7 @@ palette.addEventListener('click', (e) => {
   const b = e.target.closest('.s-letter');
   if (!b) return;
   closeSuggest();
-  insertAt(palTarget, b.dataset.ch);
+  insertTarget(palTarget, b.dataset.ch);
   // O painel continua aberto para inserir várias letras seguidas.
 });
 palette.addEventListener('keydown', (e) => {
@@ -638,7 +603,7 @@ function ensureSession() {
   });
   return session;
 }
-function startRun(kind, source = editor.value, mode = 'debug') {
+function startRun(kind, source = edGet(), mode = 'debug') {
   if (running) return;
   runKind = kind;
   runMode = mode;
@@ -734,7 +699,7 @@ function handleMessage(msg) {
   }
 }
 runBtn.addEventListener('click', () => startRun('script'));
-fastBtn.addEventListener('click', () => startRun('script', editor.value, 'fast'));
+fastBtn.addEventListener('click', () => startRun('script', edGet(), 'fast'));
 stopBtn.addEventListener('click', () => {
   if (!running) return;
   try { session?.stop(); } catch { /* o host recria o Worker */ }
@@ -810,7 +775,7 @@ function showPanel(name) {
     t.tabIndex = on ? 0 : -1;
     if (on) { t.querySelector('.s-dot').hidden = true; t.removeAttribute('data-changed'); }
   }
-  if (name === 'editor') updateCursor();
+  if (name === 'editor') { updateCursor(); if (cm) cm.refresh(); }
 }
 function markChanged(name) {
   if (layout.dataset.panel === name) return;
@@ -836,17 +801,59 @@ $('language').addEventListener('change', (e) => {
   lang = e.target.value;
   store.set('eevl-language', lang);
   dict = locales[lang];
-  if (editor.value === prevSample) { editor.value = dict.sample; rebuildGutter(); }
+  if (edGet() === prevSample) { if (cm) cm.setValue(dict.sample); else { editor.value = dict.sample; rebuildGutter(); } }
   applyLanguage();
 });
+// ---- Editor: CodeMirror 6 com reserva para o <textarea> ------------------------------
+const workspaceNames = () => [...wsVars.keys()].sort().map((name) => { const d = describe(wsVars.get(name)); return { name, detail: `${d.size} ${d.cls}` }; });
+let lastLintCount = 0;
+async function mountEditor(doc) {
+  try {
+    const mod = await import('./editor.js');
+    cm = mod.createEditor({
+      host: cmHost,
+      doc,
+      tr,
+      lang,
+      getWorkspace: workspaceNames,
+      on: {
+        onCursor: () => updateCursor(),
+        onRun: () => startRun('script'),
+        onEscape: () => { if (palette.hidden) return false; closePalette(true); return true; }, // Esc fecha antes a paleta de letras
+        onExit: () => $('greek-editor').focus(), // Esc sai do editor (não prende o foco do teclado)
+        onAnnounce: (text) => { $('announce').textContent = text; },
+        onOpenHelp: (name) => window.open(helpUrl(name), '_blank', 'noopener'),
+        onDiagnostics: (n) => {
+          if (n !== lastLintCount) $('announce').textContent = n ? tr('lintCount', { n }) : tr('lintNone');
+          lastLintCount = n;
+        },
+      },
+    });
+    cmHost.hidden = false;
+    $('help-cursor').hidden = false;
+    return;
+  } catch (err) {
+    cm = null;
+    console.warn('Script Studio: o CodeMirror não pôde ser carregado; usando o <textarea> de reserva.', err);
+  }
+  editor.value = doc;
+  editor.hidden = false;
+  gutter.hidden = false;
+  lineCount = 0;
+  rebuildGutter();
+}
+$('help-cursor').addEventListener('click', () => { if (cm) { cm.showHelp(); cm.focus(); } });
+document.querySelector('.skip').addEventListener('click', (e) => { if (cm) { e.preventDefault(); cm.focus(); } });
+// Tema do site: a troca vem de outra aba (storage) ou do sistema; o editor segue as variáveis de cor sozinho.
+window.addEventListener('storage', (e) => { if (e.key === 'eevl-theme') applyTheme(); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
+
 (async function init() {
   try {
     locales = await (await fetch('locales.json')).json();
   } catch { locales = { en: {} }; }
   dict = locales[lang] || locales.en || {};
-  editor.value = dict.sample || '';
-  lineCount = 0;
-  rebuildGutter();
+  await mountEditor(dict.sample || '');
   applyLanguage();
   updateCursor();
 })();

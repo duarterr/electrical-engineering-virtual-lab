@@ -693,7 +693,7 @@ Sistemas discretos usam `z` e indicam o período de amostragem (`Sample time: 0.
 
 | Parte | Conteúdo | Etapa |
 | --- | --- | --- |
-| Editor de script | CodeMirror 6 (questão 5); abas, numeração de linhas, realce de sintaxe, linha em execução, erros marcados na linha; barra própria com o botão de letras gregas | v1 |
+| Editor de script | CodeMirror 6 (questão 5); abas, numeração de linhas, realce de sintaxe, linha em execução, erros marcados na linha; barra própria com o botão de letras gregas | v1. **Feito na página experimental (sem abas):** CodeMirror 6 num ShadowRoot, números de linha, realce com as palavras do lexer, autocompletar, ajuda sob o cursor (F1), lint de sintaxe ao vivo, linha em execução e do erro, busca, seleção múltipla; ver [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md#interface-e-editor-página-experimental). **Pendente:** abas e o formatador de indentação (Ctrl+I, ao rodar) |
 | Command Window | Console de saída e linha de comando (`>>`) com histórico (seta para cima); barra de ferramentas própria | v1 |
 | Workspace | Variáveis publicadas: nome, valor resumido, tamanho, tipo; barra de ferramentas própria | v1 |
 | Figuras | Gráficos em abas, exportação de imagem pela interface | v1 |
@@ -702,7 +702,7 @@ Sistemas discretos usam `z` e indicam o período de amostragem (`Sample time: 0.
 | Arquivos | Scripts do projeto, reaproveitando a infraestrutura de arquivos e sessões do EEVL | logo depois |
 | Visualizador de variável | Matriz como tabela (duplo clique no workspace), carregada sob demanda | logo depois |
 | Problemas | Erros de sintaxe, avisos da análise de tipos, painel de desempenho | logo depois |
-| Ajuda | Documentação da função sob o cursor, a partir do Function Registry | logo depois. **Já existe, em forma reduzida:** a página `experiments/script-studio/help.html` (A linguagem, tutoriais e todas as funções com formas de uso e botão de copiar), o botão `?` e o comando `help nome` na Command Window; ver [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md#ajuda-helphtml-e-comando-help). A ajuda sensível ao cursor, no painel esquerdo, continua pendente |
+| Ajuda | Documentação da função sob o cursor, a partir do Function Registry | logo depois. **Já existe, em forma reduzida:** a página `experiments/script-studio/help.html` (A linguagem, tutoriais e todas as funções com formas de uso e botão de copiar), o botão `?` e o comando `help nome` na Command Window; ver [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md#ajuda-helphtml-e-comando-help). A ajuda sob o cursor **já existe no editor** (F1, em dica junto ao cursor, com link para `help.html#nome`); o painel esquerdo recolhível de Ajuda continua pendente |
 | Depuração | Breakpoints na margem, pilha de chamadas, variáveis locais | fase 8 (núcleo pronto; interface pendente) |
 | Futuro | Visualização do JavaScript gerado; configurações (formato, limites, tema, idioma) | depois |
 
@@ -844,8 +844,8 @@ Há duas mudanças em relação à seção 15 da especificação. A prova de con
 | 4. Modo rápido básico | Mesma tradução sem instrumentação, com variáveis locais e operações genéricas (`rt`), mapeamento de linhas | Corpus diferencial passando nos dois modos |
 | 5. Desempenho | Análise de tipos, caminho rápido para escalares, laços nativos, tamanho fixo | Meta de 20× no laço escalar em relação ao modo de depuração; benchmarks registrados |
 | 6. Registry e core | Function Registry completo (incluindo tipos de retorno e variantes `complex*`), adaptadores para álgebra linear, controle, sinais e polinômios | Funções documentadas e testadas contra o Octave. **Em andamento:** funções e documentação prontas; referências do Octave dos casos P2 pendentes (testes `todo`) |
-| 7. Interface e gráficos | Editor completo, abas, autocompletar e avisos a partir da análise de tipos, painel de gráficos | Uso de ponta a ponta no navegador |
-| 8. Depuração completa | Breakpoints, Step Into/Over/Out, Pause/Continue, Run Section/Selection, inspeção de escopos locais | Testes de depuração passandoTestes de depuração passando. **Núcleo pronto** (protocolo, condutor, Worker, host e testes; ver "Depuração" em [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md)); **interface pendente** (margem do editor, pilha e variáveis locais, botões) |
+| 7. Interface e gráficos | Editor completo, abas, autocompletar e avisos a partir da análise de tipos, painel de gráficos | Uso de ponta a ponta no navegador. **Em andamento (parcial):** o editor da página experimental é o CodeMirror 6, com realce, autocompletar (registro e workspace), ajuda sob o cursor e lint de sintaxe ao vivo, verificado em Chrome sem interface. **Pendentes:** gráficos, abas de arquivos, painel Problemas, avisos da análise de tipos, indentação automática pelo formatador, Firefox/Safari e leitores de tela |
+| 8. Depuração completa | Breakpoints, Step Into/Over/Out, Pause/Continue, Run Section/Selection, inspeção de escopos locais | Testes de depuração passando. **Núcleo pronto** (protocolo, condutor, Worker, host e testes; ver "Depuração" em [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md)); **interface pendente** (margem do editor, pilha e variáveis locais, botões) |
 
 ## 12. Questões em aberto
 
@@ -857,7 +857,7 @@ Há duas mudanças em relação à seção 15 da especificação. A prova de con
 2. **Workspace no modo rápido:** cada execução começa vazia, para ser reprodutível (seção 9, item 7).
 3. **Texto:** `"..."` e `'...'` produzem o mesmo `char` na v1; tipo `string` depois.
 4. **Complexo voltando a real:** sem conversão automática. Só funções explícitas mudam o tipo (`real`, `abs`, `angle`, `imag`, `complex` etc.).
-5. **Editor:** CodeMirror 6.
+5. **Editor:** CodeMirror 6. Integrado à página experimental (ShadowRoot, sem alterar a CSP; ver SCRIPT-EXECUTION.md).
 6. **Limites padrão** (seção 4): sem tempo máximo por padrão (o Stop sempre funciona; aviso após 10 s; limite opcional nas configurações); 10⁷ elementos por matriz e 500 MB estimados no total; 10.000 linhas de console; envio completo ao workspace até 10⁶ elementos. Valores menores no celular.
 7. **Extensão de arquivo:** `.evls` para scripts e `.evlm` para modelos (*Engineering Virtual Laboratory*); `.m` também é aberto e executado.
 8. **Nomes dos botões:** *Run* (modo de depuração) e *Fast Run* (modo rápido).

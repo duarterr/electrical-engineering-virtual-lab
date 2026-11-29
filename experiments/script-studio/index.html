@@ -37,12 +37,14 @@
       <h2 data-m="editorTitle">Editor de script</h2>
       <div class="s-bar" role="toolbar" data-m-aria="editorBar" aria-label="Barra do editor">
         <button type="button" class="s-btn s-greek-btn" id="greek-editor" aria-haspopup="true" aria-expanded="false" aria-controls="greek-palette" data-greek-for="editor" data-m-aria="greekButton" data-m-tip="greekButtonTip" aria-label="Letras gregas">α</button>
+        <button type="button" class="s-btn" id="help-cursor" hidden data-m-tip="helpCursorTip"><span data-m="helpCursorBtn">Ajuda (F1)</span></button>
       </div>
       <span class="s-hint" id="tab-hint" data-m="tabHint"></span>
     </div>
     <div class="s-editor-box">
-      <div class="s-gutter" id="gutter" aria-hidden="true"></div>
-      <textarea id="editor" class="s-textarea" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" data-m-aria="editorLabel" aria-label="Código do script" aria-describedby="tab-hint"></textarea>
+      <div class="s-cm-host" id="cm-host" hidden></div>
+      <div class="s-gutter" id="gutter" aria-hidden="true" hidden></div>
+      <textarea id="editor" class="s-textarea" hidden wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" data-m-aria="editorLabel" aria-label="Código do script" aria-describedby="tab-hint"></textarea>
     </div>
   </section>
 

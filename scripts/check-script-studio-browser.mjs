@@ -2,7 +2,9 @@
 // Verificação em navegador (ferramenta de desenvolvimento; NÃO faz parte de `npm test`).
 // Sobe um servidor estático do repositório, abre tests/browser/script-exec.html num Chrome headless
 // (Chrome DevTools Protocol, sem dependências) e imprime PASS/FAIL/SKIP de cada teste.
-// Uso: node scripts/check-script-studio-browser.mjs   (CHROME=/caminho/do/chrome para escolher o binário)
+// Depois da página de execução, abre a página real do Script Studio e verifica o editor CodeMirror
+// (scripts/lib/studio-editor-checks.mjs). Uso: node scripts/check-script-studio-browser.mjs [--only-editor]
+// (CHROME=/caminho/do/chrome para escolher o binário)
 import http from 'node:http';
 import net from 'node:net';
 import { spawn } from 'node:child_process';
@@ -102,18 +104,20 @@ try {
   const url = `http://127.0.0.1:${port}/tests/browser/script-exec.html?real=${haveReal ? 1 : 0}`;
   console.log(`Chrome ${(await getJson(`http://127.0.0.1:${debugPort}/json/version`)).Browser} | ${url}`);
   console.log(haveReal ? 'Tradutor real: presente' : 'Tradutor real: AUSENTE (testes com scripts reais ficam SKIP; stubs servidos pelo verificador)');
-  await cdp('Page.navigate', { url });
+  const onlyEditor = process.argv.includes('--only-editor');
+  if (!onlyEditor) await cdp('Page.navigate', { url });
 
   let state = null;
   const t0 = Date.now();
-  while (Date.now() - t0 < 120000) {
+  while (!onlyEditor && Date.now() - t0 < 120000) {
     await sleep(400);
     const r = await cdp('Runtime.evaluate', { expression: 'JSON.stringify(window.__scriptExec || null)', returnByValue: true });
     state = r.result.value ? JSON.parse(r.result.value) : null;
     if (state && state.done) break;
   }
   const extra = events.filter((e) => e.method === 'Runtime.exceptionThrown' || (e.method === 'Log.entryAdded' && e.params.entry.level === 'error' && !/favicon/.test(e.params.entry.url || '')));
-  if (!state || !state.done) {
+  if (onlyEditor) exitCode = 0;
+  else if (!state || !state.done) {
     console.log('FAIL  a página não terminou (tempo esgotado)');
     console.log(JSON.stringify(state && state.results, null, 1));
   } else {
@@ -127,6 +131,14 @@ try {
     console.log('\nEventos de erro do navegador:');
     for (const e of extra) console.log(' -', e.method === 'Runtime.exceptionThrown' ? JSON.stringify(e.params.exceptionDetails.exception?.description || e.params.exceptionDetails.text) : `${e.params.entry.text} ${e.params.entry.url || ''}`);
   }
+  // ---- editor CodeMirror na página real do Script Studio ----
+  console.log('\nEditor do Script Studio (CodeMirror 6 num ShadowRoot, sob a CSP da página):');
+  const { runEditorChecks } = await import('./lib/studio-editor-checks.mjs');
+  const editorResults = await runEditorChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
+  for (const r of editorResults) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
+  const editorFails = editorResults.filter((r) => r.status === 'FAIL').length;
+  console.log(`\n${editorResults.length - editorFails} PASS, ${editorFails} FAIL (editor)`);
+  if (editorFails) exitCode = 1;
   ws.close();
 } catch (e) {
   console.log(`FAIL  ${e.message}`);
