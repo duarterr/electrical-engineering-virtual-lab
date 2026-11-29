@@ -539,6 +539,8 @@ const FUNCTION_SPECS = {
   reshape: { variants: [{ args: [ANY, DIM, DIM], shapeFree: true }] },
   diag: { variants: [{ args: [ANY], shapeFree: false }, { args: [ANY, DIM], shapeFree: true }] },
   sort: { variants: [{ args: [ANY], nargouts: [1, 2] }, { args: [ANY, DIM], nargouts: [1, 2] }] },
+  // unique: the number of unique values (hence scalar vs row vs column of C, and the length of ia/ic) follows the VALUES; class and complexity are checked.
+  unique: { variants: [{ args: [ANY], nargouts: [1, 2, 3], shapeFree: true }] },
   circshift: { variants: [{ args: [ANY, DIM] }, { args: [ANY, DIM, DIM] }] },
   // ---- argument roles that need a spec ------------------------------------------------------------
   // Window length n: the shape follows the VALUE of n (the n-point window is a column of length n).
@@ -548,6 +550,10 @@ const FUNCTION_SPECS = {
   // Transform length n (fft(x, n)) and polynomial degree (polyfit(x, y, n)): shape follows the VALUE of the size argument.
   fft: { variants: [{ args: [ANY] }, { args: [ANY, DIM], shapeFree: true }, { args: [ANY, DIM, DIM], shapeFree: true }] },
   ifft: { variants: [{ args: [ANY] }, { args: [ANY, DIM], shapeFree: true }, { args: [ANY, DIM, DIM], shapeFree: true }] },
+  // xcorr / freqz: the length of r (2·maxlag+1 or 2N-1) and of h/w (n or numel(w)) follow the VALUES (so scalar vs row vs column
+  // kind does too); class and complexity follow the argument types. A scalar second argument is maxlag, a vector one is y.
+  xcorr: { variants: [{ args: [ANY], nargouts: [1, 2], shapeFree: true }, { args: [ANY, ANY], nargouts: [1, 2], shapeFree: true }, { args: [ANY, ANY, ANY], nargouts: [1, 2], shapeFree: true }, { args: [ANY, ANY, ANY, CHR], nargouts: [1, 2], shapeFree: true }] },
+  freqz: { variants: [{ args: [ANY], nargouts: [1, 2], shapeFree: true }, { args: [ANY, ANY], nargouts: [1, 2], shapeFree: true }, { args: [ANY, ANY, ANY], nargouts: [1, 2], shapeFree: true }] },
   polyfit: { variants: [{ args: [ANY, ANY, DIM], shapeFree: true }] },
   // Statistics along a dimension: the dimension is a value (std/var take [] as the weight placeholder).
   std: { variants: [{ args: [ANY], nargouts: [1, 2] }, { args: [ANY, ANY], nargouts: [1, 2] }, { args: [ANY, ANY, DIM], shapeFree: true, nargouts: [1, 2] }] },
@@ -585,6 +591,12 @@ const FUNCTION_SPECS = {
   evalfr: { variants: [{ args: [SYS, NUMV] }] },
   freqresp: { variants: [{ args: [SYS, NUMV] }] },
   bode: { variants: [{ args: [SYS], nargouts: [1, 2, 3], shapeFree: true }, { args: [SYS, NUMV], nargouts: [1, 2, 3], shapeFree: true }] },
+  // nyquist / nichols: columns of the frequency vector length (default grid from the poles/zeros, or the value of w).
+  nyquist: { variants: [{ args: [SYS], nargouts: [1, 2, 3], shapeFree: true }, { args: [SYS, NUMV], nargouts: [1, 2, 3], shapeFree: true }] },
+  nichols: { variants: [{ args: [SYS], nargouts: [1, 2, 3], shapeFree: true }, { args: [SYS, NUMV], nargouts: [1, 2, 3], shapeFree: true }] },
+  pzmap: { variants: [{ args: [SYS], nargouts: [1, 2], shapeFree: true }] }, // the number of poles/zeros is the order of the system
+  // rlocus: r is (number of branches) x (number of gains); both follow the system order and the length of k.
+  rlocus: { variants: [{ args: [SYS], nargouts: [1, 2], shapeFree: true }, { args: [SYS, NUMV], nargouts: [1, 2], shapeFree: true }] },
   margin: { variants: [{ args: [SYS], nargouts: [4] }] }, // slow (~7 ms per call); output 4 covers outputs 1-3
   // Time responses: the number of samples depends on the system dynamics and on Tf.
   step: { variants: [{ args: [SYS], nargouts: [1, 2, 3], shapeFree: true }, { args: [SYS, arg(['rs'], 'positive')], nargouts: [1, 2, 3], shapeFree: true }] },

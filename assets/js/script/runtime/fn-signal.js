@@ -1,4 +1,4 @@
-// Function Registry do Script Studio: polinômios, sinais e funções numéricas sobre o core (polynomial.js, residue.js, signal.js, eigen.js): roots, poly, polyval, polyfit, polyder, polyint, conv, deconv, residue, fft, ifft, fftshift, ifftshift, filter, unwrap, janelas (hamming, hann, blackman), std, var, median, mode, trapz, cumtrapz, diff, interp1, logspace, meshgrid.
+// Function Registry do Script Studio: polinômios, sinais e funções numéricas sobre o core (polynomial.js, residue.js, signal.js, eigen.js): roots, poly, polyval, polyfit, polyder, polyint, conv, deconv, residue, fft, ifft, fftshift, ifftshift, filter, unwrap, xcorr, freqz, janelas (hamming, hann, blackman), std, var, median, mode, trapz, cumtrapz, diff, interp1, logspace, meshgrid.
 // Módulo ESM puro. Formato das entradas e utilitários em fnlib.js; ver o comentário inicial de registry.js.
 //
 // O core trabalha com vetores JS; aqui ficam os adaptadores: orientação linha/coluna do MATLAB, operação por coluna em
@@ -52,13 +52,26 @@
 // 16. logspace(a, b, n): n padrão 50, truncado; n = 1 dá 10^b; n < 1 dá 1×0. a e b reais.
 // 17. meshgrid(x, y) e meshgrid(x): só 2-D (sem z); x e y reais, qualquer forma (usa x(:) e y(:)).
 // 18. Sem tipos inteiros nem 'single': tudo double. Texto e lógico viram double nas funções numéricas.
+// 19. xcorr(x), xcorr(x, y), xcorr(x, maxlag), xcorr(x, y, maxlag) e, no fim, o modo 'none' (padrão), 'biased', 'unbiased' ou
+//     'coeff'; [r, lags] = xcorr(...). Definição r(m) = Σ x(n+m)·conj(y(n)) (core/signal.js xcorr), vetores de comprimentos
+//     diferentes são completados com zeros no fim, maxlag padrão = max(length(x), length(y)) - 1 e deve ser inteiro ≥ 0.
+//     Um segundo argumento ESCALAR é maxlag (como no MATLAB), um vetor é y. r é linha só se x e y (ou só x, na
+//     autocorrelação) são linhas; senão coluna. lags é sempre linha (-maxlag:maxlag). Complexo suportado (resultado complexo
+//     se alguma entrada é). NÃO suportado: matrizes (multicanal: x deve ser vetor), 'normalized', 'ComparisonMethod'. 'coeff' com
+//     energia nula dá NaN (0/0). O formato de r (linha/coluna) e dos casos de borda ainda não foi conferido no Octave: ver os
+//     casos P2 em tests/script-studio/octave/cases.mjs.
+// 20. [h, w] = freqz(b, a, n), freqz(b), freqz(b, a), freqz(b, a, w) (core/signal.js freqz): n pontos em [0, π) (padrão 512, não
+//     inclui π) ou o vetor de frequências w (rad/amostra, ≥ 2 elementos; um escalar é sempre n). h e w são colunas; h é sempre
+//     complexo (retClass 'alwaysComplex'), w real. a não é normalizada por a(1). Sem 'whole', sem a frequência de amostragem
+//     fs (w sai em rad/amostra) e sem filtros em seções (SOS) ou sys. Sem argumentos de saída é um gráfico no MATLAB: o
+//     Script Studio dá erro até a fase 7 (campo plotsWithoutOutput do registro, ver registry.js).
 
 import { fail } from './errors.js';
-import { makeMatrix, canon, toRealScalar, numelOf, isComplex, complexScalar } from './value.js';
+import { makeMatrix, canon, toRealScalar, numelOf, isComplex, complexScalar, limits } from './value.js';
 import { numeric, build, bad, dimArg, defaultDim, isEmptyArg, entry } from './fnlib.js';
 import { aberth, polyFromRoots, polyder as corePolyder, polyint as corePolyint, polyfit as corePolyfit, deconv as coreDeconv } from '../../core/polynomial.js';
 import { residue as coreResidue } from '../../core/residue.js';
-import { fft as coreFft, ifft as coreIfft, lfilter, hamming as coreHamming, hann as coreHann, blackman as coreBlackman } from '../../core/signal.js';
+import { fft as coreFft, ifft as coreIfft, lfilter, xcorr as coreXcorr, freqz as coreFreqz, hamming as coreHamming, hann as coreHann, blackman as coreBlackman } from '../../core/signal.js';
 import { eigvals } from '../../core/eigen.js';
 
 export const ENTRIES = [];
@@ -847,6 +860,93 @@ function meshgrid(args, nargout) {
 
 // ---- entradas ------------------------------------------------------------------------------------
 
+// ---- xcorr, freqz ------------------------------------------------------------------------------------
+
+/** Vetor (linha, coluna ou escalar) não vazio e finito como array do core: números, ou {re, im} se complexo. */
+function coreVec(v, fname, what) {
+  const M = numeric(v, fname);
+  if (!(M.rows === 1 || M.cols === 1) || M.rows * M.cols === 0) bad(fname, `${what} deve ser um vetor não vazio (matrizes não são suportadas).`);
+  needFinite(M, fname, what);
+  const n = M.rows * M.cols;
+  return { M, arr: Array.from({ length: n }, (_, k) => (M.im ? { re: M.re[k], im: M.im[k] } : M.re[k])) };
+}
+
+const isTextArg = (v) => typeof v === 'string';
+
+function xcorrFn(args, nargout) {
+  const fname = 'xcorr';
+  const X = coreVec(args[0], fname, 'x');
+  const rest = args.slice(1);
+  let scale;
+  if (rest.length && isTextArg(rest[rest.length - 1])) {
+    scale = rest.pop().toLowerCase();
+    if (!['none', 'biased', 'unbiased', 'coeff'].includes(scale)) bad(fname, "o modo de escala deve ser 'none', 'biased', 'unbiased' ou 'coeff'.");
+  }
+  if (rest.some(isTextArg)) bad(fname, "o texto só é aceito como último argumento (modo de escala: 'none', 'biased', 'unbiased', 'coeff').");
+  let Y = null;
+  let maxlag;
+  const lagOf = (v) => {
+    const m = realAux(v, fname, 'maxlag');
+    if (numelOf(m) !== 1) bad(fname, 'maxlag deve ser um escalar inteiro ≥ 0.');
+    const x = toRealScalar(m, 'maxlag');
+    if (!Number.isInteger(x) || x < 0) bad(fname, 'maxlag deve ser um inteiro ≥ 0.');
+    return x;
+  };
+  if (rest.length === 1) {
+    if (numelOf(rest[0]) === 1) maxlag = lagOf(rest[0]); // segundo argumento escalar: maxlag
+    else Y = coreVec(rest[0], fname, 'y');
+  } else if (rest.length === 2) {
+    Y = coreVec(rest[0], fname, 'y');
+    maxlag = lagOf(rest[1]);
+  } else if (rest.length > 2) bad(fname, 'use xcorr(x), xcorr(x, y), xcorr(x, maxlag), xcorr(x, y, maxlag), opcionalmente com o modo de escala no fim.');
+  const N = Math.max(numelOf(X.M), Y ? numelOf(Y.M) : 0);
+  const L = maxlag === undefined ? N - 1 : maxlag;
+  if (2 * L + 1 > limits.maxElements) fail('matrixTooLarge', { n: 2 * L + 1, mb: Math.round(((2 * L + 1) * 8) / 1e6), limit: limits.maxElements });
+  const r = core(fname, () => coreXcorr(X.arr, Y ? Y.arr : null, { maxlag: L, scale }));
+  const cplx = !!(X.M.im || (Y && Y.M.im));
+  const n = r.r.length;
+  const re = new Float64Array(n);
+  const im = cplx ? new Float64Array(n) : null;
+  r.r.forEach((z, k) => { if (cplx) { re[k] = z.re; im[k] = z.im; } else re[k] = z; });
+  const rowOut = X.M.rows === 1 && (!Y || Y.M.rows === 1);
+  const out = [rowOut ? build(1, n, re, im) : build(n, 1, re, im)];
+  if (nargout > 1) out.push(build(1, n, Float64Array.from(r.lags)));
+  return out;
+}
+
+function freqzFn(args, nargout) {
+  const fname = 'freqz';
+  const B = coreVec(args[0], fname, 'b');
+  const A = args.length > 1 && !isEmptyArg(args[1]) ? coreVec(args[1], fname, 'a') : { arr: [1] };
+  let n = 512;
+  let w = null;
+  let wIsRow = false;
+  if (args.length > 2 && !isEmptyArg(args[2])) {
+    realAux(args[2], fname, 'n');
+    const M = numeric(args[2], fname);
+    if (M.im) bad(fname, 'n (ou w) deve ser real.');
+    if (!(M.rows === 1 || M.cols === 1)) bad(fname, 'n deve ser um escalar e w um vetor.');
+    if (M.rows * M.cols === 1) {
+      n = M.re[0];
+      if (!Number.isInteger(n) || n < 1) bad(fname, 'n deve ser um inteiro ≥ 1 (um vetor de frequências w precisa de pelo menos 2 elementos).');
+    } else {
+      needFinite(M, fname, 'w');
+      w = Array.from(M.re);
+      wIsRow = M.rows === 1;
+    }
+  }
+  const count = w ? w.length : n;
+  if (count > limits.maxElements) fail('matrixTooLarge', { n: count, mb: Math.round((count * 8) / 1e6), limit: limits.maxElements });
+  const r = core(fname, () => coreFreqz(B.arr, A.arr, w || n));
+  const re = Float64Array.from(r.h, (z) => z.re);
+  const im = Float64Array.from(r.h, (z) => z.im);
+  // Com um vetor w, h (e w) têm a orientação de w (linha → 1×N), como no Octave 10.2 (p2-freqz-vector); com n, colunas.
+  const [rows, cols] = w && wIsRow ? [1, count] : [count, 1];
+  const out = [build(rows, cols, re, im)];
+  if (nargout > 1) out.push(build(rows, cols, Float64Array.from(r.w)));
+  return out;
+}
+
 ENTRIES.push(
   entry({
     name: 'roots', fn: roots, retClass: 'alwaysComplex', onComplex: 'error',
@@ -986,6 +1086,19 @@ ENTRIES.push(
     example: 'logspace(0, 2, 3)',
   }),
   entry({
+    name: 'xcorr', fn: xcorrFn, minIn: 1, maxIn: 4, maxOut: 2, retClass: 'realToReal', onComplex: 'sameAsInput',
+    outputs: [null, { retClass: 'alwaysReal', onComplex: 'real' }],
+    doc: "Correlação cruzada r(m) = Σ x(n+m)·conj(y(n)): [r, lags] = xcorr(x), xcorr(x, y), xcorr(x, maxlag), xcorr(x, y, maxlag) e, no fim, 'none' (padrão), 'biased', 'unbiased' ou 'coeff'. Só vetores.",
+    example: "[r, lags] = xcorr([1 2 3], 'coeff')",
+  }),
+  entry({
+    name: 'freqz', fn: freqzFn, minIn: 1, maxIn: 3, maxOut: 2, retClass: 'alwaysComplex', onComplex: 'complex',
+    outputs: [null, { retClass: 'alwaysReal', onComplex: 'real' }],
+    plotsWithoutOutput: '[h, w] = freqz(b, a, n)',
+    doc: 'Resposta em frequência de filtro digital H = B(e^{jw})/A(e^{jw}): [h, w] = freqz(b, a, n) com n pontos em [0, π) (padrão 512), ou freqz(b, a, w) em um vetor w (rad/amostra). h e w são colunas (com um vetor w linha, h e w saem em linha).',
+    example: '[h, w] = freqz([1 1], 1, 4)',
+  }),
+  entry({
     name: 'meshgrid', fn: meshgrid, minIn: 1, maxIn: 2, maxOut: 2, retClass: 'alwaysReal', onComplex: 'error',
     doc: 'Grades 2-D: [X, Y] = meshgrid(x, y) (ou meshgrid(x)); X repete x nas linhas e Y repete y nas colunas.',
     example: '[X, Y] = meshgrid(1:3, 1:2)',
@@ -1003,4 +1116,5 @@ export const SAMPLES = {
   hamming: [4], hann: [4], blackman: [4], std: [rowV(1, 2, 3)], var: [rowV(1, 2, 3)], median: [rowV(3, 1, 2)],
   mode: [rowV(1, 2, 2)], trapz: [rowV(1, 2, 3)], cumtrapz: [rowV(1, 2, 3)], diff: [rowV(1, 4, 9)],
   interp1: [rowV(1, 2, 3), rowV(10, 20, 30), 2.5], logspace: [0, 2, 3], meshgrid: [rowV(1, 2, 3)],
+  xcorr: [rowV(1, 2, 3)], freqz: [rowV(1, 1), 1, 8],
 };

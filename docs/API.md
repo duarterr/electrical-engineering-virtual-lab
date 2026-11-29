@@ -155,7 +155,8 @@ TypeError/RangeError; os kernels portados não validam resultados intermediário
 Funções acrescentadas para o Script Studio ([SCRIPT-STUDIO.md](SCRIPT-STUDIO.md), seção 7.1) e
 disponíveis para qualquer aplicativo. Seguem as convenções acima, validam as entradas
 (TypeError/RangeError) e não modificam os argumentos. Testes em `tests/core-matrix-factorizations`,
-`core-ode`, `core-fzero`, `core-polyfit` e `core-signal-windows` (`.test.mjs`).
+`core-ode`, `core-fzero`, `core-fminbnd`, `core-polyfit`, `core-signal-windows` e
+`core-signal-xcorr-freqz` (`.test.mjs`).
 
 **matrix.js**
 
@@ -196,6 +197,16 @@ disponíveis para qualquer aplicativo. Seguem as convenções acima, validam as 
   `f(a)·f(b) ≤ 0` (senão RangeError). Opções `TolX` (eps), `MaxIter` (1000), `MaxFunEvals`.
   `exitflag`: 1 raiz; 0 limite atingido; −5 descontinuidade (por exemplo `tan` em `[1, 2]`).
   Raízes sem mudança de sinal (multiplicidade par) não são encontradas.
+- `fminbnd(f, x1, x2, opts)` → `{x, fval, exitflag, output}`: mínimo **local** de `f` escalar em
+  `[x1, x2]` (≈ `fminbnd` do MATLAB), pelo método de Brent: seção áurea (`c = (3 − √5)/2`) alternada com
+  interpolação parabólica pelos três melhores pontos, no algoritmo de Forsythe–Malcolm–Moler do
+  `fminbnd.m`. Para quando o intervalo de incerteza cabe em `2·tol2` em torno de `x`, com
+  `tol1 = √ε·|x| + TolX/3` e `tol2 = 2·tol1`; portanto o erro de `x` é da ordem de `TolX` (padrão
+  **1e-4**, como o MATLAB; o piso é ≈ 1,5·10⁻⁸·|x|), e `f` nunca é avaliada nos extremos nem a menos
+  de `tol1` do melhor ponto: com mínimo na fronteira, `x` converge para ela por dentro, a ≈ `TolX`.
+  Opções `TolX`, `MaxIter` (500), `MaxFunEvals` (500); `exitflag` 1 convergiu, 0 limite atingido.
+  `x1 = x2` devolve o ponto; `x1 > x2`, extremos não finitos ou opção ≤ 0 lançam RangeError.
+  Com vários mínimos devolve um deles, sem garantia de ser o global; `NaN` de `f` nunca é "melhor".
 
 **polynomial.js**
 
@@ -214,6 +225,21 @@ disponíveis para qualquer aplicativo. Seguem as convenções acima, validam as 
   `L = 1` → `[1]`; `L` não inteiro lança RangeError (o MATLAB arredonda com aviso). `hann`
   simétrica tem zeros exatos nas extremidades (diferente de `hanning`); as extremidades de
   `blackman` ficam em ruído de arredondamento (≈ −1,4·10⁻¹⁷). Simetria exata por espelhamento.
+- `xcorr(x, y, {maxlag, scale})` → `{r, lags}`: correlação cruzada `r(m) = Σₙ x(n+m)·conj(y(n))` (≈ `xcorr`
+  do MATLAB). `x` e `y` são vetores (números ou `{re, im}`), o menor completado com zeros no fim até
+  `N = max(length(x), length(y))`; `y` omitido (`null`/`undefined`) é a autocorrelação. `maxlag` inteiro ≥ 0
+  (padrão `N − 1`) dá `lags = −maxlag…maxlag` (fora de ±(N−1) o valor é 0). Atraso positivo: `x`
+  adiantado em relação a `y` (se `x(n) = y(n − d)`, o pico está em `m = d`). `scale`: `'none'` (padrão),
+  `'biased'` (`r/N`), `'unbiased'` (`r(m)/(N − |m|)`, divisor 1 quando `N − |m| ≤ 0`) ou `'coeff'`
+  (`r/√(Σ|x|²·Σ|y|²)`, autocorrelação em `m = 0` igual a 1; energia nula dá NaN por 0/0). Soma direta
+  (exata) até ~2·10⁶ operações e FFT acima disso (erro da ordem de `ε·‖x‖·‖y‖`). Sem multicanal.
+  Retorna números reais, ou `{re, im}` se alguma entrada é complexa.
+- `freqz(b, a, n)` → `{h, w}`: resposta em frequência `H(e^{jω}) = B(e^{jω})/A(e^{jω})` com
+  `B = Σ b[k]·e^{−jωk}` (coeficientes em potências crescentes de z⁻¹, como `filter`), por Horner (sem
+  FFT; exata em ω = 0). `n` inteiro ≥ 1 (padrão 512) dá `n` pontos `ω = πk/n` em `[0, π)` (π não
+  incluído), ou `n` pode ser um vetor de ≥ 2 frequências em rad/amostra. `a` padrão `[1]` e **não** é
+  normalizada por `a[0]`. `h` é `{re, im}[]`; polo exato sobre a frequência avaliada dá ±Inf/NaN (IEEE).
+  Sem `'whole'`, frequência de amostragem nem filtros em seções.
 
 ## LT: simulators/power-systems/transmission-line/model.js
 
@@ -262,7 +288,7 @@ TypeError/RangeError. `det` e `cdet` não têm a opção (devolvem 0 só para pi
 | control.js | tf2ss, c2d (ZOH), pade, makeFR, bisect, margins; ★ss2tf, series, parallel, feedback, dcgain, evalTF, d2c (`d2c(sys, 'zoh'\|'tustin')`, `sys` = `{A,B,C,D,dt}` MIMO ou `{num,den,dt}` SISO, `dt > 0`; ZOH usa Γ = ∫e^{Aτ}dτ e funciona com integrador) |
 | numeric.js | logspace (n≥2, como o SISO); ★linspace, trapz, cumtrapz, simpson, quad (Simpson adaptativo em intervalo finito), cumsum, sum, mean, median, std (N−1), quantile/percentile (linear/type 7), histogram (contagens e bordas), norm, diff, interp1, interp2 (saturação nas bordas) |
 | special.js | erf, erfc (aproximação de Cody), qfunc, ndtr (CDF normal padrão), ndtri (inversa), normalInterval |
-| signal.js | fft, ifft (vetores reais/complexos; saída em `{re,im}`), filter/lfilter (DF-II transposta; `{y,zf}`) |
+| signal.js | fft, ifft (vetores reais/complexos; saída em `{re,im}`), filter/lfilter (DF-II transposta; `{y,zf}`); ★fftshift, ifftshift, hamming, hann, blackman, xcorr, freqz (ver acima) |
 | random.js | mulberry32 (uniforme reproduzível em [0,1)), createRandom(seed) com `uniform()` e `normal(mean,std)` (Box–Muller) |
 | quantization.js | `quantize`: quantização uniforme com saturação, níveis ou bits e arredondamento configurável. |
 | rounding.js | `round`, `floor`, `ceil`, `fix`: arredondamento de escalares reais ou complexos, vetores e matrizes, componente a componente. |
@@ -273,7 +299,7 @@ TypeError/RangeError. `det` e `cdet` não têm a opção (devolvem 0 só para pi
 | residue.js | ★residue, residuez, invres, invresz (porte de scipy.signal 1.18.1; polos agrupados por distância absoluta como o SciPy; precisão de resíduos cai com multiplicidade: ~1e-8 duplo, ~3e-6 triplo) |
 | timeresp.js | ★tfToSS, lsim (entrada ZOH, passo uniforme; discreto = dlsim), step, impulse (C·e^{At}·B; D·δ ignorado), initial, stepinfo, defaultTime |
 | design.js | ★ctrb, obsv, acker, place (**só entrada única**; multi-entrada lança RangeError), lyap, dlyap (n ≤ 12, Kronecker) |
-| solvers.js | ★fsolve (F(x) = 0, n×n, retorno `{x, fval, exitflag, output}` como o MATLAB; `algorithm: 'newton-raphson'` (padrão; Jacobiano analítico via `options.jacobian` ou diferenças finitas; `lineSearch` opcional) ou `'gauss-seidel'` (Newton escalar por componente, ou forma de ponto fixo via `options.update(x, i)`; `accel` = fator de aceleração/SOR; convergência linear, só condicional); `output.history` guarda ‖F‖∞ por iteração), numjac |
+| solvers.js | ★fsolve (F(x) = 0, n×n, retorno `{x, fval, exitflag, output}` como o MATLAB; `algorithm: 'newton-raphson'` (padrão; Jacobiano analítico via `options.jacobian` ou diferenças finitas; `lineSearch` opcional) ou `'gauss-seidel'` (Newton escalar por componente, ou forma de ponto fixo via `options.update(x, i)`; `accel` = fator de aceleração/SOR; convergência linear, só condicional); `output.history` guarda ‖F‖∞ por iteração), numjac; ★fzero e fminbnd (ver "Fatorações, EDOs, ajuste polinomial e janelas") |
 | optimize.js | `minimize` (BFGS sem restrições), `leastSquares` (Gauss?Newton amortecido) e `curveFit` (ajuste de curvas por mínimos quadrados) |
 | eigen.js | ★eig (`{values, vectors}`, como `[V,D] = eig(A)`), eigvals (como `e = eig(A)`). A real n×n; autovalores `[re, im]` e `vectors[i][k] = [re, im]`. Balanceamento + Hessenberg + QR de Francis (forma de Schur real) + autovetores por Schur complexa; simétrica → autovalores crescentes e V ortonormal; autovetores com norma 1 e maior componente real positiva. Autovalores múltiplos de matriz defeituosa perdem precisão (ε^(1/m)) |
 | riccati.js | ★care (função sinal matricial), dare (dobramento SDA), lqr, dlqr (com N), lqe, dlqe; autovalores de E via eigvals (eigen.js), precisos também para n ≥ 5 |

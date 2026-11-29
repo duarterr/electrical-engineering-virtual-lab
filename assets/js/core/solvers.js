@@ -446,3 +446,132 @@ export function fzero(f, x0, opts = {}) {
   }
   return { x: b, fval: fb, exitflag, output: { iterations: iter, funcCount, interval: intervalo, message } };
 }
+
+/**
+ * Mínimo local de uma função escalar em um intervalo (≈ fminbnd do MATLAB): método de Brent para
+ * minimização unidimensional, que combina a seção áurea (convergência linear, sempre aplicável) com a
+ * interpolação parabólica pelos três melhores pontos (superlinear perto de um mínimo suave). É o algoritmo
+ * de Forsythe–Malcolm–Moler (fmin) usado pelo fminbnd.m do MATLAB, com as mesmas constantes.
+ *
+ *   fminbnd(f, x1, x2, opts) → { x, fval, exitflag, output }     (≈ [x, fval, exitflag, output] do MATLAB)
+ *
+ *   f       função x → número (escalar)
+ *   x1, x2  extremos finitos do intervalo, x1 ≤ x2
+ *
+ * Algoritmo (a = x1, b = x2, c = (3 − √5)/2 ≈ 0,381966):
+ *   - ponto inicial x = a + c·(b − a); mantém os três melhores pontos (x, w, v) e o passo anterior e;
+ *   - tol1 = √ε·|x| + TolX/3, tol2 = 2·tol1; para quando |x − (a+b)/2| ≤ tol2 − (b − a)/2, isto é, o
+ *     intervalo [a, b] cabe em 2·tol2 em torno de x;
+ *   - passo parabólico se |e| > tol1 e a parábola por (x, w, v) é aceitável (cai dentro de [a, b], longe das
+ *     extremidades por tol2, e o passo é menor que metade do penúltimo); senão passo de seção áurea;
+ *   - f nunca é avaliada a menos de tol1 de x nem a menos de tol2 dos extremos.
+ *
+ * Consequências: o resultado tem erro da ordem de TolX (não de ε; abaixo de ~√ε·|x| ≈ 1,5e-8·|x| a tolerância não
+ * melhora mais), e f nunca é avaliada nos extremos. Se o
+ * mínimo está na fronteira, x converge para ela até cerca de TolX (por dentro). É um método de mínimo LOCAL: com
+ * vários mínimos no intervalo, devolve um deles (o que o método atinge), sem garantia de ser o global.
+ *
+ * Opções (todas opcionais):
+ *   TolX         1e-4   tolerância em x (padrão do MATLAB; o fzero deste módulo usa ε porque tem outra finalidade)
+ *   MaxIter      500    máximo de iterações (exitflag 0 ao atingir)
+ *   MaxFunEvals  500    máximo de avaliações de f, incluindo a inicial (exitflag 0 ao atingir)
+ *
+ * exitflag: 1 convergiu (tolerância de x satisfeita)   0 MaxIter ou MaxFunEvals atingido (x é a melhor estimativa)
+ * output: { iterations, funcCount, message }. NaN devolvido por f nunca é considerado melhor que um valor
+ * finito (as comparações são falsas), como no MATLAB; f deve devolver número (TypeError caso contrário).
+ *
+ * Erros: TypeError para tipo inválido; RangeError para extremos não finitos, x1 > x2 ou opção fora do domínio.
+ *
+ * @param {(x:number)=>number} f @param {number} x1 @param {number} x2
+ * @param {{TolX?:number, MaxIter?:number, MaxFunEvals?:number}} [opts]
+ */
+export function fminbnd(f, x1, x2, opts = {}) {
+  if (typeof f !== 'function') throw new TypeError('f deve ser uma função');
+  if (typeof x1 !== 'number' || typeof x2 !== 'number') throw new TypeError('x1 e x2 devem ser números');
+  if (opts === null || typeof opts !== 'object') throw new TypeError('opts deve ser um objeto');
+  if (!Number.isFinite(x1) || !Number.isFinite(x2)) throw new RangeError('os extremos do intervalo devem ser finitos');
+  if (x1 > x2) throw new RangeError(`o extremo inferior (${x1}) deve ser menor ou igual ao superior (${x2})`);
+  const pos = (v, padrao, nome) => {
+    if (v === undefined) return padrao;
+    if (typeof v !== 'number' || Number.isNaN(v) || v <= 0) throw new RangeError(`${nome} deve ser um número > 0 (recebido ${v})`);
+    return v;
+  };
+  const tolX = pos(opts.TolX, 1e-4, 'TolX');
+  const maxIter = pos(opts.MaxIter, 500, 'MaxIter');
+  const maxEvals = pos(opts.MaxFunEvals, 500, 'MaxFunEvals');
+
+  let funcCount = 0;
+  const F = (x) => {
+    funcCount++;
+    const v = f(x);
+    if (typeof v !== 'number') throw new TypeError('f deve devolver um número');
+    return v;
+  };
+  const sign = (v) => (v > 0 ? 1 : v < 0 ? -1 : 0);
+  const seps = Math.sqrt(Number.EPSILON);
+  const c = 0.5 * (3 - Math.sqrt(5));
+  let a = x1, b = x2;
+  let v = a + c * (b - a);
+  let w = v, xf = v;
+  let d = 0, e = 0;
+  let fx = F(xf);
+  let fv = fx, fw = fx;
+  let xm = 0.5 * (a + b);
+  let tol1 = seps * Math.abs(xf) + tolX / 3;
+  let tol2 = 2 * tol1;
+  let iter = 0;
+  let exitflag = 1;
+  let message = 'Mínimo localizado: o intervalo de incerteza cabe na tolerância TolX';
+
+  while (Math.abs(xf - xm) > tol2 - 0.5 * (b - a)) {
+    if (funcCount >= maxEvals || iter >= maxIter) {
+      exitflag = 0;
+      message = iter >= maxIter && funcCount < maxEvals ? 'MaxIter atingido antes de convergir' : 'MaxFunEvals atingido antes de convergir';
+      break;
+    }
+    let golden = true;
+    if (Math.abs(e) > tol1) { // tenta a parábola por (xf, w, v)
+      golden = false;
+      let r = (xf - w) * (fx - fv);
+      let q = (xf - v) * (fx - fw);
+      let p = (xf - v) * q - (xf - w) * r;
+      q = 2 * (q - r);
+      if (q > 0) p = -p;
+      q = Math.abs(q);
+      r = e;
+      e = d;
+      if (Math.abs(p) < Math.abs(0.5 * q * r) && p > q * (a - xf) && p < q * (b - xf)) {
+        d = p / q;
+        const xt = xf + d;
+        if ((xt - a) < tol2 || (b - xt) < tol2) { // não avaliar perto dos extremos
+          d = tol1 * (sign(xm - xf) + (xm - xf === 0 ? 1 : 0));
+        }
+      } else golden = true;
+    }
+    if (golden) {
+      e = xf >= xm ? a - xf : b - xf;
+      d = c * e;
+    }
+    const x = xf + (sign(d) + (d === 0 ? 1 : 0)) * Math.max(Math.abs(d), tol1); // nunca a menos de tol1 de xf
+    const fu = F(x);
+    iter++;
+    if (fu <= fx) {
+      if (x >= xf) a = xf; else b = xf;
+      v = w; fv = fw;
+      w = xf; fw = fx;
+      xf = x; fx = fu;
+    } else {
+      if (x < xf) a = x; else b = x;
+      if (fu <= fw || w === xf) {
+        v = w; fv = fw;
+        w = x; fw = fu;
+      } else if (fu <= fv || v === xf || v === w) {
+        v = x; fv = fu;
+      }
+    }
+    xm = 0.5 * (a + b);
+    tol1 = seps * Math.abs(xf) + tolX / 3;
+    tol2 = 2 * tol1;
+  }
+  return { x: xf, fval: fx, exitflag, output: { iterations: iter, funcCount, message } };
+}

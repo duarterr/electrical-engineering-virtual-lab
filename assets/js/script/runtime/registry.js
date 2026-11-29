@@ -22,6 +22,11 @@
 //             entry()). Serve para funções cujas saídas têm tipos diferentes: [wn, zeta, p] = damp(sys) tem p complexo;
 //             [s, m] = std(x) tem a média m complexa para x complexo; [r, c, v] = find(X) tem v com a classe de X.
 //             Mesmo com `outputs`, o tipo de cada saída depende só dos tipos dos argumentos;
+//   plotsWithoutOutput  (opcional) texto com um exemplo de chamada COM saída, para funções que no MATLAB desenham um gráfico
+//             quando chamadas sem argumentos de saída (freqz, nyquist, rlocus, pzmap, nichols). Chamada como instrução
+//             (`nyquist(G)`, rt.callStmt) dá `graphicsNotAvailable` enquanto não há camada gráfica (fase 7); `x = f(...)` e
+//             `[a, b] = f(...)` calculam normalmente. Não afeta callFunction. bode, step, impulse, margin etc. (anteriores
+//             à fase 6) ainda não têm o campo: como instrução devolvem os dados e os mostram em `ans`;
 //   pure      true se não tem efeitos (permite avaliação em tempo de compilação);
 //   doc, example   texto curto em pt-BR e um exemplo.
 // Tipo do resultado depende só dos tipos dos argumentos, nunca dos valores (requisito 2).

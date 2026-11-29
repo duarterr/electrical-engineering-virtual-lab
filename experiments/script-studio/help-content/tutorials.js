@@ -54,7 +54,7 @@ export const TUTORIALS = {
       blocks: [
         { k: 'p', t: 'Funções do usuário ficam no fim do script, depois de todo o código, com `end`. Há `nargin` e `nargout`, vários retornos e escopo próprio (sem `global`). Funções anônimas capturam as variáveis por valor, no momento da criação; `@nome` cria um handle.' },
         { k: 'code', id: 'tut-functions-1', mode: 'debug', code: "area = disco(2)\n[s, p] = somaprod(3, 4)\nf = @(x) x.^2 + 1;\nf(3)\ng = @sin;\ng(pi/2)\na = 2;\nh = @(x) a*x;\na = 10;\nh(3)\n\nfunction r = disco(raio)\n  r = pi * raio^2;\nend\n\nfunction [s, p] = somaprod(a, b)\n  s = a + b;\n  if nargout > 1\n    p = a * b;\n  end\nend" },
-        { k: 'p', t: 'Funções que recebem outra função (`ode45`, `fzero`, `integral`, `fminsearch`) aceitam handles e funções anônimas.' },
+        { k: 'p', t: 'Funções que recebem outra função (`ode45`, `fzero`, `integral`, `fminsearch`, `fminbnd`) aceitam handles e funções anônimas.' },
       ],
     },
     {
@@ -80,7 +80,7 @@ export const TUTORIALS = {
       id: 'tut-ode',
       title: 'EDOs, raízes e integrais',
       blocks: [
-        { k: 'p', t: '`ode45` e `ode23` resolvem y\' = f(t, y) com passo adaptativo; `y` tem uma linha por instante. `fzero` acha raízes, `integral` calcula integrais definidas e `fminsearch` minimiza sem derivadas.' },
+        { k: 'p', t: '`ode45` e `ode23` resolvem y\' = f(t, y) com passo adaptativo; `y` tem uma linha por instante. `fzero` acha raízes, `integral` calcula integrais definidas `fminsearch` minimiza sem derivadas e `fminbnd` acha o mínimo num intervalo.' },
         { k: 'code', id: 'tut-ode-1', code: "[t, y] = ode45(@(t, y) -2*y, [0 1], 1);\nfprintf('%d pontos; y(1) = %.4f (exato: %.4f)\\n', numel(t), y(end), exp(-2));" },
         { k: 'code', id: 'tut-ode-2', code: "x = fzero(@(x) cos(x) - x, 0.5);\nq = integral(@(x) x.^2, 0, 1);\nfprintf('raiz: %.4f; integral: %.4f\\n', x, q);" },
       ],

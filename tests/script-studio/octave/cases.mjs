@@ -2,9 +2,17 @@
 // Cada caso: id (minúsculas, dígitos e hífen), setup opcional (instruções do Octave executadas antes),
 // octave (expressão avaliada no Octave), run(rt) (mesmo
 // cálculo com o runtime) e tol opcional (tolerância relativa; padrão 1e-12).
+// Campos opcionais da fase 6 (funções P2):
+//   tier: 'P2'  o caso ainda pode não ter referência em runtime.expected.json: o teste fica como `todo` até alguém rodar o
+//               Octave (sem valores inventados). Casos sem `tier` (P1) sem referência continuam sendo falha.
+//   pkg: [...]  pacotes do Octave Forge exigidos (`pkg load signal`, `pkg load control`); se o pacote não existe, o caso é
+//               ignorado pelo gerador (com aviso) em vez de impedir as demais referências.
 // Depois de mudar este arquivo: node scripts/build-octave-refs.mjs
 
 const M = (rt, rows, im) => rt.fromRows(rows, im);
+// Valor função falso (como o do executor: recebe argumentos do runtime, devolve um valor do runtime).
+const handle = (rt, f) => ({ type: 'function', name: 'f', text: '@f', callSync: (args) => [f(...args)] });
+const G1 = (rt) => rt.callFunction('tf', [M(rt, [[1]]), M(rt, [[1, 2, 0]])])[0]; // 1/(s(s+2))
 
 export const cases = [
   // ---- aritmética e broadcasting ----
@@ -99,4 +107,103 @@ export const cases = [
   { id: 'fn-sqrt-huge-complex', octave: 'sqrt(1e308 + 1e308i)', run: (rt) => rt.callFunction('sqrt', [rt.complexScalar(1e308, 1e308)])[0] },
   { id: 'fn-log-near-one', octave: 'log(1 + 1e-9i)', run: (rt) => rt.callFunction('log', [rt.complexScalar(1, 1e-9)])[0] },
   { id: 'fn-max-nan-inf', octave: 'max([-Inf NaN; NaN NaN])', run: (rt) => rt.callFunction('max', [M(rt, [[-Infinity, NaN], [NaN, NaN]])])[0] },
+  // =================================================================================================================
+  // Fase 6 (funções P2). SEM referência até que `node scripts/build-octave-refs.mjs` rode com o Octave (tests/script-studio/
+  // octave/README.md): enquanto isso os testes correspondentes são `todo`. Nenhum valor esperado está escrito aqui; as
+  // expressões do Octave abaixo são o que será avaliado. Onde Octave e MATLAB divergem (ver os cabeçalhos dos módulos), o
+  // caso mostra a divergência quando a referência existir: não ajuste o runtime para "passar" sem decidir qual segue.
+  // =================================================================================================================
+  // ---- construção e formas ----
+  { id: 'p2-meshgrid-x', tier: 'P2', setup: '[X, Y] = meshgrid(1:3, 10:10:20);', octave: 'X', run: (rt) => rt.callFunction('meshgrid', [rt.colon(1, 3), rt.colon(10, 10, 20)], 2)[0] },
+  { id: 'p2-meshgrid-y', tier: 'P2', setup: '[X, Y] = meshgrid(1:3, 10:10:20);', octave: 'Y', run: (rt) => rt.callFunction('meshgrid', [rt.colon(1, 3), rt.colon(10, 10, 20)], 2)[1] },
+  { id: 'p2-kron', tier: 'P2', octave: 'kron([1 2; 3 4], [1 1; 0 1])', run: (rt) => rt.callFunction('kron', [M(rt, [[1, 2], [3, 4]]), M(rt, [[1, 1], [0, 1]])])[0] },
+  { id: 'p2-kron-complex', tier: 'P2', octave: 'kron([1 1i], [1; 2])', run: (rt) => rt.callFunction('kron', [M(rt, [[1, 0]], [[0, 1]]), M(rt, [[1], [2]])])[0] },
+  // ---- sinais ----
+  { id: 'p2-fftshift-even', tier: 'P2', octave: 'fftshift(1:6)', run: (rt) => rt.callFunction('fftshift', [rt.colon(1, 6)])[0] },
+  { id: 'p2-fftshift-odd', tier: 'P2', octave: 'fftshift(1:5)', run: (rt) => rt.callFunction('fftshift', [rt.colon(1, 5)])[0] },
+  { id: 'p2-ifftshift-odd', tier: 'P2', octave: 'ifftshift(1:5)', run: (rt) => rt.callFunction('ifftshift', [rt.colon(1, 5)])[0] },
+  { id: 'p2-fftshift-matrix', tier: 'P2', octave: 'fftshift([1 2 3; 4 5 6])', run: (rt) => rt.callFunction('fftshift', [M(rt, [[1, 2, 3], [4, 5, 6]])])[0] },
+  { id: 'p2-fft-pad', tier: 'P2', tol: 1e-11, octave: 'fft([1 2 3], 5)', run: (rt) => rt.callFunction('fft', [M(rt, [[1, 2, 3]]), 5])[0] },
+  { id: 'p2-fft-trunc', tier: 'P2', tol: 1e-11, octave: 'fft([1 2 3 4 5], 3)', run: (rt) => rt.callFunction('fft', [M(rt, [[1, 2, 3, 4, 5]]), 3])[0] },
+  { id: 'p2-hamming', tier: 'P2', octave: 'hamming(5)', run: (rt) => rt.callFunction('hamming', [5])[0] },
+  { id: 'p2-hamming-periodic', tier: 'P2', octave: "hamming(8, 'periodic')", run: (rt) => rt.callFunction('hamming', [8, 'periodic'])[0] },
+  { id: 'p2-blackman', tier: 'P2', tol: 1e-10, octave: 'blackman(5)', run: (rt) => rt.callFunction('blackman', [5])[0] },
+  { id: 'p2-blackman-periodic', tier: 'P2', tol: 1e-10, octave: "blackman(6, 'periodic')", run: (rt) => rt.callFunction('blackman', [6, 'periodic'])[0] },
+  // hann não existe no Octave puro (só `hanning`, que exclui os zeros das pontas): vem do pacote signal.
+  { id: 'p2-hann', tier: 'P2', pkg: ['signal'], octave: 'hann(5)', run: (rt) => rt.callFunction('hann', [5])[0] },
+  { id: 'p2-hann-periodic', tier: 'P2', pkg: ['signal'], octave: "hann(8, 'periodic')", run: (rt) => rt.callFunction('hann', [8, 'periodic'])[0] },
+  { id: 'p2-conv-same', tier: 'P2', octave: "conv([1 2 3 4], [1 1 1], 'same')", run: (rt) => rt.callFunction('conv', [M(rt, [[1, 2, 3, 4]]), M(rt, [[1, 1, 1]]), 'same'])[0] },
+  { id: 'p2-conv-same-even', tier: 'P2', octave: "conv([1 2 3 4 5], [1 1], 'same')", run: (rt) => rt.callFunction('conv', [M(rt, [[1, 2, 3, 4, 5]]), M(rt, [[1, 1]]), 'same'])[0] },
+  // xcorr (pacote signal): a orientação de r (linha/coluna) e a convenção do atraso são conferidas aqui.
+  { id: 'p2-xcorr-auto', tier: 'P2', pkg: ['signal'], octave: 'xcorr([1 2 3 4])', run: (rt) => rt.callFunction('xcorr', [M(rt, [[1, 2, 3, 4]])])[0] },
+  { id: 'p2-xcorr-cross', tier: 'P2', pkg: ['signal'], octave: 'xcorr([1 2 3], [3 2 1 0])', run: (rt) => rt.callFunction('xcorr', [M(rt, [[1, 2, 3]]), M(rt, [[3, 2, 1, 0]])])[0] },
+  { id: 'p2-xcorr-maxlag', tier: 'P2', pkg: ['signal'], octave: 'xcorr([1 2 3 4], [4 3 2 1], 2)', run: (rt) => rt.callFunction('xcorr', [M(rt, [[1, 2, 3, 4]]), M(rt, [[4, 3, 2, 1]]), 2])[0] },
+  { id: 'p2-xcorr-biased', tier: 'P2', pkg: ['signal'], octave: "xcorr([1 2 3 4], 'biased')", run: (rt) => rt.callFunction('xcorr', [M(rt, [[1, 2, 3, 4]]), 'biased'])[0] },
+  { id: 'p2-xcorr-unbiased', tier: 'P2', pkg: ['signal'], octave: "xcorr([1 2 3 4], 'unbiased')", run: (rt) => rt.callFunction('xcorr', [M(rt, [[1, 2, 3, 4]]), 'unbiased'])[0] },
+  { id: 'p2-xcorr-coeff', tier: 'P2', pkg: ['signal'], octave: "xcorr([1 2 3 4], [2 0 1 1], 'coeff')", run: (rt) => rt.callFunction('xcorr', [M(rt, [[1, 2, 3, 4]]), M(rt, [[2, 0, 1, 1]]), 'coeff'])[0] },
+  { id: 'p2-xcorr-complex', tier: 'P2', pkg: ['signal'], octave: 'xcorr([1+1i 2 3i], [1 1i 2])', run: (rt) => rt.callFunction('xcorr', [M(rt, [[1, 2, 0]], [[1, 0, 3]]), M(rt, [[1, 0, 2]], [[0, 1, 0]])])[0] },
+  { id: 'p2-xcorr-lags', tier: 'P2', pkg: ['signal'], setup: '[r, lg] = xcorr([1 2 3], 2);', octave: 'lg', run: (rt) => rt.callFunction('xcorr', [M(rt, [[1, 2, 3]]), 2], 2)[1] },
+  // freqz (Octave puro): n pontos em [0, pi); com w vetor devolve h.
+  { id: 'p2-freqz-h', tier: 'P2', setup: '[h, w] = freqz([1 2 1], [1 -0.5], 8);', octave: 'h', run: (rt) => rt.callFunction('freqz', [M(rt, [[1, 2, 1]]), M(rt, [[1, -0.5]]), 8], 2)[0] },
+  { id: 'p2-freqz-w', tier: 'P2', setup: '[h, w] = freqz([1 2 1], [1 -0.5], 8);', octave: 'w', run: (rt) => rt.callFunction('freqz', [M(rt, [[1, 2, 1]]), M(rt, [[1, -0.5]]), 8], 2)[1] },
+  { id: 'p2-freqz-fir', tier: 'P2', octave: 'freqz([1 1], 1, 4)', run: (rt) => rt.callFunction('freqz', [M(rt, [[1, 1]]), 1, 4])[0] },
+  { id: 'p2-freqz-vector', tier: 'P2', octave: 'freqz([1 2 1], [1 -0.5], [0 0.5 1 2])', run: (rt) => rt.callFunction('freqz', [M(rt, [[1, 2, 1]]), M(rt, [[1, -0.5]]), M(rt, [[0, 0.5, 1, 2]])])[0] },
+  // ---- álgebra linear ----
+  { id: 'p2-norm-2', tier: 'P2', tol: 1e-12, octave: 'norm([1 2; 3 4])', run: (rt) => rt.callFunction('norm', [M(rt, [[1, 2], [3, 4]])])[0] },
+  { id: 'p2-norm-fro', tier: 'P2', octave: "norm([1 2; 3 4], 'fro')", run: (rt) => rt.callFunction('norm', [M(rt, [[1, 2], [3, 4]]), 'fro'])[0] },
+  { id: 'p2-norm-2-complex', tier: 'P2', tol: 1e-12, octave: 'norm([1+1i 2; 3 4i])', run: (rt) => rt.callFunction('norm', [M(rt, [[1, 2], [3, 0]], [[1, 0], [0, 4]])])[0] },
+  // null e orth só são definidas a menos de base: compara-se o projetor N*N' (invariante), nunca os vetores.
+  { id: 'p2-null-projector', tier: 'P2', tol: 1e-10, setup: 'N = null([1 1 1; 1 1 1]); P = N*N.\';', octave: 'P', run: (rt) => { const N = rt.callFunction('null', [M(rt, [[1, 1, 1], [1, 1, 1]])])[0]; return rt.mtimes(N, rt.transpose(N)); } },
+  { id: 'p2-orth-projector', tier: 'P2', tol: 1e-10, setup: 'Q = orth([1 2; 2 4; 3 6]); P = Q*Q.\';', octave: 'P', run: (rt) => { const Q = rt.callFunction('orth', [M(rt, [[1, 2], [2, 4], [3, 6]])])[0]; return rt.mtimes(Q, rt.transpose(Q)); } },
+  { id: 'p2-sqrtm-triangular', tier: 'P2', tol: 1e-10, octave: 'sqrtm([4 1; 0 9])', run: (rt) => rt.callFunction('sqrtm', [M(rt, [[4, 1], [0, 9]])])[0] },
+  { id: 'p2-sqrtm-symmetric', tier: 'P2', tol: 1e-10, octave: 'sqrtm([2 1; 1 2])', run: (rt) => rt.callFunction('sqrtm', [M(rt, [[2, 1], [1, 2]])])[0] },
+  { id: 'p2-lu-l', tier: 'P2', tol: 1e-11, setup: '[L, U, P] = lu([1 2 3; 4 5 6; 7 8 10]);', octave: 'L', run: (rt) => rt.callFunction('lu', [M(rt, [[1, 2, 3], [4, 5, 6], [7, 8, 10]])], 3)[0] },
+  { id: 'p2-lu-u', tier: 'P2', tol: 1e-11, setup: '[L, U, P] = lu([1 2 3; 4 5 6; 7 8 10]);', octave: 'U', run: (rt) => rt.callFunction('lu', [M(rt, [[1, 2, 3], [4, 5, 6], [7, 8, 10]])], 3)[1] },
+  { id: 'p2-lu-p', tier: 'P2', setup: '[L, U, P] = lu([1 2 3; 4 5 6; 7 8 10]);', octave: 'full(P)', run: (rt) => rt.callFunction('lu', [M(rt, [[1, 2, 3], [4, 5, 6], [7, 8, 10]])], 3)[2] },
+  // qr: o sinal de cada coluna de Q (e da linha de R) é livre; compara-se o módulo.
+  { id: 'p2-qr-abs-r', tier: 'P2', tol: 1e-11, setup: '[Q, R] = qr([1 2; 3 4; 5 6]);', octave: 'abs(R)', run: (rt) => rt.callFunction('abs', [rt.callFunction('qr', [M(rt, [[1, 2], [3, 4], [5, 6]])], 2)[1]])[0] },
+  { id: 'p2-qr-abs-q', tier: 'P2', tol: 1e-11, setup: '[Q, R] = qr([1 2; 3 4; 5 6]);', octave: 'abs(Q)', run: (rt) => rt.callFunction('abs', [rt.callFunction('qr', [M(rt, [[1, 2], [3, 4], [5, 6]])], 2)[0]])[0] },
+  { id: 'p2-chol-2x2', tier: 'P2', octave: 'chol([4 2; 2 3])', run: (rt) => rt.callFunction('chol', [M(rt, [[4, 2], [2, 3]])])[0] },
+  { id: 'p2-chol-3x3', tier: 'P2', octave: 'chol([4 12 -16; 12 37 -43; -16 -43 98])', run: (rt) => rt.callFunction('chol', [M(rt, [[4, 12, -16], [12, 37, -43], [-16, -43, 98]])])[0] },
+  // ---- conjuntos: unique (a ordem de 'first'/'last' é explícita; o caso sem opção revela o padrão do Octave) ----
+  { id: 'p2-unique-values', tier: 'P2', octave: 'unique([3 1 3 2 1])', run: (rt) => rt.callFunction('unique', [M(rt, [[3, 1, 3, 2, 1]])])[0] },
+  { id: 'p2-unique-ia-first', tier: 'P2', setup: "[~, ia] = unique([3 1 3 2 1], 'first');", octave: 'ia', run: (rt) => rt.callFunction('unique', [M(rt, [[3, 1, 3, 2, 1]]), 'first'], 2)[1] },
+  { id: 'p2-unique-ia-last', tier: 'P2', setup: "[~, ia] = unique([3 1 3 2 1], 'last');", octave: 'ia', run: (rt) => rt.callFunction('unique', [M(rt, [[3, 1, 3, 2, 1]]), 'last'], 2)[1] },
+  { id: 'p2-unique-ia-default', tier: 'P2', setup: '[~, ia] = unique([3 1 3 2 1]);', octave: 'ia', run: (rt) => rt.callFunction('unique', [M(rt, [[3, 1, 3, 2, 1]])], 2)[1] },
+  { id: 'p2-unique-ic', tier: 'P2', setup: '[~, ~, ic] = unique([3 1 3 2 1]);', octave: 'ic', run: (rt) => rt.callFunction('unique', [M(rt, [[3, 1, 3, 2, 1]])], 3)[2] },
+  { id: 'p2-unique-stable', tier: 'P2', octave: "unique([3 1 3 2 1], 'stable')", run: (rt) => rt.callFunction('unique', [M(rt, [[3, 1, 3, 2, 1]]), 'stable'])[0] },
+  { id: 'p2-unique-nan', tier: 'P2', octave: 'unique([NaN 1 NaN 2 1])', run: (rt) => rt.callFunction('unique', [M(rt, [[NaN, 1, NaN, 2, 1]])])[0] },
+  { id: 'p2-unique-column', tier: 'P2', octave: 'unique([2; 1; 2])', run: (rt) => rt.callFunction('unique', [M(rt, [[2], [1], [2]])])[0] },
+  { id: 'p2-unique-matrix', tier: 'P2', octave: 'unique([1 2; 2 1])', run: (rt) => rt.callFunction('unique', [M(rt, [[1, 2], [2, 1]])])[0] },
+  // ---- EDOs, raízes e otimização: métodos diferentes entre Octave e Script Studio; tolerâncias de ordem da tolerância pedida ----
+  // ode45: só valores no fim (ou em instantes dados): o Octave e o Script Studio escolhem passos diferentes.
+  { id: 'p2-ode45-scalar-final', tier: 'P2', tol: 1e-7, setup: "[t, y] = ode45(@(t, y) -2*y, [0 1], 1, odeset('RelTol', 1e-10, 'AbsTol', 1e-12));", octave: 'y(end)',
+    run: (rt) => { const y = rt.callFunction('ode45', [handle(rt, (t, y) => -2 * y), M(rt, [[0, 1]]), 1, 'RelTol', 1e-10, 'AbsTol', 1e-12], 2)[1]; return rt.subsref(y, [rt.endValue(y, 1, 1)]); } },
+  { id: 'p2-ode45-system-at-times', tier: 'P2', tol: 1e-7, setup: "[t, y] = ode45(@(t, y) [y(2); -y(1)], [0 0.5 1 2], [1; 0], odeset('RelTol', 1e-10, 'AbsTol', 1e-12));", octave: 'y',
+    run: (rt) => rt.callFunction('ode45', [handle(rt, (t, y) => { const v = rt.toMatrix(y).re; return M(rt, [[v[1]], [-v[0]]]); }), M(rt, [[0, 0.5, 1, 2]]), M(rt, [[1], [0]]), 'RelTol', 1e-10, 'AbsTol', 1e-12], 2)[1] },
+  { id: 'p2-ode23-scalar-final', tier: 'P2', tol: 1e-6, setup: "[t, y] = ode23(@(t, y) -2*y, [0 1], 1, odeset('RelTol', 1e-9, 'AbsTol', 1e-12));", octave: 'y(end)',
+    run: (rt) => { const y = rt.callFunction('ode23', [handle(rt, (t, y) => -2 * y), M(rt, [[0, 1]]), 1, 'RelTol', 1e-9, 'AbsTol', 1e-12], 2)[1]; return rt.subsref(y, [rt.endValue(y, 1, 1)]); } },
+  { id: 'p2-fzero-bracket-free', tier: 'P2', tol: 1e-10, octave: 'fzero(@(x) cos(x) - x, 0.5)', run: (rt) => rt.callFunction('fzero', [handle(rt, (x) => Math.cos(x) - x), 0.5])[0] },
+  { id: 'p2-fzero-interval', tier: 'P2', tol: 1e-10, octave: 'fzero(@(x) x.^3 - 2*x - 5, [2 3])', run: (rt) => rt.callFunction('fzero', [handle(rt, (x) => x ** 3 - 2 * x - 5), M(rt, [[2, 3]])])[0] },
+  // fminsearch: o Octave usa outro algoritmo (nmsmax); só a vizinhança do mínimo é comparável.
+  { id: 'p2-fminsearch-quadratic', tier: 'P2', tol: 1e-4, octave: "fminsearch(@(x) (x(1)-1)^2 + (x(2)-2)^2, [0 0], optimset('TolX', 1e-10, 'TolFun', 1e-10))",
+    run: (rt) => rt.callFunction('fminsearch', [handle(rt, (x) => { const v = rt.toMatrix(x).re; return (v[0] - 1) ** 2 + (v[1] - 2) ** 2; }), M(rt, [[0, 0]]), 'TolX', 1e-10, 'TolFun', 1e-10])[0] },
+  // fminbnd: padrões de TolX diferentes (MATLAB 1e-4, Octave 1e-8): TolX explícito nos dois lados.
+  { id: 'p2-fminbnd-quadratic', tier: 'P2', tol: 1e-6, octave: "fminbnd(@(x) (x-2).^2, 0, 5, optimset('TolX', 1e-8))", run: (rt) => rt.callFunction('fminbnd', [handle(rt, (x) => (x - 2) ** 2), 0, 5, 'TolX', 1e-8])[0] },
+  { id: 'p2-fminbnd-cos', tier: 'P2', tol: 1e-6, octave: "fminbnd(@cos, 3, 4, optimset('TolX', 1e-8))", run: (rt) => rt.callFunction('fminbnd', [handle(rt, (x) => Math.cos(x)), 3, 4, 'TolX', 1e-8])[0] },
+  // ---- controle (pacote control; shapes 1×1×N do Octave viram colunas com squeeze, como no Script Studio) ----
+  { id: 'p2-nyquist-re', tier: 'P2', pkg: ['control'], tol: 1e-11, setup: 'G = tf(1, [1 2 0]); [re, im] = nyquist(G, [0.5 1 2]); re = squeeze(re); im = squeeze(im);', octave: 're', run: (rt) => rt.callFunction('nyquist', [G1(rt), M(rt, [[0.5, 1, 2]])], 3)[0] },
+  { id: 'p2-nyquist-im', tier: 'P2', pkg: ['control'], tol: 1e-11, setup: 'G = tf(1, [1 2 0]); [re, im] = nyquist(G, [0.5 1 2]); re = squeeze(re); im = squeeze(im);', octave: 'im', run: (rt) => rt.callFunction('nyquist', [G1(rt), M(rt, [[0.5, 1, 2]])], 3)[1] },
+  { id: 'p2-nichols-mag', tier: 'P2', pkg: ['control'], tol: 1e-11, setup: 'G = tf(1, [1 2 0]); [mag, ph] = nichols(G, [0.5 1 2]); mag = squeeze(mag); ph = squeeze(ph);', octave: 'mag', run: (rt) => rt.callFunction('nichols', [G1(rt), M(rt, [[0.5, 1, 2]])], 3)[0] },
+  { id: 'p2-nichols-phase', tier: 'P2', pkg: ['control'], tol: 1e-11, setup: 'G = tf(1, [1 2 0]); [mag, ph] = nichols(G, [0.5 1 2]); mag = squeeze(mag); ph = squeeze(ph);', octave: 'ph', run: (rt) => rt.callFunction('nichols', [G1(rt), M(rt, [[0.5, 1, 2]])], 3)[1] },
+  // pzmap devolve p e z complexos (como pole/zero: o tipo não pode depender dos valores); o Octave devolve reais quando todos são reais.
+  // Compara-se sort(real(.)), que é o mesmo em ambos (ordenar complexo em módulo trocaria -1 e -3).
+  { id: 'p2-pzmap-poles', tier: 'P2', pkg: ['control'], tol: 1e-9, setup: '[p, z] = pzmap(tf([1 2], [1 4 3]));', octave: 'sort(real(p))', run: (rt) => rt.callFunction('sort', [rt.callFunction('real', [rt.callFunction('pzmap', [rt.callFunction('tf', [M(rt, [[1, 2]]), M(rt, [[1, 4, 3]])])[0]], 2)[0]])[0]])[0] },
+  { id: 'p2-pzmap-zeros', tier: 'P2', pkg: ['control'], tol: 1e-9, setup: '[p, z] = pzmap(tf([1 2], [1 4 3]));', octave: 'sort(real(z))', run: (rt) => rt.callFunction('sort', [rt.callFunction('real', [rt.callFunction('pzmap', [rt.callFunction('tf', [M(rt, [[1, 2]]), M(rt, [[1, 4, 3]])])[0]], 2)[1]])[0]])[0] },
+  // rlocus: a ordem dos ramos não é comparável; ordena-se as raízes do último ganho (k = 5). O Octave 10.2 (control) não gerou o caso
+  // original `rlocus(sys, [0 1 5])` (a forma com vetor de ganhos não é aceita); a forma documentada é rlocus(sys, increment, min_k, max_k),
+  // que gera k = 0:1:5. O assert garante que a última coluna é mesmo k = 5; se o Octave divergir, o gerador ignora o caso (pkg) e ele fica
+  // `todo`. Sem referência gerada ainda: rode node scripts/build-octave-refs.mjs --only-missing (README).
+  { id: 'p2-rlocus-roots-k5', tier: 'P2', pkg: ['control'], tol: 1e-9, setup: '[rr, kk] = rlocus(tf(1, [1 2 0]), 1, 0, 5); assert(kk(end) == 5);', octave: 'sort(rr(:, end))',
+    run: (rt) => rt.callFunction('sort', [rt.subsref(rt.callFunction('rlocus', [G1(rt), M(rt, [[0, 1, 2, 3, 4, 5]])], 2)[0], [rt.COLON, 6])])[0] },
 ];

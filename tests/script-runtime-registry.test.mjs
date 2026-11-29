@@ -554,7 +554,7 @@ test('todas as entradas funcionam via callFunction com valores básicos', () => 
     asin: [0.5], acos: [0.5], atanh: [0.5], atan2: [1, 2], rem: [5, 3], hypot: [3, 4], nthroot: [27, 3],
     circshift: [Z, 1], dot: [Z, Z], cross: [fromRows([[1, 0, 0]]), fromRows([[0, 1, 0]])],
     isequal: [Z, Z], ismember: [2, Z], xor: [true, false],
-    ode45: [HF, fromRows([[0, 1]]), 1], ode23: [HF, fromRows([[0, 1]]), 1], fzero: [HF, 0.5], integral: [HF, 0, 1], fminsearch: [HF, 0],
+    fminbnd: [HF, 0, 1], ode45: [HF, fromRows([[0, 1]]), 1], ode23: [HF, fromRows([[0, 1]]), 1], fzero: [HF, 0.5], integral: [HF, 0, 1], fminsearch: [HF, 0],
     clc: [], clear: [], format: [], who: [], class: [Z], π: [],
     i: [], j: [], intmax: [], realmax: [], realmin: [], flintmax: [], tic: [],
     sprintf: ['%d', 1], fprintf: ['x'], strcmp: ['a', 'a'], strcmpi: ['a', 'a'], strncmp: ['a', 'a', 1],

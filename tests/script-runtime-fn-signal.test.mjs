@@ -539,3 +539,304 @@ test('argumentos nunca são alterados e aridade é verificada', () => {
   assert.equal(err(() => outs('std', [D], 3)).code, 'tooManyOutputs');
   assert.equal(err(() => outs('hamming', [4, 'periodic', 1])).code, 'tooManyInputs');
 });
+
+// ---- xcorr ----------------------------------------------------------------------------------------
+
+// Referência independente: soma direta r(m) = Σ_n x(n+m)·conj(y(n)), com x e y completados com zeros até N.
+function directXcorr(x, y, maxlag, scale = 'none') {
+  const N = Math.max(x.length, y.length);
+  const g = (v, i) => (i >= 0 && i < v.length ? v[i] : [0, 0]);
+  const out = [];
+  const lags = [];
+  for (let m = 0 - maxlag; m <= maxlag; m++) {
+    let re = 0;
+    let im = 0;
+    for (let n = 0; n < N; n++) {
+      const a = g(x, n + m);
+      const b = g(y, n);
+      if (n + m < 0 || n + m >= N) continue;
+      re += a[0] * b[0] + a[1] * b[1];
+      im += a[1] * b[0] - a[0] * b[1];
+    }
+    let d = 1;
+    if (scale === 'biased') d = N;
+    else if (scale === 'unbiased') d = N - Math.abs(m) > 0 ? N - Math.abs(m) : 1;
+    else if (scale === 'coeff') d = Math.sqrt(x.reduce((s, z) => s + z[0] ** 2 + z[1] ** 2, 0) * y.reduce((s, z) => s + z[0] ** 2 + z[1] ** 2, 0));
+    out.push([re / d, im / d]);
+    lags.push(m);
+  }
+  return { out, lags };
+}
+const same = (v, rowsExpected, r, c) => { assert.deepEqual(sizeOf(v), [r, c]); assert.deepEqual(toRows(v), rowsExpected); };
+const pairsOf = (v) => (typeof v === 'number' ? [[v, 0]] : Array.from({ length: v.rows * v.cols }, (_, k) => [v.re[k], v.im ? v.im[k] : 0]));
+const asPairs = (arr) => arr.map((x) => [x, 0]);
+function prng(seed) { let a = seed; return () => { a = (a * 1664525 + 1013904223) % 4294967296; return a / 4294967296 - 0.5; }; }
+const closeTo = (a, b, tol, msg = '') => assert.ok(Math.abs(a - b) <= tol, `${msg} ${a} != ${b} (tol ${tol})`);
+
+test('xcorr: metadados e exemplo conhecido xcorr([1 2 3]) = [3 8 14 8 3]', () => {
+  const e = lookup('xcorr');
+  assert.equal(e.pure, true);
+  assert.equal(e.maxOut, 2);
+  assert.equal(e.retClass, 'realToReal');
+  const [r, lags] = outs('xcorr', [row(1, 2, 3)], 2);
+  same(r, [[3, 8, 14, 8, 3]], 1, 5);
+  same(lags, [[-2, -1, 0, 1, 2]], 1, 5);
+  // autocorrelação: simétrica, r(0) = Σ x²
+  const [rc] = outs('xcorr', [col(1, -2, 0.5, 4)], 1);
+  const v = Array.from(rc.re);
+  assert.equal(rc.cols, 1);
+  for (let k = 0; k < v.length; k++) closeTo(v[k], v[v.length - 1 - k], 1e-15);
+  closeTo(v[3], 1 + 4 + 0.25 + 16, 1e-14);
+});
+
+test('xcorr: soma direta, quatro modos de escala, maxlag e vetores de comprimentos diferentes', () => {
+  const rnd = prng(7);
+  const x = Array.from({ length: 7 }, rnd);
+  const y = Array.from({ length: 5 }, rnd);
+  for (const scale of ['none', 'biased', 'unbiased', 'coeff']) {
+    for (const maxlag of [undefined, 0, 2, 6, 9]) {
+      const args = [row(...x), row(...y)];
+      if (maxlag !== undefined) args.push(maxlag);
+      if (scale !== 'none' || maxlag === 2) args.push(scale);
+      const [r, lags] = outs('xcorr', args, 2);
+      const ml = maxlag === undefined ? 6 : maxlag;
+      const ref = directXcorr(asPairs(x), asPairs(y), ml, scale);
+      const got = pairsOf(r);
+      assert.equal(got.length, 2 * ml + 1);
+      got.forEach((g, k) => closeTo(g[0], ref.out[k][0], 1e-14, `${scale} maxlag=${maxlag} k=${k}`));
+      assert.deepEqual(typeof lags === 'number' ? [lags] : Array.from(lags.re), ref.lags);
+      assert.ok(!isComplex(r));
+    }
+  }
+});
+
+test('xcorr: relações entre os modos (biased = r/N, unbiased = r/(N-|m|), coeff com r(0) = 1)', () => {
+  const x = [2, -1, 3, 0.5, 1];
+  const N = 5;
+  const raw = Array.from(call('xcorr', row(...x)).re);
+  const bi = Array.from(call('xcorr', row(...x), 'biased').re);
+  const un = Array.from(call('xcorr', row(...x), 'unbiased').re);
+  const co = Array.from(call('xcorr', row(...x), 'coeff').re);
+  raw.forEach((r, k) => {
+    const m = k - (N - 1);
+    closeTo(bi[k], r / N, 1e-15);
+    closeTo(un[k], r / (N - Math.abs(m)), 1e-15);
+    closeTo(co[k], r / raw[N - 1], 1e-15);
+  });
+  closeTo(co[N - 1], 1, 1e-15);
+  // coeff entre dois sinais: |r| ≤ 1 (Cauchy-Schwarz) e o valor é r/√(Σx²·Σy²)
+  const y = [1, 4, -2, 0, 1];
+  for (const v of call('xcorr', row(...x), row(...y), 'coeff').re) assert.ok(Math.abs(v) <= 1 + 1e-14);
+  // unbiased com maxlag além de N-1: o divisor vira 1 e r é zero ali
+  // x = [1 2]: r(0) = 5, r(±1) = 2; lags -4..4 → [0 0 0 2 2,5 2 0 0 0] (r(0)/2, r(±1)/1)
+  assert.deepEqual(Array.from(call('xcorr', row(1, 2), 4, 'unbiased').re), [0, 0, 0, 2, 2.5, 2, 0, 0, 0]);
+});
+
+test('xcorr: sinal atrasado tem pico no atraso (convenção r(m) = Σ x(n+m)·y(n)): x(n) = y(n-d) → pico em m = d', () => {
+  const y = row(1, 2, 3, 0, 0, 0);
+  const x = row(0, 0, 1, 2, 3, 0); // y atrasado de 2
+  const [r, lags] = outs('xcorr', [x, y], 2);
+  let best = 0;
+  r.re.forEach((v, k) => { if (v > r.re[best]) best = k; });
+  assert.equal(lags.re[best], 2);
+  closeTo(r.re[best], 14, 1e-14);
+  const [r2, l2] = outs('xcorr', [y, x], 2); // trocar os argumentos inverte o atraso
+  let b2 = 0;
+  r2.re.forEach((v, k) => { if (v > r2.re[b2]) b2 = k; });
+  assert.equal(l2.re[b2], -2);
+});
+
+test('xcorr: complexos (conjuga y), saída complexa; real não vira complexo', () => {
+  const x = [[1, 1], [0, 2], [-1, 0.5]];
+  const y = [[2, -1], [1, 1], [0, 3]];
+  const X = fromRows([x.map((z) => z[0])], [x.map((z) => z[1])]);
+  const Y = fromRows([y.map((z) => z[0])], [y.map((z) => z[1])]);
+  const r = call('xcorr', X, Y);
+  assert.ok(isComplex(r));
+  const ref = directXcorr(x, y, 2);
+  pairsOf(r).forEach((g, k) => { closeTo(g[0], ref.out[k][0], 1e-14); closeTo(g[1], ref.out[k][1], 1e-14); });
+  // autocorrelação complexa é hermitiana: r(-m) = conj(r(m)) e r(0) é real
+  const ra = pairsOf(call('xcorr', X));
+  for (let k = 0; k < ra.length; k++) { closeTo(ra[k][0], ra[ra.length - 1 - k][0], 1e-14); closeTo(ra[k][1], -ra[ra.length - 1 - k][1], 1e-14); }
+  closeTo(ra[2][1], 0, 1e-14);
+  // real x complexo y: complexo; escalar complexo
+  assert.ok(isComplex(call('xcorr', row(1, 2), Y.cols === 3 ? fromRows([[1, 2]], [[1, 0]]) : Y)));
+  assert.ok(isComplex(call('xcorr', fromRows([[0]], [[1]]))));
+  assert.ok(!isComplex(call('xcorr', row(1, 2))));
+});
+
+test('xcorr: caminho por FFT (muitos atrasos) coincide com a soma direta', () => {
+  const rnd = prng(99);
+  const x = Array.from({ length: 1500 }, rnd);
+  const y = Array.from({ length: 1400 }, rnd);
+  const r = call('xcorr', row(...x), row(...y));
+  const ref = directXcorr(asPairs(x), asPairs(y), 1499);
+  const scale = Math.max(...ref.out.map((z) => Math.abs(z[0])));
+  let maxErr = 0;
+  pairsOf(r).forEach((g, k) => { maxErr = Math.max(maxErr, Math.abs(g[0] - ref.out[k][0])); assert.equal(g[1], 0); });
+  assert.ok(maxErr <= 1e-12 * scale * 10, `erro máximo ${maxErr}`);
+  // maxlag muito maior que N: zeros fora de ±(N-1), sem aliasing do FFT
+  const long = pairsOf(call('xcorr', row(...x.slice(0, 600)), 4000));
+  assert.equal(long.length, 8001);
+  assert.ok(long.slice(0, 4000 - 599).every((z) => z[0] === 0) && long.slice(4000 + 600).every((z) => z[0] === 0));
+});
+
+test('xcorr: orientação (linha só se x e y são linhas), lags sempre linha', () => {
+  assert.deepEqual(sizeOf(call('xcorr', row(1, 2, 3))), [1, 5]);
+  assert.deepEqual(sizeOf(call('xcorr', col(1, 2, 3))), [5, 1]);
+  assert.deepEqual(sizeOf(call('xcorr', row(1, 2, 3), col(1, 2, 3))), [5, 1]);
+  assert.deepEqual(sizeOf(call('xcorr', col(1, 2, 3), row(1, 2, 3))), [5, 1]);
+  assert.deepEqual(sizeOf(call('xcorr', row(1, 2, 3), row(1, 2))), [1, 5]);
+  assert.deepEqual(sizeOf(outs('xcorr', [col(1, 2, 3)], 2)[1]), [1, 5]);
+  assert.equal(call('xcorr', 3), 9); // escalar: r(0) = x²
+  assert.equal(call('xcorr', 3, 'coeff'), 1);
+  assert.equal(call('xcorr', true), 1);
+  // segundo argumento escalar é maxlag (e não y), mesmo com x escalar
+  assert.deepEqual(sizeOf(call('xcorr', row(1, 2, 3), 1)), [1, 3]);
+  same(call('xcorr', row(1, 2, 3), 0), [[14]].map((r) => r), 1, 1);
+});
+
+test('xcorr: bordas e erros', () => {
+  assert.equal(err(() => call('xcorr', MAT([[1, 2], [3, 4]]))).code, 'badArgument'); // matriz (multicanal)
+  assert.equal(err(() => call('xcorr', E)).code, 'badArgument');
+  assert.equal(err(() => call('xcorr', row(1, NaN))).code, 'badArgument');
+  assert.equal(err(() => call('xcorr', row(1, Infinity), row(1, 2))).code, 'badArgument');
+  assert.equal(err(() => call('xcorr', row(1, 2), row(1, 2), 1.5)).code, 'badArgument');
+  assert.equal(err(() => call('xcorr', row(1, 2), -1)).code, 'badArgument');
+  assert.equal(err(() => call('xcorr', row(1, 2), NaN)).code, 'badArgument');
+  assert.equal(err(() => call('xcorr', row(1, 2), fromRows([[1]], [[1]]))).code, 'badArgument'); // maxlag complexo
+  assert.equal(err(() => call('xcorr', row(1, 2), 'foo')).code, 'badArgument');
+  assert.equal(err(() => call('xcorr', row(1, 2), 'coeff', 1)).code, 'badArgument'); // texto só no fim
+  assert.equal(err(() => call('xcorr', row(1, 2), row(1, 2), 1, 'coeff', 2)).code, 'tooManyInputs');
+  assert.equal(err(() => call('xcorr', row(1, 2), E)).code, 'badArgument'); // y vazio
+  assert.equal(err(() => call('xcorr', row(1, 2), 1e9)).code, 'matrixTooLarge');
+  assert.equal(err(() => outs('xcorr', [row(1)], 3)).code, 'tooManyOutputs');
+  assert.ok(Number.isNaN(call('xcorr', row(0, 0), 'coeff').re[0]) || Number.isNaN(call('xcorr', row(0, 0), 'coeff'))); // 0/0
+  // argumentos não são alterados
+  const x = row(3, 1, 2);
+  const snap = Array.from(x.re);
+  call('xcorr', x, 'biased');
+  assert.deepEqual(Array.from(x.re), snap);
+});
+
+// ---- freqz ----------------------------------------------------------------------------------------
+
+// Referência independente: B(e^{jw})/A(e^{jw}) com potências calculadas por cos/sin(kw) (sem Horner).
+function directFreqz(b, a, w) {
+  const ev = (c) => c.reduce((s, ck, k) => [s[0] + ck * Math.cos(k * w), s[1] - ck * Math.sin(k * w)], [0, 0]);
+  const num = ev(b);
+  const den = ev(a);
+  const d = den[0] ** 2 + den[1] ** 2;
+  return [(num[0] * den[0] + num[1] * den[1]) / d, (num[1] * den[0] - num[0] * den[1]) / d];
+}
+
+test('freqz: metadados, grade de n pontos em [0, pi) e tamanho padrão 512', () => {
+  const e = lookup('freqz');
+  assert.equal(e.pure, true);
+  assert.equal(e.retClass, 'alwaysComplex');
+  assert.equal(e.maxOut, 2);
+  assert.ok(e.plotsWithoutOutput);
+  const [h, w] = outs('freqz', [row(1, 1), 1, 8], 2);
+  assert.deepEqual(sizeOf(h), [8, 1]);
+  assert.deepEqual(sizeOf(w), [8, 1]);
+  assert.ok(isComplex(h) && !isComplex(w));
+  for (let k = 0; k < 8; k++) closeTo(w.re[k], (Math.PI * k) / 8, 1e-15);
+  assert.ok(Math.max(...w.re) < Math.PI); // π não está na grade
+  const [h0, w0] = outs('freqz', [row(1, 2, 1)], 2);
+  assert.deepEqual(sizeOf(h0), [512, 1]);
+  closeTo(w0.re[511], (Math.PI * 511) / 512, 1e-14);
+});
+
+test('freqz: igual à avaliação direta de B(e^{jw})/A(e^{jw}) (FIR, IIR, coeficientes aleatórios)', () => {
+  const rnd = prng(3);
+  for (const [b, a] of [[[1, 1], [1]], [[0.2, 0.4, 0.2], [1, -0.5, 0.25]], [Array.from({ length: 6 }, rnd), [1, ...Array.from({ length: 4 }, () => rnd() * 0.3)]], [[1, -2, 1], [1, 0, 0, 0.5]]]) {
+    const [h, w] = outs('freqz', [row(...b), row(...a), 64], 2);
+    for (let k = 0; k < 64; k++) {
+      const ref = directFreqz(b, a, w.re[k]);
+      closeTo(h.re[k], ref[0], 1e-13 * (1 + Math.hypot(...ref)), `re k=${k}`);
+      closeTo(h.im[k], ref[1], 1e-13 * (1 + Math.hypot(...ref)), `im k=${k}`);
+    }
+  }
+});
+
+test('freqz: casos analíticos — média móvel de 2 pontos e passa-baixas de 1ª ordem; ganho DC', () => {
+  const [h, w] = outs('freqz', [row(1, 1), 1, 100], 2);
+  for (let k = 0; k < 100; k++) { // 1 + e^{-jw}: módulo 2|cos(w/2)|, fase -w/2
+    closeTo(Math.hypot(h.re[k], h.im[k]), 2 * Math.cos(w.re[k] / 2), 1e-14);
+    closeTo(Math.atan2(h.im[k], h.re[k]), -w.re[k] / 2, 1e-14);
+  }
+  const [g] = outs('freqz', [1, row(1, -0.5), 100], 2); // |H|² = 1/(1,25 - cos w)
+  const [, w2] = outs('freqz', [1, row(1, -0.5), 100], 2);
+  for (let k = 0; k < 100; k++) closeTo(g.re[k] ** 2 + g.im[k] ** 2, 1 / (1.25 - Math.cos(w2.re[k])), 1e-14);
+  // ω = 0: H = Σb / Σa, exatamente real
+  const [hd] = outs('freqz', [row(0.2, 0.4, 0.2), row(1, -0.5, 0.25), 4], 2);
+  assert.equal(hd.im[0], 0);
+  closeTo(hd.re[0], 0.8 / 0.75, 1e-15);
+  // a não é normalizada: freqz(2, 2) = 1
+  closeTo(call('freqz', 2, 2, 3).re[1], 1, 1e-15);
+});
+
+test('freqz: vetor de frequências w, n = 1 e coeficientes complexos', () => {
+  const wv = [0, 0.5, 1, 2.5, 3.14159];
+  const [h, w] = outs('freqz', [row(0.3, 0.6), row(1, -0.4), row(...wv)], 2);
+  assert.deepEqual(Array.from(w.re), wv);
+  // orientação de w (Octave 10.2: freqz(b, a, [0 0.5 1 2]) é 1×4): w linha → h e w em linha; w coluna → colunas; n → colunas
+  assert.deepEqual([sizeOf(h), sizeOf(w)], [[1, 5], [1, 5]]);
+  const [hcol, wcol] = outs('freqz', [row(1, 2), 1, col(0, 1, 2)], 2);
+  assert.deepEqual([sizeOf(hcol), sizeOf(wcol)], [[3, 1], [3, 1]]);
+  assert.deepEqual(sizeOf(outs('freqz', [row(1, 2), 1, 4], 2)[0]), [4, 1]);
+  wv.forEach((x, k) => { const ref = directFreqz([0.3, 0.6], [1, -0.4], x); closeTo(h.re[k], ref[0], 1e-14); closeTo(h.im[k], ref[1], 1e-14); });
+  assert.deepEqual(sizeOf(outs('freqz', [row(1, 2), 1, col(0, 1, 2)], 2)[0]), [3, 1]); // w pode ser coluna
+  // w pode passar de π e ser negativo (H(e^{-jw}) = conj(H(e^{jw})) para coeficientes reais)
+  const [hn] = outs('freqz', [row(1, 2, 3), row(1, 0.1), row(-1, 1)], 2);
+  closeTo(hn.re[0], hn.re[1], 1e-15);
+  closeTo(hn.im[0], -hn.im[1], 1e-15);
+  const [h1, w1] = outs('freqz', [row(1, 1), 1, 1], 2);
+  assert.equal(w1, 0);
+  assert.ok(isComplex(h1) && h1.rows === 1 && h1.cols === 1);
+  assert.equal(h1.re[0], 2);
+  // b complexo: H = 1i·(1 + e^{-jw})
+  const [hc] = outs('freqz', [fromRows([[0, 0]], [[1, 1]]), 1, 4], 2);
+  closeTo(hc.re[0], 0, 1e-15);
+  closeTo(hc.im[0], 2, 1e-15);
+  assert.ok(isComplex(call('freqz', 1, 1, 2)));
+});
+
+test('freqz: consistente com freqresp de tf discreto e com os polos (módulo máximo perto do polo)', () => {
+  const b = [0.2, 0.4, 0.2];
+  const a = [1, -0.5, 0.25];
+  const G = call('tf', row(...b), row(...a), 1);
+  const wv = row(0.1, 0.7, 1.3, 2.9);
+  const Hfr = call('freqresp', G, wv);
+  const [h] = outs('freqz', [row(...b), row(...a), wv], 2);
+  for (let k = 0; k < 4; k++) { closeTo(h.re[k], Hfr.re[k], 1e-13); closeTo(h.im[k], Hfr.im[k], 1e-13); }
+  // polo sobre o círculo unitário: H(1) = Inf em ω = 0, resto finito
+  const [hp] = outs('freqz', [1, row(1, -1), 4], 2);
+  assert.equal(hp.re[0], Infinity);
+  assert.ok(Number.isFinite(hp.re[1]) && Number.isFinite(hp.im[1]));
+});
+
+test('freqz: erros e limites', () => {
+  assert.equal(err(() => call('freqz', E)).code, 'badArgument'); // b vazio
+  assert.equal(err(() => call('freqz', MAT([[1, 2], [3, 4]]))).code, 'badArgument'); // matriz
+  assert.equal(err(() => call('freqz', row(1, NaN))).code, 'badArgument');
+  assert.equal(err(() => call('freqz', row(1, 2), 1, 0)).code, 'badArgument'); // n = 0
+  assert.equal(err(() => call('freqz', row(1, 2), 1, 2.5)).code, 'badArgument'); // n não inteiro
+  assert.equal(err(() => call('freqz', row(1, 2), 1, -3)).code, 'badArgument');
+  assert.equal(err(() => call('freqz', row(1, 2), 1, row(0, NaN))).code, 'badArgument');
+  assert.equal(err(() => call('freqz', row(1, 2), 1, fromRows([[1, 2]], [[0, 1]]))).code, 'badArgument'); // w complexo
+  assert.equal(err(() => call('freqz', row(1, 2), 1, MAT([[1, 2], [3, 4]]))).code, 'badArgument');
+  assert.equal(err(() => call('freqz', row(1, 2), 1, 1e9)).code, 'matrixTooLarge');
+  assert.equal(err(() => call('freqz', row(1, 2), 1, 8, 1)).code, 'tooManyInputs'); // sem fs nem 'whole'
+  assert.equal(err(() => call('freqz')).code, 'tooFewInputs');
+  assert.equal(err(() => outs('freqz', [row(1)], 3)).code, 'tooManyOutputs');
+  // a = [] e n = [] valem os padrões (a = 1, n = 512)
+  const h = call('freqz', row(1, 1), E, E);
+  assert.deepEqual(sizeOf(h), [512, 1]);
+  assert.equal(h.re[0], 2);
+  // entradas não são alteradas
+  const b = row(1, 2, 3);
+  const snap = Array.from(b.re);
+  call('freqz', b, 1, 4);
+  assert.deepEqual(Array.from(b.re), snap);
+});

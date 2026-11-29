@@ -1086,6 +1086,31 @@ test('v2: tic; toc imprime "Elapsed time is X seconds." e não cria ans', async 
   assert.equal('ans' in r.env, false);
 });
 
+test('fase 6: função que desenha (plotsWithoutOutput) como instrução dá graphicsNotAvailable; com saída calcula', async () => {
+  const r = await run('freqz([1 1], 1, 4)\n');
+  assert.equal(r.error && r.error.code, 'graphicsNotAvailable');
+  assert.match(r.error.message, /fase 7/);
+  assert.match(r.error.message, /\[h, w\] = freqz\(b, a, n\)/);
+  const s = await ok('[h, w] = freqz([1 1], 1, 4);\ng = freqz([1 1], 1, 4);\n');
+  assert.equal(s.env.h.rows, 4);
+  assert.equal(s.env.w.rows, 4);
+  assert.equal(s.env.g.rows, 4);
+  assert.equal('ans' in s.env, false);
+  // nyquist, rlocus, pzmap e nichols: mesma regra (chamada sem saída desenharia no MATLAB)
+  for (const [name, hint] of [['nyquist', '[re, im, w] = nyquist(G)'], ['rlocus', '[r, k] = rlocus(G)'], ['pzmap', '[p, z] = pzmap(G)'], ['nichols', '[mag, phase, w] = nichols(G)']]) {
+    const e = await run(`G = tf([1], [1 2 0]);\n${name}(G)\n`);
+    assert.equal(e.error && e.error.code, 'graphicsNotAvailable', name);
+    assert.ok(e.error.message.includes(hint), e.error.message);
+    const v = await ok(`G = tf([1], [1 2 0]);\nx = ${name}(G);\n`);
+    assert.ok('x' in v.env, name);
+  }
+  const m = await ok('G = tf([1], [1 2 0]);\n[re, im, w] = nyquist(G, [1 2]);\n[p, z] = pzmap(G);\n[r, k] = rlocus(G, [0 1]);\n[mag, ph, w2] = nichols(G, [1 2]);\n');
+  assert.equal(m.env.re.rows, 2);
+  assert.equal(m.env.p.rows, 2);
+  assert.equal(m.env.r.cols, 2);
+  assert.equal(m.env.mag.rows, 2);
+});
+
 test('v2: toc com saída devolve número; toc sem tic é erro; tic com saída é valor', async () => {
   const r = await ok('t = tic;\nx = toc;\ny = toc(t);\n');
   assert.equal(typeof r.env.x, 'number');

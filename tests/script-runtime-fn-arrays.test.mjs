@@ -414,3 +414,135 @@ test('resultados canônicos e argumentos não alterados', () => {
   }
   assert.equal(JSON.stringify(Array.from(A.re)), snap);
 });
+
+// ---- unique -------------------------------------------------------------------------------------
+
+const uniq = (A, ...opts) => outs('unique', [A, ...opts], 3);
+
+test('unique: metadados (tipo do resultado, 3 saídas, pura)', () => {
+  const e = lookup('unique');
+  assert.equal(e.pure, true);
+  assert.equal(e.maxOut, 3);
+  assert.equal(e.retKind, 'sameAsInput');
+  assert.equal(e.onComplex, 'sameAsInput');
+  assert.equal(e.retClass, 'realToReal');
+});
+
+test('unique: vetor linha, ordem crescente, ia (primeira ocorrência) e ic como colunas', () => {
+  const [C, ia, ic] = uniq(row(3, 1, 3, 2, 1));
+  same(C, [[1, 2, 3]], 1, 3);
+  same(ia, [[2], [4], [1]], 3, 1);
+  same(ic, [[3], [1], [3], [2], [1]], 5, 1);
+});
+
+test("unique: 'last' e 'stable' ('first' é o padrão)", () => {
+  const A = row(3, 1, 3, 2, 1);
+  same(uniq(A, 'last')[1], [[5], [4], [3]], 3, 1);
+  same(uniq(A, 'first')[1], [[2], [4], [1]], 3, 1);
+  assert.deepEqual(toRows(uniq(A, 'first')[1]), toRows(uniq(A)[1]));
+  const [C, ia, ic] = uniq(A, 'stable');
+  same(C, [[3, 1, 2]], 1, 3);
+  same(ia, [[1], [2], [4]], 3, 1);
+  same(ic, [[1], [2], [1], [3], [2]], 5, 1);
+  same(uniq(A, 'sorted')[0], [[1, 2, 3]], 1, 3);
+  same(uniq(A, 'LAST')[1], [[5], [4], [3]], 3, 1); // sem diferenciar maiúsculas
+  assert.equal(err(() => uniq(A, 'stable', 'last')).code, 'badArgument');
+  assert.equal(err(() => uniq(A, 'first', 'last')).code, 'badArgument');
+  assert.equal(err(() => uniq(A, 'rows')).code, 'badArgument');
+  assert.equal(err(() => uniq(A, 2)).code, 'badArgument');
+});
+
+test('unique: ia e ic reconstroem A (C = A(ia), A(:) = C(ic)) em casos aleatórios com repetição', () => {
+  let seed = 12345;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  for (let t = 0; t < 40; t++) {
+    const n = 1 + Math.floor(rnd() * 25);
+    const vals = Array.from({ length: n }, () => Math.floor(rnd() * 8) - 3);
+    for (const opt of [[], ['last'], ['stable']]) {
+      const [C, ia, ic] = uniq(row(...vals), ...opt);
+      const c = toRows(C)[0] ?? [toRows(C)];
+      const cv = Array.isArray(c) ? c : [c];
+      const iav = toRows(ia).map((r) => r[0]);
+      const icv = toRows(ic).map((r) => r[0]);
+      assert.deepEqual(iav.map((k) => vals[k - 1]), cv, `C = A(ia) ${vals} ${opt}`);
+      assert.deepEqual(icv.map((k) => cv[k - 1]), vals, `A = C(ic) ${vals} ${opt}`);
+      assert.equal(new Set(cv).size, cv.length);
+      if (!opt.length || opt[0] === 'last') assert.deepEqual(cv, [...cv].sort((a, b) => a - b));
+      // 'first': nenhum elemento anterior igual; 'last': nenhum posterior igual
+      iav.forEach((k, j) => {
+        if (opt[0] === 'last') assert.ok(!vals.slice(k).includes(cv[j]));
+        else assert.ok(!vals.slice(0, k - 1).includes(cv[j]));
+      });
+    }
+  }
+});
+
+test('unique: orientação — coluna e matriz dão coluna (ordem de coluna); linha dá linha', () => {
+  same(call('unique', col(2, 1, 2)), [[1], [2]], 2, 1);
+  const [C, ia, ic] = uniq(fromRows([[1, 2], [2, 1]]));
+  same(C, [[1], [2]], 2, 1);
+  same(ia, [[1], [2]], 2, 1); // A(:) = [1 2 2 1]: primeiras ocorrências 1 e 2
+  same(ic, [[1], [2], [2], [1]], 4, 1);
+  assert.equal(call('unique', 7), 7);
+  assert.equal(call('unique', row(4, 4, 4)), 4); // 1×1
+});
+
+test('unique: NaN é sempre distinto e vai para o fim; -0 e 0 são iguais; Inf', () => {
+  const [C, ia, ic] = uniq(row(NaN, 2, NaN, 1, 2, -Infinity, Infinity));
+  same(C, [[-Infinity, 1, 2, Infinity, NaN, NaN]], 1, 6);
+  same(ia, [[6], [4], [2], [7], [1], [3]], 6, 1);
+  same(ic, [[5], [3], [6], [2], [3], [1], [4]], 7, 1);
+  same(call('unique', row(NaN, NaN, NaN)), [[NaN, NaN, NaN]], 1, 3);
+  const z = call('unique', row(0, -0, 0));
+  assert.equal(z, 0); // um só elemento
+  assert.ok(Object.is(call('unique', row(-0, 0)), -0)); // vale o da primeira ocorrência
+  assert.ok(Object.is(call('unique', row(0, -0), 'last'), -0));
+  // 'stable' mantém os NaN na ordem em que aparecem
+  same(call('unique', row(NaN, 5, NaN, 5), 'stable'), [[NaN, 5, NaN]], 1, 3);
+});
+
+test('unique: vazios (forma e ia/ic 0×1)', () => {
+  let [C, ia, ic] = uniq(E(0, 0));
+  assert.deepEqual([sizeOf(C), sizeOf(ia), sizeOf(ic)], [[0, 0], [0, 1], [0, 1]]);
+  [C, ia, ic] = uniq(E(1, 0));
+  assert.deepEqual([sizeOf(C), sizeOf(ia), sizeOf(ic)], [[1, 0], [0, 1], [0, 1]]);
+  [C, ia, ic] = uniq(E(0, 1));
+  assert.deepEqual(sizeOf(C), [0, 1]);
+  assert.deepEqual(sizeOf(call('unique', E(0, 3))), [0, 1]);
+  assert.equal(call('unique', ''), '');
+});
+
+test('unique: texto, lógico e complexo mantêm a classe', () => {
+  const [C, ia, ic] = uniq('hello');
+  assert.equal(C, 'ehlo');
+  same(ia, [[2], [1], [3], [5]], 4, 1);
+  same(ic, [[2], [1], [3], [3], [4]], 5, 1);
+  const L = call('unique', lg(1, 0, 1, 1));
+  assert.equal(classOf(L), 'logical');
+  same(L, [[false, true]].map((r) => r.map(Number)), 1, 2);
+  // complexo: ordem por módulo e depois ângulo; iguais se re e im iguais; -0i = +0i
+  const Z = cx([[1, 0, 1, -1, 0]], [[1, 1, 1, -0, 0]]);
+  const [Cz, iaz, icz] = uniq(Z);
+  assert.ok(Cz.im, 'resultado complexo');
+  // módulos: |1+i| = √2 (duas vezes), |i| = 1, |-1| = 1, |0| = 0  →  0, i (ângulo π/2), -1 (ângulo π), 1+i
+  assert.deepEqual(Array.from(Cz.re), [0, 0, -1, 1]);
+  assert.deepEqual(Array.from(Cz.im, (v) => v + 0), [0, 1, 0, 1]); // (-0 vale o da ocorrência escolhida)
+  same(iaz, [[5], [2], [4], [1]], 4, 1);
+  same(icz, [[4], [2], [4], [3], [1]], 5, 1);
+  const [Ce] = outs('unique', [makeMatrix(0, 0, null, true)], 1);
+  assert.ok(Ce.im !== null && Ce.rows === 0, 'vazio complexo continua complexo');
+});
+
+test('unique: NaN complexo é distinto; não altera o argumento; resultado canônico', () => {
+  const A = cx([[NaN, 1, NaN]], [[0, 0, 1]]);
+  const snap = JSON.stringify([Array.from(A.re), Array.from(A.im)]);
+  const [C] = uniq(A);
+  assert.equal(C.cols, 3);
+  assert.equal(JSON.stringify([Array.from(A.re), Array.from(A.im)]), snap);
+  const B = row(3, 1, 2);
+  const s2 = JSON.stringify(Array.from(B.re));
+  for (const v of uniq(B)) assertCanonical(v);
+  assert.equal(JSON.stringify(Array.from(B.re)), s2);
+  assert.equal(err(() => call('unique')).code, 'tooFewInputs');
+  assert.equal(err(() => outs('unique', [row(1)], 4)).code, 'tooManyOutputs');
+});
