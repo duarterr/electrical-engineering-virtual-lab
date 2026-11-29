@@ -1,0 +1,19 @@
+/* Script Studio · painel Figuras. Tokens do site (--paper, --ink, --line, --blue). Sem estilo inline (CSP). */
+.s-layout.has-figures{grid-template-columns:minmax(0,1fr) minmax(320px,44%);grid-template-areas:"editor figs" "console ws"}
+.s-figs-panel{grid-area:figs}
+.s-fig-tabs{display:flex;gap:2px;padding:4px 8px 0;border-bottom:1px solid var(--line);background:var(--soft);overflow-x:auto;flex:none}
+.s-fig-tab{min-height:32px;padding:4px 12px;border:1px solid transparent;border-bottom:0;border-radius:6px 6px 0 0;background:transparent;color:var(--muted);font-size:12px;font-weight:600;white-space:nowrap}
+.s-fig-tab[aria-selected=true]{background:var(--paper);color:var(--blue);border-color:var(--line)}
+.s-fig-tab:hover{color:var(--ink)}
+.s-fig-body{position:relative;flex:1;min-height:160px;display:flex;flex-direction:column;background:var(--paper)}
+.s-fig-plot{flex:1;min-height:0;width:100%}
+.s-fig-note{margin:0;padding:4px 10px;font-size:11px;color:var(--muted);border-top:1px solid var(--line);flex:none}
+.s-fig-note:empty{display:none}
+.s-figs-panel .s-panel-head .s-bar{margin-left:auto}
+.s-figs-panel .s-btn{min-height:30px;padding:3px 10px;font-size:12px}
+.s-figs-panel .modebar{z-index:2}
+@media (max-width:820px){
+  .s-layout[data-panel=figures] .s-figs-panel{display:flex}
+  .s-fig-tab{min-height:44px}
+  .s-figs-panel .s-btn{min-height:44px}
+}
