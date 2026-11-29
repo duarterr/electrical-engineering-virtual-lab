@@ -1,13 +1,15 @@
-# Script Studio · interface mínima da fase 3 (experimental)
+# Script Studio · interface experimental (fases 3 a 4; editor CodeMirror 6 da fase 7)
 
-Página experimental: console, workspace e editor simples para o Script Studio. **Não** está no catálogo (`data/simulators.json`), **não** tem link no site, **não** é guardada pelo service worker nem entra no manifesto offline. Para abrir: `npm start` e `http://localhost:8000/experiments/script-studio/` (Workers de módulo não funcionam em `file://`). O editor completo com CodeMirror 6 é a fase 7.
+Página experimental: console, workspace e editor para o Script Studio. **Não** está no catálogo (`data/simulators.json`), **não** tem link no site, **não** é guardada pelo service worker nem entra no manifesto offline. Para abrir: `npm start` e `http://localhost:8000/experiments/script-studio/` (Workers de módulo não funcionam em `file://`). O editor é o CodeMirror 6 (parte da fase 7; gráficos, abas e painel Problemas ainda não existem).
 
 ## Arquivos
 
 | Arquivo | Função |
 | --- | --- |
 | `index.html` | Página com a CSP por `<meta>` (`default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; style-src 'self'; img-src 'self' data:`), sem script ou estilo inline |
-| `app.js` | Interface; importa `createSession` de `assets/js/script/exec/host.js`, `tokenize` do lexer e `formatDisp` do runtime |
+| `app.js` | Interface; importa `createSession` de `assets/js/script/exec/host.js` e `formatDisp` do runtime; carrega `editor.js` por `import()` dinâmico e mantém o `<textarea>` de reserva |
+| `editor.js` | Editor CodeMirror 6 (de `assets/vendor/codemirror/`) montado num ShadowRoot: tema, atalhos, autocompletar, ajuda sob o cursor, lint, linha atual/erro |
+| `editor-language.js`, `editor-core.js`, `greek.js`, `editor-phrases.js` | Sem DOM, testados em Node: linguagem (realce e indentação, com as listas do lexer), autocompletar/palavra sob o cursor/diagnósticos, letras gregas, frases do CodeMirror em pt-BR e es |
 | `studio.css` | Layout e componentes, reutilizando os tokens de `assets/css/main.css` (tema claro/escuro) |
 | `locales.json` | Textos em pt-BR, en e es (chaves idênticas, conferidas por `tests/script-studio-ui.test.mjs`), inclusive os da ajuda |
 | `help.html`, `help.js`, `help.css`, `help-core.js` | Página de ajuda (mesma CSP), aberta pelo botão `?` e por `help`; ver abaixo |
@@ -16,12 +18,25 @@ Página experimental: console, workspace e editor simples para o Script Studio. 
 ## O que a página faz
 
 - Barra principal: Run (modo de depuração), Fast Run (Worker novo por execução, workspace vazio, sem linha atual/pausa/passo; a barra de status mostra "rápido"; durante a execução Run e Fast Run ficam desabilitados e Stop habilitado) e Stop; barra de status com modo, tempo, linha em execução, posição do cursor e estado. Passados 10 s (`onLongRun`) o estado vira "executando há X s" e o Stop fica destacado.
-- Editor: `<textarea>` sem quebra de linha, com margem de números sincronizada; linha em execução e linha do erro marcadas na margem. Tab insere 4 espaços (Esc e depois Tab move o foco) e Ctrl+Enter executa.
-- Letras gregas: botão `α` (também na linha de comando) abre a paleta de letras aceitas em nomes, `π` destacado como constante, dica "beta — \beta → Tab" no mouse, no foco e no toque longo. Digitar `\` + letras fora de textos e comentários (decidido com `tokenize` na linha atual) abre a lista de sugestões, com nomes do LaTeX e em português (`\alfa`, `\teta`, `\mi`, `\qui`...). Só Tab ou clique aceitam; Enter nunca (`A\b` + Enter continua `A\b`); Esc, espaço ou outro caractere fecham.
+- Editor: CodeMirror 6 (ver "Editor" abaixo). Linha em execução e linha do erro de execução ficam marcadas na margem e na linha. Se o CodeMirror não carregar (import falhou ou o navegador não tem `adoptedStyleSheets`), a página volta ao `<textarea>` com margem de números (Tab insere 4 espaços, Esc e depois Tab move o foco) e avisa no console.
+- Letras gregas: botão `α` (também na linha de comando; no editor insere no CodeMirror) abre a paleta de letras aceitas em nomes, `π` destacado como constante, dica "beta — \beta → Tab" no mouse, no foco e no toque longo. Digitar `\` + letras fora de textos e comentários (decidido com `tokenize` na linha atual) abre a lista de sugestões, com nomes do LaTeX e em português (`\alfa`, `\teta`, `\mi`, `\qui`...). Só Tab ou clique aceitam; Enter nunca (`A\b` + Enter continua `A\b`); Esc, espaço ou outro caractere fecham.
 - Command Window: saída monospace com espaços preservados e rolagem automática; erros em estilo próprio com "linha N" (a linha de comando não mostra linha); formato `short`/`long`/`shortEng`/`longEng` (`session.setFormat`, e o comando `format("...")` aparece no console); Limpar (`clc` local); Copiar saída; linha `>>` com histórico (setas) que executa por `session.run(linha)` na mesma sessão.
 - Workspace: tabela nome, valor resumido, tamanho e classe, atualizada pelas mensagens `ws` e esvaziada por `cleared`; é redesenhada ao mudar o formato.
 - Layout: em tela larga, editor ao centro, Command Window embaixo e workspace à direita; abaixo de 820 px, um painel por vez com navegação inferior (Editor, Console, Workspace) e ponto de aviso na aba escondida que mudou.
 - Idioma: seletor próprio (PT-BR, EN, Español) que usa a mesma chave `eevl-language` do site; padrão pt-BR quando o navegador é português.
+
+## Editor
+
+O editor é o CodeMirror 6 vendorizado, montado num **ShadowRoot**: sob a CSP da página (`style-src 'self'`) o `style-mod` do CodeMirror só funciona com `adoptedStyleSheets`, então **a CSP não foi alterada**. O CSS da página não entra no shadow; o tema (`EditorView.theme`/`HighlightStyle`) usa as variáveis do site (`--paper`, `--ink`, `--soft`, `--line`, `--blue`...) e as do `studio.css` (`--s-*`, `--s-tok-*`), que atravessam o shadow: a troca claro/escuro (`data-theme` em `<html>`) muda as cores sem recriar o editor. Estilos globais (`main.css`) não valem lá dentro; foco visível, painel de busca e dicas são estilizados no tema.
+
+- **Realce** (`editor-language.js`): modo `octave` do legacy-modes envolvido por um wrapper que reclassifica as palavras com as listas do lexer real (`KEYWORDS`, `DECL_TYPES`, `DECL_MODIFIER`): `int real complex bool char sys` e `varsize` só como declaração (início da instrução e seguidos de um nome; `real(x)` continua função), identificadores com letras gregas, `π` como constante, funções do registro, `endif`/`printf` (sintaxe do Octave) como erro.
+- **Edição:** números de linha, desfazer/refazer, busca e substituição (Ctrl+F), seleção múltipla (Ctrl+D, Ctrl+clique, Alt+arrastar), fechamento de `([{"`, indentação por blocos (Enter depois de `if`/`for`/`while`/`function`/`switch` recua; digitar `end`/`else`/`case` volta). O formatador de indentação da fase 1 (`assets/js/script/format.js`) **não** é usado por esta página (nem antes: o textarea não o chamava); Ctrl+I e a reformatação ao rodar continuam pendentes.
+- **Autocompletar:** funções do registro e seus nomes alternativos (detalhe = primeira forma de `help-forms.js`; ao lado, descrição e formas), palavras-chave, tipos de declaração, `π` e variáveis do workspace atual (com tamanho e classe). `\nome` abre as letras gregas; só Tab aceita (Enter nunca: `A\b` + Enter continua `A\b`); nas demais sugestões Enter e Tab aceitam. Ctrl+Espaço abre a lista.
+- **Ajuda sob o cursor:** **F1** (ou o botão "Ajuda (F1)", para o toque, ou **Ctrl+Shift+clique**) mostra a descrição e as formas de uso da função sob o cursor, com o link `help.html#nome`; F1 de novo no mesmo nome abre a página; Esc fecha. (Ctrl+clique sozinho ficou com a seleção múltipla do CodeMirror.) O conteúdo vem de `help-core.js`, em pt-BR, com aviso nos outros idiomas.
+- **Lint ao vivo:** erros de sintaxe do parser do Studio (linha e coluna certas), 500 ms depois de parar de digitar, como sublinhado, marcador na margem e dica; Ctrl+Shift+M abre a lista de diagnósticos. O texto da mensagem é o do console (pt-BR por enquanto); o resto (origem, contagem anunciada a leitores de tela, painel de busca, lista) segue o idioma da página. Só erros de sintaxe: erros de nome, tipo etc. continuam aparecendo ao executar.
+- **Teclado:** Ctrl+Enter e F5 executam (Run); Tab insere 4 espaços (ou recua as linhas selecionadas), Shift+Tab desfaz o recuo; **Esc** fecha, nesta ordem, a ajuda, a lista de sugestões, a seleção múltipla, o painel de busca, a paleta de letras, e por fim **sai do editor** (o foco vai ao botão `α` da barra do editor; assim o teclado não fica preso). Fast Run e Stop só pelos botões. O `aria-label` ("Código do script") e a dica de Tab/Esc/F1 (`aria-description`) ficam no conteúdo editável.
+- **Offline:** a página ainda não está no catálogo, no manifesto offline nem no service worker. Quando entrar, listar `assets/vendor/codemirror` e `assets/js/script` em `offlineDependencies` (README do vendor).
+- **Custo:** o `index.js` do vendor importa o CodeMirror inteiro (~210 KiB comprimidos); um ponto de entrada menor reduziria o download.
 
 ## Ajuda
 
@@ -32,9 +47,10 @@ Página experimental: console, workspace e editor simples para o Script Studio. 
 
 ## Acessibilidade
 
-Tudo é operável pelo teclado, com foco visível (contorno de 3 px); alvos de toque de pelo menos 44 px em tela estreita; cores dos tokens do site (claro e escuro); painéis com `role="tabpanel"`, lista de sugestões com `aria-activedescendant`; dicas também em `aria-label`.
+Tudo é operável pelo teclado, com foco visível (contorno de 3 px, também no editor); alvos de toque de pelo menos 44 px em tela estreita; cores dos tokens do site (claro e escuro); painéis com `role="tabpanel"`, lista de sugestões com `aria-activedescendant`; dicas também em `aria-label`.
 
 ## Pendências e limites
 
 - Depende de `assets/js/script/exec/host.js` e `runtime-worker.js` (e do tradutor, que o Worker importa) para executar de verdade.
-- Sem Pause/Step/Continue, breakpoints, figuras, abas de arquivos, nem Run Selection (fases seguintes).
+- Sem Pause/Step/Continue, breakpoints, figuras, abas de arquivos, painel Problemas, nem Run Selection (fases seguintes). O script do editor não é guardado entre visitas (nem era antes).
+- Verificado em Chrome sem interface (`node scripts/check-script-studio-browser.mjs`); não testado em Firefox/Safari, com leitor de tela nem com toque real. A mensagem de erro do lint e do console está só em pt-BR.

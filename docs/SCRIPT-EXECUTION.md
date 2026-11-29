@@ -15,7 +15,7 @@
 | `assets/js/script/exec/conductor.js` | Condutor: consome o gerador, linha atual, pausa/passo, lotes de saída, objeto `io`, erros |
 | `assets/js/script/exec/runtime-worker.js` | Worker de sessão: traduz, carrega o módulo emitido por Blob URL, neutraliza capacidades, mantém o workspace |
 | `assets/js/script/exec/host.js` | API da página: `createSession` |
-| `experiments/script-studio/` | Página experimental: editor simples, Command Window, workspace, botão `α` |
+| `experiments/script-studio/` | Página experimental: editor CodeMirror 6, Command Window, workspace, botão `α` |
 
 ## Código gerado (modo de depuração)
 
@@ -123,6 +123,20 @@ Leitura dos números: o ganho é grande onde o código é escalar ou indexa com 
 
 ## Ajuda (help.html e comando help)
 
+## Interface e editor (página experimental)
+
+A página `experiments/script-studio/` (fora do catálogo, do service worker e do manifesto offline) usa o **CodeMirror 6** vendorizado (`assets/vendor/codemirror/`) como editor, carregado por `import()` dinâmico e **montado num ShadowRoot**: sob a CSP da página (`style-src 'self'`, sem `unsafe-eval`) o `style-mod` só funciona com `adoptedStyleSheets`, então a CSP não foi alterada e o CSS da página não entra no editor (o tema usa as variáveis de cor do site, que atravessam o shadow, e acompanha a troca claro/escuro). Se o import falhar, a página usa o `<textarea>` anterior e avisa no console.
+
+| Arquivo | Conteúdo |
+| --- | --- |
+| `experiments/script-studio/editor.js` | Montagem do CodeMirror (extensões, tema, atalhos, autocompletar, ajuda F1, lint, linha em execução e do erro) |
+| `editor-language.js`, `editor-core.js`, `greek.js`, `editor-phrases.js` | Sem DOM: linguagem (modo `octave` do legacy-modes + wrapper com as listas do lexer), autocompletar e diagnósticos, letras gregas, frases traduzidas |
+
+- **O que o editor usa da execução:** `parse` (lint: erros de sintaxe com linha e coluna, 500 ms depois de parar de digitar), `lookup`/`names` do registro e `HELP_FORMS` (autocompletar e ajuda sob o cursor, via `help-core.js`), o workspace publicado pelo Worker (variáveis oferecidas), e as mensagens `line` e `error` (linha em execução e linha do erro como decorações de linha e na margem). Erros de nome, tipo ou execução não aparecem no lint; só ao executar.
+- **Atalhos:** Ctrl+Enter e F5 executam (Run); Fast Run e Stop só pelos botões. Tab insere 4 espaços (recua as linhas selecionadas), Shift+Tab desfaz o recuo, Ctrl+Z / Ctrl+Y desfazem e refazem, Ctrl+F busca, Ctrl+D e Ctrl+clique fazem seleção múltipla, Ctrl+Espaço abre as sugestões, **F1** (ou Ctrl+Shift+clique, ou o botão "Ajuda (F1)") mostra a ajuda da função sob o cursor e F1 de novo abre `help.html#nome`. `\nome` + Tab insere a letra grega (Enter nunca aceita esta sugestão). **Esc** fecha o que estiver aberto e, não havendo nada, tira o foco do editor.
+- **Não feito:** o formatador de indentação da fase 1 não é chamado pela página; gráficos, abas de arquivos, painel Problemas, avisos da análise de tipos, breakpoints e persistência do script entre visitas. Offline: a página ainda não está no manifesto; ao entrar, listar `assets/vendor/codemirror` em `offlineDependencies`.
+- **Verificação:** `tests/script-studio-ui.test.mjs` (sem DOM: realce, indentação, autocompletar, lint, frases, CSP) e `node scripts/check-script-studio-browser.mjs` (Chrome sem interface; digita, executa, confere realce, autocompletar, lint, Esc, tema, CSP sem violações e a reserva). Não testado com leitor de tela, Firefox, Safari nem toque real.
+
 A ajuda é uma página à parte (`experiments/script-studio/help.html`), aberta pelo botão `?` da Command Window (nova aba) e pelo comando `help`. Ela não executa código do usuário e tem a mesma CSP por `<meta>` da página do Studio.
 
 | Arquivo | Conteúdo |
@@ -155,8 +169,8 @@ A ajuda é uma página à parte (`experiments/script-studio/help.html`), aberta 
 | `tests/script-fixed-size.test.mjs` | tamanho fixo no laço: ~80 scripts, enumeração de índices (0, negativos, não inteiros, NaN, Inf, complexos, matrizes vazias) e forma do código nos dois modos |
 | `tests/script-copy-on-write.test.mjs`, `tests/script-types-analysis.test.mjs` | escrita sem cópia (semântica de valor) e análise de tipos (listas verificadas, casos de borda) |
 | `tests/script-runtime-types.test.mjs` | requisito 2: o tipo do resultado depende só dos tipos das entradas ([tests/script-studio/types/README.md](../tests/script-studio/types/README.md)) |
-| `tests/script-studio-ui.test.mjs` | página experimental: traduções completas, CSP, nada inline |
+| `tests/script-studio-ui.test.mjs` | página experimental: traduções completas, CSP, nada inline; editor CodeMirror (realce, indentação, autocompletar, lint, letras gregas, frases traduzidas) |
 | `tests/script-help-forms.test.mjs`, `tests/script-help-content.test.mjs`, `tests/script-help-page.test.mjs` | ajuda: formas de uso contra o registro, tutoriais executados nos dois modos com saída conferida, página e `help` |
-| `scripts/check-script-studio-browser.mjs` | Chrome sem interface: Worker sob a CSP, `eval` bloqueado, capacidades neutralizadas, pausa/passo, Stop, persistência ([tests/browser/README.md](../tests/browser/README.md)) |
+| `scripts/check-script-studio-browser.mjs` | Chrome sem interface: Worker sob a CSP, `eval` bloqueado, capacidades neutralizadas, pausa/passo, Stop, persistência; e o editor CodeMirror da página real ([tests/browser/README.md](../tests/browser/README.md)) |
 
 O teste no navegador é uma ferramenta de desenvolvimento (precisa do Chrome) e não faz parte do `npm test`. Firefox e Safari ainda não foram testados com o tradutor real.
