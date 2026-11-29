@@ -42,11 +42,12 @@ O editor é o CodeMirror 6 vendorizado, montado num **ShadowRoot**: sob a CSP da
 ## Arquivos, abas, Problemas e formatador
 
 - `files-core.js`, `files-store.js` (sem DOM, testados em Node): modelo de abas, nomes, UTF-8, sessão no IndexedDB (`eevl-script-studio`). `app.js` liga ao DOM; `editor.js` guarda um EditorState por aba.
-- Barra Arquivos: Novo, Abrir, Salvar, Salvar como, Renomear, Fechar, Indentar. Abas em `role=tablist` (setas, Home/End, Delete); `●` marca arquivo modificado. Sessão (textos, breakpoints, cursor, aba ativa) volta ao recarregar; sessão corrompida é avisada e preservada em `session-invalid`.
+- Comandos de arquivo: Novo, Abrir, Salvar, Salvar como, Renomear, Fechar (Indentar fica na barra do editor). Abas em `role=tablist` (setas, Home/End, Delete); `●` marca arquivo modificado. Sessão (textos, breakpoints, cursor, aba ativa) volta ao recarregar; sessão corrompida é avisada e preservada em `session-invalid`.
 - Abrir `.evls`, `.evlm`, `.m`, `.txt` (UTF-8; File System Access ou `<input type=file>`); salvar `.evls` (padrão) ou `.m` (File System Access, ou download).
 - Problemas: erros de sintaxe de todos os arquivos abertos; clicar leva à linha.
 - Atalhos: Ctrl+S, Ctrl+Shift+S, Ctrl+O, Alt+N, Alt+W, Alt+PageUp/PageDown, Ctrl+I e Shift+Alt+F (formatar seleção ou arquivo, só indentação, um passo de desfazer). Detalhes e limites em docs/SCRIPT-EXECUTION.md ("Arquivos e abas").
 - Verificação: `node scripts/check-script-studio-browser.mjs --only-files`.
+- **Botões com ícones e celular (≤ 820 px):** todos os botões são ícones SVG inline (sprite no `index.html`, `currentColor`, sem fonte de ícones nem dependência), com nome acessível e dica traduzidos (texto visível só em Run e Fast Run no computador). No celular: uma linha de execução (Run, Fast Run, Run Section, Run Selection, Stop) e o menu de configurações (idioma); Pausar, Continuar e Passos só aparecem com a depuração ativa ou pausada; a barra do editor é uma linha só, com os comandos de arquivo no menu da pasta; a barra de status mostra problemas, cursor e estado; avisos como "Nada a realinhar." são toasts `aria-live` que somem sozinhos. Menus: `aria-haspopup`/`aria-expanded`, setas, Esc fecha e devolve o foco. Verificação: `node scripts/check-script-studio-browser.mjs --only-mobile`.
 
 ## Ajuda
 

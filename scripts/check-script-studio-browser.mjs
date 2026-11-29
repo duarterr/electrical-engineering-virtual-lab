@@ -3,7 +3,7 @@
 // Sobe um servidor estático do repositório, abre tests/browser/script-exec.html num Chrome headless
 // (Chrome DevTools Protocol, sem dependências) e imprime PASS/FAIL/SKIP de cada teste.
 // Depois da página de execução, abre a página real do Script Studio e verifica o editor CodeMirror
-// (scripts/lib/studio-editor-checks.mjs). Uso: node scripts/check-script-studio-browser.mjs [--only-editor | --only-figures | --only-debug | --only-files]
+// (scripts/lib/studio-editor-checks.mjs). Uso: node scripts/check-script-studio-browser.mjs [--only-editor | --only-figures | --only-debug | --only-files | --only-mobile]
 // (CHROME=/caminho/do/chrome para escolher o binário)
 import http from 'node:http';
 import net from 'node:net';
@@ -107,7 +107,8 @@ try {
   const onlyFigures = process.argv.includes('--only-figures');
   const onlyDebug = process.argv.includes('--only-debug');
   const onlyFiles = process.argv.includes('--only-files');
-  const onlyEditor = process.argv.includes('--only-editor') || onlyFigures || onlyDebug || onlyFiles;
+  const onlyMobile = process.argv.includes('--only-mobile');
+  const onlyEditor = process.argv.includes('--only-editor') || onlyFigures || onlyDebug || onlyFiles || onlyMobile;
   const fresh = () => cdp('Storage.clearDataForOrigin', { origin: `http://127.0.0.1:${port}`, storageTypes: 'indexeddb,local_storage' }); // a sessão de arquivos persiste entre as páginas
   if (!onlyEditor) await cdp('Page.navigate', { url });
 
@@ -136,7 +137,7 @@ try {
     for (const e of extra) console.log(' -', e.method === 'Runtime.exceptionThrown' ? JSON.stringify(e.params.exceptionDetails.exception?.description || e.params.exceptionDetails.text) : `${e.params.entry.text} ${e.params.entry.url || ''}`);
   }
   // ---- editor CodeMirror na página real do Script Studio ----
-  if (!onlyFigures && !onlyDebug && !onlyFiles) {
+  if (!onlyFigures && !onlyDebug && !onlyFiles && !onlyMobile) {
     await fresh();
     console.log('\nEditor do Script Studio (CodeMirror 6 num ShadowRoot, sob a CSP da página):');
     const { runEditorChecks } = await import('./lib/studio-editor-checks.mjs');
@@ -147,7 +148,7 @@ try {
     if (editorFails) exitCode = 1;
   }
   // ---- depuração (breakpoints, passos, pilha, seções) na página real ----
-  if (!onlyFigures && !onlyFiles) {
+  if (!onlyFigures && !onlyFiles && !onlyMobile) {
     await fresh();
     console.log('\nDepuração do Script Studio (margem de breakpoints, pausa, passos, pilha, Run Section/Selection):');
     const { runDebugChecks } = await import('./lib/studio-debug-checks.mjs');
@@ -159,7 +160,7 @@ try {
   }
   if (onlyDebug) { ws.close(); await cleanup(); process.exit(exitCode); }
   // ---- painel Figuras (Plotly sob a CSP) na página real ----
-  if (!onlyFiles) {
+  if (!onlyFiles && !onlyMobile) {
   await fresh();
   console.log('\nPainel Figuras do Script Studio (Plotly SVG sob a CSP da página):');
   const { runFigureChecks } = await import('./lib/studio-figures-checks.mjs');
@@ -170,7 +171,7 @@ try {
   if (figFails) exitCode = 1;
   }
   // ---- arquivos, abas, persistência, Problemas e formatador na página real ----
-  if (!onlyFigures && !onlyDebug && !process.argv.includes('--only-editor')) {
+  if (!onlyFigures && !onlyDebug && !onlyMobile && !process.argv.includes('--only-editor')) {
     await fresh();
     console.log('\nArquivos do Script Studio (abas, persistência no IndexedDB, abrir/salvar, Problemas, Ctrl+I):');
     const { runFilesChecks } = await import('./lib/studio-files-checks.mjs');
@@ -179,6 +180,17 @@ try {
     const fileFails = fileResults.filter((r) => r.status === 'FAIL').length;
     console.log(`\n${fileResults.length - fileFails} PASS, ${fileFails} FAIL (arquivos)`);
     if (fileFails) exitCode = 1;
+  }
+  // ---- interface compacta: celular 390x844 e desktop 1366x768 ----
+  if (!onlyFigures && !onlyDebug && !onlyFiles && !process.argv.includes('--only-editor')) {
+    await fresh();
+    console.log('\nInterface compacta do Script Studio (celular 390x844 com toque e desktop 1366x768: barras, menus, aviso temporário):');
+    const { runMobileChecks } = await import('./lib/studio-mobile-checks.mjs');
+    const mobResults = await runMobileChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
+    for (const r of mobResults) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
+    const mobFails = mobResults.filter((r) => r.status === 'FAIL').length;
+    console.log(`\n${mobResults.length - mobFails} PASS, ${mobFails} FAIL (interface compacta)`);
+    if (mobFails) exitCode = 1;
   }
   ws.close();
 } catch (e) {

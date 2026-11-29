@@ -3,35 +3,63 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; style-src 'self'; img-src 'self' data:">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <meta name="robots" content="noindex">
-<title>EEVL Script Studio · fase 7 (experimental)</title>
+<title>EEVL Script Studio (experimental)</title>
 <link rel="icon" href="../../logoEEVL.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../../assets/css/main.css">
 <link rel="stylesheet" href="studio.css">
 </head>
 <body class="studio">
+<svg class="s-sprite" width="0" height="0" aria-hidden="true" focusable="false"><defs>
+<symbol id="i-run" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></symbol>
+<symbol id="i-fast" viewBox="0 0 24 24"><path d="M3.5 5.5v13l8-6.5zM12.5 5.5v13l8-6.5z" fill="currentColor"/></symbol>
+<symbol id="i-section" viewBox="0 0 24 24"><path d="M4 3.5h16M4 20.5h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M9 7v10l8-5z" fill="currentColor"/></symbol>
+<symbol id="i-selection" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2.5"/><path d="M10 8.5v7l5.5-3.5z" fill="currentColor"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 5v14M15.5 5v14" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></symbol>
+<symbol id="i-continue" viewBox="0 0 24 24"><path d="M5 5v14l10-7z" fill="currentColor"/><path d="M19.5 5v14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></symbol>
+<symbol id="i-over" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 15C3.5 6 18 6 18 14"/><path d="M14.8 11.6L18 15l3.2-3.4"/></g><circle cx="18" cy="20" r="1.8" fill="currentColor"/></symbol>
+<symbol id="i-into" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v10"/><path d="M7.8 9.5l4.2 4.2 4.2-4.2"/></g><circle cx="12" cy="19.5" r="2" fill="currentColor"/></symbol>
+<symbol id="i-out" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14.5v-10"/><path d="M7.8 8.5L12 4.3l4.2 4.2"/></g><circle cx="12" cy="19.5" r="2" fill="currentColor"/></symbol>
+<symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></symbol>
+<symbol id="i-bp" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5" fill="currentColor"/></symbol>
+<symbol id="i-bp-clear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 4l16 16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-bug" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10h8v5a4 4 0 0 1-8 0z"/><path d="M9 10a3 3 0 0 1 6 0"/><path d="M9.5 5.5L8 3.5M14.5 5.5L16 3.5M4 11l4 1M20 11l-4 1M3.5 15.5H8M16 15.5h4.5M5 20l3.2-2M19 20l-3.2-2"/></g></symbol>
+<symbol id="i-help" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.3 9.4a2.8 2.8 0 1 1 3.9 2.6c-.8.4-1.2 1-1.2 1.8"/></g><circle cx="12" cy="17.2" r="1.2" fill="currentColor"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M5 3.5h14.5v14H6.5a2 2 0 0 0 0 4h13M5 3.5v15.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-new" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11.5v6M9 14.5h6"/></g></symbol>
+<symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+<symbol id="i-save" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l4 4v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/></g></symbol>
+<symbol id="i-saveas" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l4 4v4.5"/><path d="M7 3v5h8V3M18 15v6M15 18h6"/></g></symbol>
+<symbol id="i-rename" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4L16 5a2.1 2.1 0 0 1 3 3L8 19z"/><path d="M14 7l3 3"/></g></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+<symbol id="i-indent" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4.5h16M11 9.5h9M11 14.5h9M4 19.5h16"/><path d="M4 9l3.5 2.5L4 14z"/></g></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></g></symbol>
+</defs></svg>
 <a class="skip" href="#editor" data-m="skip">Ir para o editor</a>
 
 <header class="s-top">
-  <div class="s-brand"><img src="../../logoEEVL.svg" alt="" width="28" height="28"><strong>EEVL</strong> <span data-m="brand">Script Studio</span> <span class="s-badge" data-m="experimental">Experimental · fase 7</span></div>
+  <div class="s-brand"><img src="../../logoEEVL.svg" alt="" width="28" height="28"><span class="s-brand-text"><strong>EEVL</strong> <span data-m="brand">Script Studio</span></span> <span class="s-badge" data-m="experimental">Experimental</span></div>
   <div class="s-bar s-main-bar" role="toolbar" data-m-aria="mainBar" aria-label="Barra principal">
-    <button type="button" id="run" class="s-btn s-primary" data-m-tip="runTip"><span data-m="run">Run</span></button>
-    <button type="button" id="fast-run" class="s-btn" data-m-tip="fastRunTip"><span data-m="fastRun">Fast Run</span></button>
-    <button type="button" id="run-section" class="s-btn" data-m-tip="runSectionTip"><span data-m="runSection">Run Section</span></button>
-    <button type="button" id="run-selection" class="s-btn" data-m-tip="runSelectionTip"><span data-m="runSelection">Run Selection</span></button>
-    <span class="s-sep" aria-hidden="true"></span>
-    <button type="button" id="pause" class="s-btn" disabled data-m-tip="pauseTip"><span data-m="pause">Pausar</span></button>
-    <button type="button" id="continue" class="s-btn" disabled data-m-tip="continueTip"><span data-m="continue">Continuar</span></button>
-    <button type="button" id="step-over" class="s-btn" disabled data-m-tip="stepOverTip"><span data-m="stepOver">Passo sobre</span></button>
-    <button type="button" id="step-into" class="s-btn" disabled data-m-tip="stepIntoTip"><span data-m="stepInto">Passo dentro</span></button>
-    <button type="button" id="step-out" class="s-btn" disabled data-m-tip="stepOutTip"><span data-m="stepOut">Passo fora</span></button>
-    <span class="s-sep" aria-hidden="true"></span>
-    <button type="button" id="stop" class="s-btn s-stop" disabled data-m-tip="stopTip"><span data-m="stop">Stop</span></button>
+    <button type="button" id="run" class="s-btn s-primary" data-m-tip="runTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-run"/></svg><span class="s-lbl s-lbl-show" data-m="run"></span></button>
+    <button type="button" id="fast-run" class="s-btn" data-m-tip="fastRunTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-fast"/></svg><span class="s-lbl s-lbl-show" data-m="fastRun"></span></button>
+    <button type="button" id="run-section" class="s-btn" data-m-tip="runSectionTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-section"/></svg><span class="s-lbl" data-m="runSection"></span></button>
+    <button type="button" id="run-selection" class="s-btn" data-m-tip="runSelectionTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-selection"/></svg><span class="s-lbl" data-m="runSelection"></span></button>
+    <button type="button" id="stop" class="s-btn s-stop" disabled data-m-tip="stopTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-stop"/></svg><span class="s-lbl" data-m="stop"></span></button>
   </div>
-  <div class="s-prefs">
-    <label class="sr-only" for="language" data-m="language">Idioma</label>
-    <select id="language"><option value="pt-BR">PT-BR</option><option value="en">EN</option><option value="es">Español</option></select>
+  <div class="s-bar s-dbg-bar" id="dbg-bar" role="toolbar" data-m-aria="dbgBar" aria-label="Depuração" hidden>
+    <button type="button" id="pause" class="s-btn" disabled data-m-tip="pauseTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-pause"/></svg><span class="s-lbl" data-m="pause"></span></button>
+    <button type="button" id="continue" class="s-btn" disabled data-m-tip="continueTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-continue"/></svg><span class="s-lbl" data-m="continue"></span></button>
+    <button type="button" id="step-over" class="s-btn" disabled data-m-tip="stepOverTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-over"/></svg><span class="s-lbl" data-m="stepOver"></span></button>
+    <button type="button" id="step-into" class="s-btn" disabled data-m-tip="stepIntoTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-into"/></svg><span class="s-lbl" data-m="stepInto"></span></button>
+    <button type="button" id="step-out" class="s-btn" disabled data-m-tip="stepOutTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-out"/></svg><span class="s-lbl" data-m="stepOut"></span></button>
+  </div>
+  <div class="s-menu s-prefs">
+    <button type="button" class="s-btn s-menu-btn" id="settings-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings-pop" data-m-tip="settingsMenuTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-sliders"/></svg><span class="sr-only" data-m="settingsMenu"></span></button>
+    <div class="s-menu-pop" id="settings-pop" data-menu-for="settings-btn" data-m-aria="settingsMenu" aria-label="Configurações">
+      <label class="s-menu-label" for="language" data-m="language">Idioma</label>
+      <select id="language"><option value="pt-BR">PT-BR</option><option value="en">EN</option><option value="es">Español</option></select>
+    </div>
   </div>
 </header>
 
@@ -42,30 +70,30 @@
 
 <main class="s-layout" id="layout" data-panel="editor">
   <section class="s-panel s-editor-panel" id="panel-editor" role="tabpanel" aria-labelledby="tab-editor">
-    <div class="s-panel-head">
+    <div class="s-panel-head s-editor-head">
       <h2 data-m="editorTitle">Editor de script</h2>
-      <div class="s-bar" role="toolbar" data-m-aria="editorBar" aria-label="Barra do editor">
+      <div class="s-bar s-editor-bar" role="toolbar" data-m-aria="editorBar" aria-label="Barra do editor">
         <button type="button" class="s-btn s-greek-btn" id="greek-editor" aria-haspopup="true" aria-expanded="false" aria-controls="greek-palette" data-greek-for="editor" data-m-aria="greekButton" data-m-tip="greekButtonTip" aria-label="Letras gregas">α</button>
-        <button type="button" class="s-btn" id="bp-toggle" disabled data-m-tip="bpToggleTip"><span data-m="bpToggle">Breakpoint</span></button>
-        <button type="button" class="s-btn" id="bp-clear" disabled data-m-tip="bpClearTip"><span data-m="bpClear">Limpar breakpoints</span></button>
-        <button type="button" class="s-btn" id="debug-toggle" aria-pressed="false" aria-controls="panel-debug" data-m-tip="debugToggleTip"><span data-m="debugToggle">Depuração</span></button>
-        <button type="button" class="s-btn" id="help-cursor" hidden data-m-tip="helpCursorTip"><span data-m="helpCursorBtn">Ajuda (F1)</span></button>
+        <button type="button" id="bp-toggle" class="s-btn" disabled data-m-tip="bpToggleTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-bp"/></svg><span class="s-lbl" data-m="bpToggle"></span></button>
+        <button type="button" id="bp-clear" class="s-btn" disabled data-m-tip="bpClearTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-bp-clear"/></svg><span class="s-lbl" data-m="bpClear"></span></button>
+        <button type="button" id="debug-toggle" class="s-btn" aria-pressed="false" aria-controls="panel-debug" data-m-tip="debugToggleTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-bug"/></svg><span class="s-lbl" data-m="debugToggle"></span></button>
+        <button type="button" id="fmt-indent" class="s-btn" disabled data-m-tip="fmtIndentTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-indent"/></svg><span class="s-lbl" data-m="fmtIndent"></span></button>
+        <button type="button" id="help-cursor" class="s-btn" hidden data-m-tip="helpCursorTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-help"/></svg><span class="s-lbl" data-m="helpCursorBtn"></span></button>
+      </div>
+      <div class="s-menu s-files-menu">
+        <button type="button" class="s-btn s-menu-btn" id="files-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="files-pop" data-m-tip="fileMenuTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-open"/></svg><span class="sr-only" data-m="fileMenu"></span></button>
+        <div class="s-menu-pop s-bar" id="files-pop" data-menu-for="files-menu-btn" data-m-aria="filesBar" aria-label="Arquivos">
+          <button type="button" id="file-new" class="s-btn" data-m-tip="fileNewTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-new"/></svg><span class="s-lbl" data-m="fileNew"></span></button>
+          <button type="button" id="file-open" class="s-btn" data-m-tip="fileOpenTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-open"/></svg><span class="s-lbl" data-m="fileOpen"></span></button>
+          <button type="button" id="file-save" class="s-btn" data-m-tip="fileSaveTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-save"/></svg><span class="s-lbl" data-m="fileSave"></span></button>
+          <button type="button" id="file-saveas" class="s-btn" data-m-tip="fileSaveAsTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-saveas"/></svg><span class="s-lbl" data-m="fileSaveAs"></span></button>
+          <button type="button" id="file-rename" class="s-btn" data-m-tip="fileRenameTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-rename"/></svg><span class="s-lbl" data-m="fileRename"></span></button>
+          <button type="button" id="file-close" class="s-btn" data-m-tip="fileCloseTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-close"/></svg><span class="s-lbl" data-m="fileClose"></span></button>
+        </div>
       </div>
       <span class="s-hint" id="tab-hint" data-m="tabHint"></span>
     </div>
-    <div class="s-files-bar">
-      <div class="s-bar" role="toolbar" data-m-aria="filesBar" aria-label="Arquivos">
-        <button type="button" class="s-btn" id="file-new" data-m-tip="fileNewTip"><span data-m="fileNew">Novo</span></button>
-        <button type="button" class="s-btn" id="file-open" data-m-tip="fileOpenTip"><span data-m="fileOpen">Abrir</span></button>
-        <button type="button" class="s-btn" id="file-save" data-m-tip="fileSaveTip"><span data-m="fileSave">Salvar</span></button>
-        <button type="button" class="s-btn" id="file-saveas" data-m-tip="fileSaveAsTip"><span data-m="fileSaveAs">Salvar como…</span></button>
-        <button type="button" class="s-btn" id="file-rename" data-m-tip="fileRenameTip"><span data-m="fileRename">Renomear</span></button>
-        <button type="button" class="s-btn" id="file-close" data-m-tip="fileCloseTip"><span data-m="fileClose">Fechar</span></button>
-        <button type="button" class="s-btn" id="fmt-indent" disabled data-m-tip="fmtIndentTip"><span data-m="fmtIndent">Indentar</span></button>
-      </div>
-      <span class="s-files-msg" id="files-status" role="status"></span>
-      <span class="s-files-msg" id="persist-status" role="status"></span>
-    </div>
+    <div class="s-toasts"><span class="s-toast" id="files-status" role="status"></span><span class="s-toast" id="persist-status" role="status"></span></div>
     <input type="file" id="file-input" multiple accept=".evls,.evlm,.m,.txt,text/plain" hidden>
     <div class="s-filetabs" id="filetabs" role="tablist" data-m-aria="fileTabs" aria-label="Arquivos abertos"></div>
     <div class="s-editor-box" id="editor-box" role="tabpanel">
@@ -91,7 +119,7 @@
         </label>
         <button type="button" class="s-btn" id="clear" data-m-tip="clearTip"><span data-m="clear">Limpar</span></button>
         <button type="button" class="s-btn" id="copy"><span data-m="copy">Copiar saída</span></button>
-        <a class="s-btn s-help-btn" id="help-btn" href="help.html" target="_blank" rel="noopener" data-m-aria="helpOpen" data-m-tip="helpOpenTip" aria-label="Abrir a ajuda (nova aba)">?</a>
+        <a class="s-btn s-help-btn" id="help-btn" href="help.html" target="_blank" rel="noopener" data-m-aria="helpOpen" data-m-tip="helpOpenTip" aria-label="Abrir a ajuda (nova aba)"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-book"/></svg></a>
       </div>
     </div>
     <pre class="s-console" id="console" tabindex="0" role="log" aria-live="off" data-m-aria="consoleLabel" aria-label="Saída do console"></pre>
