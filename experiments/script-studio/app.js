@@ -6,6 +6,10 @@ import { GREEK_ENTRIES, cap, isConstant, greekQuery } from './greek.js';
 import { formatDisp } from '../../assets/js/script/runtime/format.js';
 import { parseHelpCommand, helpEntry, formatHelpText, formatNotFound, helpUrl } from './help-core.js';
 import { createFigurePanel } from './figures.js';
+import { createTabs, validateName, uniqueName, extensionOf, decodeFileBytes, FilesError, LIMITS, DEFAULT_EXTENSION } from './files-core.js';
+import { createFilesStore } from './files-store.js';
+import { lintDiagnostics } from './editor-core.js';
+import { saveProject } from '../../assets/js/project-files.js';
 const figures = createFigurePanel(); // painel Figuras (figures.js): recebe as mensagens `fig` do Worker
 
 const LANGS = ['pt-BR', 'en', 'es'];
@@ -72,6 +76,7 @@ function applyLanguage() {
   renderStatus();
   renderWorkspace();
   renderDebug();
+  renderFiles();
 }
 
 // ---- Tooltip (hover, foco e toque longo) -------------------------------------------
@@ -139,6 +144,7 @@ function rebuildGutter() {
   markLines();
 }
 function markLines() {
+  if (running && runTabId !== model.activeId) return; // as marcas pertencem ao arquivo em execução
   if (cm) { cm.setMarks(currentLine, errorLine, currentIsCaller); return; }
   for (const el of gutter.querySelectorAll('.cur, .err')) el.classList.remove('cur', 'err');
   const cur = gutter.children[currentLine - 1];
@@ -148,7 +154,7 @@ function markLines() {
 }
 function syncScroll() { gutter.scrollTop = editor.scrollTop; }
 editor.addEventListener('scroll', syncScroll);
-editor.addEventListener('input', () => { rebuildGutter(); syncScroll(); });
+editor.addEventListener('input', () => { rebuildGutter(); syncScroll(); docChanged(); });
 
 function lineHeightPx() { return parseFloat(getComputedStyle(editor).lineHeight) || 20; }
 function revealLine(n) {
@@ -574,6 +580,7 @@ function renderWorkspace() {
 let session = null;
 let currentFormat = 'short';
 let running = false;
+let runTabId = null; // aba (arquivo) da execução em curso ou da última execução
 let runKind = 'script'; // 'script' | 'command' | 'section' | 'selection'
 let paused = false; // a execução de depuração está parada num breakpoint, passo ou pausa
 let pauseInfo = null; // {frames: [{index, name, kind, line}], selected, vars}
@@ -619,8 +626,12 @@ function ensureSession() {
   });
   return session;
 }
-function startRun(kind, source = edGet(), mode = 'debug', extra = {}) {
+function startRun(kind, source, mode = 'debug', extra = {}) {
   if (running) return;
+  syncActive();
+  if (source === undefined) source = edGet();
+  runTabId = model.activeId; // Run executa só o arquivo da aba ativa (docs/SCRIPT-EXECUTION.md, "Arquivos e abas")
+  syncBreakpointsToHost();
   runKind = kind;
   runMode = mode;
   errorLine = 0;
@@ -735,7 +746,7 @@ function errorText(e) {
   return e.message || String(e.code || 'error');
 }
 runBtn.addEventListener('click', () => startRun('script'));
-fastBtn.addEventListener('click', () => startRun('script', edGet(), 'fast'));
+fastBtn.addEventListener('click', () => startRun('script', undefined, 'fast'));
 stopBtn.addEventListener('click', () => {
   if (!running) return;
   try { session?.stop(); } catch { /* o host recria o Worker */ }
@@ -747,11 +758,11 @@ document.addEventListener('keydown', (e) => { if (!e.defaultPrevented && debugKe
 // ---- Depuração: Run Section/Selection, passos, pilha e breakpoints ----------------------
 // Atalhos (MATLAB, com a exceção de Ctrl+Enter, que sempre foi Run): F5 Run (parado: Continue), Shift+F5 Stop, F10 Step
 // Over, F11 Step Into, Shift+F11 Step Out, F9 Run Selection, F12 alterna o breakpoint, Ctrl+Shift+Enter Run Section.
-function runSection() { if (!running) startRun('section', edGet(), 'debug', { line: cursorInfo().line }); }
+function runSection() { if (!running) startRun('section', undefined, 'debug', { line: cursorInfo().line }); }
 function runSelection() {
   if (running) return;
   const sel = cm ? cm.getSelection() : { from: editor.selectionStart, to: editor.selectionEnd };
-  startRun('selection', edGet(), 'debug', sel);
+  startRun('selection', undefined, 'debug', sel);
 }
 let refocus = null;
 function debugAction(kind) {
@@ -803,6 +814,7 @@ dbgButtons.out.addEventListener('click', () => debugAction('out'));
 
 function gotoLine(n) {
   if (!Number.isFinite(n) || n < 1) return;
+  if (running && runTabId && runTabId !== model.activeId && model.get(runTabId)) activateTab(runTabId); // pilha e erros são do arquivo em execução
   showPanel('editor');
   if (cm) { cm.gotoLine(n); return; }
   const lines = editor.value.split('\n');
@@ -865,6 +877,7 @@ function showFrame(lineOverride) {
   renderStatus();
 }
 function onPaused(msg) {
+  if (runTabId && runTabId !== model.activeId && model.get(runTabId)) activateTab(runTabId);
   paused = true;
   pauseInfo = { frames: msg.frames || [], selected: msg.selected || 0, vars: msg.vars || [] };
   statusLine = msg.line;
@@ -938,6 +951,8 @@ function renderBreakpointList() {
 function onBreakpoints(list) {
   bpList = list.slice().sort((a, b) => a.line - b.line);
   const lines = [...new Set(bpList.map((i) => i.line))];
+  persistSoon();
+  if (running && model.activeId !== runTabId) { renderBreakpointList(); return; } // a execução usa os breakpoints do arquivo em execução
   const key = lines.join(',');
   if (key !== sentBpKey) {
     const was = new Set(sentBpKey ? sentBpKey.split(',').map(Number) : []);
@@ -949,6 +964,14 @@ function onBreakpoints(list) {
     else if (removed.length === 1 && !added.length) $('announce').textContent = tr('bpRemoved', { line: removed[0] });
   }
   renderBreakpointList();
+}
+
+function syncBreakpointsToHost() {
+  const lines = [...new Set(bpList.map((i) => i.line))];
+  const key = lines.join(',');
+  if (key === sentBpKey) return;
+  sentBpKey = key;
+  try { ensureSession().setBreakpoints(lines); } catch { /* sem host */ }
 }
 
 // Formato: equivale a format("..."); o comando aparece no console.
@@ -1040,29 +1063,422 @@ for (const t of tabs) {
   });
 }
 
+// ---- Arquivos e abas -----------------------------------------------------------------
+// Modelo em files-core.js (sem DOM), persistência em files-store.js (IndexedDB do site). Cada aba guarda o seu EditorState
+// (`tab.rt.state`: texto, desfazer, seleção e breakpoints) e, se veio do disco por File System Access, o handle (`tab.rt.handle`,
+// só na memória). Run, Fast Run, Run Section/Selection e a linha de comando usam o arquivo da aba ativa.
+let model = createTabs();
+let filesStore = null;
+let persist = 'off'; // 'off' (sem IndexedDB) | 'error' | 'pending' | 'saved'
+let persistFail = '';
+let persistTimer = 0;
+let fileMsg = null; // {key, params, error}
+let shown = null; // aba cujo conteúdo está no editor
+const problemsCache = new Map(); // id da aba -> {text, items}
+const problemsOpenKey = 'eevl-studio-problems-open';
+let problemsOpen = store.get(problemsOpenKey) === '1';
+
+function untitledName() { return uniqueName(`${tr('fileUntitled')}${DEFAULT_EXTENSION}`, model.tabs.map((t) => t.name)); }
+function say(key, params = {}, error = false) {
+  fileMsg = key ? { key, params, error } : null;
+  renderFileMsg();
+  if (key) $('announce').textContent = tr(key, params);
+}
+function renderFileMsg() {
+  const el = $('files-status');
+  el.textContent = fileMsg ? tr(fileMsg.key, fileMsg.params) : '';
+  el.classList.toggle('is-error', !!(fileMsg && fileMsg.error));
+}
+const errorKey = (e) => (e instanceof FilesError ? `fileErr_${e.code}` : 'fileErr_generic');
+
+// Guarda no modelo o que só o editor sabe (texto, estado, cursor, breakpoints) da aba ativa.
+function syncActive() {
+  const tab = model.active;
+  if (!tab || shown !== tab) return;
+  tab.text = edGet();
+  if (cm) {
+    cm.setMarks(0, 0, false); // linha em execução/erro não viajam com o estado da aba
+    tab.rt.state = cm.getState();
+    tab.cursor = cm.getCursorOffset();
+    tab.breakpoints = cm.getBreakpoints();
+    markLines(); // devolve a linha em execução/erro ao editor (só o estado guardado fica sem elas)
+  }
+}
+// Carrega a aba ativa no editor (o estado da anterior já foi guardado por syncActive).
+function loadActive() {
+  const tab = model.active;
+  if (!tab) return;
+  shown = tab;
+  if (cm) {
+    if (!tab.rt.state && mountedFor === tab) tab.rt.state = cm.getState(); // o editor acabou de nascer com este texto: não troca o estado (setState na primeira carga deixava o cursor parado)
+    if (!tab.rt.state) tab.rt.state = cm.createState(tab.text, { breakpoints: tab.breakpoints, cursor: tab.cursor });
+    if (cm.getState() !== tab.rt.state) cm.setState(tab.rt.state);
+  } else { editor.value = tab.text; lineCount = 0; rebuildGutter(); }
+  markLines();
+  renderFiles();
+  updateCursor();
+  scheduleProblems(0);
+}
+function activateTab(id, focusEditor = false) {
+  if (id === model.activeId || !model.get(id)) { if (focusEditor) edFocus(); return; }
+  syncActive();
+  model.activate(id);
+  loadActive();
+  persistSoon();
+  $('announce').textContent = tr('fileSwitch', { name: model.active.name, i: model.tabs.indexOf(model.active) + 1, n: model.tabs.length });
+  if (focusEditor) edFocus();
+}
+
+// Mudança de texto no editor: indicador de modificado, problemas e gravação, tudo com atraso curto.
+let docTimer = 0;
+function docChanged() {
+  clearTimeout(docTimer);
+  docTimer = setTimeout(() => {
+    docTimer = 0;
+    const tab = model.active;
+    if (!tab || shown !== tab) return;
+    tab.text = edGet();
+    renderTabs();
+    scheduleProblems(0);
+    persistSoon();
+  }, 150);
+}
+// Troca o exemplo pelo do novo idioma, nas abas que ainda têm o exemplo intacto.
+function replaceSample(prev, next) {
+  if (!prev || prev === next) return;
+  syncActive();
+  for (const tab of model.tabs) {
+    if (tab.text !== prev) continue;
+    if (tab.savedText === prev) tab.savedText = next;
+    tab.text = next;
+    tab.rt.state = null;
+    tab.cursor = 0;
+    if (tab.id === model.activeId) loadActive();
+  }
+  problemsCache.clear();
+  scheduleProblems(0);
+  persistSoon();
+}
+
+// ---- Abas (DOM) ----------------------------------------------------------------------
+function tabLabel(tab) {
+  const errs = problemsCache.get(tab.id)?.items.length || 0;
+  return tab.name + (model.isModified(tab.id) ? ` (${tr('fileModified')})` : '') + (errs ? `, ${tr('problemsN', { n: errs })}` : '');
+}
+function renderTabs() {
+  const list = $('filetabs');
+  const focusId = document.activeElement?.dataset?.fileId;
+  list.replaceChildren();
+  for (const tab of model.tabs) {
+    const on = tab.id === model.activeId;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.id = `ftab-${tab.id}`;
+    b.className = 's-ftab';
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', String(on));
+    b.setAttribute('aria-controls', 'editor-box');
+    b.setAttribute('aria-label', tabLabel(tab));
+    b.tabIndex = on ? 0 : -1;
+    b.dataset.fileId = String(tab.id);
+    const name = document.createElement('span');
+    name.className = 's-ftab-name';
+    name.textContent = tab.name;
+    b.append(name);
+    if (model.isModified(tab.id)) { const m = document.createElement('i'); m.className = 's-ftab-mod'; m.setAttribute('aria-hidden', 'true'); m.textContent = '●'; b.append(m); }
+    const errs = problemsCache.get(tab.id)?.items.length || 0;
+    if (errs) { const e = document.createElement('i'); e.className = 's-ftab-err'; e.setAttribute('aria-hidden', 'true'); e.textContent = String(errs); b.append(e); }
+    list.append(b);
+    if (on) $('editor-box').setAttribute('aria-labelledby', b.id);
+  }
+  if (focusId) $(`ftab-${focusId}`)?.focus();
+  list.querySelector('[aria-selected=true]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+}
+$('filetabs').addEventListener('click', (e) => { const b = e.target.closest('.s-ftab'); if (b) activateTab(Number(b.dataset.fileId), true); });
+$('filetabs').addEventListener('auxclick', (e) => { const b = e.target.closest('.s-ftab'); if (b && e.button === 1) { e.preventDefault(); closeTab(Number(b.dataset.fileId)); } });
+$('filetabs').addEventListener('keydown', (e) => {
+  const b = e.target.closest('.s-ftab');
+  if (!b) return;
+  const id = Number(b.dataset.fileId);
+  const i = model.tabs.findIndex((t) => t.id === id);
+  let j = -1;
+  if (e.key === 'ArrowRight') j = (i + 1) % model.tabs.length;
+  else if (e.key === 'ArrowLeft') j = (i + model.tabs.length - 1) % model.tabs.length;
+  else if (e.key === 'Home') j = 0;
+  else if (e.key === 'End') j = model.tabs.length - 1;
+  else if (e.key === 'Delete') { e.preventDefault(); closeTab(id); return; }
+  if (j < 0) return;
+  e.preventDefault();
+  activateTab(model.tabs[j].id);
+  $(`ftab-${model.tabs[j].id}`)?.focus();
+});
+function renderFiles() {
+  renderTabs();
+  renderFileMsg();
+  renderProblems();
+  renderPersist();
+}
+
+// ---- Operações ---------------------------------------------------------------------------
+function newFile() {
+  syncActive();
+  try { model.add({ name: untitledName(), text: '' }); } catch (e) { say(errorKey(e), e.params || {}, true); return; }
+  loadActive();
+  persistSoon();
+  edFocus();
+}
+function closeTab(id = model.activeId) {
+  const tab = model.get(id);
+  if (!tab) return;
+  if (running && id === runTabId) { say('fileCloseRunning', {}, true); return; }
+  if (id === model.activeId) syncActive();
+  if (model.isModified(id) && !window.confirm(tr('fileCloseConfirm', { name: tab.name }))) return;
+  const wasActive = id === model.activeId;
+  model.close(id);
+  problemsCache.delete(id);
+  if (!model.tabs.length) model.add({ name: untitledName(), text: '' });
+  if (wasActive) { shown = null; loadActive(); } else renderFiles();
+  persistSoon();
+  if (wasActive) edFocus();
+}
+function renameTab() {
+  const tab = model.active;
+  if (!tab) return;
+  const next = window.prompt(tr('fileRenamePrompt'), tab.name);
+  if (next === null) return;
+  const r = model.rename(tab.id, next);
+  if (!r.ok) { say(`fileRename_${r.error}`, { name: r.name || next }, true); return; }
+  tab.rt.handle = null; // o arquivo no disco não é renomeado: o próximo Salvar pergunta onde gravar
+  renderFiles();
+  persistSoon();
+  say('fileRenamed', { name: r.name });
+}
+const saveTypes = (ext) => {
+  const evl = { description: tr('fileTypeEvl'), accept: { 'text/plain': ['.evls', '.evlm'] } };
+  const m = { description: tr('fileTypeM'), accept: { 'text/plain': ['.m'] } };
+  return ext === '.m' ? [m, evl] : [evl, m];
+};
+async function saveFile(as) {
+  const tab = model.active;
+  if (!tab) return;
+  syncActive();
+  const text = tab.text;
+  try {
+    const handle = await saveProject(text, tab.name, as ? null : (tab.rt.handle || null), { types: saveTypes(extensionOf(tab.name)), mime: 'text/plain;charset=utf-8' });
+    tab.savedText = text;
+    if (handle) {
+      tab.rt.handle = handle;
+      if (handle.name && handle.name !== tab.name) model.rename(tab.id, handle.name); // nome escolhido no seletor (se válido e único)
+    }
+    renderFiles();
+    persistSoon();
+    say(handle ? 'fileSaved' : 'fileDownloaded', { name: tab.name });
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    tab.rt.handle = null;
+    say('fileSaveError', { name: tab.name }, true);
+  }
+}
+async function readFiles(items) {
+  syncActive();
+  let opened = 0;
+  for (const { file, handle } of items) {
+    try {
+      const dec = decodeFileBytes(await file.arrayBuffer());
+      if (!dec.ok) { say(`fileOpenErr_${dec.error}`, { name: file.name }, true); continue; }
+      const tab = model.open(handle?.name || file.name, dec.text);
+      if (handle) tab.rt.handle = handle;
+      opened++;
+      say('fileOpened', { name: tab.name });
+    } catch (e) {
+      if (e instanceof FilesError) say(errorKey(e), e.params, true); else say('fileOpenErr_read', { name: file.name }, true);
+      break;
+    }
+  }
+  if (opened) { shown = null; loadActive(); persistSoon(); edFocus(); }
+}
+async function openFiles() {
+  if (typeof window.showOpenFilePicker === 'function') {
+    try {
+      const handles = await window.showOpenFilePicker({ multiple: true, types: [{ description: tr('fileTypeAll'), accept: { 'text/plain': ['.evls', '.evlm', '.m', '.txt'] } }] });
+      await readFiles(await Promise.all(handles.map(async (h) => ({ file: await h.getFile(), handle: h }))));
+      return;
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+      /* sem permissão ou contexto sem seletor: usa o <input> */
+    }
+  }
+  $('file-input').value = '';
+  $('file-input').click();
+}
+$('file-input').addEventListener('change', () => readFiles([...$('file-input').files].map((file) => ({ file, handle: null }))));
+$('file-new').addEventListener('click', newFile);
+$('file-open').addEventListener('click', openFiles);
+$('file-save').addEventListener('click', () => saveFile(false));
+$('file-saveas').addEventListener('click', () => saveFile(true));
+$('file-rename').addEventListener('click', renameTab);
+$('file-close').addEventListener('click', () => closeTab());
+$('fmt-indent').addEventListener('click', () => { if (cm) { cm.format(); cm.focus(); } });
+
+function formatDone(r) {
+  if (!r.ok) { say('fmtError', {}, true); return; }
+  say(r.changedLines ? 'fmtDone' : 'fmtNone', { n: r.changedLines });
+}
+
+// Atalhos de arquivo: os que o navegador deixa a página tratar (Ctrl+S, Ctrl+O) e os que ele não captura (Alt+N, Alt+W,
+// Alt+PageUp/PageDown). Ctrl+Tab, Ctrl+PageUp/Down, Ctrl+N, Ctrl+T e Ctrl+W são do navegador e não são usados.
+document.addEventListener('keydown', (e) => {
+  const mod = e.ctrlKey || e.metaKey;
+  let handled = true;
+  if (mod && !e.altKey && e.code === 'KeyS') saveFile(e.shiftKey);
+  else if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyO') openFiles();
+  else if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyN') newFile();
+  else if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyW') closeTab();
+  else if (e.altKey && !mod && !e.shiftKey && (e.code === 'PageDown' || e.code === 'PageUp')) activateTab(model.neighbor(e.code === 'PageDown' ? 1 : -1).id, true);
+  else handled = false;
+  if (handled) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+
+// ---- Problemas -------------------------------------------------------------------------------
+// Erros de sintaxe de todos os arquivos abertos (o mesmo lintDiagnostics do lint ao vivo). A análise de tipos do tradutor não
+// produz avisos (ainda não há canal de diagnóstico; ver docs/SCRIPT-EXECUTION.md), então só há erros.
+let problemsTimer = 0;
+function scheduleProblems(delay = 300) {
+  clearTimeout(problemsTimer);
+  problemsTimer = setTimeout(() => {
+    for (const tab of model.tabs) {
+      const text = tab.id === model.activeId && shown === tab ? edGet() : tab.text;
+      const c = problemsCache.get(tab.id);
+      if (!c || c.text !== text) problemsCache.set(tab.id, { text, items: lintDiagnostics(text) });
+    }
+    renderTabs();
+    renderProblems();
+  }, delay);
+}
+function allProblems() {
+  const out = [];
+  const order = [model.active, ...model.tabs.filter((t) => t.id !== model.activeId)].filter(Boolean);
+  for (const tab of order) for (const d of problemsCache.get(tab.id)?.items || []) out.push({ tab, d });
+  return out;
+}
+function renderProblems() {
+  const items = allProblems();
+  $('problems-count').textContent = String(items.length);
+  $('problems-toggle').setAttribute('aria-expanded', String(problemsOpen));
+  $('problems-toggle').classList.toggle('has-errors', items.length > 0);
+  $('problems-toggle').setAttribute('aria-label', `${tr('problemsTitle')}: ${tr('problemsN', { n: items.length })}`);
+  $('st-problems').textContent = tr('statusProblems', { n: items.length });
+  $('st-problems').classList.toggle('is-error', items.length > 0);
+  const list = $('problems-list');
+  list.replaceChildren();
+  list.hidden = !problemsOpen || !items.length;
+  $('problems-empty').hidden = !problemsOpen || items.length > 0;
+  for (const { tab, d } of items) {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 's-problem';
+    b.dataset.fileId = String(tab.id);
+    b.dataset.line = String(d.line);
+    b.dataset.col = String(d.col);
+    b.textContent = tr('problemsItem', { file: tab.name, line: d.line, col: d.col, message: d.message });
+    b.addEventListener('click', () => goToProblem(tab.id, d.line));
+    li.append(b);
+    list.append(li);
+  }
+}
+function goToProblem(id, line) {
+  showPanel('editor');
+  activateTab(id);
+  if (cm) cm.gotoLine(line); else gotoLine(line);
+}
+$('problems-toggle').addEventListener('click', () => { problemsOpen = !problemsOpen; store.set(problemsOpenKey, problemsOpen ? '1' : '0'); renderProblems(); });
+
+// ---- Persistência (IndexedDB) ------------------------------------------------------------------
+function renderPersist() {
+  $('filetabs').dataset.persist = persist;
+  $('persist-status').textContent = persist === 'off' ? tr('persistOff') : persist === 'error' ? tr(persistFail || 'persistError') : '';
+  $('persist-status').classList.toggle('is-error', persist === 'error' || persist === 'off');
+}
+function persistSoon() {
+  if (!filesStore) return;
+  if (persist !== 'error') persist = 'pending';
+  $('filetabs').dataset.persist = persist;
+  clearTimeout(persistTimer);
+  persistTimer = setTimeout(persistNow, 400);
+}
+let persistChain = Promise.resolve();
+function persistNow() {
+  clearTimeout(persistTimer);
+  if (!filesStore) return Promise.resolve();
+  if (docTimer) { clearTimeout(docTimer); docTimer = 0; }
+  syncActive();
+  persistChain = persistChain.then(async () => {
+    try {
+      await filesStore.save(model);
+      persist = 'saved';
+      persistFail = '';
+    } catch (e) {
+      persist = 'error';
+      persistFail = e instanceof FilesError && e.code === 'sessionTooLarge' ? 'persistTooLarge' : 'persistError';
+    }
+    renderPersist();
+  });
+  return persistChain;
+}
+// Ao sair: grava o que estiver pendente (melhor esforço). Se a gravação não funciona e há texto não salvo em arquivo, o
+// navegador pergunta antes de fechar; com a sessão guardada, não há o que perder.
+window.addEventListener('pagehide', () => { if (filesStore) persistNow(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && filesStore) persistNow(); });
+window.addEventListener('beforeunload', (e) => {
+  if ((persist === 'error' || persist === 'off') && model.modified().length) { e.preventDefault(); e.returnValue = ''; }
+});
+
+async function initFiles() {
+  const fresh = () => { model = createTabs(); model.add({ name: `${tr('fileSampleName')}${DEFAULT_EXTENSION}`, text: dict.sample || '' }); };
+  try {
+    filesStore = createFilesStore(window.indexedDB, `eevl-script-studio:${new URL('../../', import.meta.url).pathname}`);
+    const r = await filesStore.load();
+    persist = 'saved';
+    if (r.status === 'ok') { model = r.tabs; say('persistRestored', { n: model.tabs.length }); return; }
+    fresh();
+    if (r.status === 'invalid') say('persistInvalid', {}, true);
+  } catch {
+    filesStore = null;
+    persist = 'off';
+    fresh();
+  }
+}
+
 // ---- Inicialização -----------------------------------------------------------------
 $('language').addEventListener('change', (e) => {
   const prevSample = dict.sample;
   lang = e.target.value;
   store.set('eevl-language', lang);
   dict = locales[lang];
-  if (edGet() === prevSample) { if (cm) cm.setValue(dict.sample); else { editor.value = dict.sample; rebuildGutter(); } }
+  replaceSample(prevSample, dict.sample);
   applyLanguage();
 });
 // ---- Editor: CodeMirror 6 com reserva para o <textarea> ------------------------------
 const workspaceNames = () => [...wsVars.keys()].sort().map((name) => { const d = describe(wsVars.get(name)); return { name, detail: `${d.size} ${d.cls}` }; });
 let lastLintCount = 0;
-async function mountEditor(doc) {
+let mountedFor = null; // aba com que o CodeMirror foi criado
+async function mountEditor(tab) {
+  const doc = tab.text;
   try {
     const mod = await import('./editor.js');
     cm = mod.createEditor({
       host: cmHost,
       doc,
+      cursor: tab.cursor,
+      breakpoints: tab.breakpoints,
       tr,
       lang,
       getWorkspace: workspaceNames,
       on: {
         onCursor: () => updateCursor(),
+        onChange: () => docChanged(),
+        onFormat: (r) => formatDone(r),
         onRun: () => startRun('script'),
         onBreakpoints,
         onEscape: () => { if (palette.hidden) return false; closePalette(true); return true; }, // Esc fecha antes a paleta de letras
@@ -1075,10 +1491,12 @@ async function mountEditor(doc) {
         },
       },
     });
+    mountedFor = tab;
     cmHost.hidden = false;
     $('bp-toggle').disabled = false;
     $('bp-clear').disabled = false;
     $('help-cursor').hidden = false;
+    $('fmt-indent').disabled = false;
     return;
   } catch (err) {
     cm = null;
@@ -1101,7 +1519,11 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyThe
     locales = await (await fetch('locales.json')).json();
   } catch { locales = { en: {} }; }
   dict = locales[lang] || locales.en || {};
-  await mountEditor(dict.sample || '');
+  await initFiles();
+  await mountEditor(model.active);
+  loadActive();
   applyLanguage();
   updateCursor();
+  persistSoon();
+  document.body.dataset.ready = '1';
 })();

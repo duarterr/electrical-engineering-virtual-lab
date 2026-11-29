@@ -3,7 +3,7 @@
 // Sobe um servidor estático do repositório, abre tests/browser/script-exec.html num Chrome headless
 // (Chrome DevTools Protocol, sem dependências) e imprime PASS/FAIL/SKIP de cada teste.
 // Depois da página de execução, abre a página real do Script Studio e verifica o editor CodeMirror
-// (scripts/lib/studio-editor-checks.mjs). Uso: node scripts/check-script-studio-browser.mjs [--only-editor | --only-figures | --only-debug]
+// (scripts/lib/studio-editor-checks.mjs). Uso: node scripts/check-script-studio-browser.mjs [--only-editor | --only-figures | --only-debug | --only-files]
 // (CHROME=/caminho/do/chrome para escolher o binário)
 import http from 'node:http';
 import net from 'node:net';
@@ -106,7 +106,9 @@ try {
   console.log(haveReal ? 'Tradutor real: presente' : 'Tradutor real: AUSENTE (testes com scripts reais ficam SKIP; stubs servidos pelo verificador)');
   const onlyFigures = process.argv.includes('--only-figures');
   const onlyDebug = process.argv.includes('--only-debug');
-  const onlyEditor = process.argv.includes('--only-editor') || onlyFigures || onlyDebug;
+  const onlyFiles = process.argv.includes('--only-files');
+  const onlyEditor = process.argv.includes('--only-editor') || onlyFigures || onlyDebug || onlyFiles;
+  const fresh = () => cdp('Storage.clearDataForOrigin', { origin: `http://127.0.0.1:${port}`, storageTypes: 'indexeddb,local_storage' }); // a sessão de arquivos persiste entre as páginas
   if (!onlyEditor) await cdp('Page.navigate', { url });
 
   let state = null;
@@ -134,7 +136,8 @@ try {
     for (const e of extra) console.log(' -', e.method === 'Runtime.exceptionThrown' ? JSON.stringify(e.params.exceptionDetails.exception?.description || e.params.exceptionDetails.text) : `${e.params.entry.text} ${e.params.entry.url || ''}`);
   }
   // ---- editor CodeMirror na página real do Script Studio ----
-  if (!onlyFigures && !onlyDebug) {
+  if (!onlyFigures && !onlyDebug && !onlyFiles) {
+    await fresh();
     console.log('\nEditor do Script Studio (CodeMirror 6 num ShadowRoot, sob a CSP da página):');
     const { runEditorChecks } = await import('./lib/studio-editor-checks.mjs');
     const editorResults = await runEditorChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
@@ -144,7 +147,8 @@ try {
     if (editorFails) exitCode = 1;
   }
   // ---- depuração (breakpoints, passos, pilha, seções) na página real ----
-  if (!onlyFigures) {
+  if (!onlyFigures && !onlyFiles) {
+    await fresh();
     console.log('\nDepuração do Script Studio (margem de breakpoints, pausa, passos, pilha, Run Section/Selection):');
     const { runDebugChecks } = await import('./lib/studio-debug-checks.mjs');
     const dbgResults = await runDebugChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
@@ -155,6 +159,8 @@ try {
   }
   if (onlyDebug) { ws.close(); await cleanup(); process.exit(exitCode); }
   // ---- painel Figuras (Plotly sob a CSP) na página real ----
+  if (!onlyFiles) {
+  await fresh();
   console.log('\nPainel Figuras do Script Studio (Plotly SVG sob a CSP da página):');
   const { runFigureChecks } = await import('./lib/studio-figures-checks.mjs');
   const figResults = await runFigureChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
@@ -162,6 +168,18 @@ try {
   const figFails = figResults.filter((r) => r.status === 'FAIL').length;
   console.log(`\n${figResults.length - figFails} PASS, ${figFails} FAIL (figuras)`);
   if (figFails) exitCode = 1;
+  }
+  // ---- arquivos, abas, persistência, Problemas e formatador na página real ----
+  if (!onlyFigures && !onlyDebug && !process.argv.includes('--only-editor')) {
+    await fresh();
+    console.log('\nArquivos do Script Studio (abas, persistência no IndexedDB, abrir/salvar, Problemas, Ctrl+I):');
+    const { runFilesChecks } = await import('./lib/studio-files-checks.mjs');
+    const fileResults = await runFilesChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
+    for (const r of fileResults) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
+    const fileFails = fileResults.filter((r) => r.status === 'FAIL').length;
+    console.log(`\n${fileResults.length - fileFails} PASS, ${fileFails} FAIL (arquivos)`);
+    if (fileFails) exitCode = 1;
+  }
   ws.close();
 } catch (e) {
   console.log(`FAIL  ${e.message}`);

@@ -57,7 +57,7 @@ export async function runEditorChecks({ cdp, events, base, lang = 'en', theme = 
   events.length = 0;
   const url = `${base}/experiments/script-studio/index.html`;
   await cdp('Page.navigate', { url });
-  const mounted = await waitFor(`!!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000);
+  const mounted = await waitFor(`document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000);
 
   await test('o editor CodeMirror monta no ShadowRoot (sem violações da CSP, sem erros de página)', async () => {
     if (!mounted) return 'o editor não montou';

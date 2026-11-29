@@ -59,7 +59,7 @@ export async function runDebugChecks({ cdp, events, base, lang = 'en', theme = '
   const bpPanel = () => ev("[...document.querySelectorAll('#bp-list .s-bp-go')].map((b) => b.textContent)");
   // clique real na margem de breakpoints da linha n
   const clickMargin = async (n) => {
-    const pt = await ev(`(() => { const lines = [...${SH}.querySelectorAll('.cm-line')]; const l = lines[${n - 1}].getBoundingClientRect(); const g = ${SH}.querySelector('.cm-bp-gutter').getBoundingClientRect(); return { x: g.x + g.width / 2, y: l.y + l.height / 2 }; })()`);
+    const pt = await ev(`(() => { const lines = [...${SH}.querySelectorAll('.cm-line')]; lines[${n - 1}].scrollIntoView({ block: 'center' }); const l = lines[${n - 1}].getBoundingClientRect(); const g = ${SH}.querySelector('.cm-bp-gutter').getBoundingClientRect(); return { x: g.x + g.width / 2, y: l.y + l.height / 2 }; })()`);
     const m = { x: pt.x, y: pt.y, button: 'left', clickCount: 1 };
     await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...m });
     await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', ...m });
@@ -71,7 +71,7 @@ export async function runDebugChecks({ cdp, events, base, lang = 'en', theme = '
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','${lang}');localStorage.setItem('eevl-theme','${theme}');window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI+' '+(e.sample||''));});` });
   events.length = 0;
   await cdp('Page.navigate', { url: `${base}/experiments/script-studio/index.html` });
-  const mounted = await waitFor(`!!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000);
+  const mounted = await waitFor(`document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000);
   await test('o editor monta e a margem de breakpoints existe (antes dos números de linha)', async () => {
     if (!mounted) return 'o editor não montou';
     const order = await ev(`[...${SH}.querySelectorAll('.cm-gutters > .cm-gutter')].map((g) => [...g.classList].find((c) => /cm-(bp|lineNumbers)/.test(c) && c !== 'cm-gutter'))`);
