@@ -1,0 +1,255 @@
+// Estado de figuras do Script Studio (fase 7): figura atual, eixos atuais, hold, subplot e as séries desenhadas.
+// Módulo ESM puro, sem DOM, no Worker. Só guarda DADOS: a página (experiments/script-studio/figures.js) desenha com Plotly.
+// Contrato: docs/SCRIPT-EXECUTION.md ("Figuras") e docs/SCRIPT-RUNTIME.md ("Gráficos").
+//
+// Fluxo: as funções gráficas (fn-graphics.js, figures-auto.js) alteram este estado; o condutor chama takeFigureOps()
+// a cada lote e envia a mensagem `fig {ops, current}` à página. Cada op é {op:'reset'} | {op:'close', id} | {op:'set', id, spec}
+// (a especificação COMPLETA da figura; várias alterações no mesmo lote viram uma só op `set`).
+//
+// Semântica (MATLAB): `plot` sobre eixos com séries e hold off SUBSTITUI o conteúdo e restaura as propriedades dos eixos
+// (título, rótulos, limites, grade, legenda); sobre eixos vazios preserva o que foi definido antes (divergência: o MATLAB
+// também as restauraria). A ordem de cores recomeça em 0 e avança só nas séries sem cor explícita.
+
+import { fail } from './errors.js';
+import { emitWarning } from './io.js';
+
+export const FIGURE_LIMITS = Object.freeze({
+  maxFigures: 20, maxAxes: 16, maxTraces: 100, maxTracePoints: 20000, maxBarPoints: 5000, maxFigurePoints: 500000,
+});
+/** Número de cores da ordem padrão (a paleta fica na página, por tema; ver docs/SCRIPT-EXECUTION.md). */
+export const PALETTE_SIZE = 7;
+
+const figs = new Map();
+let current = 0;
+let ops = [];
+let hook = null;
+
+const bad = (name, detail) => fail('badArgument', { name, detail });
+
+/** Gancho chamado a cada alteração (o condutor do modo rápido o usa para descarregar por tempo). */
+export function setFigureHook(fn) { hook = typeof fn === 'function' ? fn : null; }
+
+function touch(fig) {
+  if (!ops.some((o) => o.op === 'set' && o.id === fig.id)) ops.push({ op: 'set', id: fig.id });
+  if (hook) hook();
+}
+
+/** Esquece todas as figuras (início de cada Run do editor). A página recebe {op:'reset'}. */
+export function resetFigures() {
+  figs.clear();
+  current = 0;
+  ops = [{ op: 'reset' }];
+  if (hook) hook();
+}
+
+/** Operações pendentes com as especificações atuais, ou null se não houver. */
+export function takeFigureOps() {
+  if (ops.length === 0) return null;
+  const out = ops.map((o) => (o.op === 'set' ? { op: 'set', id: o.id, spec: figureSpec(figs.get(o.id)) } : o)).filter((o) => o.op !== 'set' || o.spec);
+  ops = [];
+  return out.length ? { ops: out, current } : null;
+}
+
+/** Cópia (clonável) da figura: {id, sgtitle, current, axes:[...]}. */
+export function figureSpec(fig) {
+  if (!fig) return null;
+  return structuredClone({ id: fig.id, sgtitle: fig.sgtitle, current: fig.cur, axes: fig.axes });
+}
+
+/** Especificações de todas as figuras abertas, em ordem de número (testes e depuração). */
+export function snapshotFigures() { return [...figs.keys()].sort((a, b) => a - b).map((id) => figureSpec(figs.get(id))); }
+export const currentFigureId = () => current;
+
+// ---- figuras ------------------------------------------------------------------------------------------
+
+function newFigure(id) {
+  if (figs.size >= FIGURE_LIMITS.maxFigures) fail('figureLimit', { what: 'figuras abertas', limit: FIGURE_LIMITS.maxFigures });
+  const fig = { id, sgtitle: '', cur: -1, axes: [] };
+  figs.set(id, fig);
+  return fig;
+}
+
+function lowestFreeId() { let n = 1; while (figs.has(n)) n++; return n; }
+
+/** figure() cria a próxima figura livre; figure(n) torna n atual (cria se não existir). Devolve o número. */
+export function figure(n) {
+  if (n === undefined) n = lowestFreeId();
+  if (!Number.isInteger(n) || n < 1) bad('figure', 'o número da figura deve ser um inteiro positivo.');
+  let f = figs.get(n);
+  if (!f) f = newFigure(n);
+  current = n;
+  touch(f);
+  return n;
+}
+
+export function closeFigure(n) {
+  if (n === 'all') {
+    for (const id of [...figs.keys()]) closeFigure(id);
+    return;
+  }
+  const id = n === undefined ? current : n;
+  if (!figs.has(id)) return;
+  figs.delete(id);
+  ops = ops.filter((o) => !(o.op === 'set' && o.id === id));
+  ops.push({ op: 'close', id });
+  if (current === id) current = figs.size ? Math.max(...figs.keys()) : 0;
+  if (hook) hook();
+}
+
+function curFig() {
+  if (current === 0 || !figs.has(current)) figure(current === 0 ? undefined : current);
+  return figs.get(current);
+}
+export const gcf = () => curFig().id;
+
+export function clf() {
+  const f = curFig();
+  f.axes = []; f.cur = -1; f.sgtitle = '';
+  touch(f);
+}
+
+// ---- eixos ----------------------------------------------------------------------------------------------
+
+function defaultAxes(cell) {
+  return {
+    cell, title: '', xlabel: '', ylabel: '', xscale: 'linear', yscale: 'linear', xlim: null, ylim: null,
+    grid: { x: false, y: false, minor: false }, equal: false, tight: false, barmode: 'group', hold: false,
+    legend: { show: false, labels: null, location: 'best' }, traces: [], texts: [], nextColor: 0,
+  };
+}
+const FULL = { m: 1, n: 1, r0: 0, c0: 0, r1: 0, c1: 0 };
+const rectOf = (c) => [c.c0 / c.n, c.r0 / c.m, (c.c1 + 1) / c.n, (c.r1 + 1) / c.m];
+const overlaps = (a, b) => { const A = rectOf(a); const B = rectOf(b); const e = 1e-9; return A[0] < B[2] - e && B[0] < A[2] - e && A[1] < B[3] - e && B[1] < A[3] - e; };
+const sameCell = (a, b) => { const A = rectOf(a); const B = rectOf(b); return A.every((v, i) => Math.abs(v - B[i]) < 1e-9); };
+
+/** Eixos atuais (cria figura e eixos se preciso). */
+export function curAxes() {
+  const f = curFig();
+  if (f.cur < 0 || !f.axes[f.cur]) { f.axes.push(defaultAxes({ ...FULL })); f.cur = f.axes.length - 1; touch(f); }
+  return f.axes[f.cur];
+}
+
+/** subplot(m, n, p): p escalar ou vetor de posições (por linha, a partir de 1). Reativa eixos iguais; remove os que se sobrepõem. */
+export function subplot(m, n, p) {
+  const ints = [m, n, ...p];
+  if (!ints.every((v) => Number.isInteger(v) && v >= 1)) bad('subplot', 'm, n e p devem ser inteiros positivos.');
+  if (p.some((v) => v > m * n)) bad('subplot', `p deve estar entre 1 e m*n (${m * n}).`);
+  const cells = p.map((v) => [Math.floor((v - 1) / n), (v - 1) % n]);
+  const cell = {
+    m, n, r0: Math.min(...cells.map((c) => c[0])), c0: Math.min(...cells.map((c) => c[1])),
+    r1: Math.max(...cells.map((c) => c[0])), c1: Math.max(...cells.map((c) => c[1])),
+  };
+  const f = curFig();
+  const found = f.axes.findIndex((a) => sameCell(a.cell, cell));
+  if (found >= 0) f.cur = found;
+  else {
+    f.axes = f.axes.filter((a) => !overlaps(a.cell, cell));
+    if (f.axes.length >= FIGURE_LIMITS.maxAxes) fail('figureLimit', { what: 'eixos por figura', limit: FIGURE_LIMITS.maxAxes });
+    f.axes.push(defaultAxes(cell));
+    f.cur = f.axes.length - 1;
+  }
+  touch(f);
+}
+
+function mutate(fn) { const a = curAxes(); fn(a); touch(curFig()); return a; }
+
+export const setTitle = (s) => mutate((a) => { a.title = s; });
+export const setXLabel = (s) => mutate((a) => { a.xlabel = s; });
+export const setYLabel = (s) => mutate((a) => { a.ylabel = s; });
+export const setSgtitle = (s) => { const f = curFig(); f.sgtitle = s; touch(f); };
+export const setScale = (xs, ys) => mutate((a) => { if (xs) a.xscale = xs; if (ys) a.yscale = ys; });
+export const setXLim = (v) => mutate((a) => { a.xlim = v; if (v) a.tight = false; });
+export const setYLim = (v) => mutate((a) => { a.ylim = v; if (v) a.tight = false; });
+export const setEqual = (on) => mutate((a) => { a.equal = on; });
+export const setTight = (on) => mutate((a) => { a.tight = on; if (on) { a.xlim = null; a.ylim = null; } });
+export function axisAuto() { mutate((a) => { a.xlim = null; a.ylim = null; a.equal = false; a.tight = false; }); }
+export function setGrid(mode) { // 'on' | 'off' | 'minor' | 'toggle'
+  mutate((a) => {
+    const on = mode === 'toggle' ? !(a.grid.x || a.grid.y) : mode !== 'off';
+    a.grid = { x: on, y: on, minor: mode === 'minor' ? true : mode === 'on' ? a.grid.minor : false };
+  });
+}
+export function setHold(mode) { mutate((a) => { a.hold = mode === 'toggle' ? !a.hold : mode === 'on'; }); }
+/** hold off em todos os eixos da figura atual (fim de um gráfico automático). */
+export function releaseHold() { const f = curFig(); for (const a of f.axes) a.hold = false; touch(f); }
+export function cla() { mutate((a) => { Object.assign(a, defaultAxes(a.cell)); }); }
+export function addText(x, y, text) { mutate((a) => { if (a.texts.length >= 200) fail('figureLimit', { what: 'textos por eixos', limit: 200 }); a.texts.push({ x, y, text }); }); }
+
+export const LEGEND_LOCATIONS = ['best', 'north', 'south', 'east', 'west', 'northeast', 'northwest', 'southeast', 'southwest'];
+/** legend: labels (array de textos) opcional; show true/false; location opcional. */
+export function setLegend({ labels, show, location }) {
+  mutate((a) => {
+    if (labels) { labels.forEach((s, i) => { if (a.traces[i]) a.traces[i].name = s; }); a.legend.labels = labels.slice(); a.legend.show = true; }
+    if (show !== undefined) a.legend.show = show;
+    if (location) a.legend.location = location;
+  });
+}
+
+// ---- séries ----------------------------------------------------------------------------------------------
+
+/** Reduz uma linha acima de maxTracePoints preservando o envelope (mínimo e máximo de cada faixa, mais NaN). */
+export function decimate(x, y, maxPts = FIGURE_LIMITS.maxTracePoints) {
+  const n = y.length;
+  if (n <= maxPts) return { x, y, decimated: 0 };
+  const buckets = Math.floor(maxPts / 2);
+  const size = n / buckets;
+  const ox = [x[0]]; const oy = [y[0]];
+  for (let b = 0; b < buckets; b++) {
+    const lo = Math.max(1, Math.floor(b * size)); const hi = Math.min(n - 1, Math.floor((b + 1) * size));
+    let imin = -1; let imax = -1; let nan = -1;
+    for (let i = lo; i < hi; i++) {
+      const v = y[i];
+      if (Number.isNaN(v)) { if (nan < 0) nan = i; continue; }
+      if (imin < 0 || v < y[imin]) imin = i;
+      if (imax < 0 || v > y[imax]) imax = i;
+    }
+    const keep = [imin, imax, nan].filter((i) => i >= 0).sort((p, q) => p - q);
+    for (const i of keep.filter((v, k) => k === 0 || v !== keep[k - 1])) { ox.push(x[i]); oy.push(y[i]); }
+  }
+  ox.push(x[n - 1]); oy.push(y[n - 1]);
+  return { x: ox, y: oy, decimated: n };
+}
+
+const DECIMABLE = new Set(['line', 'stairs', 'area', 'scatter']);
+
+function figurePoints(fig) { let t = 0; for (const a of fig.axes) for (const tr of a.traces) t += tr.y.length; return t; }
+
+/** Início de um comando de gráfico: sem hold e com séries, substitui o conteúdo e restaura as propriedades dos eixos. */
+export function beginPlot() {
+  const ax = curAxes();
+  if (!ax.hold && ax.traces.length > 0) Object.assign(ax, defaultAxes(ax.cell));
+}
+
+/**
+ * Acrescenta uma série aos eixos atuais. t = {kind, x, y, name, color, lineStyle, lineWidth, marker, markerSize, markerFace,
+ * markerEdge, filled, sizes, baseline, barWidth, shape}. Ordem de cores, decimação e limites.
+ */
+export function addSeries(t) {
+  const fig = curFig();
+  const ax = curAxes();
+  if (ax.traces.length >= FIGURE_LIMITS.maxTraces) fail('figureLimit', { what: 'séries por eixos', limit: FIGURE_LIMITS.maxTraces });
+  let { x, y } = t;
+  let decimated = 0;
+  if (y.length > FIGURE_LIMITS.maxTracePoints) {
+    if (!DECIMABLE.has(t.kind)) {
+      if (y.length > FIGURE_LIMITS.maxBarPoints) fail('figureLimit', { what: `pontos em ${t.kind}`, limit: FIGURE_LIMITS.maxBarPoints });
+    } else if (t.kind === 'scatter') {
+      const step = Math.ceil(y.length / FIGURE_LIMITS.maxTracePoints);
+      x = x.filter((_, i) => i % step === 0); y = y.filter((_, i) => i % step === 0);
+      decimated = t.y.length;
+    } else ({ x, y, decimated } = decimate(x, y));
+  } else if (!DECIMABLE.has(t.kind) && y.length > FIGURE_LIMITS.maxBarPoints) fail('figureLimit', { what: `pontos em ${t.kind}`, limit: FIGURE_LIMITS.maxBarPoints });
+  if (figurePoints(fig) + y.length > FIGURE_LIMITS.maxFigurePoints) fail('figureLimit', { what: 'pontos por figura', limit: FIGURE_LIMITS.maxFigurePoints });
+  if (decimated) emitWarning(`série com ${decimated} pontos reduzida a ${y.length} para o gráfico (os valores do workspace não mudam).`, 'Graphics:decimated');
+  const explicit = typeof t.color === 'string';
+  const tr = {
+    kind: t.kind, x, y, name: t.name || '', color: explicit ? t.color : null, colorIndex: explicit ? null : ax.nextColor % PALETTE_SIZE,
+    lineStyle: t.lineStyle ?? '-', lineWidth: t.lineWidth ?? 1, marker: t.marker ?? 'none', markerSize: t.markerSize ?? 6,
+    markerFace: t.markerFace ?? null, markerEdge: t.markerEdge ?? null, filled: !!t.filled, sizes: t.sizes ?? null,
+    baseline: t.baseline ?? 0, barWidth: t.barWidth ?? null, shape: t.shape ?? null, decimated,
+  };
+  if (!explicit) ax.nextColor += 1;
+  ax.traces.push(tr);
+  touch(fig);
+  return tr;
+}

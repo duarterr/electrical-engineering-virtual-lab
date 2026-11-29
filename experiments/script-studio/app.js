@@ -5,6 +5,8 @@ import { createSession } from '../../assets/js/script/exec/host.js';
 import { GREEK_ENTRIES, cap, isConstant, greekQuery } from './greek.js';
 import { formatDisp } from '../../assets/js/script/runtime/format.js';
 import { parseHelpCommand, helpEntry, formatHelpText, formatNotFound, helpUrl } from './help-core.js';
+import { createFigurePanel } from './figures.js';
+const figures = createFigurePanel(); // painel Figuras (figures.js): recebe as mensagens `fig` do Worker
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const MAX_CONSOLE_LINES = 10000;
@@ -676,6 +678,7 @@ function handleMessage(msg) {
       if (msg.all || !msg.names) wsVars.clear(); else for (const n of msg.names) wsVars.delete(n);
       renderWorkspace();
       break;
+    case 'fig': figures.apply(msg); markChanged('figures'); break;
     case 'clc': consoleClear(); break;
     case 'format':
       if (['short', 'long', 'shortEng', 'longEng'].includes(msg.format)) { currentFormat = msg.format; formatSel.value = msg.format; renderWorkspace(); }

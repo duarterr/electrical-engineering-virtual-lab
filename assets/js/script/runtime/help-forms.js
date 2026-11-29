@@ -16,7 +16,7 @@
 
 /** Categorias, na ordem de exibição. Os títulos traduzidos estão em locales.json (helpCat_<id>). */
 export const CATEGORIES = ['construction', 'constants', 'elementary', 'reductions', 'statistics', 'logic', 'linalg',
-  'polynomials', 'signals', 'solvers', 'control', 'text', 'env'];
+  'polynomials', 'signals', 'solvers', 'control', 'graphics', 'text', 'env'];
 
 /** Variáveis dos exemplos (script do Script Studio). Valem para todas as formas, no teste e na página. */
 export const HELP_PRELUDE = `n = 3; m = 2; k = 1; N = 8; dim = 2; a = 0; b = 1; Ts = 0.1; tol = 1e-6;
@@ -400,7 +400,8 @@ def('statistics', 'histcounts', [
   ['n = histcounts(x, [0 2 4 6])', 'contagens nas classes dadas por bordas crescentes ([e_k, e_k+1), a última fechada)'],
 ]);
 def('statistics', 'hist', [
-  ['[c, xc] = hist(x, 4)', 'contagens e centros de 4 classes igualmente espaçadas (não desenha; sem saída seria um gráfico, fase 7)'],
+  ['[c, xc] = hist(x, 4)', 'contagens e centros de 4 classes igualmente espaçadas (com saída não desenha)'],
+  ['hist(x, 4)', 'sem saída, desenha o histograma em barras'],
   ['[c, xc] = hist(x)', '10 classes por padrão'],
   ['c = hist(x, [1 3 5])', 'contagens por centros dados (as classes se separam nos pontos médios)'],
 ]);
@@ -589,7 +590,8 @@ def('signals', 'freqz', [
   ['[h, wf] = freqz(num, den, 8)', 'resposta H(e^{jw}) = B/A de um filtro digital em 8 pontos de [0, π); colunas, h complexo'],
   ['h = freqz(num, den)', '512 pontos por padrão'],
   ['h = freqz(num)', 'filtro FIR: denominador 1'],
-  ['h = freqz(num, den, [0 0.5 1 2])', 'em frequências dadas (rad/amostra, pelo menos 2). Sem saída seria um gráfico, que chega na fase 7: use sempre a atribuição'],
+  ['h = freqz(num, den, [0 0.5 1 2])', 'em frequências dadas (rad/amostra, pelo menos 2)'],
+  ['freqz(num, den)', 'sem saída, desenha módulo (dB) e fase (graus) no painel Figuras'],
 ]);
 def('signals', 'filter', [
   ['y = filter(num, den, x)', 'filtro digital (forma direta II transposta) com estado inicial nulo'],
@@ -728,44 +730,56 @@ one('control', 'isdt', 'tf = isdt(Gd)', 'verdadeiro se o sistema é de tempo dis
 one('control', 'evalfr', 'v = evalfr(G, 1j)', 'valor de G no ponto s (ou z, em discreto)');
 one('control', 'freqresp', 'H = freqresp(G, w)', 'resposta em frequência nas frequências w (rad/s); coluna complexa');
 def('control', 'bode', [
-  ['[mag, fase, wv] = bode(G)', 'módulo absoluto, fase em graus e frequências (sem gráfico)'],
+  ['[mag, fase, wv] = bode(G)', 'módulo absoluto, fase em graus e frequências (com saídas, não desenha)'],
+  ['bode(G)', 'sem saída, desenha módulo (dB) e fase em dois subplots, com frequência logarítmica'],
   ['[mag, fase, wv] = bode(G, w)', 'nas frequências w (rad/s)'],
 ]);
 def('control', 'nyquist', [
-  ['[re, im, wn] = nyquist(G)', 'parte real e imaginária de G(jw) para w > 0 (colunas); gráficos chegam na fase 7, então use sempre a atribuição'],
+  ['[re, im, wn] = nyquist(G)', 'parte real e imaginária de G(jw) para w > 0 (colunas)'],
+  ['nyquist(G)', 'sem saída, desenha a curva (com o ramo w < 0 espelhado) e o ponto -1'],
   ['[re, im, wn] = nyquist(G, w)', 'nas frequências w (rad/s)'],
 ]);
 def('control', 'nichols', [
-  ['[mag, fase, wn] = nichols(G)', 'módulo absoluto e fase em graus (os dados de bode); gráficos chegam na fase 7, então use sempre a atribuição'],
+  ['[mag, fase, wn] = nichols(G)', 'módulo absoluto e fase em graus (os dados de bode)'],
+  ['nichols(G)', 'sem saída, desenha o gráfico de Nichols (ganho em dB × fase)'],
   ['[mag, fase, wn] = nichols(G, w)', 'nas frequências w (rad/s)'],
 ]);
 def('control', 'pzmap', [
-  ['[pp, zz] = pzmap(G)', 'polos e zeros de um sistema SISO (colunas complexas); gráficos chegam na fase 7, então use sempre a atribuição'],
+  ['[pp, zz] = pzmap(G)', 'polos e zeros de um sistema SISO (colunas complexas)'],
+  ['pzmap(G)', 'sem saída, desenha o mapa de polos (x) e zeros (o)'],
   ['pp = pzmap(G)', 'só os polos'],
 ]);
 def('control', 'rlocus', [
-  ['[rr, kk] = rlocus(G)', 'polos de malha fechada 1 + K·G = 0: rr(:, j) para o ganho kk(j), um ramo por linha; grade de ganhos automática; gráficos chegam na fase 7, então use sempre a atribuição'],
+  ['[rr, kk] = rlocus(G)', 'polos de malha fechada 1 + K·G = 0: rr(:, j) para o ganho kk(j), um ramo por linha; grade de ganhos automática'],
+  ['rlocus(G)', 'sem saída, desenha os ramos do lugar das raízes, com polos e zeros'],
   ['[rr, kk] = rlocus(G, [0 1 5 20])', 'nos ganhos dados (qualquer vetor real finito)'],
 ]);
-one('control', 'margin', '[Gm, Pm, Wcg, Wcp] = margin(L)', 'margem de ganho (absoluta), de fase (graus) e frequências de cruzamento (rad/s)');
+def('control', 'margin', [
+  ['[Gm, Pm, Wcg, Wcp] = margin(L)', 'margem de ganho (absoluta), de fase (graus) e frequências de cruzamento (rad/s)'],
+  ['margin(L)', 'sem saída, desenha o diagrama de Bode com as margens no título'],
+]);
 def('control', 'step', [
-  ['[y, ty] = step(G)', 'resposta ao degrau unitário, sem gráfico'],
+  ['[y, ty] = step(G)', 'resposta ao degrau unitário (com saídas, não desenha)'],
+  ['step(G)', 'sem saída, desenha a resposta ao degrau'],
   ['[y, ty] = step(G, 5)', 'até o instante final 5 s'],
   ['[y, ty] = step(G, t)', 'nos instantes de um vetor t'],
   ['[y, ty, xs] = step(Gss)', 'também a trajetória dos estados'],
 ]);
 def('control', 'impulse', [
-  ['[y, ty] = impulse(G)', 'resposta ao impulso unitário, sem gráfico'],
+  ['[y, ty] = impulse(G)', 'resposta ao impulso unitário (com saídas, não desenha)'],
+  ['impulse(G)', 'sem saída, desenha a resposta ao impulso'],
   ['[y, ty] = impulse(G, 5)', 'até o instante final 5 s'],
   ['[y, ty] = impulse(G, t)', 'nos instantes de um vetor t'],
 ]);
 def('control', 'lsim', [
   ['[y, ty] = lsim(G, u, t)', 'simulação com entrada arbitrária u nos instantes t (uniformes)'],
   ['[y, ty, xs] = lsim(Gss, u, t, x0)', 'com estado inicial x0 (sistema ss)'],
+  ['lsim(G, u, t)', 'sem saída, desenha a resposta'],
 ]);
 def('control', 'initial', [
   ['[y, ty] = initial(Gss, x0)', 'resposta livre à condição inicial x0 (sistema ss)'],
   ['[y, ty] = initial(Gss, x0, t)', 'nos instantes de t'],
+  ['initial(Gss, x0)', 'sem saída, desenha a resposta'],
 ]);
 def('control', 'stepinfo', [
   ['S = stepinfo(G)', 'linha [RiseTime SettlingTime SettlingMin SettlingMax Overshoot Undershoot Peak PeakTime]'],
@@ -891,6 +905,85 @@ def('env', 'assert', [
   ["assert(all(x > 0), 'x(%d) deve ser positivo', 2)", 'a mensagem aceita formato (como sprintf)'],
 ]);
 
+// ---- gráficos (painel Figuras) --------------------------------------------------------------------------
+// Sem sintaxe de comando: hold("on"), grid("on"), close("all"). Ver docs/SCRIPT-RUNTIME.md ("Gráficos").
+def('graphics', 'plot', [
+  ['plot(y)', 'y contra o índice 1, 2, 3...; matriz: uma linha por coluna; complexo: parte real × imaginária'],
+  ['plot(t, u)', 'u contra t'],
+  ["plot(t, u, '-r')", 'com especificação de linha: cor (r g b c m y k w), linha (- -- : -.) e marcador (o + * . x s d ^ v > < p h)'],
+  ["plot(t, u, 'o--b', t, sin(t), 'k')", 'vários pares (e especificações) na mesma chamada'],
+  ["plot(t, u, 'LineWidth', 2, 'DisplayName', 'u(t)')", 'pares nome-valor: LineWidth, DisplayName, Color, LineStyle, Marker, MarkerSize, MarkerFaceColor, MarkerEdgeColor'],
+]);
+def('graphics', 'semilogx', [['semilogx(w, w)', 'como plot, com o eixo x logarítmico']]);
+def('graphics', 'semilogy', [['semilogy(t, abs(u) + 1)', 'como plot, com o eixo y logarítmico']]);
+def('graphics', 'loglog', [['loglog(w, w)', 'como plot, com os dois eixos logarítmicos']]);
+def('graphics', 'stem', [
+  ['stem(y)', 'haste e marcador por amostra, contra o índice'],
+  ['stem(t, u)', 'amostras u nos instantes t'],
+  ["stem(t, u, 'filled')", 'marcadores preenchidos'],
+]);
+def('graphics', 'stairs', [['stairs(t, u)', 'degraus: o valor se mantém até a próxima amostra']]);
+def('graphics', 'bar', [
+  ['bar(y)', 'barras em 1, 2, 3...; matriz: grupos por linha, uma série por coluna'],
+  ['bar(x, y)', 'barras nas posições x'],
+  ['bar(x, y, 0.5)', 'com largura relativa'],
+  ["bar([1 2; 3 4], 'stacked')", 'barras empilhadas'],
+]);
+def('graphics', 'scatter', [
+  ['scatter(x, y)', 'pontos de dispersão'],
+  ["scatter(x, y, 50, 'r', 'filled')", 'com área 50, cor vermelha e marcadores preenchidos'],
+]);
+def('graphics', 'area', [['area(t, abs(u))', 'curva com a área até o eixo x preenchida']]);
+def('graphics', 'figure', [
+  ['figure()', 'cria uma nova figura (próximo número livre) e a torna atual'],
+  ['figure(2)', 'torna a figura 2 a atual (cria se não existir)'],
+  ['n = figure()', 'devolve o número da figura'],
+]);
+def('graphics', 'gcf', [['n = gcf()', 'número da figura atual (cria uma se não houver)']]);
+def('graphics', 'clf', [['clf()', 'limpa a figura atual']]);
+def('graphics', 'cla', [['cla()', 'limpa os eixos atuais']]);
+def('graphics', 'close', [
+  ['close()', 'fecha a figura atual'],
+  ['close(2)', 'fecha a figura 2'],
+  ["close('all')", 'fecha todas as figuras'],
+]);
+def('graphics', 'hold', [
+  ["hold('on')", 'os próximos gráficos se somam aos eixos atuais (não existe a forma de comando "hold on")'],
+  ["hold('off')", 'o próximo plot substitui o conteúdo dos eixos'],
+  ['hold()', 'alterna'],
+]);
+def('graphics', 'subplot', [
+  ['subplot(2, 1, 1)', 'grade 2×1: torna atual o primeiro eixo (posições contadas por linhas)'],
+  ['subplot(221)', 'forma de três dígitos mnp'],
+  ['subplot(2, 2, [3 4])', 'eixo que ocupa as posições 3 e 4'],
+]);
+def('graphics', 'title', [["title('Resposta ao degrau')", 'título dos eixos atuais']]);
+def('graphics', 'xlabel', [["xlabel('t (s)')", 'rótulo do eixo x']]);
+def('graphics', 'ylabel', [["ylabel('v (V)')", 'rótulo do eixo y']]);
+def('graphics', 'sgtitle', [["sgtitle('Análise completa')", 'título geral da figura, sobre os subplots']]);
+def('graphics', 'legend', [
+  ["legend('u', 'y')", 'nomes das séries, na ordem em que foram desenhadas'],
+  ["legend('show')", 'mostra a legenda (usa DisplayName ou data1, data2...)'],
+  ["legend('off')", 'esconde a legenda'],
+  ["legend('u', 'y', 'Location', 'northwest')", 'posição: best, north, south, east, west, northeast, northwest, southeast, southwest'],
+]);
+def('graphics', 'grid', [
+  ["grid('on')", 'liga a grade'],
+  ["grid('off')", 'desliga a grade'],
+  ["grid('minor')", 'liga a grade, com a secundária'],
+  ['grid()', 'alterna'],
+]);
+def('graphics', 'axis', [
+  ['axis([0 5 -1 1])', 'limites [xmin xmax ymin ymax]'],
+  ["axis('equal')", 'mesma escala em x e y'],
+  ["axis('tight')", 'ajusta aos dados'],
+  ["axis('auto')", 'volta aos limites automáticos'],
+]);
+def('graphics', 'xlim', [['xlim([0 5])', 'limites do eixo x'], ["xlim('auto')", 'limites automáticos']]);
+def('graphics', 'ylim', [['ylim([-1 1])', 'limites do eixo y'], ["ylim('auto')", 'limites automáticos']]);
+def('graphics', 'text', [["text(1, 0.5, 'pico')", 'texto nas coordenadas dos dados']]);
+def('graphics', 'drawnow', [['drawnow()', 'sem efeito; existe por compatibilidade com o MATLAB']]);
+
 /** Pares e grupos de funções parecidas, para os links "veja também" (a relação é simétrica). */
 const RELATED_GROUPS = [
   ['sqrt', 'complexsqrt'], ['log', 'complexlog'], ['log10', 'complexlog10'], ['log2', 'complexlog2'],
@@ -911,6 +1004,7 @@ const RELATED_GROUPS = [
   ['ode45', 'ode23'], ['fzero', 'fminsearch', 'fminbnd', 'integral'], ['tf', 'zpk', 'ss'], ['tfdata', 'zpkdata', 'ssdata'],
   ['series', 'parallel', 'feedback'], ['pole', 'zero', 'damp'], ['isct', 'isdt'], ['step', 'impulse', 'lsim', 'initial'],
   ['step', 'stepinfo'], ['bode', 'freqresp', 'evalfr', 'margin'], ['bode', 'nyquist', 'nichols'], ['pole', 'zero', 'pzmap'], ['rlocus', 'pzmap'], ['c2d', 'd2c'], ['ctrb', 'obsv'], ['place', 'acker'],
+  ['plot', 'semilogx', 'semilogy', 'loglog', 'stem', 'stairs', 'bar', 'scatter', 'area'], ['figure', 'gcf', 'clf', 'cla', 'close'], ['hold', 'subplot', 'grid', 'axis'], ['title', 'xlabel', 'ylabel', 'sgtitle', 'legend', 'text'], ['xlim', 'ylim', 'axis'],
   ['lyap', 'dlyap'], ['care', 'dare'], ['lqr', 'dlqr'], ['lqe', 'dlqe'], ['pi', 'π'], ['i', 'j'], ['isstable', 'order'],
 ];
 for (const group of RELATED_GROUPS) {

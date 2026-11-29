@@ -562,6 +562,11 @@ test('todas as entradas funcionam via callFunction com valores básicos', () => 
     sprintf: ['%d', 1], fprintf: ['x'], strcmp: ['a', 'a'], strcmpi: ['a', 'a'], strncmp: ['a', 'a', 1],
     strncmpi: ['a', 'a', 1], strrep: ['a', 'a', 'b'], str2double: ['1'], warning: ['x'], assert: [1], strcat: ['a', 'b'], strtrim: [' a '],
   };
+  Object.assign(sample, {
+    figure: [], gcf: [], clf: [], cla: [], close: ['all'], hold: ['on'], subplot: [2, 1, 1], scatter: [1, 2], title: ['t'], xlabel: ['x'],
+    ylabel: ['y'], sgtitle: ['s'], legend: ['show'], grid: ['on'], axis: [fromRows([[0, 1, 0, 1]])], xlim: [fromRows([[0, 1]])],
+    ylim: [fromRows([[0, 1]])], text: [1, 2, 'a'], drawnow: [],
+  });
   Object.assign(sample, LINALG_SAMPLES, SIGNAL_SAMPLES, CONTROL_SAMPLES, STATS_SAMPLES, SPECIAL_SAMPLES);
   for (const n of names()) {
     if (n === 'error') continue; // sempre lança; coberto em script-runtime-fn-text.test.mjs

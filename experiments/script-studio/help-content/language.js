@@ -65,7 +65,7 @@ export const LANGUAGE = {
           ['`print`', 'Escreve no console, como `disp`', 'Exporta figuras'],
           ['`disp` com vários argumentos', 'Extensão: escalares e textos na mesma linha', 'Um argumento'],
           ['`rand`, `randn`, `randi`', 'Gerador próprio (não coincide com o do MATLAB); cada Run e Fast Run recomeça na semente 0', 'Outro gerador'],
-          ['Gráficos', 'Ainda não existem (`plot` não está definida)', 'Suportados'],
+          ['Gráficos', '`plot`, `subplot`, `hold`, `legend`... desenham no painel Figuras (Plotly). Sem sintaxe de comando: `hold(\'on\')`, `grid(\'on\')`; sem handles (`h = plot(...)` é erro)', 'Suportados, com handles e comandos'],
         ] },
         { k: 'code', id: 'lang-diff-sqrt', code: 'x = -4;\nb = complexsqrt(x)\nc = sqrt(complex(x))\na = sqrt(x)', error: 'domainError' },
         { k: 'code', id: 'lang-diff-power', code: 'e = complexpower(-8, 1/3)\nd = (-8)^(1/3)', error: 'domainError' },
@@ -76,7 +76,7 @@ export const LANGUAGE = {
         { k: 'code', id: 'lang-diff-greek', mode: 'debug', code: 'ω = 2*pi*60\nΔt = 1e-3\nθ_1 = pi/6\n2*π' },
         { k: 'code', id: 'lang-diff-pi', code: 'π = 3', error: 'constantAssignment' },
         { k: 'code', id: 'lang-diff-dims', code: 'A = zeros(2, 2, 2)', error: 'tooManyDims' },
-        { k: 'code', id: 'lang-diff-plot', code: 'plot(1:3)', error: 'undefinedFunction' },
+        { k: 'code', id: 'lang-diff-plot', code: 'h = plot(1:3)', error: 'noOutput' },
       ],
     },
     {
