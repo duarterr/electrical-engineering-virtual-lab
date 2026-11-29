@@ -1,0 +1,201 @@
+// EEVL Script Studio · fase 3 · Worker de execução (módulo).
+//
+// Criado pela página a partir de um Blob mínimo (`import "<URL absoluta deste arquivo>";`), o que
+// faz o Worker herdar a CSP da página (docs/SCRIPT-STUDIO.md, seção 3). Fluxo:
+//   1. importa runtime, tradutor e suporte e monta `rt` (congelado);
+//   2. neutraliza capacidades (fetch, XHR, WebSocket, ...) e guarda postMessage numa closure privada;
+//   3. mantém o workspace da sessão (env + decls) e o formato numérico entre execuções;
+//   4. a cada `run`: traduz o texto (com `knownVariables`), carrega o módulo emitido por Blob URL
+//      `import()` (único caminho de código dinâmico permitido) e entrega o gerador ao Conductor.
+
+import * as runtime from '../runtime/runtime.js';
+import * as translator from '../translate/translate.js';
+import * as support from '../translate/support.js';
+import { Conductor, makeSender, wsEntry } from './conductor.js';
+
+const rt = Object.freeze({ ...runtime, ...support });
+
+// Closure privada: o código gerado perde o acesso a postMessage e a outros canais.
+const rawPost = self.postMessage.bind(self);
+const ChannelCtor = typeof MessageChannel === 'function' ? MessageChannel : null; // guardado antes da neutralização
+const makeChannel = ChannelCtor ? () => new ChannelCtor() : null;
+const createBlobUrl = URL.createObjectURL.bind(URL);
+const revokeBlobUrl = URL.revokeObjectURL.bind(URL);
+const loadModule = (url) => import(url); // `import()` do Blob URL: só o texto emitido pelo tradutor chega aqui
+
+/** Substitui capacidades de rede/armazenamento/threads por versões que lançam erro. */
+function neutralize() {
+  const status = {};
+  const off = (name) => function () { throw new Error(`capacidade desativada pelo runtime: ${name}`); };
+  const offObject = (name) => new Proxy({}, { get() { throw new Error(`capacidade desativada pelo runtime: ${name}`); } });
+  const plan = {
+    fetch: off('fetch'),
+    XMLHttpRequest: off('XMLHttpRequest'),
+    WebSocket: off('WebSocket'),
+    EventSource: off('EventSource'),
+    importScripts: off('importScripts'),
+    indexedDB: offObject('indexedDB'),
+    caches: offObject('caches'),
+    BroadcastChannel: off('BroadcastChannel'),
+    Worker: off('Worker'),
+    SharedWorker: off('SharedWorker'),
+    postMessage: off('postMessage'),
+    // Revisão de segurança da fase 3: outras capacidades alcançáveis num Worker.
+    WebTransport: off('WebTransport'),
+    WebSocketStream: off('WebSocketStream'),
+    FileReaderSync: off('FileReaderSync'),
+    WebAssembly: offObject('WebAssembly'),
+    MessageChannel: off('MessageChannel'), // o condutor guardou a sua cópia antes (makeChannel)
+  };
+  for (const [name, value] of Object.entries(plan)) {
+    try {
+      Object.defineProperty(globalThis, name, { value, writable: false, configurable: false });
+      status[name] = 'neutralizado';
+    } catch {
+      try { globalThis[name] = value; status[name] = 'neutralizado (atribuição)'; } catch (e2) { status[name] = `FALHOU: ${e2.name}`; }
+    }
+  }
+  // navigator.storage (OPFS), navigator.locks e navigator.gpu
+  for (const prop of ['storage', 'locks', 'gpu']) {
+    try {
+      if (typeof navigator !== 'undefined' && prop in navigator) {
+        Object.defineProperty(navigator, prop, { value: offObject(`navigator.${prop}`), writable: false, configurable: false });
+        status[`navigator.${prop}`] = 'neutralizado';
+      }
+    } catch (e) { status[`navigator.${prop}`] = `FALHOU: ${e.name}`; }
+  }
+  return status;
+}
+
+const neutralized = neutralize();
+const counter = { n: 0 };
+const send = makeSender(rawPost, counter);
+
+// Devolução de controle ao laço de eventos sem o atraso mínimo de 4 ms dos temporizadores.
+const yielder = (() => {
+  if (!makeChannel) return () => new Promise((r) => setTimeout(r, 0));
+  const ch = makeChannel();
+  let resolver = null;
+  ch.port1.onmessage = () => { const r = resolver; resolver = null; if (r) r(); };
+  return () => new Promise((r) => { resolver = r; ch.port2.postMessage(0); });
+})();
+
+// ---- estado da sessão ----
+
+const session = {
+  env: Object.create(null),
+  decls: Object.create(null),
+  format: 'short',
+  lang: 'pt-BR',
+};
+let conductor = null;
+let busy = false;
+
+function restore(snapshot) {
+  session.env = Object.assign(Object.create(null), (snapshot && snapshot.env) || {});
+  session.decls = Object.assign(Object.create(null), (snapshot && snapshot.decls) || {});
+  if (snapshot && snapshot.format) session.format = snapshot.format;
+  send({ type: 'restored', names: Object.keys(session.env) });
+  // A interface substitui o painel do workspace pelo estado restaurado (o que a execução interrompida
+  // publicou deixa de valer).
+  send({ type: 'ws', replace: true, vars: Object.keys(session.env).map((n) => wsEntry(n, session.env[n])) });
+}
+
+// ---- tradução ----
+
+/** Normaliza o resultado do tradutor: {code} ou {errors}. Aceita string, {ok, code|js|text|source|module, errors}. */
+function normalizeTranslation(res) {
+  if (typeof res === 'string') return { code: res };
+  if (!res || typeof res !== 'object') return { errors: [{ code: 'internalError', params: { detail: 'tradutor sem resultado' } }] };
+  const errors = res.errors && res.errors.length ? res.errors : res.ok === false && res.error ? [res.error] : null;
+  if (errors) return { errors };
+  const code = res.code ?? res.js ?? res.text ?? res.source ?? res.module;
+  if (typeof code !== 'string') return { errors: [{ code: 'internalError', params: { detail: 'tradutor não devolveu código' } }] };
+  return { code };
+}
+
+function errorMessageFrom(e, line = null) {
+  const known = e && typeof e.code === 'string';
+  const ln = Number.isFinite(e && e.line) ? e.line : e && e.loc && Number.isFinite(e.loc.line) ? e.loc.line : line;
+  if (known) return { code: e.code, params: e.params || {}, message: String(e.message ?? ''), line: ln, func: e.func ?? null };
+  const detail = e && e.message !== undefined ? String(e.message) : String(e);
+  return { code: 'internalError', params: { detail }, message: `Erro interno: ${detail}`, line: ln, func: null };
+}
+
+function reportFailure(errors, t0, all) {
+  send({ type: 'error', error: errorMessageFrom(errors[0]), ...(all && all.length > 1 ? { all: all.map((e) => errorMessageFrom(e)) } : {}) });
+  send({ type: 'done', stats: { ms: performance.now() - t0, statements: 0, ok: false } });
+}
+
+async function doRun(m) {
+  const t0 = performance.now();
+  busy = true;
+  try {
+    if (m.format) session.format = m.format;
+    if (m.lang) session.lang = m.lang;
+    // Run do editor: as declarações recomeçam (editar `real A = zeros(2)` para `zeros(3)` e rodar de novo
+    // não pode dar declSize); os valores do workspace continuam. Na linha de comando elas são mantidas.
+    if (m.kind !== 'command') session.decls = Object.create(null);
+    const translate = translator.translate || translator.default;
+    let tr;
+    try {
+      if (typeof translate !== 'function') throw new Error('translate.js não exporta translate()');
+      tr = normalizeTranslation(translate(String(m.source ?? ''), { validate: true, mode: 'debug', knownVariables: [...new Set([...Object.keys(session.env), ...Object.keys(session.decls)])], lang: session.lang }));
+    } catch (e) {
+      reportFailure([e], t0);
+      return;
+    }
+    if (tr.errors) { reportFailure(tr.errors, t0, tr.errors); return; }
+
+    let mod;
+    const url = createBlobUrl(new Blob([tr.code], { type: 'text/javascript' }));
+    try {
+      mod = await loadModule(url);
+    } catch (e) {
+      reportFailure([e], t0);
+      return;
+    } finally {
+      revokeBlobUrl(url);
+    }
+    if (typeof mod.main !== 'function') { reportFailure([new Error('módulo gerado sem main()')], t0); return; }
+
+    conductor = new Conductor({
+      post: rawPost,
+      counter,
+      env: session.env,
+      decls: session.decls,
+      format: session.format,
+      lang: session.lang,
+      yieldFn: yielder,
+      rt,
+    });
+    if (m.breakpoints) conductor.setBreakpoints(m.breakpoints);
+    let gen;
+    try { gen = mod.main(rt, session.env, conductor.io); } catch (e) { reportFailure([e], t0); return; }
+    await conductor.run(gen);
+    session.format = conductor.format;
+  } finally {
+    conductor = null;
+    busy = false;
+  }
+}
+
+self.onmessage = (ev) => {
+  const m = ev.data;
+  switch (m && m.type) {
+    case 'run': if (!busy) doRun(m); break;
+    case 'pause': case 'step': case 'continue': if (conductor) conductor.handle(m.type); break;
+    case 'breakpoints': if (conductor) conductor.setBreakpoints(m.lines); break;
+    case 'setFormat':
+      if (['short', 'long', 'shortEng', 'longEng'].includes(m.format)) {
+        session.format = m.format;
+        if (conductor) conductor.format = m.format;
+      }
+      break;
+    case 'restore': restore(m.snapshot); break;
+    case 'ping': send({ type: 'pong', id: m.id }); break;
+    default: break;
+  }
+};
+
+send({ type: 'ready', neutralized });

@@ -41,7 +41,7 @@ export function makeMatrix(rows, cols, re, im = null, logical = false) {
     cols,
     dims: null,
     re: re || new Float64Array(n),
-    im: im || null,
+    im: im === true ? new Float64Array(n) : im || null, // true: aloca zerada depois de checar o limite
     logical: !!logical,
   };
 }

@@ -23,7 +23,9 @@
 | `fn-signal.js` | Polinômios (`roots`, `poly`, `polyval`, `polyfit`, `polyder`, `polyint`, `conv`, `deconv`, `residue`), sinais (`fft`, `ifft`, `fftshift`, `ifftshift`, `filter`, `unwrap`, `hamming`, `hann`, `blackman`) e estatística/numérico (`std`, `var`, `median`, `mode`, `trapz`, `cumtrapz`, `diff`, `interp1`, `logspace`, `meshgrid`) |
 | `sys.js` | Tipo sistema (seção 7.2): `{type: 'sys', kind: 'tf' \| 'zpk' \| 'ss', Ts, nin, nout, core}`, imutável; conversões, interconexão e os operadores com sistemas, chamados por `ops.js` (`G*H`, `G+H`, `G-H`, `G/H`, `k*G`, `G^n`); propriedades (`sysProperty`: `num`, `den`, `A`...) |
 | `fn-control.js` | Construtores e dados (`tf`, `zpk`, `ss`, `tf('s')`, `tfdata`...), `series`, `parallel`, `feedback`, `minreal`, análise (`pole`, `zero`, `damp`, `dcgain`, `bode`, `margin`, `freqresp`, `isstable`...), respostas no tempo (`step`, `impulse`, `lsim`, `initial`, `stepinfo`), `c2d`/`d2c` e projeto (`ctrb`, `obsv`, `place`, `acker`, `lyap`, `care`, `dare`, `lqr`, `dlqr`, `lqe`, `dlqe`) |
-| `io.js` | Canais de saída (`fprintf`) e de avisos (`warning`): o executor instala os destinos com `setOutputSink`/`setWarningSink`; sem destino, o texto fica num buffer (`takeOutput`, `takeWarnings`) |
+| `fn-session.js` | Funções de sessão: `disp`, `print`, `clc`, `clear`, `format`, `who` (usam os ganchos da sessão e `writeOutput`; `maxOut: 0`) e as puras `class` e `π` |
+| `fn-handles.js` | Funções que recebem função (handle): `ode45`, `ode23`, `fzero`, `integral`, `fminsearch` |
+| `io.js` | Canais de saída (`fprintf`) e de avisos (`warning`): o executor instala os destinos com `setOutputSink`/`setWarningSink`; sem destino, o texto fica num buffer (`takeOutput`, `takeWarnings`). Também guarda o gancho da sessão (`setSession`/`getSession`, abaixo) |
 
 Módulos ESM puros, sem DOM e sem dependências; funcionam no navegador e no Node. As regras detalhadas e as divergências deliberadas do Octave estão no comentário inicial de cada arquivo, para não haver duas cópias que possam divergir.
 
@@ -57,20 +59,68 @@ O Script Studio segue o MATLAB nos pontos abaixo (detalhes nos comentários inic
 - `max`/`min` de lógico ou texto devolvem double; com complexos, comparam módulo e depois ângulo.
 - As funções dos módulos `fn-*.js` listam as próprias divergências no comentário inicial de cada módulo. As principais: `asin(2)` e afins com argumento real dão `domainError` (use `complexasin` etc.), e nos cortes de ramo `complexasin(2)` segue o MATLAB (`1.5708 - 1.3170i`, conjugado do C99); `sprintf('%.0f', 2.5)` dá `3` (metade se afasta de zero); `sprintf` usa só a parte real de complexos; `num2str` de matriz com mais de uma linha dá `charRows`.
 
-## Pendências para a fase 3
+## Integração com o executor (fase 3)
 
-- **Semântica de valor:** o runtime nunca altera argumentos e às vezes devolve o próprio argumento (por exemplo, `subsref(A, [])`). Se o caminho rápido escrever direto no `Float64Array` (`A.re[k] = v`, seção 6.1), o executor precisa de cópia na primeira escrita (seção 6.3) para que `B = A; B(1) = 0` não altere `A`.
-- **Avisos:** `A\b` de posto deficiente e conversões de texto não têm aviso ainda; o MATLAB avisa nesses casos. O canal de avisos entra com o console.
-- **Limites do executor:** memória total estimada, linhas do console e envio ao workspace (seção 4).
+O tradutor e o executor da fase 3 ([SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md)) cumprem as regras que o runtime deixa para eles:
 
-### Pendências das funções para o executor
+- **Chamadas como instrução:** o código gerado usa `rt.callStmt` (translate/support.js). `toc` sem saída escreve `Elapsed time is X seconds.` por `writeOutput`; os valores de `tic`, `rng`, `fprintf`, `warning`, `error` e `assert` são descartados; funções com `maxOut: 0` não criam `ans`. Pedir valor de uma função sem saída (`x = disp(1)`) dá `noOutput`.
+- **Estado por execução:** o condutor instala `setOutputSink`, `setWarningSink` (prefixo traduzido), `setSession` e chama `resetWarningState()` no início de cada execução. O gerador aleatório começa com semente 0 ao carregar o módulo (`resetRandom`), como antes.
+- **`error`/`assert`:** a mensagem mostrada é exatamente o texto do usuário (`userError`).
+- **Sistemas:** `G.num`, `G.A` etc. passam por `sysProperty` (`rt.getField`).
+- **Handles:** valores de função têm `call` (gerador) e `callSync`; `ode45`, `ode23`, `fzero`, `integral` e `fminsearch` usam `callSync`.
+- **Semântica de valor:** no modo de depuração toda atribuição indexada passa por `subsasgn`, que devolve um valor novo, então `B = A; B(1) = 0` nunca altera `A`. A cópia na primeira escrita continua pendente para o **modo rápido** (fase 4), se ele escrever direto no `Float64Array`.
 
-- **Funções chamadas como instrução:** o registro sempre recebe `nargout ≥ 1`. Numa instrução sem saída, o executor precisa: imprimir `Elapsed time is X seconds.` com o valor de `toc` (via `writeOutput`); descartar o valor devolvido por `tic`, `rng(...)` e `fprintf` (contagem de bytes).
-- **Estado por execução:** instalar `setOutputSink`/`setWarningSink` e chamar `resetWarningState()` (fn-text.js) no início de cada execução; o gerador aleatório começa com semente 0 a cada carga do módulo (`resetRandom` em fn-env.js).
-- **`error`/`assert`:** lançam `userError`, cuja mensagem é exatamente o texto do usuário; o identificador fica em `params.identifier`.
-- **Sistemas:** o tradutor precisa mapear `G.num`, `G.A` etc. para `sysProperty(G, nome)` (sys.js). `bode`, `step` e afins devolvem só colunas numéricas; os gráficos ficam com a camada gráfica (fase 7). `stepinfo` devolve uma linha `[RiseTime SettlingTime SettlingMin SettlingMax Overshoot Undershoot Peak PeakTime]` enquanto não houver struct.
-- **Funções com handle** (`ode45`, `ode23`, `fzero`, `integral`, `fminsearch`): o core já tem os algoritmos, mas os adaptadores dependem do tipo função do tradutor (fase 3).
+### Pendências
+
+- **Avisos:** `A\b` de posto deficiente e conversões de texto ainda não avisam (o MATLAB avisa).
+- **Limites do executor:** o console guarda 10 000 linhas e o envio ao workspace tem teto de 10⁶ elementos; falta a estimativa de memória total (seção 4).
 - **Números aleatórios:** gerador mulberry32 (core), não o Mersenne Twister do MATLAB; as sequências são reprodutíveis com `rng(s)`, mas diferentes das do MATLAB.
+- **Gráficos:** `bode`, `step` e afins devolvem só colunas numéricas; o desenho fica com a fase 7. `stepinfo` devolve uma linha `[RiseTime SettlingTime SettlingMin SettlingMax Overshoot Undershoot Peak PeakTime]` enquanto não houver struct.
+
+### Achados do teste de tipos (fase 3), para uma PR do runtime
+
+O teste sistemático do requisito 2 (`tests/script-runtime-types.test.mjs`, [tests/script-studio/types/README.md](../tests/script-studio/types/README.md)) mantém listas explícitas `KNOWN_*` com reprodução exata. Resumo:
+
+- **Laço infinito no core:** `expm` de matriz com norma 1 acima de ~9e307 não termina (`s = ceil(log2(nrm/0.5)) + 1` vira Infinity); `lsim` herda o problema (`expm(A·dt)`). O Stop do executor interrompe, mas o core deve ser corrigido numa PR separada (junto com o problema conhecido do `svd`).
+- **Violações do requisito 2:** `str2double` devolve real ou complexo conforme o texto; `cat` com `dim ≥ 3` devolve o primeiro operando sem converter classe e complexidade; algumas formas dependem de valores (`strcat`/`strtrim` com espaços, `null`, `orth`, `roots` com zeros nas pontas, `diff`/`polyder`/`deconv`/`residue` conforme o tamanho, `trapz(x, escalar)`).
+- **Metadados:** entradas complexas vazias perdem a complexidade em várias funções; `retClass` de `damp`, `care`, `dare`, `lqr`, `dlqr` descreve a saída secundária, não a primária; segunda/terceira saída de `find`, `std`, `var`, `zpkdata` com classe diferente da declarada.
+- **Exceções do JavaScript em vez de `ScriptError`:** `lsim` de ganho estático com `u` escalar; `step`/`impulse`/`initial` discretos com tempo final enorme; `repmat`/`diag` complexos enormes (alocação antes do limite; `sprintf`, `fprintf` e `num2str` com largura ou precisão acima de 10 000 já dão `badArgument`); `cond`, `poly` e `polyder` com valores perto do limite do double (erros do core sem código).
+
+## Sessão e funções de sessão (`io.js`, `fn-session.js`)
+
+`setSession(hooks | null)` e `getSession()` (reexportadas por `runtime.js`). Os ganchos: `format()` (formato atual: `'short' | 'long' | 'shortEng' | 'longEng'`), `setFormat(f)`, `lang()` (`'pt-BR' | 'en' | 'es'`), `clc()`, `clearVars(nomes | null)` (`null` apaga tudo) e `variableNames()`.
+
+| Função | Comportamento |
+| --- | --- |
+| `disp(a, b, ...)`, `print(...)` | Formatam cada argumento como `formatDisp` (formato e idioma da sessão). Escalares, textos e vazios não 0×0 ficam na mesma linha separados por um espaço; matrizes começam em linha nova; argumento que formata como vazio é ignorado; sempre termina com `\n`. Ex.: `print("a", 5, "b")` → `a 5 b`; `print("M:", [1 2])` → `M:` e a matriz na linha seguinte. Extensão: no MATLAB `disp` aceita um só argumento e `print` exporta figuras |
+| `clc()` | Chama `clc()` da sessão |
+| `clear()`, `clear("all")`, `clear("x", "y")` | Apaga tudo ou só as variáveis nomeadas (`clearVars`) |
+| `format("long")` | `short`, `long`, `shortEng`, `longEng` (sem diferenciar maiúsculas); `format()` volta a `short`; `compact`/`loose` são aceitos e ignorados; outro nome dá `badFormat` |
+| `who()` | Escreve os nomes ordenados (título traduzido + nomes separados por dois espaços) |
+| `class(x)` | `"double"`, `"logical"`, `"char"`, `"function_handle"` ou `"tf"`/`"zpk"`/`"ss"`. Pura |
+| `π` | Constante, igual a `pi` (`π(m,n)` dá matriz). Pura; o parser proíbe atribuir a ela |
+
+Erros novos: `noEnvironment`, `badFormat`, `noOutput` (este é lançado pelo executor, `x = disp(1)`). `logical(x)` e `complex(a, b)` ficam em `fn-env.js` (acrescentadas na fase 3; `complex` devolve sempre complexo).
+
+## Funções com handle (`fn-handles.js`)
+
+Recebem um valor função `{ type: 'function', callSync(args, nargout) → saídas }` e usam `callSync(args, 1)[0]`. Erros da função do usuário (`ScriptError`) atravessam sem alteração; erros dos algoritmos do core viram `badArgument` com a mensagem original. Metadados: `pure: false` (chamam código do usuário, que pode ter efeitos como `disp`; o executor não deve avaliá-las em tempo de compilação), `retClass: 'alwaysReal'`, `onComplex: 'n/a'`. Sem structs na v1, as opções vão como **pares nome/valor** no fim (sem diferenciar maiúsculas); nome desconhecido dá `badArgument`.
+
+| Assinatura | Notas |
+| --- | --- |
+| `[t, y] = ode45(f, tspan, y0, ...)`, `ode23` | `f(t, y)` recebe `t` escalar e `y` coluna (escalar com 1 componente) e devolve coluna ou linha. `t` sai coluna e `y` com uma linha por instante. Opções: `"RelTol"`, `"AbsTol"` (escalar ou vetor), `"InitialStep"`, `"MaxStep"`, `"Refine"`. Com uma saída devolve `t` (o MATLAB devolve `sol`). O número de pontos de saída com `tspan` de 2 elementos difere um pouco do Octave (105 contra 101 com `RelTol` 1e-8); com ≥ 3 instantes sai exatamente neles |
+| `[x, fval, exitflag] = fzero(f, x0, ...)` | `x0` escalar (busca de intervalo) ou `[a b]`. Opções: `"TolX"`, `"MaxIter"`, `"MaxFunEvals"`. `exitflag`: 1 raiz, 0 limite, -5 provável polo (o Octave devolve sempre 1). Sem 4ª saída |
+| `[q, errbnd] = integral(f, a, b, ...)` | Simpson adaptativo do core (não Gauss–Kronrod); `RelTol` 1e-8 e `AbsTol` 1e-10 por padrão (MATLAB: 1e-6). **`f` é chamada com escalares**, um ponto por vez (não precisa ser vetorizada). `a`/`b` podem ser `±Inf` (mudança de variável; supõe que `f` decai). Singularidade no extremo dá erro. Não convergir emite aviso `EEVL:integral:tolerance`. Opções: `"AbsTol"`, `"RelTol"` |
+| `[x, fval, exitflag] = fminsearch(f, x0, ...)` | Nelder–Mead do `fminsearch.m` do MATLAB (o core só tem BFGS, então o simplex está no módulo): simplex inicial com +5%, `TolX` = `TolFun` = 1e-4, `MaxIter` = `MaxFunEvals` = 200·n. `f` recebe `x` no formato de `x0`. O Octave usa outro algoritmo; os resultados coincidem só até a tolerância |
+
+Exemplos (pt-BR):
+
+```
+[t, y] = ode45(@(t, y) -2*y, [0 1], 1);                 % y(end) ≈ 0,1353
+[x, fval] = fzero(@(x) cos(x) - x, 0.5);                % x = 0,7391
+q = integral(@(x) exp(-x.^2), -Inf, Inf);               % √π
+[x, fval] = fminsearch(@(x) (x(1)-1)^2 + (x(2)-2)^2, [0 0]);
+```
 
 ## Erros
 
@@ -87,6 +137,7 @@ O Script Studio segue o MATLAB nos pontos abaixo (detalhes nos comentários inic
 | `tests/script-runtime-registry.test.mjs` | registro de funções |
 | `tests/script-runtime-fn-elementary.test.mjs`, `-fn-arrays`, `-fn-env`, `-fn-text` | funções dos módulos `fn-*.js` |
 | `tests/script-runtime-fn-linalg.test.mjs`, `-fn-signal`, `-fn-control`, `tests/script-runtime-sys.test.mjs` | adaptadores do core e tipo sistema |
+| `tests/script-runtime-session.test.mjs`, `tests/script-runtime-handles.test.mjs` | ganchos da sessão e funções de sessão; funções com handle (referências do Octave 8.4, tolerâncias nos comentários dos testes) |
 | `tests/script-runtime-numpy.test.mjs` | comparação independente das funções numéricas dos módulos `fn-*.js` com referências de mpmath (30 dígitos) e numpy (`tests/script-studio/numpy/refs.json`) |
 | `tests/script-runtime-octave.test.mjs` | comparação com referências do GNU Octave ([tests/script-studio/octave/README.md](../tests/script-studio/octave/README.md)) |
 

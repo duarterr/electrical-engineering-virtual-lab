@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; style-src 'self'; img-src 'self' data:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>EEVL Script Studio · fase 3 (experimental)</title>
+<link rel="icon" href="../../logoEEVL.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../assets/css/main.css">
+<link rel="stylesheet" href="studio.css">
+</head>
+<body class="studio">
+<a class="skip" href="#editor" data-m="skip">Ir para o editor</a>
+
+<header class="s-top">
+  <div class="s-brand"><img src="../../logoEEVL.svg" alt="" width="28" height="28"><strong>EEVL</strong> <span data-m="brand">Script Studio</span> <span class="s-badge" data-m="experimental">Experimental · fase 3</span></div>
+  <div class="s-bar s-main-bar" role="toolbar" data-m-aria="mainBar" aria-label="Barra principal">
+    <button type="button" id="run" class="s-btn s-primary" data-m-tip="runTip"><span data-m="run">Run</span></button>
+    <button type="button" id="fast-run" class="s-btn is-disabled" aria-disabled="true" data-m-tip="fastRunTip" tabindex="0"><span data-m="fastRun">Fast Run</span></button>
+    <button type="button" id="stop" class="s-btn s-stop" disabled data-m-tip="stopTip"><span data-m="stop">Stop</span></button>
+  </div>
+  <div class="s-prefs">
+    <label class="sr-only" for="language" data-m="language">Idioma</label>
+    <select id="language"><option value="pt-BR">PT-BR</option><option value="en">EN</option><option value="es">Español</option></select>
+  </div>
+</header>
+
+<div class="s-status" id="status" role="status" aria-live="off" data-m-aria="statusBar" aria-label="Barra de status">
+  <span id="st-mode"></span><span id="st-time"></span><span id="st-line"></span><span id="st-cursor"></span><span id="st-state" class="s-state"></span>
+</div>
+<div class="sr-only" id="announce" role="status" aria-live="polite"></div>
+
+<main class="s-layout" id="layout" data-panel="editor">
+  <section class="s-panel s-editor-panel" id="panel-editor" role="tabpanel" aria-labelledby="tab-editor">
+    <div class="s-panel-head">
+      <h2 data-m="editorTitle">Editor de script</h2>
+      <div class="s-bar" role="toolbar" data-m-aria="editorBar" aria-label="Barra do editor">
+        <button type="button" class="s-btn s-greek-btn" id="greek-editor" aria-haspopup="true" aria-expanded="false" aria-controls="greek-palette" data-greek-for="editor" data-m-aria="greekButton" data-m-tip="greekButtonTip" aria-label="Letras gregas">α</button>
+      </div>
+      <span class="s-hint" id="tab-hint" data-m="tabHint"></span>
+    </div>
+    <div class="s-editor-box">
+      <div class="s-gutter" id="gutter" aria-hidden="true"></div>
+      <textarea id="editor" class="s-textarea" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" data-m-aria="editorLabel" aria-label="Código do script" aria-describedby="tab-hint"></textarea>
+    </div>
+  </section>
+
+  <section class="s-panel s-console-panel" id="panel-console" role="tabpanel" aria-labelledby="tab-console">
+    <div class="s-panel-head">
+      <h2 data-m="consoleTitle">Command Window</h2>
+      <div class="s-bar" role="toolbar" data-m-aria="consoleBar" aria-label="Barra da Command Window">
+        <label class="s-field" for="format"><span data-m="formatLabel">Formato</span>
+          <select id="format" data-m-tip="formatTip"><option value="short">short</option><option value="long">long</option><option value="shortEng">shortEng</option><option value="longEng">longEng</option></select>
+        </label>
+        <button type="button" class="s-btn" id="clear" data-m-tip="clearTip"><span data-m="clear">Limpar</span></button>
+        <button type="button" class="s-btn" id="copy"><span data-m="copy">Copiar saída</span></button>
+      </div>
+    </div>
+    <pre class="s-console" id="console" tabindex="0" role="log" aria-live="off" data-m-aria="consoleLabel" aria-label="Saída do console"></pre>
+    <form class="s-cmd" id="cmd-form" autocomplete="off">
+      <label for="cmd" class="s-prompt" aria-hidden="true">&gt;&gt;</label>
+      <input type="text" id="cmd" class="s-cmd-input" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" data-m-aria="cmdLabel" data-m-placeholder="cmdPlaceholder" aria-label="Linha de comando">
+      <button type="button" class="s-btn s-greek-btn" id="greek-cmd" aria-haspopup="true" aria-expanded="false" aria-controls="greek-palette" data-greek-for="cmd" data-m-aria="greekButton" data-m-tip="greekButtonTip" aria-label="Letras gregas">α</button>
+    </form>
+    <div class="s-live" id="copy-status" role="status"></div>
+  </section>
+
+  <section class="s-panel s-ws-panel" id="panel-workspace" role="tabpanel" aria-labelledby="tab-workspace">
+    <div class="s-panel-head"><h2 data-m="wsTitle">Workspace</h2></div>
+    <div class="s-ws-scroll" tabindex="0" role="region" data-m-aria="wsTable" aria-label="Variáveis do workspace">
+      <table class="s-ws" id="ws-table">
+        <thead><tr><th scope="col" data-m="wsName">Nome</th><th scope="col" data-m="wsValue">Valor</th><th scope="col" data-m="wsSize">Tamanho</th><th scope="col" data-m="wsClass">Classe</th></tr></thead>
+        <tbody id="ws-body"></tbody>
+      </table>
+      <p class="s-empty" id="ws-empty" data-m="wsEmpty">Nenhuma variável publicada ainda.</p>
+    </div>
+  </section>
+</main>
+
+<nav class="s-nav" role="tablist" data-m-aria="navLabel" aria-label="Painéis">
+  <button type="button" role="tab" id="tab-editor" class="s-tab" data-target="editor" aria-selected="true" aria-controls="panel-editor"><span data-m="navEditor">Editor</span><i class="s-dot" hidden></i></button>
+  <button type="button" role="tab" id="tab-console" class="s-tab" data-target="console" aria-selected="false" aria-controls="panel-console" tabindex="-1"><span data-m="navConsole">Console</span><i class="s-dot" hidden></i></button>
+  <button type="button" role="tab" id="tab-workspace" class="s-tab" data-target="workspace" aria-selected="false" aria-controls="panel-workspace" tabindex="-1"><span data-m="navWorkspace">Workspace</span><i class="s-dot" hidden></i></button>
+</nav>
+
+<div class="s-palette" id="greek-palette" role="dialog" data-m-aria="greekPalette" aria-label="Letras gregas" hidden>
+  <div class="s-pal-row-label" data-m="greekLower">Minúsculas</div>
+  <div class="s-pal-row" id="pal-lower"></div>
+  <div class="s-pal-row-label" data-m="greekUpper">Maiúsculas</div>
+  <div class="s-pal-row" id="pal-upper"></div>
+  <p class="s-pal-help" data-m="greekHelp"></p>
+</div>
+<ul class="s-suggest" id="suggest" role="listbox" data-m-aria="suggestList" aria-label="Sugestões" hidden></ul>
+<div class="s-tooltip" id="tooltip" role="tooltip" hidden></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { lookup, callFunction, names, registry } from '../assets/js/script/runtime/registry.js';
 import { ScriptError } from '../assets/js/script/runtime/errors.js';
+import { setSession, takeOutput } from '../assets/js/script/runtime/io.js';
 import {
   fromRows, toRows, complexScalar, makeMatrix, isMatrix, isComplex, classOf, sizeOf,
 } from '../assets/js/script/runtime/value.js';
@@ -40,7 +41,7 @@ test('registro: metadados completos e congelados', () => {
     assert.ok(classes.includes(e.retClass), n);
     assert.equal(typeof e.pure, 'boolean');
     assert.ok(e.doc.length > 5 && e.example.length > 2, n);
-    assert.ok(e.minIn <= e.maxIn && e.maxOut >= 1);
+    assert.ok(e.minIn <= e.maxIn && e.maxOut >= 0);
     assert.ok(Object.isFrozen(e));
   }
   assert.equal(lookup('naoexiste'), null);
@@ -542,6 +543,8 @@ test('o tipo do resultado depende só do tipo da entrada', () => {
 });
 
 test('todas as entradas funcionam via callFunction com valores básicos', () => {
+  const HF = { type: 'function', callSync: (a) => [a.length === 2 ? -a[1] : a[0] - 0.7] }; // y' = -y; x - 0.7
+
   const sample = {
     zeros: [2], ones: [2], eye: [2], size: [Z], numel: [Z], length: [Z], isempty: [Z], linspace: [0, 1, 3],
     repmat: [Z, 1, 2], abs: [-1], sqrt: [4], complexsqrt: [4], exp: [0], log: [1], complexlog: [1], sin: [0], cos: [0],
@@ -551,6 +554,8 @@ test('todas as entradas funcionam via callFunction com valores básicos', () => 
     asin: [0.5], acos: [0.5], atanh: [0.5], atan2: [1, 2], rem: [5, 3], hypot: [3, 4], nthroot: [27, 3],
     circshift: [Z, 1], dot: [Z, Z], cross: [fromRows([[1, 0, 0]]), fromRows([[0, 1, 0]])],
     isequal: [Z, Z], ismember: [2, Z], xor: [true, false],
+    ode45: [HF, fromRows([[0, 1]]), 1], ode23: [HF, fromRows([[0, 1]]), 1], fzero: [HF, 0.5], integral: [HF, 0, 1], fminsearch: [HF, 0],
+    clc: [], clear: [], format: [], who: [], class: [Z], π: [],
     i: [], j: [], intmax: [], realmax: [], realmin: [], flintmax: [], tic: [],
     sprintf: ['%d', 1], fprintf: ['x'], strcmp: ['a', 'a'], strcmpi: ['a', 'a'], strncmp: ['a', 'a', 1],
     strncmpi: ['a', 'a', 1], strrep: ['a', 'a', 'b'], str2double: ['1'], warning: ['x'], assert: [1], strcat: ['a', 'b'], strtrim: [' a '],
@@ -559,6 +564,11 @@ test('todas as entradas funcionam via callFunction com valores básicos', () => 
   for (const n of names()) {
     if (n === 'error') continue; // sempre lança; coberto em script-runtime-fn-text.test.mjs
     const args = sample[n] || [2];
+    if (lookup(n).maxOut === 0) { // sem saída (disp, clc...): precisam da sessão e devolvem []
+      setSession({ format: () => 'short', setFormat() {}, lang: () => 'pt-BR', clc() {}, clearVars() {}, variableNames: () => [] });
+      try { assert.deepEqual(callFunction(n, args, 1), [], n); } finally { setSession(null); takeOutput(); }
+      continue;
+    }
     const outs = callFunction(n, args, 1);
     assert.equal(outs.length, 1);
     assertCanonical(outs[0]);
