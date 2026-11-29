@@ -13,6 +13,36 @@ valores calculados offline pelo GNU Octave, para pegar erros que os dois modos d
 Para regenerar depois de mudar `cases.mjs`: `node scripts/build-octave-refs.mjs` (exige `octave-cli` no PATH).
 O JSON registra a versão do Octave usada.
 
+## Referências das funções P2 (fase 6, pendentes)
+
+Os casos `p2-*` (fminbnd, unique, xcorr, freqz, nyquist, nichols, pzmap, rlocus e as P2 que já existiam: ode45/ode23, fzero,
+fminsearch, meshgrid, kron, fftshift, fft(x, N), janelas, conv 'same', norm 2/'fro', null, orth, sqrtm, lu, qr, chol) estão em
+`cases.mjs` com `tier: 'P2'`, mas **sem valores** em `runtime.expected.json`: o Octave não roda no ambiente onde foram escritos, e
+referências não podem ser inventadas. Enquanto faltarem, o teste de cada caso é `todo` (aparece como `# TODO` no `npm test`,
+não falha e não conta como aprovado); um teste à parte confere só que o runtime executa o caso. Para criar as referências, no
+Windows (PowerShell ou Prompt de Comando, na raiz do repositório, com Node 22+ e o GNU Octave 8.4 instalados):
+
+```
+node scripts/build-octave-refs.mjs --octave "C:\Program Files\GNU Octave\Octave-8.4.0\mingw64\bin\octave-cli.exe"
+npm.cmd test
+```
+
+(ajuste o caminho à sua instalação; se `octave-cli` já está no PATH, `node scripts/build-octave-refs.mjs` basta). O script
+reescreve `runtime.expected.json` inteiro com o Octave instalado; confira o `git diff` (os casos antigos não devem mudar se a
+versão for a mesma) e faça o commit do JSON. Observações:
+
+- `xcorr` e `hann` pertencem ao pacote `signal` e `nyquist`, `nichols`, `pzmap` e `rlocus` ao pacote `control` do Octave Forge
+  (campo `pkg` do caso; instale com `pkg install -forge signal control`). Sem o pacote o caso é ignorado com um aviso, fica
+  `todo` e não impede as outras referências; nos demais casos, erro no Octave interrompe a geração.
+- Referências de `ode45`, `ode23`, `fzero`, `fminsearch` e `fminbnd` comparam só o ponto final ou o mínimo, com tolerâncias da
+  ordem da tolerância pedida (1e-4 a 1e-10, ver `tol` em cada caso): os algoritmos diferem (o Octave usa outro `fminsearch`, e o
+  padrão de `TolX` do `fminbnd` não é o do MATLAB), então os passos e as últimas casas não coincidem.
+- `null` e `orth` são comparados pelo projetor N·N' (a base não é única) e `qr` por |Q| e |R| (o sinal das colunas é livre).
+- Em `unique`, o caso `p2-unique-ia-default` (sem 'first' nem 'last') e a orientação de `ia`/`ic` mostram o padrão do Octave
+  8.4; o Script Studio segue o MATLAB (primeira ocorrência, colunas). Se a referência divergir, é uma divergência a documentar
+  (ou a decidir), não um valor a ajustar. O mesmo vale para a orientação (linha ou coluna) de `xcorr` e o formato de `rlocus`.
+- Quando um caso passar a ter referência, o teste correspondente passa de `todo` a obrigatório automaticamente.
+
 Divergências deliberadas do Octave não entram aqui como referência (por exemplo, `sqrt(-4)` é erro no Script Studio,
 seção 6.1). Um resultado complexo cuja parte imaginária é zero continua complexo no Script Studio (questão 4) e é
 aceito quando o Octave o devolve como real.

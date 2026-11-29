@@ -2,6 +2,11 @@
  * Gera tests/script-studio/octave/runtime.expected.json avaliando no GNU Octave as expressões de
  * tests/script-studio/octave/cases.mjs. Ferramenta de desenvolvimento (Node + octave-cli); o site não
  * depende dela. Uso: node scripts/build-octave-refs.mjs [--octave caminho/do/octave-cli]
+ *
+ * Casos com `pkg` (por exemplo ['signal'] para xcorr e hann, ['control'] para nyquist/rlocus): o gerador executa
+ * `pkg load <pacote>` dentro do bloco do caso; se o pacote não está instalado (ou a função falha), o caso é ignorado
+ * com um aviso e NÃO entra no JSON (o teste correspondente continua `todo`), sem impedir as demais referências. Casos sem
+ * `pkg` que dão erro no Octave continuam sendo erro fatal. Nunca escreve valores que o Octave não calculou.
  */
 import { writeFile, mkdtemp, rm, readFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
@@ -31,6 +36,7 @@ for (const c of cases) {
   if (ids.has(c.id)) throw Error(`id repetido: ${c.id}`);
   if (c.octave.includes("'") && c.octave.includes('"')) throw Error(`use um só tipo de aspas: ${c.id}`);
   if (topLevelSemicolon(c.octave)) throw Error(`várias instruções em octave; use setup: ${c.id}`);
+  if (c.pkg !== undefined && !(Array.isArray(c.pkg) && c.pkg.every((p) => /^[a-z][a-z0-9-]*$/.test(p)))) throw Error(`pkg inválido: ${c.id}`);
   ids.add(c.id);
 }
 
@@ -50,6 +56,7 @@ end
 function emit(id, v)
   if ischar(v), cls = 'char'; elseif islogical(v), cls = 'logical'; else, cls = 'double'; end
   if ~isnumeric(v) && ~islogical(v) && ~ischar(v), error('tipo não suportado: %s', class(v)); end
+  if ndims(v) ~= 2, error('arrays N-D nao suportados; use squeeze'); end
   d = double(v);
   s = size(d);
   if iscomplex(d)
@@ -62,7 +69,8 @@ end
 
 let body = prelude;
 for (const c of cases) {
-  body += `try\n  ${c.setup || ''}\n  v__ = ${c.octave};\n  emit('${c.id}', v__);\ncatch err__\n  printf('{"id":"%s","error":"%s"}\\n', '${c.id}', strrep(err__.message, '"', ''''));\nend\n`;
+  const load = (c.pkg || []).map((p) => `pkg load ${p};`).join(' ');
+  body += `try\n  ${load}\n  ${c.setup || ''}\n  v__ = ${c.octave};\n  emit('${c.id}', v__);\ncatch err__\n  printf('{"id":"%s","error":"%s"}\\n', '${c.id}', strrep(err__.message, '"', ''''));\nend\n`;
 }
 
 const dir = await mkdtemp(join(tmpdir(), 'eevl-octave-'));
@@ -82,15 +90,21 @@ try {
     results[id] = rest;
   }
   for (const c of cases) if (!results[c.id]) throw Error(`sem resultado para ${c.id}`);
+  const withPkg = new Set(cases.filter((c) => c.pkg && c.pkg.length).map((c) => c.id));
+  const skipped = Object.entries(results).filter(([id, r]) => r.error && withPkg.has(id));
+  for (const [id, r] of skipped) {
+    console.warn(`AVISO: ${id} ignorado (pacote ${cases.find((c) => c.id === id).pkg.join(', ')} ausente ou erro): ${r.error}`);
+    delete results[id];
+  }
   const errors = Object.entries(results).filter(([, r]) => r.error);
   if (errors.length) throw Error(`casos com erro no Octave:\n${errors.map(([id, r]) => `${id}: ${r.error}`).join('\n')}`);
   const target = join(root, 'tests/script-studio/octave/runtime.expected.json');
   const ordered = {};
-  for (const c of cases) ordered[c.id] = results[c.id];
+  for (const c of cases) if (results[c.id]) ordered[c.id] = results[c.id];
   const json = `${JSON.stringify({ generator: 'scripts/build-octave-refs.mjs', octave: version, results: ordered }, null, 1)}\n`;
   const old = await readFile(target, 'utf8').catch(() => null);
   await writeFile(target, json, 'utf8');
-  console.log(`${Object.keys(ordered).length} referências (Octave ${version})${old === json ? ', sem mudanças' : ''}.`);
+  console.log(`${Object.keys(ordered).length} de ${cases.length} referências (Octave ${version})${old === json ? ', sem mudanças' : ''}${skipped.length ? `; ${skipped.length} ignorada(s) por falta de pacote (casos com pkg)` : ''}.`);
 } finally {
   await rm(dir, { recursive: true, force: true });
 }
