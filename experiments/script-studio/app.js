@@ -104,7 +104,25 @@ function openMenu(m) {
   const first = menuItems(m)[0];
   if (first) first.focus();
 }
+// Celular: uma única linha de botões. α, "?" e o menu da pasta sobem para a barra principal (entre Stop e configurações) e
+// "Indentar" vai para o menu da pasta; na tela larga tudo volta à ordem original da barra do editor.
+function placeLiteControls() {
+  const lite = narrowMq.matches;
+  const top = document.querySelector('.s-top'), bar = document.querySelector('.s-editor-bar'), head = document.querySelector('.s-editor-head');
+  const greek = $('greek-editor'), help = $('help-cursor'), indent = $('fmt-indent'), files = document.querySelector('.s-files-menu'), pop = $('files-pop');
+  if (lite) {
+    const prefs = top.querySelector('.s-prefs');
+    for (const el of [greek, help, files]) if (el.parentNode !== top) top.insertBefore(el, prefs);
+    if (indent.parentNode !== pop) pop.insertBefore(indent, $('file-close').nextSibling);
+  } else {
+    if (greek.parentNode !== bar) bar.insertBefore(greek, bar.firstChild);
+    if (indent.parentNode !== bar) { indent.removeAttribute('role'); bar.append(indent); }
+    if (help.parentNode !== bar) bar.append(help);
+    if (files.parentNode !== head) head.insertBefore(files, $('tab-hint'));
+  }
+}
 function syncMenuRoles() {
+  placeLiteControls();
   for (const m of menus) {
     const menuRole = m.btn.getAttribute('aria-haspopup') === 'menu';
     if (narrowMq.matches) {

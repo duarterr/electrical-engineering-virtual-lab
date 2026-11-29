@@ -255,3 +255,19 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
 @media (forced-colors:active){.s-menu-pop{border:2px solid CanvasText}.s-toast{border:1px solid CanvasText}}
 @media (prefers-reduced-motion:reduce){.s-stop.hot{animation:none}}
 .s-filetabs{flex:none}
+
+/* Celular: uma única linha de botões (Run, Fast Run, Run Section, Stop | α, ?, pasta, configurações), sem logo, sem barra de
+   status (o estado fica em Run/Stop e no aria-live; problemas no resumo inferior) e abas de arquivo compactas.
+   Abaixo de 360 px a linha rola na horizontal. */
+@media (max-width:820px){
+  .s-top{flex-wrap:nowrap;justify-content:space-between;gap:0;padding:2px 1px;overflow-x:auto;scrollbar-width:none}
+  .s-top>*{flex:none}
+  .s-brand{display:none}
+  .s-main-bar{flex:none;overflow:visible;gap:1px;width:auto}
+  .s-prefs{margin-left:0}
+  .s-top .s-files-menu{display:block}
+  .s-status{display:none}
+  .s-editor-head{display:none}
+  .s-ftab{min-height:36px;padding:2px 12px}
+}
+@media (max-width:820px) and (min-width:380px){.s-top{padding:2px 4px}.s-main-bar{gap:3px}}

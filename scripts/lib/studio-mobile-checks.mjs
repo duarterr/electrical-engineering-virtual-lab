@@ -63,20 +63,47 @@ export async function runMobileChecks({ cdp, events, base }) {
       if (errs.length) return `erros: ${errs.map((e) => e.params.entry?.text || e.params.exceptionDetails?.text).join('; ')}`;
       return w[0] <= w[1] ? true : `rolagem horizontal ${w}`;
     });
-    await test('celular: a barra principal cabe em no máximo 2 linhas (ociosa: 1) e o seletor de idioma não ocupa linha própria', async () => {
-      const bs = await visibleButtons('.s-top');
-      const rows = new Set(bs.map((b) => b.top)).size;
-      const lang = await ev("(() => { const r = document.getElementById('language').getBoundingClientRect(); return r.width * r.height; })()");
-      if (rows > 2) return `${rows} linhas`;
-      if (rows !== 1) return `ociosa deveria ter 1 linha, tem ${rows}`;
-      return lang === 0 ? true : 'o seletor de idioma está visível fora do menu';
+    await test('celular: uma única linha de botões (Run, Fast Run, Run Section, Stop | α, ?, pasta, configurações), sem logo, sem rolagem horizontal em 390 e 360 px', async () => {
+      const order = ['run', 'fast-run', 'run-section', 'stop', 'greek-editor', 'help-cursor', 'files-menu-btn', 'settings-btn'];
+      for (const w of [390, 360]) {
+        await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: 844, deviceScaleFactor: 3, mobile: true });
+        await sleep(250);
+        const r = await ev(`(() => { const ids = ${JSON.stringify(order)}; const rs = ids.map((id) => { const b = document.getElementById(id).getBoundingClientRect(); return { id, top: Math.round(b.top), l: b.left, r: b.right, w: b.width, h: b.height }; });
+          const lang = document.getElementById('language').getBoundingClientRect(); const brand = document.querySelector('.s-brand').getBoundingClientRect();
+          return { rs, rows: new Set(rs.map((x) => x.top)).size, sorted: rs.every((x, i) => i === 0 || x.l >= rs[i - 1].r - 1), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, topSw: document.querySelector('.s-top').scrollWidth, topCw: document.querySelector('.s-top').clientWidth, lang: lang.width * lang.height, brand: brand.width * brand.height,
+            small: rs.filter((x) => x.w < 43.5 || x.h < 43.5).map((x) => x.id) }; })()`);
+        if (r.rows !== 1) return `${w}px: ${r.rows} linhas`;
+        if (!r.sorted) return `${w}px: ordem/sobreposição`;
+        if (r.small.length) return `${w}px: alvos < 44 px ${r.small}`;
+        if (r.sw > r.cw || r.topSw > r.topCw) return `${w}px: rolagem horizontal ${JSON.stringify([r.sw, r.cw, r.topSw, r.topCw])}`;
+        if (r.lang !== 0 || r.brand !== 0) return `${w}px: idioma/logo visíveis`;
+      }
+      await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
+      await sleep(250);
+      return true;
     });
-    await test('celular: o editor ocupa ≥ 40% da altura e mostra ≥ 14 linhas (antes: 7)', async () => {
+    await test('celular: barra de status e barra do editor ocultas; estado continua em Run/Stop; "Indentar" acessível pelo menu da pasta', async () => {
+      const r = await ev(`(() => { const z = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return b.width * b.height; }; return { status: z('#status'), head: z('.s-editor-head'), indentInPop: document.getElementById('files-pop').contains(document.getElementById('fmt-indent')), tabH: Math.round(document.querySelector('.s-ftab').getBoundingClientRect().height) }; })()`);
+      if (r.status !== 0 || r.head !== 0 || !r.indentInPop || r.tabH < 36 || r.tabH > 40) return JSON.stringify(r);
+      await setDoc('if x\n  y = 1;\nend\n');
+      await sleep(300);
+      await ev("document.getElementById('files-menu-btn').click(), true");
+      const vis = await ev("(() => { const b = document.getElementById('fmt-indent').getBoundingClientRect(); return b.width > 0 && b.height >= 43.5 && !document.getElementById('fmt-indent').disabled; })()");
+      await ev("document.getElementById('fmt-indent').click(), true");
+      const closed = await ev("document.getElementById('files-menu-btn').getAttribute('aria-expanded') === 'false'");
+      const ran = await ev(`${SH}.querySelector('.cm-content').textContent`);
+      if (!vis || !closed || !/\n?\s*y = 1/.test(ran)) return JSON.stringify({ vis, closed });
+      await setDoc(CODE);
+      await sleep(300);
+      const st = await ev("({ run: document.getElementById('run').disabled, stop: document.getElementById('stop').disabled })");
+      return st.run === false && st.stop === true ? true : JSON.stringify(st);
+    });
+    await test('celular: o editor ocupa ≥ 40% da altura e mostra ≥ 30 linhas (antes da linha única: 27)', async () => {
       const m = await ev(`(() => { const sc = ${SH}.querySelector('.cm-scroller'); const r = sc.getBoundingClientRect(); const vis = [...${SH}.querySelectorAll('.cm-line')].filter((l) => { const b = l.getBoundingClientRect(); return b.top >= r.top - 1 && b.bottom <= r.bottom + 1; }).length; return { frac: r.height / innerHeight, vis }; })()`);
-      return m.frac >= 0.4 && m.vis >= 14 ? true : JSON.stringify(m);
+      return m.frac >= 0.4 && m.vis >= 30 ? true : JSON.stringify(m);
     });
     await test('celular: botões visíveis das barras com alvo de toque ≥ 44 px', async () => {
-      const bs = (await visibleButtons('.s-top')).concat(await visibleButtons('.s-editor-head'), await visibleButtons('.s-nav'));
+      const bs = (await visibleButtons('.s-top')).concat(await visibleButtons('.s-editor-head'), await visibleButtons('.s-nav'), await visibleButtons('.s-menu-pop'));
       const small = bs.filter((b) => b.w < 43.5 || b.h < 43.5);
       return small.length ? JSON.stringify(small) : true;
     });
@@ -84,7 +111,7 @@ export async function runMobileChecks({ cdp, events, base }) {
       const gone = ['run-selection', 'bp-toggle', 'bp-clear', 'debug-toggle', 'dbg-bar', 'tab-debug', 'panel-debug', 'pause', 'continue', 'step-over', 'step-into', 'step-out'];
       const r = await ev(`(() => { const out = { shown: [], focusable: [] };
         for (const id of ${JSON.stringify(gone)}) { const e = document.getElementById(id); const b = e.getBoundingClientRect(); if (getComputedStyle(e).display !== 'none' && e.getClientRects().length || b.width > 0) out.shown.push(id); if (e.focus) { e.focus(); if (document.activeElement === e) out.focusable.push(id); } }
-        out.gutter = !!${SH}.querySelector('.cm-bp-gutter'); out.kept = ['run', 'fast-run', 'run-section', 'stop', 'greek-editor', 'fmt-indent', 'help-cursor', 'files-menu-btn', 'settings-btn'].filter((id) => document.getElementById(id).getBoundingClientRect().width === 0);
+        out.gutter = !!${SH}.querySelector('.cm-bp-gutter'); out.kept = ['run', 'fast-run', 'run-section', 'stop', 'greek-editor', 'help-cursor', 'files-menu-btn', 'settings-btn'].filter((id) => document.getElementById(id).getBoundingClientRect().width === 0);
         return out; })()`);
       return !r.shown.length && !r.focusable.length && !r.gutter && !r.kept.length ? true : JSON.stringify(r);
     });
