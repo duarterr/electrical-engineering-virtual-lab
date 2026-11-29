@@ -73,6 +73,24 @@ Página → Worker: `run {mode: 'fast', source, format, lang}`. O Worker traduz 
 
 Na página experimental, Fast Run chama `run(source, {mode: 'fast'})`; enquanto roda, Run e Fast Run ficam desabilitados e Stop habilitado, e a barra de status mostra o modo ("rápido" / "fast" / "rápido"). O painel de workspace é esvaziado no início e mostra o que o Fast Run publicar; o Run seguinte volta ao workspace da depuração (`session.restoreWorkspace()`). Se `translate` devolver `unsupportedMode`, o erro aparece como qualquer erro de tradução.
 
+## Ajuda (help.html e comando help)
+
+A ajuda é uma página à parte (`experiments/script-studio/help.html`), aberta pelo botão `?` da Command Window (nova aba) e pelo comando `help`. Ela não executa código do usuário e tem a mesma CSP por `<meta>` da página do Studio.
+
+| Arquivo | Conteúdo |
+| --- | --- |
+| `assets/js/script/runtime/help-forms.js` | Formas de uso de cada função registrada (`call` e `text`, em pt-BR), categoria, funções relacionadas e `HELP_PRELUDE` (variáveis dos exemplos). Fica fora de `registry.js` de propósito |
+| `experiments/script-studio/help-core.js` | Sem DOM: junta registro e formas, `parseHelpCommand`, `formatHelpText`, `suggestNames`, busca |
+| `experiments/script-studio/help.html`, `help.js`, `help.css` | A página: barra lateral com busca e categorias (menu recolhível abaixo de 820 px), âncora por função (`help.html#sin`; nomes alternativos como `realsqrt` também funcionam), botão de copiar em cada forma (SVG inline, `aria-live`, `navigator.clipboard` com fallback por seleção de texto) |
+| `experiments/script-studio/help-content/` | `language.js` (A linguagem e as diferenças em relação ao Octave/MATLAB), `tutorials.js` e `outputs.json` (saída de cada exemplo, gerada por `node scripts/build-help-outputs.mjs`) |
+
+- **Sem lista duplicada:** a página lista as funções a partir de `functionNames()`/`lookup()`; só as formas, as categorias e os textos dos tutoriais são escritos à mão.
+- **Teste proposital:** toda função registrada precisa de ao menos uma forma em `help-forms.js` (`tests/script-help-forms.test.mjs`). Quem acrescentar funções ao registro vê esse teste falhar até documentá-las; funções deixadas de fora precisam constar em `HELP_OMITTED` com justificativa (hoje a lista é vazia). O mesmo teste confere que nenhuma forma cita função inexistente, que todas são analisadas pelo parser e que todas **executam** no runtime depois de `HELP_PRELUDE` (só as de `error`, marcadas `throws`, terminam em erro).
+- **Tutoriais sem saída inventada:** `tests/script-help-content.test.mjs` executa cada exemplo no modo de depuração e no rápido (resultado, erro e linha iguais; saída explícita igual; exemplos com exibição implícita são marcados `mode: 'debug'` e a página avisa que a saída é a do Run) e compara a saída mostrada com a gerada naquele momento. Depois de mudar um exemplo, rode `node scripts/build-help-outputs.mjs`.
+- **Idiomas:** a interface da ajuda (menus, rótulos, categorias, mensagens, botão `?`) está em pt-BR, en e es (`locales.json`). O **conteúdo** (descrições do registro, textos das formas, tutoriais e a seção sobre a linguagem) está só em pt-BR, porque não há tradução revisada; a página e a Command Window avisam isso nos outros idiomas.
+- **`help` na Command Window:** `help` abre a página (nova aba, com o link impresso no console por causa de bloqueadores de janelas); `help nome` e `help("nome")` imprimem a descrição, as formas, as funções relacionadas e o link `help.html#nome`; nome inexistente dá mensagem e até cinco sugestões parecidas. É tratado **só na camada da página** (`app.js`), antes do tradutor: o Script Studio não tem sintaxe de comando e nada muda na semântica dos scripts. Em um script ou no Fast Run, `help sin` dá `commandSyntax` e `help("sin")` dá `undefinedFunction`, igualmente nos dois modos. Uma variável chamada `help` tem precedência quando se digita só `help`.
+- **Não verificado sem navegador real:** além dos testes de Node, a página foi carregada no Chrome sem interface (montagem, busca, cópia, idioma, `help` no console); não há teste automático de leitores de tela, Safari ou Firefox.
+
 ## Testes
 
 | Arquivo | Cobertura |
@@ -88,6 +106,7 @@ Na página experimental, Fast Run chama `run(source, {mode: 'fast'})`; enquanto 
 | `tests/script-exec-fast.test.mjs` | condutor e host do modo rápido |
 | `tests/script-runtime-types.test.mjs` | requisito 2: o tipo do resultado depende só dos tipos das entradas ([tests/script-studio/types/README.md](../tests/script-studio/types/README.md)) |
 | `tests/script-studio-ui.test.mjs` | página experimental: traduções completas, CSP, nada inline |
+| `tests/script-help-forms.test.mjs`, `tests/script-help-content.test.mjs`, `tests/script-help-page.test.mjs` | ajuda: formas de uso contra o registro, tutoriais executados nos dois modos com saída conferida, página e `help` |
 | `scripts/check-script-studio-browser.mjs` | Chrome sem interface: Worker sob a CSP, `eval` bloqueado, capacidades neutralizadas, pausa/passo, Stop, persistência ([tests/browser/README.md](../tests/browser/README.md)) |
 
 O teste no navegador é uma ferramenta de desenvolvimento (precisa do Chrome) e não faz parte do `npm test`. Firefox e Safari ainda não foram testados com o tradutor real.
