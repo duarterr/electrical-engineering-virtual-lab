@@ -216,7 +216,10 @@ export const cases = [
   { id: 'stat-quantile-cols', tier: 'STAT', octave: 'quantile([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9], [0.1 0.5 0.9])', run: (rt) => rt.callFunction('quantile', [STATA(rt), M(rt, [[0.1, 0.5, 0.9]])])[0] },
   { id: 'stat-quantile-p-column', tier: 'STAT', octave: 'quantile([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9], [0.25; 0.75])', run: (rt) => rt.callFunction('quantile', [STATA(rt), M(rt, [[0.25], [0.75]])])[0] },
   { id: 'stat-quantile-dim2', tier: 'STAT', octave: 'quantile([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9], [0.25 0.75], 2)', run: (rt) => rt.callFunction('quantile', [STATA(rt), M(rt, [[0.25, 0.75]]), 2])[0] },
-  { id: 'stat-quantile-even-n', tier: 'STAT', octave: "quantile([1 2 3 4 5 6 7 8]', [0.05 0.125 0.3 0.5 0.95 1])", run: (rt) => rt.callFunction('quantile', [M(rt, [[1], [2], [3], [4], [5], [6], [7], [8]]), M(rt, [[0.05, 0.125, 0.3, 0.5, 0.95, 1]])])[0] },
+  // DIVERGÊNCIA DE FORMA (valores iguais ao Octave 10.2, método 5): para x coluna e p linha o Octave devolve 1x6, enquanto o MATLAB
+  // (e o Script Studio) devolve 6x1 (numel(p) no lugar da dimensão operada). O run transpõe só para comparar os valores; a forma
+  // 6x1 do Script Studio é testada em tests/script-runtime-fn-stats.test.mjs.
+  { id: 'stat-quantile-even-n', tier: 'STAT', octave: "quantile([1 2 3 4 5 6 7 8]', [0.05 0.125 0.3 0.5 0.95 1])", run: (rt) => rt.transpose(rt.callFunction('quantile', [M(rt, [[1], [2], [3], [4], [5], [6], [7], [8]]), M(rt, [[0.05, 0.125, 0.3, 0.5, 0.95, 1]])])[0]) },
   { id: 'stat-prctile-cols', tier: 'STAT', octave: 'prctile([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9], [10 50 90])', run: (rt) => rt.callFunction('prctile', [STATA(rt), M(rt, [[10, 50, 90]])])[0] },
   { id: 'stat-bounds-min', tier: 'STAT', setup: '[s, l] = bounds([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9]);', octave: 's', run: (rt) => rt.callFunction('bounds', [STATA(rt)], 2)[0] },
   { id: 'stat-bounds-max', tier: 'STAT', setup: '[s, l] = bounds([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9]);', octave: 'l', run: (rt) => rt.callFunction('bounds', [STATA(rt)], 2)[1] },
@@ -248,8 +251,10 @@ export const cases = [
   { id: 'stat-hist-given-centers', tier: 'STAT', octave: 'hist([1 2 2 3 5 7 8 9.5 4.1 6.3], [2 5 8])', run: (rt) => rt.callFunction('hist', [M(rt, [[1, 2, 2, 3, 5, 7, 8, 9.5, 4.1, 6.3]]), M(rt, [[2, 5, 8]])])[0] },
   { id: 'stat-erf', tier: 'STAT', tol: 1e-13, octave: 'erf([-2 -0.5 0 0.3 1 3.5])', run: (rt) => rt.callFunction('erf', [M(rt, [[-2, -0.5, 0, 0.3, 1, 3.5]])])[0] },
   { id: 'stat-erfc', tier: 'STAT', tol: 1e-13, octave: 'erfc([-2 -0.5 0 0.3 1 3.5 8])', run: (rt) => rt.callFunction('erfc', [M(rt, [[-2, -0.5, 0, 0.3, 1, 3.5, 8]])])[0] },
-  { id: 'stat-erfinv', tier: 'STAT', tol: 1e-13, octave: 'erfinv([-0.95 -0.2 0 0.01 0.5 0.9 0.999999])', run: (rt) => rt.callFunction('erfinv', [M(rt, [[-0.95, -0.2, 0, 0.01, 0.5, 0.9, 0.999999]])])[0] },
-  { id: 'stat-erfcinv', tier: 'STAT', tol: 1e-13, octave: 'erfcinv([1e-10 0.01 0.5 1 1.3 1.9])', run: (rt) => rt.callFunction('erfcinv', [M(rt, [[1e-10, 0.01, 0.5, 1, 1.3, 1.9]])])[0] },
+  // Tolerância 1e-11: o erfinv do Octave 10.2 tem erro relativo ~6e-13 em 0.999999 (nosso valor, 3.458910737275499, coincide com SciPy a 1 ulp).
+  { id: 'stat-erfinv', tier: 'STAT', tol: 1e-11, octave: 'erfinv([-0.95 -0.2 0 0.01 0.5 0.9 0.999999])', run: (rt) => rt.callFunction('erfinv', [M(rt, [[-0.95, -0.2, 0, 0.01, 0.5, 0.9, 0.999999]])])[0] },
+  // Tolerância 1e-9: o erfcinv do Octave 10.2 tem erro relativo ~6e-10 em 1e-10 (4.572824964714803; o valor correto, 4.572824967389486, é o nosso e o do SciPy).
+  { id: 'stat-erfcinv', tier: 'STAT', tol: 1e-9, octave: 'erfcinv([1e-10 0.01 0.5 1 1.3 1.9])', run: (rt) => rt.callFunction('erfcinv', [M(rt, [[1e-10, 0.01, 0.5, 1, 1.3, 1.9]])])[0] },
   { id: 'stat-gamma', tier: 'STAT', tol: 1e-13, octave: 'gamma([0.1 0.5 1 2.5 5 10.5 30.25 100.5 -0.5 -1.5 -2.7])', run: (rt) => rt.callFunction('gamma', [M(rt, [[0.1, 0.5, 1, 2.5, 5, 10.5, 30.25, 100.5, -0.5, -1.5, -2.7]])])[0] },
   // Polos: o MATLAB dá Inf em 0 e nos inteiros negativos; o Octave deve dar o mesmo (se não, é divergência a documentar).
   { id: 'stat-gamma-poles', tier: 'STAT', octave: 'gamma([0 -1 -2 172])', run: (rt) => rt.callFunction('gamma', [M(rt, [[0, -1, -2, 172]])])[0] },
@@ -267,6 +272,8 @@ export const cases = [
   { id: 'stat-iqr-cols', tier: 'STAT', pkg: ['statistics'], octave: 'iqr([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9])', run: (rt) => rt.callFunction('iqr', [STATA(rt)])[0] },
   { id: 'stat-range-cols', tier: 'STAT', pkg: ['statistics'], octave: 'range([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9])', run: (rt) => rt.callFunction('range', [STATA(rt)])[0] },
   // histcounts não existe no Octave 10 core (e talvez nem no pacote statistics): se o gerador não achar a função, o caso é ignorado (pkg) e fica `todo`.
+  // PENDENTES POR MOTIVO: 'histcounts' não existe no Octave 10.2 (nem no pacote statistics): os 3 casos histcounts ficam todo; a conferência
+  // fica por conta de numpy.histogram (fixture script-stats-python.json) e dos testes analíticos.
   { id: 'stat-histcounts-nbins', tier: 'STAT', pkg: ['statistics'], setup: '[n, e] = histcounts([1 2 2 3 5 7 8 9.5 4.1 6.3], 4);', octave: 'n', run: (rt) => rt.callFunction('histcounts', [M(rt, [[1, 2, 2, 3, 5, 7, 8, 9.5, 4.1, 6.3]]), 4], 2)[0] },
   { id: 'stat-histcounts-edges', tier: 'STAT', pkg: ['statistics'], setup: '[n, e] = histcounts([1 2 2 3 5 7 8 9.5 4.1 6.3], [0 2 4 6 10]);', octave: 'n', run: (rt) => rt.callFunction('histcounts', [M(rt, [[1, 2, 2, 3, 5, 7, 8, 9.5, 4.1, 6.3]]), M(rt, [[0, 2, 4, 6, 10]])], 2)[0] },
   { id: 'stat-histcounts-edges-out', tier: 'STAT', pkg: ['statistics'], setup: '[n, e] = histcounts([1 2 2 3 5 7 8 9.5 4.1 6.3], 4);', octave: 'e', run: (rt) => rt.callFunction('histcounts', [M(rt, [[1, 2, 2, 3, 5, 7, 8, 9.5, 4.1, 6.3]]), 4], 2)[1] },
@@ -275,5 +282,7 @@ export const cases = [
   { id: 'stat-normcdf', tier: 'STAT', pkg: ['statistics'], tol: 1e-13, octave: 'normcdf([-3 -1 0 0.5 2 4], 1, 2)', run: (rt) => rt.callFunction('normcdf', [M(rt, [[-3, -1, 0, 0.5, 2, 4]]), 1, 2])[0] },
   { id: 'stat-normcdf-standard', tier: 'STAT', pkg: ['statistics'], tol: 1e-13, octave: 'normcdf([-8 -1.96 0 1.96 8])', run: (rt) => rt.callFunction('normcdf', [M(rt, [[-8, -1.96, 0, 1.96, 8]])])[0] },
   { id: 'stat-norminv', tier: 'STAT', pkg: ['statistics'], tol: 1e-12, octave: 'norminv([0.001 0.1 0.5 0.975 0.999999], 1, 2)', run: (rt) => rt.callFunction('norminv', [M(rt, [[0.001, 0.1, 0.5, 0.975, 0.999999]]), 1, 2])[0] },
+  // PENDENTE: o norminv do Octave exige p, mu e sigma de mesmo tamanho ou escalares (sem broadcasting); o Script Studio faz broadcasting (extensão).
+  // Uma forma de tamanhos iguais precisaria de referência nova (--only-missing), por isso o caso fica todo.
   { id: 'stat-norminv-broadcast', tier: 'STAT', pkg: ['statistics'], tol: 1e-12, octave: 'norminv([0.1; 0.9], [0 1 2], 1)', run: (rt) => rt.callFunction('norminv', [M(rt, [[0.1], [0.9]]), M(rt, [[0, 1, 2]]), 1])[0] },
 ];
