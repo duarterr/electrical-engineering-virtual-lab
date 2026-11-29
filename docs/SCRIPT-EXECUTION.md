@@ -63,7 +63,7 @@ O Worker é criado a partir de um Blob mínimo que só importa `runtime-worker.j
 
 **`format` no Fast Run:** o Fast Run roda num Worker novo, mas a mudança de `format` é enviada à página (mensagem `format`) e passa a valer para a sessão de depuração e a linha de comando, como se o comando tivesse sido digitado. Decisão provisória, a confirmar pelo autor.
 
-A velocidade ainda é a das operações genéricas (`rt.plus`, `rt.forValues`): um laço escalar de 10⁶ iterações leva ~100 ms no modo rápido e ~240 ms no de depuração (Node). O caminho rápido nativo com análise de tipos é a fase 5.
+Na fase 4 a velocidade era a das operações genéricas (`rt.plus`, `rt.forValues`): um laço escalar de 10⁶ iterações levava ~100 ms no modo rápido e ~240 ms no de depuração (Node). A fase 5 (seção "Desempenho (fase 5)", abaixo) acrescenta a análise de tipos, o caminho rápido de escalares e os laços nativos.
 
 ## Execução no modo rápido (Fast Run)
 
@@ -72,6 +72,26 @@ A velocidade ainda é a das operações genéricas (`rt.plus`, `rt.forValues`): 
 Página → Worker: `run {mode: 'fast', source, format, lang}`. O Worker traduz com `mode: 'fast'` (sem `knownVariables`), carrega o módulo por Blob `import()`, instala os mesmos canais do runtime que a depuração (`setOutputSink`, `setWarningSink`, `resetWarningState`, `setSession`) e chama `main(rt, env, io)` de forma SÍNCRONA (`Conductor.runFast`): sem `yield`, `line`, pausa nem passo. A saída (`out`) e as variáveis publicadas (`ws`) saem em lotes por tempo (~50 ms, avaliados a cada `io.write`/`io.publish`, e acima de 200 itens), porque `postMessage` de um Worker ocupado é entregue mesmo durante o laço. Um laço que não escreve nada só entrega o que ficou pendente no fim ou na próxima escrita. Ao terminar: `out`, `ws` (só o que foi publicado explicitamente por `io.publish`/`disp`; as demais variáveis ficam em `env` mas não vão ao painel), `error` (mesma forma e mesmo código/linha da depuração) e `done {stats: {ms, statements: 0, ok}}`. Não há `snapshot`: o workspace do modo rápido não volta à sessão de depuração. `format` mudado por um Fast Run é repassado ao Worker de depuração (só o formato numérico). Falha ao carregar o Worker rápido vira `error workerFailed` + `done`.
 
 Na página experimental, Fast Run chama `run(source, {mode: 'fast'})`; enquanto roda, Run e Fast Run ficam desabilitados e Stop habilitado, e a barra de status mostra o modo ("rápido" / "fast" / "rápido"). O painel de workspace é esvaziado no início e mostra o que o Fast Run publicar; o Run seguinte volta ao workspace da depuração (`session.restoreWorkspace()`). Se `translate` devolver `unsupportedMode`, o erro aparece como qualquer erro de tradução.
+
+## Desempenho (fase 5)
+
+Ferramenta: `node scripts/bench-script-studio.mjs [filtro]` (`BENCH_REPS=5` para mais repetições). É uma ferramenta de desenvolvimento e não faz parte de `npm test`. O modo de depuração é medido com o gerador consumido direto, sem condutor nem Worker, ou seja, o custo mínimo dele; na página (condutor, lotes de saída, pausa) o modo de depuração é mais lento, e o ganho real do Fast Run é maior que o da tabela. A saída de cada caso é comparada entre os dois modos; o script termina com código 1 se divergir.
+
+**Ambiente da medição:** Node v22.23.5 (V8), Linux, Intel Xeon 2,10 GHz (2 vCPUs, máquina virtual de nuvem), sem outra carga relevante. Mediana de 5 repetições, depois de uma execução de aquecimento. Os números variam entre máquinas e execuções (a coluna de ganho é o que se compara); repita o script na sua máquina.
+
+| Caso | Depuração (ms) | Rápido (ms) | Ganho |
+| --- | ---: | ---: | ---: |
+| laço escalar 1e7 (`s = s + 1/k^2`) | 878 | 23 | 38,8× (meta 20×: atingida) |
+| laço escalar com `if` (1e7) | 1399 | 140 | 10,0× |
+| `while` escalar (1e7) | 1195 | 6 | 190,2× |
+| laços aninhados com `A(i,j)` (500×500) | 44 | 8 | 5,5× |
+| leitura `A(i)` em laço (1e6) | 439 | 302 | 1,5× |
+| função do usuário em laço (1e6) | 218 | 41 | 5,4× |
+| `sin`/`exp` escalares (1e6) | 518 | 89 | 5,8× |
+| vetorizado `sin` (1e6 elementos × 20) | 495 | 541 | 0,9× |
+| complexo escalar em laço (2e5) | 178 | 157 | 1,1× |
+
+Leitura dos números: a meta da fase 5 (seção 6 de SCRIPT-STUDIO.md: laço escalar de 10⁷ iterações pelo menos 20× mais rápido) é atingida (36–41× em execuções repetidas). Os casos que dependem de matrizes, de complexos ou de rotinas vetorizadas ganham pouco ou nada, porque o tempo está dentro do runtime, que é o mesmo nos dois modos (vetorizado `sin`: 0,9×, ou seja, dentro do ruído); os de escalar com chamadas ao registro (`mod`, `sin`) ainda pagam `callNum1`/`callNum2`.
 
 ## Testes
 
