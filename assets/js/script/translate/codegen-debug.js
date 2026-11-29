@@ -42,7 +42,7 @@ export const EMITTED_RT = Object.freeze(new Set([
   'COLON', 'argCheck', 'atLine', 'callAuto', 'callFunction', 'callStmt', 'callValue', 'checkAssign', 'checkCall',
   'checkSwitch', 'colon', 'complexScalar', 'declCheck', 'declare', 'displayLocal', 'empty', 'endValue', 'forValues',
   'getField', 'horzcat', 'indexOrCall', 'len', 'makeAnon', 'one', 'outputs', 'redeclare', 'registryHandle',
-  'shortCircuit', 'subsasgn', 'switchMatch', 'takeOutputs', 'truthy', 'undefinedName', 'userHandle', 'vertcat',
+  'share', 'shortCircuit', 'subsasgn', 'subsasgnOwned', 'switchMatch', 'takeOutputs', 'truthy', 'undefinedName', 'userHandle', 'vertcat',
 ]));
 
 export class Frame {
@@ -98,7 +98,12 @@ export class Gen {
     return this.frame.kind === 'script' ? `env[${str(name)}]` : `v_${mangle(name)}`;
   }
 
-  varRead(name) { return `(${this.varRef(name)} ?? rt.undefinedName(${str(name)}))`; }
+  // Escrita sem cópia (seção 6.3): toda leitura de variável que pode criar outra referência ao valor passa por
+  // rt.share, que tira a posse exclusiva (`owner`) da matriz; a base de uma indexação A(i,...) não passa, porque
+  // subsref sempre copia. rt.subsasgnOwned só escreve no próprio array quando a posse continua com a variável.
+  varRead(name) { return `rt.share(${this.varReadBase(name)})`; }
+
+  varReadBase(name) { return `(${this.varRef(name)} ?? rt.undefinedName(${str(name)}))`; }
 
   declRef(name) {
     if (this.frame.kind === 'script') return `io.decls[${str(name)}]`;
@@ -215,7 +220,10 @@ export class Gen {
     const kind = this.info.call.get(n);
     if (kind === 'undefined') return `rt.undefinedName(${str(n.callee.name)})`;
     if (kind === 'index') {
-      const base = n.callee.type === 'Ident' ? this.varRead(n.callee.name) : this.expr(n.callee);
+      // Base sem rt.share só com índices (A() sem índice devolve o próprio A).
+      const base = n.callee.type === 'Ident'
+        ? (n.args.length ? this.varReadBase(n.callee.name) : this.varRead(n.callee.name))
+        : this.expr(n.callee);
       if (this.info.endOwners.has(n)) {
         const t = this.temp();
         this.ownerTemp.set(n, t);
@@ -293,7 +301,10 @@ export class Gen {
       base = tmp;
     }
     const args = t.args.map((a) => this.arg(a)).join(', ');
-    this.emit(`${this.varRef(name)} = ${this.checked(name, `rt.subsasgn(${base}, [${args}], ${valueJs})`, this.info.checked.has(t))};`);
+    const chk = this.info.checked.has(t) && this.declRef(name);
+    // Com declaração a verificar, sempre copia: um erro de declCheck não pode deixar a variável alterada.
+    const set = chk ? `rt.subsasgn(${base}, [${args}], ${valueJs})` : `rt.subsasgnOwned(${base}, [${args}], ${valueJs}, ${str(name)})`;
+    this.emit(`${this.varRef(name)} = ${this.checked(name, set, this.info.checked.has(t))};`);
   }
 
   assign(s) {

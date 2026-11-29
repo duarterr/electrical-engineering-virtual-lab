@@ -19,7 +19,7 @@ import { formatMessage as syntaxMessage } from '../errors.js';
 import {
   truthy, isMatrix, classOf, describe, sizeOf, makeMatrix, canon, toMatrix, complexScalar,
 } from '../runtime/value.js';
-import { subsref, } from '../runtime/indexing.js';
+import { subsref, subsasgn as rtSubsasgn } from '../runtime/indexing.js';
 import { checkAssign } from '../runtime/decl.js';
 import { callFunction, lookup } from '../runtime/registry.js';
 import { writeOutput } from '../runtime/io.js';
@@ -463,4 +463,37 @@ export function argCheck(func, name, value, dims, cls, validators) {
     }
   }
   return value;
+}
+
+
+// ---- escrita sem cópia (docs/SCRIPT-STUDIO.md seção 6.3) ------------------------------------------------
+// Uma matriz com `owner === nome` pertence só à variável `nome`: foi criada por uma atribuição indexada a ela e
+// nenhuma leitura criou outra referência desde então (toda leitura passa por share, que zera a posse). Nesse
+// caso A(i) = v e A(i,j) = v com índices válidos e valor real escalar escrevem no próprio array, sem copiar:
+// preencher uma matriz elemento a elemento passa de O(n²) para O(n). Mesmo resultado que subsasgn (que copia).
+
+/** Leitura de variável que pode criar outra referência: a matriz deixa de ter posse exclusiva. */
+export function share(v) {
+  if (v !== null && typeof v === 'object' && v.type === 'matrix') v.owner = null;
+  return v;
+}
+
+/** A(subs...) = V para a variável `token`: no próprio array quando possível, senão subsasgn (cópia nova, possuída). */
+export function subsasgnOwned(A, subs, V, token) {
+  if (typeof V === 'number' && A !== undefined && A !== null && typeof A === 'object' && A.owner === token
+    && A.type === 'matrix' && A.im === null && !A.logical) {
+    if (subs.length === 1) {
+      const i = subs[0];
+      if (typeof i === 'number' && Number.isInteger(i) && i >= 1 && i <= A.rows * A.cols) { A.re[i - 1] = V; return A; }
+    } else if (subs.length === 2) {
+      const i = subs[0], j = subs[1];
+      if (typeof i === 'number' && typeof j === 'number' && Number.isInteger(i) && Number.isInteger(j)
+        && i >= 1 && j >= 1 && i <= A.rows && j <= A.cols) { A.re[(j - 1) * A.rows + (i - 1)] = V; return A; }
+    }
+  }
+  const r = rtSubsasgn(A, subs, V);
+  // Só reivindica a posse de um resultado novo, sem buffer compartilhado com A ou V.
+  if (r !== null && typeof r === 'object' && r.type === 'matrix' && r !== A && r !== V
+    && !(A && typeof A === 'object' && A.re === r.re) && !(V && typeof V === 'object' && V.re === r.re)) r.owner = token;
+  return r;
 }
