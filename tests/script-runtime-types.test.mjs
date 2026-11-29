@@ -591,6 +591,12 @@ const FUNCTION_SPECS = {
   evalfr: { variants: [{ args: [SYS, NUMV] }] },
   freqresp: { variants: [{ args: [SYS, NUMV] }] },
   bode: { variants: [{ args: [SYS], nargouts: [1, 2, 3], shapeFree: true }, { args: [SYS, NUMV], nargouts: [1, 2, 3], shapeFree: true }] },
+  // nyquist / nichols: columns of the frequency vector length (default grid from the poles/zeros, or the value of w).
+  nyquist: { variants: [{ args: [SYS], nargouts: [1, 2, 3], shapeFree: true }, { args: [SYS, NUMV], nargouts: [1, 2, 3], shapeFree: true }] },
+  nichols: { variants: [{ args: [SYS], nargouts: [1, 2, 3], shapeFree: true }, { args: [SYS, NUMV], nargouts: [1, 2, 3], shapeFree: true }] },
+  pzmap: { variants: [{ args: [SYS], nargouts: [1, 2], shapeFree: true }] }, // the number of poles/zeros is the order of the system
+  // rlocus: r is (number of branches) x (number of gains); both follow the system order and the length of k.
+  rlocus: { variants: [{ args: [SYS], nargouts: [1, 2], shapeFree: true }, { args: [SYS, NUMV], nargouts: [1, 2], shapeFree: true }] },
   margin: { variants: [{ args: [SYS], nargouts: [4] }] }, // slow (~7 ms per call); output 4 covers outputs 1-3
   // Time responses: the number of samples depends on the system dynamics and on Tf.
   step: { variants: [{ args: [SYS], nargouts: [1, 2, 3], shapeFree: true }, { args: [SYS, arg(['rs'], 'positive')], nargouts: [1, 2, 3], shapeFree: true }] },

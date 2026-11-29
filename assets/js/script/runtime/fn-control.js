@@ -3,7 +3,7 @@
 // A representação, as conversões e a aritmética de sistemas estão em sys.js (divergências 1 a 9 lá).
 //
 // Funções: tf, zpk, ss, tfdata, zpkdata, ssdata, series, parallel, feedback, minreal, pole, zero, dcgain,
-// damp, evalfr, freqresp, bode, margin, step, impulse, lsim, initial, stepinfo, c2d, d2c, isstable, order,
+// damp, evalfr, freqresp, bode, nyquist, nichols, pzmap, rlocus, margin, step, impulse, lsim, initial, stepinfo, c2d, d2c, isstable, order,
 // isct, isdt, ctrb, obsv, place, acker, lyap, dlyap, care, dare, lqr, dlqr, lqe, dlqe.
 //
 // Convenções gerais: vetores de saída são colunas (como o MATLAB), polinômios (num, den) são linhas;
@@ -33,6 +33,19 @@
 //      Gm ou Pm = Inf e a frequência = NaN. Só a forma margin(sys), sem plotar.
 //  16. damp ordena por frequência natural crescente, como o MATLAB; em tempo discreto wn e zeta vêm
 //      dos polos equivalentes s = log(z)/Ts e p devolve os polos em z.
+//  21. nyquist, nichols, pzmap e rlocus só calculam dados (SISO; sem gráfico): sem argumentos de saída, como instrução, dão
+//      `graphicsNotAvailable` (plotsWithoutOutput, ver registry.js) até a fase 7. O MATLAB devolve re, im, mag e phase como
+//      arrays 1×1×N para SISO; como o runtime só tem 2-D, aqui saem colunas N×1 (como bode e freqresp, divergência 14), e a
+//      frequência padrão é a de bode. [re, im, w] = nyquist(sys[, w]) dá a resposta em ω > 0 (o ramo em -ω é (re, -im));
+//      [mag, phase, w] = nichols(sys[, w]) dá exatamente os dados de bode (módulo absoluto, fase em graus desembrulhada);
+//      [p, z] = pzmap(sys) dá os polos e os zeros (colunas complexas, como pole e zero; pzmap(sys) com uma saída dá só p).
+//  22. [r, k] = rlocus(sys[, k]): raízes de den + K·num (1 + K·G = 0, realimentação negativa unitária) para cada ganho. r é
+//      complexa com uma linha por ramo e uma coluna por ganho (r(:, j) = polos de malha fechada com k(j), como o MATLAB) e
+//      k é linha. As raízes são associadas por proximidade entre ganhos consecutivos (continuidade dos ramos; a ordem dos
+//      ramos pode diferir da do MATLAB). Sem k, a grade é a do Script Studio (NÃO a adaptativa do MATLAB): k = 0 e 100 ganhos
+//      em escala logarítmica de kref·10^-3 a kref·10^3, com kref = ρ^(n-m)·|d0/n0| (ρ = maior módulo de polo ou zero, n e
+//      m os graus de den e num, d0 e n0 os coeficientes líderes); k explícito é qualquer vetor real finito. Sistema impróprio
+//      é `badArgument`, e ganho que muda o grau de den + K·num (K = -d0/n0 em sistema bipróprio) também.
 //  17. c2d aceita 'zoh' (padrão) e 'tustin'; d2c aceita 'zoh' e 'tustin'. Sem 'foh', 'matched',
 //      'impulse', prewarp nem atrasos. A forma do resultado é a da entrada. d2c exige polos sem
 //      autovalor real ≤ 0 no zoh.
@@ -56,7 +69,7 @@ import {
 import * as S from './sys.js';
 import { eigvals } from '../../core/eigen.js';
 import { roots as pRoots, polyval } from '../../core/polynomial.js';
-import { zero as cZero, damp as cDamp, freqresp as cFreqresp, bode as cBode, margin as cMargin, evalfr as cEvalfr, tf2zpk } from '../../core/analysis.js';
+import { zero as cZero, damp as cDamp, freqresp as cFreqresp, bode as cBode, margin as cMargin, evalfr as cEvalfr, nyquist as cNyquist, rlocus as cRlocus, tf2zpk } from '../../core/analysis.js';
 import { c2d as cC2d, d2c as cD2c, ss2tf } from '../../core/control.js';
 import { step as cStep, impulse as cImpulse, lsim as cLsim, initial as cInitial, stepinfo as cStepinfo } from '../../core/timeresp.js';
 import { ctrb as cCtrb, obsv as cObsv, place as cPlace, acker as cAcker, lyap as cLyap, dlyap as cDlyap } from '../../core/design.js';
@@ -406,6 +419,38 @@ function freqVec(s, v, name) {
   return w;
 }
 
+/** Grade de ganhos padrão do rlocus (ver divergência 22): 0 e 100 pontos logarítmicos em torno de kref. */
+function defaultGains(t) {
+  const trim = (c) => { let i = 0; while (i < c.length - 1 && c[i] === 0) i++; return c.slice(i); };
+  const n = trim(t.num);
+  const d = trim(t.den);
+  if (n.every((x) => x === 0)) return [0, 1];
+  const rho = Math.max(0, ...[...pRoots(n), ...pRoots(d)].map(mag).filter(Number.isFinite));
+  const r = rho > 0 ? rho : 1;
+  const kref = (r ** Math.max(0, d.length - n.length)) * Math.abs(d[0] / n[0]);
+  const lo = Math.log10(kref) - 3;
+  return [0, ...logspace(lo, lo + 6, 100)];
+}
+
+function rlocusFn(args) {
+  const s = needSys(args[0], 'rlocus');
+  S.needSISO(s, 'rlocus');
+  const t = S.tfCore(s, 'rlocus');
+  const ks = args.length > 1 ? realVec(args[1], 'rlocus', 'k') : defaultGains(t);
+  if (ks.length === 0) bad('rlocus', 'k não pode ser vazio.');
+  if (ks.some((x) => !Number.isFinite(x))) bad('rlocus', 'k não pode conter NaN nem Inf.');
+  const r = S.guard('rlocus', () => cRlocus(t, ks));
+  const nr = r.roots[0].length;
+  const bad1 = r.roots.findIndex((c) => c.length !== nr);
+  if (bad1 >= 0) bad('rlocus', `o grau de den + K·num muda com K = ${ks[bad1]} (coeficiente líder nulo); evite esse ganho.`);
+  const nk = ks.length;
+  if (nr * nk > limits.maxElements) fail('matrixTooLarge', { n: nr * nk, mb: Math.round((nr * nk * 8) / 1e6), limit: limits.maxElements });
+  const re = new Float64Array(nr * nk);
+  const im = new Float64Array(nr * nk);
+  r.roots.forEach((roots, j) => roots.forEach((z, i) => { re[j * nr + i] = z[0]; im[j * nr + i] = z[1]; }));
+  return [canon(makeMatrix(nr, nk, re, im)), canon(makeMatrix(1, nk, Float64Array.from(ks)))];
+}
+
 ENTRIES.push(
   entry({
     name: 'evalfr', fn: (a) => {
@@ -442,6 +487,47 @@ ENTRIES.push(
     },
     minIn: 1, maxIn: 2, maxOut: 3, onComplex: 'n/a',
     doc: '[mag, fase, w] = bode(sys[, w]): módulo absoluto, fase em graus (desembrulhada) e frequências rad/s. Sem gráfico.', example: '[mag, fase, w] = bode(G)',
+  }),
+  entry({
+    name: 'nyquist', fn: (a) => {
+      const s = needSys(a[0], 'nyquist');
+      S.needSISO(s, 'nyquist');
+      const w = freqVec(s, a[1], 'nyquist');
+      const r = S.guard('nyquist', () => cNyquist(S.tfCore(s, 'nyquist'), w));
+      return [col(r.re), col(r.im), col(r.w)];
+    },
+    minIn: 1, maxIn: 2, maxOut: 3, onComplex: 'n/a', plotsWithoutOutput: '[re, im, w] = nyquist(G)',
+    doc: '[re, im, w] = nyquist(sys[, w]): parte real e imaginária de G(jω) (ou G(e^{jωTs})) em ω > 0, em colunas, e as frequências rad/s. Sem gráfico (sem saídas dá erro até a fase 7).',
+    example: '[re, im, w] = nyquist(G)',
+  }),
+  entry({
+    name: 'nichols', fn: (a) => {
+      const s = needSys(a[0], 'nichols');
+      S.needSISO(s, 'nichols');
+      const w = freqVec(s, a[1], 'nichols');
+      const r = S.guard('nichols', () => cBode(S.tfCore(s, 'nichols'), w, { deg: true }));
+      return [col(r.mag), col(r.phase), col(w)];
+    },
+    minIn: 1, maxIn: 2, maxOut: 3, onComplex: 'n/a', plotsWithoutOutput: '[mag, phase, w] = nichols(G)',
+    doc: '[mag, fase, w] = nichols(sys[, w]): módulo absoluto, fase em graus (desembrulhada) e frequências rad/s, como bode. Sem gráfico (sem saídas dá erro até a fase 7).',
+    example: '[mag, fase, w] = nichols(G)',
+  }),
+  entry({
+    name: 'pzmap', fn: (a) => {
+      const s = needSys(a[0], 'pzmap');
+      S.needSISO(s, 'pzmap');
+      return [S.pairsToValue(polePairs(s)), S.pairsToValue(zeroPairs(s))];
+    },
+    minIn: 1, maxIn: 1, maxOut: 2, retClass: 'alwaysComplex', onComplex: 'n/a',
+    outputs: [null, { retClass: 'alwaysComplex', onComplex: 'n/a' }], plotsWithoutOutput: '[p, z] = pzmap(G)',
+    doc: '[p, z] = pzmap(sys): polos e zeros de um sistema SISO (colunas complexas, como pole e zero). Sem gráfico (sem saídas dá erro até a fase 7).',
+    example: '[p, z] = pzmap(G)',
+  }),
+  entry({
+    name: 'rlocus', fn: rlocusFn, minIn: 1, maxIn: 2, maxOut: 2, retClass: 'alwaysComplex', onComplex: 'n/a',
+    outputs: [null, { retClass: 'alwaysReal', onComplex: 'n/a' }], plotsWithoutOutput: '[r, k] = rlocus(G)',
+    doc: '[r, k] = rlocus(sys[, k]): lugar das raízes de 1 + K·G = 0; r(:, j) são os polos de malha fechada com o ganho k(j) (r complexa, um ramo por linha) e k é linha. Sem gráfico (sem saídas dá erro até a fase 7).',
+    example: '[r, k] = rlocus(G, 0:0.5:10)',
   }),
   entry({
     name: 'margin', fn: (a) => {
@@ -813,7 +899,7 @@ ENTRIES.push(
     tfdata: [G], zpkdata: [G], ssdata: [Gss],
     series: [G, G], parallel: [G, G], feedback: [G, 1], minreal: [G],
     pole: [G], zero: [G], dcgain: [G], damp: [G], isstable: [G], order: [G], isct: [G], isdt: [Gd],
-    evalfr: [G, 1], freqresp: [G, R([[1, 10]])], bode: [G], margin: [G],
+    evalfr: [G, 1], freqresp: [G, R([[1, 10]])], bode: [G], nyquist: [G], nichols: [G], pzmap: [G], rlocus: [G], margin: [G],
     step: [G], impulse: [G], lsim: [G, R([[1, 1, 1, 1]]), R([[0, 0.1, 0.2, 0.3]])], initial: [Gss, R([[1, 0]])],
     stepinfo: [Gss], c2d: [G, 0.1], d2c: [Gd],
     ctrb: [A, B], obsv: [A, C], place: [A, B, R([[-2, -3]])], acker: [A, B, R([[-2, -3]])],

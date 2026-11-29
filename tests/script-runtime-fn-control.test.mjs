@@ -394,3 +394,207 @@ test('exemplo de aula: malha com PI e sensor, depois degrau', () => {
   assert.ok(y.rows > 100);
   near(y.re[y.rows - 1], call('dcgain', T), 5e-2);
 });
+
+// ---- nyquist, nichols, pzmap, rlocus (só dados; sem gráfico) ---------------------------------------
+
+
+const colOf = (v) => (typeof v === 'number' ? [v] : Array.from(v.re));
+const imOf = (v) => (typeof v === 'number' ? [0] : v.im ? Array.from(v.im) : new Array(v.rows * v.cols).fill(0));
+
+test('nyquist/nichols/pzmap/rlocus: metadados (saídas, graphics como instrução, tipos)', () => {
+  const want = { nyquist: 3, nichols: 3, pzmap: 2, rlocus: 2 };
+  for (const [n, k] of Object.entries(want)) {
+    const e = lookup(n);
+    assert.equal(e.maxOut, k, n);
+    assert.equal(e.pure, true, n);
+    assert.match(e.plotsWithoutOutput, /^\[.*\] = /, n);
+    assert.ok(e.doc.length > 30 && e.example.length > 5, n);
+  }
+  assert.equal(lookup('pzmap').retClass, 'alwaysComplex');
+  assert.equal(lookup('pzmap').outputs[1].retClass, 'alwaysComplex');
+  assert.equal(lookup('rlocus').retClass, 'alwaysComplex');
+  assert.equal(lookup('rlocus').outputs[1].retClass, 'alwaysReal');
+  assert.equal(lookup('nyquist').retClass, 'alwaysReal');
+  assert.equal(lookup('bode').plotsWithoutOutput, undefined); // funções anteriores não mudam
+});
+
+test('nyquist: 1/(s+1) em forma fechada, coerente com evalfr/freqresp; colunas N×1 e w igual ao de bode', () => {
+  const G = tfOf([1], [1, 1]);
+  const w = [0.1, 0.5, 1, 3, 10, 100];
+  const [re, im, wo] = callN('nyquist', 3, G, rowVector(w));
+  assert.deepEqual([re.rows, re.cols, im.rows, im.cols, wo.rows, wo.cols], [6, 1, 6, 1, 6, 1]);
+  nearArr(vec(re), w.map((x) => 1 / (1 + x * x)), 1e-12);
+  nearArr(vec(im), w.map((x) => -x / (1 + x * x)), 1e-12);
+  nearArr(vec(wo), w, 1e-15);
+  w.forEach((x, k) => {
+    const h = call('evalfr', G, complexScalar(0, x));
+    near(re.re[k], h.re[0], 1e-12);
+    near(im.re[k], h.im[0], 1e-12);
+  });
+  const fr = call('freqresp', G, rowVector(w));
+  nearArr(vec(re), [...fr.re], 1e-12);
+  nearArr(vec(im), [...fr.im], 1e-12);
+  // w padrão = o de bode
+  const [r2, , w2] = callN('nyquist', 3, G);
+  const [, , wb] = callN('bode', 3, G);
+  nearArr(vec(w2), vec(wb), 1e-12);
+  assert.equal(r2.rows, wb.rows);
+  // uma saída: só re
+  assert.equal(callFunction('nyquist', [G, 2], 1).length, 1);
+  // |G|² = re² + im² e módulo coincide com bode
+  const [mag] = callN('bode', 3, G, rowVector(w));
+  w.forEach((_, k) => near(Math.hypot(re.re[k], im.re[k]), mag.re[k], 1e-12));
+});
+
+test('nyquist: sistema discreto (z = e^{jwTs}), zpk e ss; MIMO e argumentos inválidos', () => {
+  const Gd = tfOf([0.1], [1, -0.9], 0.1);
+  const [re, im] = callN('nyquist', 3, Gd, rowVector([2, 5]));
+  [2, 5].forEach((x, k) => {
+    const z = [Math.cos(0.1 * x), Math.sin(0.1 * x)];
+    const den = [z[0] - 0.9, z[1]];
+    const m2 = den[0] ** 2 + den[1] ** 2;
+    near(re.re[k], (0.1 * den[0]) / m2, 1e-12);
+    near(im.re[k], (-0.1 * den[1]) / m2, 1e-12);
+  });
+  // zpk e ss usam o mesmo caminho: comparam com evalfr
+  const Gz = call('zpk', rowVector([-1]), rowVector([-2, -3]), 2);
+  const Gs = call('ss', fromRows([[0, 1], [-6, -5]]), fromRows([[0], [1]]), fromRows([[2, 2]]), 0); // 2(s+1)/((s+2)(s+3))
+  for (const G of [Gz, Gs]) {
+    const [rz, iz] = callN('nyquist', 3, G, rowVector([1, 4]));
+    [1, 4].forEach((x, k) => {
+      const h = call('evalfr', G, complexScalar(0, x));
+      near(rz.re[k], h.re[0], 1e-12);
+      near(iz.re[k], h.im[0], 1e-12);
+    });
+  }
+  raises(() => call('nyquist', 3), 'sysExpected');
+  raises(() => call('nyquist', tfOf([1], [1, 1]), call('zeros', 0, 0)), 'badArgument'); // w vazio
+  raises(() => call('nyquist', call('ss', fromRows([[-1, 0], [0, -1]]), fromRows([[1, 0], [0, 1]]), fromRows([[1, 0], [0, 1]]), fromRows([[0, 0], [0, 0]]))), 'sysSISORequired');
+  raises(() => callFunction('nyquist', [tfOf([1], [1, 1])], 4), 'tooManyOutputs');
+});
+
+test('nichols: igual aos dados de bode; 1/(s+1) em forma fechada; fase desembrulhada em graus', () => {
+  const G = tfOf([1], [1, 1]);
+  const w = [0.1, 1, 10, 100];
+  const [mag, ph, wo] = callN('nichols', 3, G, rowVector(w));
+  assert.deepEqual([mag.cols, ph.cols, wo.cols], [1, 1, 1]);
+  nearArr(vec(mag), w.map((x) => 1 / Math.sqrt(1 + x * x)), 1e-12);
+  nearArr(vec(ph), w.map((x) => (-Math.atan(x) * 180) / Math.PI), 1e-10);
+  nearArr(vec(wo), w, 1e-15);
+  const [bm, bp, bw] = callN('bode', 3, G, rowVector(w));
+  assert.deepEqual([vec(mag), vec(ph), vec(wo)], [vec(bm), vec(bp), vec(bw)]);
+  // magnitude é linear (não dB); 1/(s+1)^3 passa de -180 graus sem salto (desembrulhada) e tende a -270
+  const [, p3] = callN('nichols', 3, rt.mpower(G, 3), rowVector([0.1, 1, 10, 100, 1000]));
+  assert.ok(p3.re[3] < -180 && p3.re[4] < p3.re[3] && p3.re[4] > -270.01);
+  const [m0, p0, w0] = callN('nichols', 3, G); // w padrão = o de bode
+  const [, , wb] = callN('bode', 3, G);
+  nearArr(vec(w0), vec(wb), 1e-12);
+  assert.equal(m0.rows, p0.rows);
+  raises(() => call('nichols', 2), 'sysExpected');
+  raises(() => call('nichols', G, rowVector([1, NaN])), 'badArgument');
+});
+
+test('pzmap: polos e zeros iguais a pole e zero; (s+2)/((s+1)(s+3)); estático; zpk e ss', () => {
+  const G = call('zpk', rowVector([-2]), rowVector([-1, -3]), 1);
+  const [p, z] = callN('pzmap', 2, G);
+  assert.deepEqual([p.rows, p.cols, z.rows, z.cols], [2, 1, 1, 1]);
+  assert.ok(isComplex(p) && isComplex(z));
+  assert.deepEqual(pairsOf(p), pairsOf(call('pole', G)));
+  assert.deepEqual(pairsOf(z), pairsOf(call('zero', G)));
+  nearArr(pairsOf(p).map((x) => x[0]), [-3, -1]);
+  near(z.re[0], -2);
+  // tf e ss: mesmos polos
+  const T = tfOf([1, 2], [1, 4, 3]);
+  const [pt, zt] = callN('pzmap', 2, T);
+  nearArr(pairsOf(pt).map((x) => x[0]), [-3, -1], 1e-9);
+  near(typeof zt === 'number' ? zt : zt.re[0], -2, 1e-9);
+  const Gs = call('ss', fromRows([[0, 1], [-3, -4]]), fromRows([[0], [1]]), fromRows([[2, 1]]), 0);
+  nearArr(pairsOf(callN('pzmap', 2, Gs)[0]).map((x) => x[0]), [-3, -1], 1e-9);
+  // polos complexos conjugados
+  const [pc] = callN('pzmap', 2, tfOf([1], [1, 2, 5]));
+  nearArr(pairsOf(pc).map((x) => x[1]).sort(), [-2, 2]);
+  // uma saída = só os polos; sistema estático = coluna vazia
+  assert.equal(callFunction('pzmap', [G], 1).length, 1);
+  const [pe, ze] = callN('pzmap', 2, call('tf', 3));
+  assert.deepEqual([pe.rows, pe.cols, ze.rows, ze.cols], [0, 1, 0, 1]);
+  raises(() => call('pzmap', 3), 'sysExpected');
+  raises(() => call('pzmap', call('ss', fromRows([[-1, 0], [0, -1]]), fromRows([[1, 0], [0, 1]]), fromRows([[1, 0], [0, 1]]), fromRows([[0, 0], [0, 0]]))), 'sysSISORequired');
+  raises(() => callFunction('pzmap', [G], 3), 'tooManyOutputs');
+});
+
+test('rlocus: 1/(s(s+2)) em forma fechada (raízes de s² + 2s + k), orientação e k explícito', () => {
+  const G = tfOf([1], [1, 2, 0]);
+  const ks = [0, 0.5, 1, 2, 5, 10];
+  const [r, k] = callN('rlocus', 2, G, rowVector(ks));
+  assert.deepEqual([r.rows, r.cols, k.rows, k.cols], [2, 6, 1, 6]);
+  assert.ok(isComplex(r));
+  assert.deepEqual(vec(k), ks);
+  ks.forEach((kk, j) => {
+    const col = [0, 1].map((i) => [r.re[j * 2 + i], r.im[j * 2 + i]]);
+    const exp = kk <= 1 ? [[-1 + Math.sqrt(1 - kk), 0], [-1 - Math.sqrt(1 - kk), 0]] : [[-1, Math.sqrt(kk - 1)], [-1, -Math.sqrt(kk - 1)]];
+    const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const ok = (dist(col[0], exp[0]) < 1e-6 && dist(col[1], exp[1]) < 1e-6) || (dist(col[0], exp[1]) < 1e-6 && dist(col[1], exp[0]) < 1e-6);
+    assert.ok(ok, `k=${kk}: ${JSON.stringify(col)}`);
+  });
+  // k = 0 devolve os polos de malha aberta
+  nearArr(pairsOf(callFunction('rlocus', [G, rowVector([0])], 1)[0]).map((x) => x[0]), [-2, 0]);
+  // coluna de ganhos também é aceita; k sai sempre como linha
+  assert.deepEqual([callN('rlocus', 2, G, fromRows([[0], [1]]))[1].rows], [1]);
+});
+
+test('rlocus: resíduo de den + k·num nas raízes, ramos contínuos e grade padrão (k = 0 + 100 ganhos)', () => {
+  const G = tfOf([1, 3], [1, 3, 2, 0]); // (s+3)/(s(s+1)(s+2))
+  const [r, k] = callN('rlocus', 2, G);
+  assert.equal(k.cols, 101);
+  assert.equal(k.re[0], 0);
+  assert.ok(k.re.every((x, i, a) => i === 0 || x > a[i - 1]), 'ganhos crescentes');
+  assert.equal(r.rows, 3);
+  assert.equal(r.cols, 101);
+  const den = [1, 3, 2, 0];
+  const num = [0, 0, 1, 3];
+  for (let j = 0; j < k.cols; j += 7) {
+    for (let i = 0; i < 3; i++) {
+      // p(s) = den(s) + k·num(s) avaliado em s = r(i, j) (Horner complexo)
+      let [pr, pi] = [0, 0];
+      const [sr, si] = [r.re[j * 3 + i], r.im[j * 3 + i]];
+      den.forEach((d, q) => { const c = d + k.re[j] * num[q]; [pr, pi] = [pr * sr - pi * si + c, pr * si + pi * sr]; });
+      assert.ok(Math.hypot(pr, pi) < 1e-8 * (1 + Math.hypot(sr, si) ** 3), `j=${j} i=${i}: ${pr},${pi}`);
+    }
+  }
+  // k = 0: polos de malha aberta {0, -1, -2}
+  nearArr(pairsOf({ re: r.re.slice(0, 3), im: r.im.slice(0, 3) }).map((x) => x[0]), [-2, -1, 0]);
+  // continuidade: cada ramo move-se pouco (em relação ao seu módulo) entre ganhos consecutivos (sem trocas de ramo)
+  for (let j = 1; j < k.cols; j++) {
+    for (let i = 0; i < 3; i++) {
+      const d = Math.hypot(r.re[j * 3 + i] - r.re[(j - 1) * 3 + i], r.im[j * 3 + i] - r.im[(j - 1) * 3 + i]);
+      assert.ok(d < 0.3 * (1 + Math.hypot(r.re[j * 3 + i], r.im[j * 3 + i])), `ramo ${i} salta ${d} entre os ganhos ${j - 1} e ${j}`);
+    }
+  }
+  // para k grande o ramo que vai ao zero (-3) termina perto dele: algum ramo está próximo de -3 no último ganho
+  const last = [0, 1, 2].map((i) => Math.hypot(r.re[100 * 3 + i] + 3, r.im[100 * 3 + i]));
+  assert.ok(Math.min(...last) < 0.1, `ramos finais ${last}`);
+});
+
+test('rlocus: sistema discreto, estático, negativo e erros', () => {
+  const Gd = tfOf([0.1], [1, -0.9], 0.1); // z = 0.9 - 0.1 k
+  const [r, k] = callN('rlocus', 2, Gd, rowVector([0, 1, 5, 20]));
+  nearArr(vec(r), [0.9, 0.8, 0.4, -1.1], 1e-12);
+  assert.deepEqual(imOf(r), [0, 0, 0, 0]);
+  const [re] = callN('rlocus', 2, call('tf', 2));
+  assert.equal(re.rows, 0); // nenhum ramo (sem polos): 0 × número de ganhos
+  assert.ok(re.cols > 1);
+  const [rn] = callN('rlocus', 2, tfOf([1], [1, 2, 0]), rowVector([-1, 0, 1]));
+  near(Math.max(rn.re[0], rn.re[1]), -1 + Math.sqrt(2), 1e-9); // s² + 2s - 1 = 0
+  const Gbi = tfOf([1, 1], [1, 2]);
+  raises(() => callN('rlocus', 2, Gbi, rowVector([0, -1, 1])), 'badArgument'); // K = -1 anula o termo líder
+  raises(() => call('rlocus', tfOf([1, 0, 0], [1, 1])), 'badArgument'); // impróprio
+  raises(() => call('rlocus', tfOf([1], [1, 1]), call('zeros', 0, 0)), 'badArgument');
+  raises(() => call('rlocus', tfOf([1], [1, 1]), rowVector([1, Infinity])), 'badArgument');
+  raises(() => call('rlocus', tfOf([1], [1, 1]), fromRows([[1]], [[1]])), 'badArgument'); // k complexo
+  raises(() => call('rlocus', 4), 'sysExpected');
+  raises(() => callFunction('rlocus', [tfOf([1], [1, 1])], 3), 'tooManyOutputs');
+  raises(() => call('rlocus', call('ss', fromRows([[-1, 0], [0, -1]]), fromRows([[1, 0], [0, 1]]), fromRows([[1, 0], [0, 1]]), fromRows([[0, 0], [0, 0]]))), 'sysSISORequired');
+  // G = 0 (num nulo): sem dependência de k, raízes iguais aos polos
+  const [rz] = callN('rlocus', 2, tfOf([0], [1, 1]));
+  assert.ok(vec(rz).every((x) => Math.abs(x + 1) < 1e-9));
+});

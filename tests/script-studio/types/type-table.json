@@ -1359,6 +1359,15 @@
       "double real scalar | double real scalar": ["rs","rr","rc","e00","e10","ls","lr","chs","ch","ch0"],
       "double real | double real (shape depends on values)": ["rs,rs","rs,ls","rr,rs","rr,ls","rc,rs","rc,ls","rm,rs","rm,ls","e00,rs","e00,ls","e10,rs","e10,ls","ls,rs","ls,ls","lr,rs","lr,ls","lm,rs","lm,ls","chs,rs","chs,ls","ch,rs","ch,ls","ch0,rs","ch0,ls"]
     },
+    "nichols": {
+      "double real (shape depends on values)": ["sg","sd","sg,rs","sg,rr","sg,rc","sd,rs","sd,rr","sd,rc"]
+    },
+    "nichols/n2": {
+      "double real | double real (shape depends on values)": ["sg","sd","sg,rs","sg,rr","sg,rc","sd,rs","sd,rr","sd,rc"]
+    },
+    "nichols/n3": {
+      "double real | double real | double real (shape depends on values)": ["sg","sd","sg,rs","sg,rr","sg,rc","sd,rs","sd,rr","sd,rc"]
+    },
     "nnz": {
       "double real scalar": ["rs","rr","rc","rm","e00","e10","cs","cr","cc","cm","ce","ls","lr","lm","chs","ch","ch0"]
     },
@@ -1384,6 +1393,15 @@
     },
     "numel": {
       "double real scalar": ["rs","rr","rc","rm","e00","e10","cs","cr","cc","cm","ce","ls","lr","lm","chs","ch","ch0"]
+    },
+    "nyquist": {
+      "double real (shape depends on values)": ["sg","sd","sg,rs","sg,rr","sg,rc","sd,rs","sd,rr","sd,rc"]
+    },
+    "nyquist/n2": {
+      "double real | double real (shape depends on values)": ["sg","sd","sg,rs","sg,rr","sg,rc","sd,rs","sd,rr","sd,rc"]
+    },
+    "nyquist/n3": {
+      "double real | double real | double real (shape depends on values)": ["sg","sd","sg,rs","sg,rr","sg,rc","sd,rs","sd,rr","sd,rc"]
     },
     "obsv": {
       "double real (shape depends on values)": ["sg","sd","sx","sy","rs,rs","rs,rc","rm,rr","rm,rm"]
@@ -1485,6 +1503,12 @@
       "double real row": ["rm","lm"],
       "double real scalar": ["rs","rr","rc","e00","e10","ls","lr","chs","ch","ch0"]
     },
+    "pzmap": {
+      "double complex (shape depends on values)": ["sg","sd"]
+    },
+    "pzmap/n2": {
+      "double complex | double complex (shape depends on values)": ["sg","sd"]
+    },
     "qr": {
       "double real column": ["rc"],
       "double real empty": ["e00","e10","ch0","e00,rs","e00,ls","e10,rs","e10,ls","ch0,rs","ch0,ls","e10,rs,ls"],
@@ -1543,6 +1567,12 @@
       "double complex column / double complex empty / double complex scalar": ["rs,rr","rs,lr","rr,rr","rr,rc","rr,lr","rc,rr","rc,rc","rc,lr","e00,rc","e00,lr","e10,rr","e10,rc","e10,lr","ls,rr","ls,rc","ls,lr","lr,rr","lr,rc","lr,lr","chs,rr","chs,rc","chs,lr","ch,rr","ch,rc","ch,lr","ch0,rr","ch0,rc","ch0,lr"],
       "double complex column / double complex scalar": ["rs,rc","rs,ch","rr,ch","rc,ch","e00,rr","e00,ch","e10,ch","ls,ch","lr,ch","chs,ch","ch,ch","ch0,ch"],
       "double complex empty": ["rs,rs","rs,ls","rs,chs","rr,rs","rr,ls","rr,chs","rc,rs","rc,ls","rc,chs","e00,rs","e00,ls","e00,chs","e10,rs","e10,ls","e10,chs","ls,rs","ls,ls","ls,chs","lr,rs","lr,ls","lr,chs","chs,rs","chs,ls","chs,chs","ch,rs","ch,ls","ch,chs","ch0,rs","ch0,ls","ch0,chs"]
+    },
+    "rlocus": {
+      "double complex (shape depends on values)": ["sg","sd","sg,rs","sg,rr","sg,rc","sd,rs","sd,rr","sd,rc"]
+    },
+    "rlocus/n2": {
+      "double complex | double real (shape depends on values)": ["sg","sd","sg,rs","sg,rr","sg,rc","sd,rs","sd,rr","sd,rc"]
     },
     "roots": {
       "double complex column / double complex empty / double complex scalar": ["rr","rc","lr"],
