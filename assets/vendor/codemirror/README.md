@@ -2,8 +2,8 @@
 
 Cópia local, sem npm e sem CDN, do CodeMirror 6 e de suas dependências diretas, todas sob licença MIT
 (o LICENSE de cada pacote, com a autoria original, está na pasta do pacote). Este diretório é GERADO por
-`scripts/vendor-codemirror.mjs`; não edite à mão. Nada aqui é carregado pelo Script Studio ainda: a integração
-ao editor é um passo posterior.
+`scripts/vendor-codemirror.mjs`; não edite à mão. É carregado pelo editor do Script Studio experimental
+(`experiments/script-studio/editor.js`, por `import()` dinâmico; se falhar, a página volta ao `<textarea>`).
 
 Ponto de entrada: `index.js` (reexporta state, view, commands, language, search, autocomplete, lint, o
 `basicSetup`/`minimalSetup`, o modo `octave` do legacy-modes e `Tag`/`tags`/`classHighlighter`/`tagHighlighter`
@@ -60,12 +60,12 @@ comparação byte a byte com o npm, que não estava acessível.
 
 Total em disco: 996 KiB em 127 arquivos (JavaScript: 944 KiB; 210 KiB comprimido com gzip). O que o navegador baixa depende dos imports estáticos do `index.js` (ele importa tudo; um ponto de entrada menor reduz o custo).
 
-## Content Security Policy (decisão pendente)
+## Content Security Policy (decisão tomada: ShadowRoot)
 
 A CSP atual do Script Studio (`style-src 'self'`, sem `unsafe-eval`) NÃO bloqueia nenhum script do CodeMirror
 (não usa eval/Function), mas o `style-mod` injeta as folhas de estilo do editor num elemento `<style>` quando o
 editor é montado no `document`, e isso viola `style-src` (`style-src-elem`, bloqueado). Duas saídas, nenhuma
-aplicada ao site:
+aplicada ao site (adotada a 1, em `experiments/script-studio/editor.js`; a CSP do site não foi alterada):
 
 1. Montar o editor dentro de um ShadowRoot (`new EditorView({parent, root: shadowRoot})`): o style-mod usa
    `adoptedStyleSheets`, que a CSP atual aceita. Testado em `tests/browser/codemirror.html?mode=shadow`:
@@ -79,5 +79,10 @@ aplicada ao site:
 `node scripts/check-codemirror-browser.mjs` (Chrome headless via CDP, sem dependências): monta o editor sob a
 mesma CSP do Studio, em modo ShadowRoot (deve passar sem violações) e em modo document (documenta as violações
 de `style-src-elem` esperadas). Testa destaque Octave, undo/redo, busca, lint, autocompletar e a ausência de eval.
-No Studio, o carregamento offline (cache sob demanda) precisará listar esta pasta em `offlineDependencies`,
-pois `scripts/build-offline-manifest.mjs` não analisa os imports de arquivos em `assets/vendor/`.
+O editor do Studio é verificado na página real por `node scripts/check-script-studio-browser.mjs` (ver
+`tests/browser/README.md`).
+
+Offline: a página experimental do Studio ainda não está no catálogo, no manifesto offline nem no service worker, então
+nada precisou mudar ali. Quando ganhar entrada em `data/simulators.json`, esta pasta (e `assets/js/script`) terá de ser
+listada em `offlineDependencies`, pois `scripts/build-offline-manifest.mjs` não analisa os imports de arquivos em
+`assets/vendor/`.
