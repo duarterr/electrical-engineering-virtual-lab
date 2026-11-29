@@ -18,7 +18,7 @@ import { mangle } from './resolve.js';
 import { lookup } from '../runtime/registry.js';
 
 /** Texto JSON seguro para JavaScript (U+2028/U+2029 escapados). */
-const str = (s) => JSON.stringify(s).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+export const str = (s) => JSON.stringify(s).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 
 function num(v) {
   if (v === Infinity) return '1e999';
@@ -45,7 +45,7 @@ export const EMITTED_RT = Object.freeze(new Set([
   'shortCircuit', 'subsasgn', 'switchMatch', 'takeOutputs', 'truthy', 'undefinedName', 'userHandle', 'vertcat',
 ]));
 
-class Frame {
+export class Frame {
   constructor(kind, name = null) {
     this.kind = kind; // 'script' | 'function' | 'anon'
     this.name = name;
@@ -56,7 +56,7 @@ class Frame {
   }
 }
 
-class Gen {
+export class Gen {
   constructor(info, source) {
     this.info = info;
     this.source = source;
@@ -66,6 +66,7 @@ class Gen {
     this.frame = null;
     this.ownerTemp = new Map();
     this.nullableOwners = new Set();
+    this.implicitDisplay = true; // o modo rápido não exibe nada sem `;`
   }
 
   emit(s) { this.lines.push(`${'  '.repeat(this.ind)}${s}`); }
@@ -112,6 +113,7 @@ class Gen {
   }
 
   display(name) {
+    if (!this.implicitDisplay) return;
     if (this.frame.kind === 'script') this.emit(`io.display(${str(name)}, ${this.varRef(name)});`);
     else this.emit(`rt.displayLocal(io, ${str(name)}, ${this.varRef(name)});`);
   }
@@ -127,6 +129,17 @@ class Gen {
   }
 
   userCall(name, argsJs, nargoutJs) { return `(yield* uf_${mangle(name)}(rt, io, ${nargoutJs}, ${argsJs}))`; }
+
+  // Pontos de variação do modo rápido (codegen-fast.js sobrescreve): linha, indexação, valores de função.
+  lineStmt(line) { return `yield (ln = ${line});`; }
+  indexCallJs(baseJs, argsJs, nargoutJs) { return `(yield* rt.indexOrCall(${baseJs}, [${argsJs}], ${nargoutJs}, io))`; }
+  userHandleJs(name) { return `rt.userHandle(rt, ${str(name)}, uf_${mangle(name)}, io)`; }
+  registryHandleJs(name) { return `rt.registryHandle(${str(name)}, io)`; }
+  anonJs(textJs, nparams, tempsJs, lets, bodyJs) {
+    const fnJs = `function* (args, nargout, io) { ${tempsJs}${lets.join(' ')} return ${bodyJs}; }`;
+    return `rt.makeAnon(${textJs}, ${nparams}, ${fnJs}, io)`;
+  }
+  get fnKeyword() { return 'function*'; }
 
   arg(a) { return a.type === 'Colon' ? 'rt.COLON' : this.expr(a); }
 
@@ -165,8 +178,8 @@ class Gen {
       case 'Field': return `rt.getField(${this.expr(n.object)}, ${str(n.name)})`;
       case 'FuncHandle': {
         const k = this.info.handle.get(n);
-        if (k === 'func') return `rt.userHandle(rt, ${str(n.name)}, uf_${mangle(n.name)}, io)`;
-        if (k === 'builtin') return `rt.registryHandle(${str(n.name)}, io)`;
+        if (k === 'func') return this.userHandleJs(n.name);
+        if (k === 'builtin') return this.registryHandleJs(n.name);
         return `rt.undefinedName(${str(n.name)})`;
       }
       case 'AnonFn': return this.anon(n);
@@ -207,10 +220,10 @@ class Gen {
         const t = this.temp();
         this.ownerTemp.set(n, t);
         const args = n.args.map((a) => this.arg(a)).join(', ');
-        return `(${t} = ${base}, (yield* rt.indexOrCall(${t}, [${args}], ${nargoutJs}, io)))`;
+        return `(${t} = ${base}, ${this.indexCallJs(t, args, nargoutJs)})`;
       }
       const args = n.args.map((a) => this.arg(a)).join(', ');
-      return `(yield* rt.indexOrCall(${base}, [${args}], ${nargoutJs}, io))`;
+      return this.indexCallJs(base, args, nargoutJs);
     }
     const args = n.args.map((a) => this.arg(a)).join(', ');
     if (kind === 'func') return this.userCall(n.callee.name, `[${args}]`, nargoutJs);
@@ -233,15 +246,14 @@ class Gen {
       lets.push(`let v_${mangle(p.name)} = args[${i}];`);
     });
     const tempsJs = frame.temps.length ? `let ${frame.temps.join(', ')}; ` : '';
-    const fnJs = `function* (args, nargout, io) { ${tempsJs}${lets.join(' ')} return ${bodyJs}; }`;
     const text = str(this.source.slice(n.loc.start, n.loc.end));
-    const make = `rt.makeAnon(${text}, ${n.params.length}, ${fnJs}, io)`;
+    const make = this.anonJs(text, n.params.length, tempsJs, lets, bodyJs);
     if (captures.length === 0) return make;
     return `((${captures.map((c) => `v_${mangle(c)}`).join(', ')}) => ${make})(${capVals.join(', ')})`;
   }
 
   // ---- instruções ----------------------------------------------------------------------------------
-  at(s) { this.emit(`yield (ln = ${s.loc.line});`); }
+  at(s) { this.emit(this.lineStmt(s.loc.line)); }
 
   block(body) {
     for (const s of body) this.stmt(s);
@@ -315,7 +327,7 @@ class Gen {
     const kind = e.type === 'Ident' ? this.info.ident.get(e) : null;
     if (kind === 'var') {
       // Variável sozinha: exibe com o próprio nome (como o MATLAB); `ans` não muda.
-      if (s.display) {
+      if (s.display && this.implicitDisplay) {
         if (this.frame.kind === 'script') this.emit(`io.display(${str(e.name)}, ${this.varRead(e.name)});`);
         else this.emit(`rt.displayLocal(io, ${str(e.name)}, ${this.varRead(e.name)});`);
       } else this.emit(`${this.varRead(e.name)};`);
@@ -378,7 +390,7 @@ class Gen {
         this.ind++;
         opened++;
       }
-      if (i > 0 || !firstYieldDone) this.emit(`yield (ln = ${it.line});`);
+      if (i > 0 || !firstYieldDone) this.emit(this.lineStmt(it.line));
       this.emit(`if (${it.cond()}) {`);
       this.ind++;
       this.block(it.body);
@@ -464,7 +476,7 @@ class Gen {
 
     const out = [];
     const nm = str(fn.name);
-    out.push(`function* uf_${mangle(fn.name)}(rt, io, nargout, args) {`);
+    out.push(`${this.fnKeyword} uf_${mangle(fn.name)}(rt, io, nargout, args) {`);
     out.push(`  rt.checkCall(${nm}, args, nargout, ${fn.params.length}, ${fn.outputs.length});`);
     out.push(`  let ln = ${fn.loc.line};`);
     const paramNames = new Set();

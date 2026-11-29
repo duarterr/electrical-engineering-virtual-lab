@@ -176,6 +176,7 @@ export class Conductor {
     this.pending = new Map(); // nome -> entrada de ws (coalescência por lote)
     this.sentLine = null;
     this.lastFlush = 0;
+    this.timeFlush = false; // modo rápido: a saída é descarregada por tempo (a cada flushMs), não por instrução
     this.rt = o.rt || null; // runtime (módulo ou objeto congelado); sem ele o condutor não instala canais
     this.io = this.#makeIo();
   }
@@ -226,6 +227,7 @@ export class Conductor {
         }
         self.outItems.push(s);
         if (self.outItems.length > self.maxItems) self.flush();
+        else if (self.timeFlush) self.#tickFlush();
       },
       /** Aviso: sai como mensagem `out` própria (`kind: 'warning'`), para a UI dar estilo. */
       writeWarning(text) {
@@ -240,6 +242,7 @@ export class Conductor {
       publish(name, value) {
         self.pending.delete(name); // a última publicação vale e ocupa a última posição
         self.pending.set(name, wsEntry(name, value));
+        if (self.timeFlush) self.#tickFlush();
       },
       setFormat(f) {
         if (!FORMATS.includes(f)) return false;
@@ -262,6 +265,11 @@ export class Conductor {
         self.send({ type: 'cleared', names: list, all });
       },
     };
+  }
+
+  /** Modo rápido: descarrega o lote se já passou `flushMs` desde o último envio. */
+  #tickFlush() {
+    if (this.now() - this.lastFlush >= this.flushMs) this.flush();
   }
 
   // -- mensagens da página --
@@ -378,6 +386,37 @@ export class Conductor {
     this.flush();
     this.send({ type: 'snapshot', ...this.snapshot() });
     this.send({ type: 'done', stats: { ms: this.now() - t0, statements: this.statements, ok: !failed } });
+  }
+
+  /**
+   * Modo rápido (docs/SCRIPT-STUDIO.md, seção 4): executa `callMain()` (que chama o `main(rt, env, io)`
+   * síncrono do módulo emitido) de uma vez, sem fatias, pausa nem passo. A saída e as variáveis publicadas
+   * saem em lotes por tempo (postMessage de um Worker ocupado continua sendo entregue). No fim: out, ws,
+   * [error] e done; sem `snapshot` (o workspace do modo rápido não volta à sessão de depuração).
+   */
+  runFast(callMain) {
+    const t0 = this.now();
+    this.lastFlush = t0;
+    this.statements = 0;
+    this.line = null;
+    this.sentLine = null;
+    this.state = 'running';
+    this.outBytes = 0;
+    this.timeFlush = true;
+    let failed = false;
+    let err = null;
+    try {
+      this.installRuntime();
+      callMain();
+    } catch (e) {
+      failed = true;
+      err = e;
+    }
+    this.timeFlush = false;
+    this.state = 'idle';
+    this.flush();
+    if (failed) this.send({ type: 'error', error: errorToMessage(err, null) });
+    this.send({ type: 'done', stats: { ms: this.now() - t0, statements: 0, ok: !failed } });
   }
 
   /** `{env, decls}` clonáveis; valores opacos (funções) ficam de fora e seus nomes em `skipped`. */

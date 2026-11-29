@@ -53,9 +53,10 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
    Registry (fases 2 e 6, [docs/SCRIPT-RUNTIME.md](docs/SCRIPT-RUNTIME.md)), o tradutor do
    modo de depuração e a execução num Worker de sessão (fase 3,
    [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md), com página experimental fora do
-   catálogo em `experiments/script-studio/`) e a prova de conceito da fase 0. Ainda não
-   existem o modo rápido (fases 4 e 5), a interface completa com gráficos (fase 7) e a
-   depuração completa (fase 8).
+   catálogo em `experiments/script-studio/`), o modo rápido básico (fase 4, mesma tradução
+   sem instrumentação, verificada pelo corpus diferencial) e a prova de conceito da fase 0.
+   Ainda não existem o desempenho com análise de tipos (fase 5), a interface completa com
+   gráficos (fase 7) e a depuração completa (fase 8).
 10. **Motor e editor:** somente após contratos e consumidores comprovados; não prometer
     DAE universal a partir de solvers específicos.
 11. **IA:** documentação, skills, APIs e validação determinística primeiro. Integrações

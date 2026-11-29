@@ -31,7 +31,7 @@ const q = (s) => `'${s}'`;
 export const SUPPORT_MESSAGES_PT = {
   // Execução
   internalError: (p) => `Erro interno do Script Studio: ${p.detail}`,
-  recursionTooDeep: () => 'Recursão profunda demais: o limite de chamadas aninhadas foi excedido.',
+  recursionTooDeep: (p) => (p && p.limit ? `Recursão profunda demais: mais de ${p.limit} chamadas aninhadas de funções (em '${p.name}').` : 'Recursão profunda demais: o limite de chamadas aninhadas foi excedido.'),
   noOutput: (p) => `${q(p.name)} não devolve valor, mas o resultado foi usado numa expressão.`,
   outputNotAssigned: (p) => `A saída ${q(p.output)} da função ${q(p.name)} não foi atribuída antes do fim da função.`,
   outputsMissing: (p) => `A atribuição múltipla precisa de pelo menos ${p.index} valor(es), mas a expressão devolveu ${p.got}.`,
@@ -58,7 +58,7 @@ export const SUPPORT_MESSAGES_PT = {
   declAfterUse: (p) => `A variável ${q(p.name)} é declarada depois de já ter sido atribuída; declare antes do primeiro uso.`,
   nestingTooDeep: (p) => `O script tem aninhamento profundo demais (${p.depth} níveis; o máximo é ${p.max}). Divida a expressão ou o bloco em partes.`,
   nameCollision: (p) => `Os nomes ${q(p.a)} e ${q(p.b)} geram o mesmo identificador interno; renomeie um deles.`,
-  unsupportedMode: (p) => `Modo de tradução ${q(p.mode)} não é suportado por este tradutor (só 'debug').`,
+  unsupportedMode: (p) => `Modo de tradução ${q(p.mode)} não é suportado por este tradutor ('debug' e 'fast').`,
   generatedCodeRejected: (p) => `O código gerado foi rejeitado pelo validador de segurança: ${p.detail}`,
 };
 
@@ -91,7 +91,14 @@ export function atLine(e, line, func) {
   if (!(e instanceof ScriptError)) {
     let detail;
     try { detail = e && e.message !== undefined ? String(e.message) : String(e); } catch { detail = 'valor sem representação em texto'; }
-    const deep = e instanceof RangeError && /call stack/i.test(detail);
+    // Sem expressão regular: na borda da pilha a própria regex estoura (o Chrome lança SyntaxError
+    // "Stack overflow" de dentro dela). Pilha estourada do motor também conta como recursão profunda.
+    let deep = false;
+    try {
+      const low = detail.toLowerCase();
+      deep = (e instanceof RangeError && low.indexOf('call stack') >= 0) || low.indexOf('stack overflow') >= 0
+        || low.indexOf('too much recursion') >= 0;
+    } catch { deep = true; }
     err = makeScriptError(deep ? 'recursionTooDeep' : 'internalError', { detail });
     if (e && e.stack) err.cause = e;
   }
@@ -99,6 +106,7 @@ export function atLine(e, line, func) {
     err.line = line;
     err.func = func === undefined ? null : func;
   }
+  if (func === null || func === undefined) callDepth = 0; // o erro chegou ao script: a pilha de funções acabou
   return err;
 }
 
@@ -216,7 +224,13 @@ function runSync(it) {
 let activeIo = null;
 
 /** Instala o `io` da execução corrente (chamado pelo condutor no início de cada execução). */
-export function setActiveIo(io) { activeIo = io || null; }
+export function setActiveIo(io) { activeIo = io || null; callDepth = 0; }
+
+// Profundidade de chamadas de funções do usuário: limite FIXO e igual nos dois modos (requisito 1; a pilha
+// nativa do navegador é menor no modo rápido que no de depuração). 500 é o RecursionLimit padrão do MATLAB.
+// checkCall soma, outputs subtrai; um erro encerra a execução (não há try/catch na v1) e setActiveIo zera.
+export const MAX_CALL_DEPTH = 500;
+let callDepth = 0;
 
 /** Monta um valor de função (contrato v2 §4): `call` é gerador; `callSync` o executa de forma síncrona. */
 function makeFunctionValue(fields, call, io) {
@@ -251,6 +265,46 @@ export function makeAnon(text, nparams, gen, io) {
       if (args.length > nparams) fail('tooManyInputs', { name: text, max: nparams });
       return yield* gen(args, nargout, io2 === undefined ? io : io2);
     }, io);
+}
+
+// ---- valores de função, modo rápido (fase 4) -----------------------------------------------------------
+// Mesmo formato de valor ({type:'function', kind, name, text, nargin, call, callSync}); aqui `fn` é uma função
+// COMUM e `callSync` a chama direto. `call` é um gerador trivial em volta dela (um handle criado no modo rápido
+// continua utilizável pelos auxiliares do modo de depuração).
+
+function makeFunctionValueSync(fields, fn, io) {
+  return Object.freeze({
+    type: 'function', ...fields,
+    call: function* call(args, nargout, io2) { return fn(args, nargout, io2 === undefined ? (activeIo || io) : io2); },
+    callSync(args, nargout = 1) { return fn(args, nargout, activeIo || io); },
+  });
+}
+
+/** Handle de função local do usuário (`@nome`); `fn` é uf_<nome>(rt, io, nargout, args), função comum. */
+export function userHandleSync(rt, name, fn, io) {
+  return makeFunctionValueSync({ kind: 'handle', name, text: `@${name}`, nargin: -1 },
+    (args, nargout, io2) => fn(rt, io2, nargout, args), io);
+}
+
+/** Handle de função do registro (`@sin`), modo rápido. */
+export function registryHandleSync(name, io) {
+  return makeFunctionValueSync({ kind: 'handle', name, text: `@${name}`, nargin: -1 },
+    (args, nargout, io2) => callAuto(name, args, nargout, io2), io);
+}
+
+/** Função anônima, modo rápido: `fn(args, nargout, io)` é o corpo (função comum que devolve o array de saídas). */
+export function makeAnonSync(text, nparams, fn, io) {
+  return makeFunctionValueSync({ kind: 'anonymous', name: null, text, nargin: nparams },
+    (args, nargout, io2) => {
+      if (args.length > nparams) fail('tooManyInputs', { name: text, max: nparams });
+      return fn(args, nargout, io2);
+    }, io);
+}
+
+/** Índice ou chamada, modo rápido: devolve SEMPRE um array de saídas. */
+export function indexOrCallSync(value, args, nargout, io) {
+  if (isFunctionValue(value)) return value.callSync(args, nargout);
+  return [subsref(value, args)];
 }
 
 /**
@@ -330,6 +384,7 @@ export function callAuto(name, args, nargout, io) {
 export function checkCall(name, args, nargout, maxIn, maxOut) {
   if (args.length > maxIn) fail('tooManyInputs', { name, max: maxIn });
   if (nargout > maxOut) fail('tooManyOutputs', { name, max: maxOut });
+  if (++callDepth > MAX_CALL_DEPTH) { callDepth = 0; fail('recursionTooDeep', { limit: MAX_CALL_DEPTH, name }); }
 }
 
 /**
@@ -337,6 +392,7 @@ export function checkCall(name, args, nargout, maxIn, maxOut) {
  * com nargout = 0 devolve a primeira se existir, senão nenhuma.
  */
 export function outputs(name, nargout, values, names) {
+  if (callDepth > 0) callDepth--;
   if (nargout <= 0) return values.length > 0 && values[0] !== undefined ? [values[0]] : [];
   const out = [];
   for (let i = 0; i < nargout; i++) {

@@ -4,7 +4,7 @@ Ferramenta de desenvolvimento; **não faz parte de `npm test`**. Verifica, num C
 CSP da seção 3 de [docs/SCRIPT-STUDIO.md](../../docs/SCRIPT-STUDIO.md), a camada de execução
 (`assets/js/script/exec/`): Worker de módulo criado por Blob bootstrap, `eval` bloqueado,
 capacidades neutralizadas, ordem das mensagens, Pause/Step/Continue, Stop com restauração do
-workspace, persistência da sessão e limite de 10 000 linhas do console.
+workspace, persistência da sessão e limite de 10 000 linhas do console. Os testes 18 a 25 cobrem o Fast Run (Worker novo por execução, Stop de laço síncrono, isolamento do workspace de depuração, erro com linha, `eval`/capacidades no Worker rápido); 23 a 25 usam o tradutor real e ficam `SKIP` enquanto `translate(source, {mode: 'fast'})` devolver `unsupportedMode`.
 
 ## Como executar
 

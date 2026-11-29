@@ -302,4 +302,127 @@ await test('17 script real: disp, format e clear usam a sessão (depende de fn-s
   } finally { t.s.dispose(); }
 }, { needsReal: true });
 
+// ---- Fast Run (fase 4): Worker novo por execução ----
+// Os casos com módulos escritos à mão (`//js:`) não dependem do tradutor rápido; os com script real viram SKIP
+// enquanto `translate(source, {mode:'fast'})` devolver `unsupportedMode`.
+const fastUnsupported = (t, from) => t.msgs.slice(from).find((m) => m.type === 'error' && m.error.code === 'unsupportedMode');
+
+await test('18 Fast Run (módulo à mão): out, ws (só publicadas) e done chegam; sem snapshot/line', async () => {
+  const t = newSession();
+  try {
+    const from = await t.runAndWait('//js:export function main(rt, env, io) { env["x"] = 3; env["oculta"] = 1; io.write("rapido " + typeof rt.plus); io.publish("x", 3); }', { mode: 'fast' });
+    must(!t.msgs.some((m) => m.type === 'error'), `erro: ${JSON.stringify(t.msgs.find((m) => m.type === 'error'))}`);
+    must(t.text(from) === 'rapido function\n', `saída: ${JSON.stringify(t.text(from))}`);
+    const ws = t.msgs.find((m) => m.type === 'ws');
+    must(ws && ws.vars.length === 1 && ws.vars[0].name === 'x' && ws.vars[0].value === 3, `ws: ${JSON.stringify(ws)}`);
+    const types = t.msgs.map((m) => m.type);
+    must(!types.includes('snapshot') && !types.includes('line'), `mensagens de depuração no modo rápido: ${types}`);
+    must(types.indexOf('out') < types.indexOf('ws') && types.at(-1) === 'done' && t.msgs.at(-1).stats.ok === true, `ordem: ${types}`);
+    must(t.s.isRunning() === false, 'sessão ainda em execução');
+  } finally { t.s.dispose(); }
+});
+
+await test('19 Fast Run: laço síncrono longo é interrompido por Stop; saída parcial chega', async () => {
+  const t = newSession();
+  try {
+    const from = t.msgs.length;
+    t.s.run('//js:export function main(rt, env, io) { let last = 0; while (true) { const n = Date.now(); if (n - last > 100) { last = n; io.write("comecou"); } } }', { mode: 'fast' });
+    await t.waitFor((m) => m.type === 'out' && /comecou/.test(m.text), 8000, from);
+    must(t.s.isRunning() && t.s.isFastRunning(), 'deveria estar em Fast Run');
+    t.s.stop();
+    await t.waitFor((m) => m.type === 'stopped', 5000, from);
+    must(!t.s.isRunning(), 'ainda em execução depois do Stop');
+    must(!t.msgs.slice(from).some((m) => m.type === 'done'), 'done depois de Stop');
+    // a página continua útil: nova execução (depuração e rápida)
+    const k = await t.runAndWait('//js:export function main(rt, env, io) { io.write("de novo"); }', { mode: 'fast' });
+    must(t.text(k) === 'de novo\n', `saída: ${JSON.stringify(t.text(k))}`);
+  } finally { t.s.dispose(); }
+});
+
+await test('20 Fast Run não altera o workspace da sessão de depuração', async () => {
+  const t = newSession();
+  try {
+    await t.runAndWait('//js:export function* main(rt, env, io) { yield 1; env["a"] = 5; io.display("a", 5); }');
+    const f = await t.runAndWait('//js:export function main(rt, env, io) { io.write("a=" + env["a"] + " " + Object.keys(env).length); env["a"] = 99; env["b"] = 1; io.publish("a", 99); }', { mode: 'fast' });
+    must(t.text(f) === 'a=undefined 0\n', `Fast Run deveria começar vazio: ${JSON.stringify(t.text(f))}`);
+    // Fast Run interrompido também não altera a sessão
+    const k = t.msgs.length;
+    t.s.run('//js:export function main(rt, env, io) { env["a"] = 7; while (true) {} }', { mode: 'fast' });
+    await sleep(200);
+    t.s.stop();
+    await t.waitFor((m) => m.type === 'stopped', 5000, k);
+    const d = await t.runAndWait('//js:export function* main(rt, env, io) { yield 1; io.write("a=" + env["a"] + " b=" + env["b"]); }');
+    must(t.text(d) === 'a=5 b=undefined\n', `workspace de depuração: ${JSON.stringify(t.text(d))}`);
+  } finally { t.s.dispose(); }
+});
+
+await test('21 Fast Run: erro com código e linha; saída anterior chega primeiro; done ok=false', async () => {
+  const t = newSession();
+  try {
+    await t.runAndWait('//js:export function main(rt, env, io) { io.write("antes"); const e = new rt.ScriptError("undefinedFunction", { name: "q" }); e.line = 4; throw e; }', { mode: 'fast' });
+    const types = t.msgs.map((m) => m.type);
+    const err = t.msgs.find((m) => m.type === 'error');
+    must(err && err.error.code === 'undefinedFunction' && err.error.line === 4, `error: ${JSON.stringify(err)}`);
+    must(types.indexOf('out') < types.indexOf('error') && types.at(-1) === 'done' && t.msgs.at(-1).stats.ok === false && !types.includes('snapshot'), `ordem: ${types}`);
+  } finally { t.s.dispose(); }
+});
+
+await test('22 Fast Run: eval/Function bloqueados e capacidades neutralizadas no Worker rápido', async () => {
+  const t = newSession();
+  try {
+    await t.runAndWait(`//js:export function main(rt, env, io) {
+      let r; try { r = "permitido " + eval("1+1"); } catch (e) { r = "bloqueado " + e.name; } io.write(r);
+      try { r = "Function " + new Function("return 1")(); } catch (e) { r = "Function bloqueado " + e.name; } io.write(r);
+      const probes = { fetch: () => fetch("/"), XMLHttpRequest: () => new XMLHttpRequest(), WebSocket: () => new WebSocket("ws://127.0.0.1:1"),
+        importScripts: () => importScripts("/x.js"), indexedDB: () => indexedDB.open("x"), caches: () => caches.open("x"),
+        postMessage: () => postMessage({ type: "evil" }), selfPostMessage: () => self.postMessage({ type: "evil" }),
+        Worker: () => new Worker("/x.js"), BroadcastChannel: () => new BroadcastChannel("x"), MessageChannel: () => new MessageChannel(), WebAssembly: () => WebAssembly.compile };
+      for (const [k, f] of Object.entries(probes)) { let q; try { f(); q = "PERMITIDO"; } catch (e) { q = "bloqueado"; } io.write(k + " " + q); }
+    }`, { mode: 'fast' });
+    const lines = t.text().trim().split('\n');
+    must(lines[0] === 'bloqueado EvalError' && lines[1] === 'Function bloqueado EvalError', `eval: ${lines.slice(0, 2).join(' | ')}`);
+    const bad = lines.slice(2).filter((l) => !l.endsWith('bloqueado'));
+    must(lines.length === 14 && bad.length === 0, `resultado: ${lines.join(' | ')}`);
+    must(!t.msgs.some((m) => m.type === 'evil'), 'o código gerado conseguiu postar mensagem');
+    must(cspEvents.length === 0, `violações de CSP: ${cspEvents.join('; ')}`);
+  } finally { t.s.dispose(); }
+});
+
+await test('23 script real, Fast Run: x = 3; y = x*2; disp(y) publica e imprime como no modo de depuração', async () => {
+  const t = newSession();
+  try {
+    const from = await t.runAndWait('x = 3;\ny = x * 2;\ndisp(y)', { mode: 'fast' });
+    if (fastUnsupported(t, from)) return pending('translate(mode:"fast") ainda devolve unsupportedMode (agente F1)');
+    must(!t.msgs.some((m) => m.type === 'error'), `erro: ${JSON.stringify(t.msgs.find((m) => m.type === 'error'))}`);
+    must(t.text(from) === '6\n', `saída: ${JSON.stringify(t.text(from))}`);
+    const ws = t.msgs.filter((m) => m.type === 'ws').flatMap((m) => m.vars);
+    must(ws.some((v) => v.name === 'y' && v.value === 6), `ws: ${JSON.stringify(ws)}`);
+  } finally { t.s.dispose(); }
+}, { needsReal: true });
+
+await test('24 script real, Fast Run: erro de execução na mesma linha e código que na depuração', async () => {
+  const t = newSession();
+  try {
+    const from = await t.runAndWait('a = 1;\nb = naoExiste + 1;', { mode: 'fast' });
+    if (fastUnsupported(t, from)) return pending('translate(mode:"fast") ainda devolve unsupportedMode (agente F1)');
+    const e = t.msgs.slice(from).find((m) => m.type === 'error');
+    must(e && e.error.code === 'undefinedFunction' && e.error.line === 2, `error: ${JSON.stringify(e)}`);
+  } finally { t.s.dispose(); }
+}, { needsReal: true });
+
+await test('25 script real, Fast Run: Stop em while true e a sessão de depuração segue intacta', async () => {
+  const t = newSession();
+  try {
+    await t.runAndWait('k = 7');
+    const from = t.msgs.length;
+    t.s.run('while true\n  k = 1;\nend', { mode: 'fast' });
+    await sleep(500);
+    if (fastUnsupported(t, from)) return pending('translate(mode:"fast") ainda devolve unsupportedMode (agente F1)');
+    t.s.stop();
+    await t.waitFor((m) => m.type === 'stopped', 5000, from);
+    const k = await t.runAndWait('k');
+    must(t.text(k) === 'k = 7\n' || t.text(k) === 'ans = 7\n', `saída: ${JSON.stringify(t.text(k))}`);
+  } finally { t.s.dispose(); }
+}, { needsReal: true });
+
 window.__scriptExec.done = true;

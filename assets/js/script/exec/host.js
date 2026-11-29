@@ -1,12 +1,15 @@
 // EEVL Script Studio · fase 3 · API da thread principal para o Worker de execução.
 //
 //   const s = createSession({ workerUrl?, onMessage, onLongRun?, onNotice? });
-//   s.run(source, { format, lang }); s.stop(); s.pause(); s.step(); s.cont(); s.setFormat(f); s.dispose();
+//   s.run(source, { format, lang }); s.run(source, { mode: 'fast', format, lang }); s.stop(); s.pause(); s.step(); s.cont(); s.setFormat(f); s.dispose();
 //
 // - O Worker nasce de um Blob mínimo que só importa runtime-worker.js por URL absoluta: assim ele
 //   herda a CSP da página (docs/SCRIPT-STUDIO.md, seção 3; fase 0).
 // - Stop = terminate(), novo Worker e `restore` do último snapshot do workspace. A UI recebe
 //   `{type:'stopped'}` (no lugar do `done` que o Worker não chegará a enviar).
+// - Fast Run (`mode: 'fast'`): um Worker NOVO por execução (mesmo Blob bootstrap), com workspace vazio; o
+//   Worker de depuração e o seu workspace não são tocados. Stop encerra o Worker rápido (sem restore) e a
+//   UI recebe `stopped`. O `snapshot`/`format` do Worker rápido não entram na sessão de depuração.
 // - `onLongRun(seconds)` é chamado uma vez quando a execução passa de 10 s (seção 4).
 // - Console: no máximo 10 000 linhas; as mais antigas são descartadas. Cada mensagem `out` recebe
 //   `dropped` (total de linhas descartadas desde o último clc) e, se > 0, `notice` (texto traduzido).
@@ -62,6 +65,8 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
   let snapshot = null; // último {env, decls} recebido
   let format = 'short';
   let lang = 'pt-BR';
+  let fast = null; // {worker, blobUrl, gen} do Fast Run em curso
+  let fastGen = 0;
   let lines = []; // console (últimas MAX_CONSOLE_LINES linhas)
   let dropped = 0;
 
@@ -125,6 +130,63 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
     emit({ type: 'done', stats: { ms: 0, statements: 0, ok: false } });
   }
 
+  // ---- Fast Run ----
+  function killFast() {
+    if (!fast) return;
+    const f = fast;
+    fast = null;
+    f.worker.onmessage = null;
+    f.worker.onerror = null;
+    f.worker.onmessageerror = null;
+    f.worker.terminate();
+    if (f.blobUrl) { try { URL.revokeObjectURL(f.blobUrl); } catch { /* ignora */ } }
+  }
+
+  function handleFastMessage(f, m) {
+    if (fast !== f || disposed || !m) return;
+    if (m.type === 'ready') {
+      f.ready = true;
+      for (const x of f.queue) f.worker.postMessage(x);
+      f.queue = [];
+      if (f.blobUrl) { try { URL.revokeObjectURL(f.blobUrl); } catch { /* ignora */ } f.blobUrl = null; }
+    }
+    if (m.type === 'format') { format = m.format; post({ type: 'setFormat', format }); } // só o formato numérico vale na sessão de depuração
+    else if (m.type === 'clc') { lines = []; dropped = 0; }
+    if (INTERNAL.has(m.type) || m.type === 'snapshot') return;
+    if (m.type === 'done') { running = false; clearLong(); }
+    emit(m.type === 'out' ? absorbOut(m) : m);
+    if (m.type === 'done') killFast(); // o Worker rápido vive uma execução só
+  }
+
+  function handleFastError(f, ev) {
+    if (fast !== f || disposed) return;
+    const detail = (ev && (ev.message || ev.type)) || 'erro ao carregar o Worker';
+    running = false;
+    clearLong();
+    killFast();
+    emit({
+      type: 'error',
+      error: { code: 'workerFailed', params: { detail: String(detail) }, message: `Falha no Worker de execução: ${detail}`, line: null, func: null },
+    });
+    emit({ type: 'done', stats: { ms: 0, statements: 0, ok: false } });
+  }
+
+  function startFast(m) {
+    killFast();
+    fastGen += 1;
+    const f = { worker: null, blobUrl: null, ready: false, queue: [m], gen: fastGen };
+    if (createWorker) {
+      f.worker = createWorker(absUrl);
+    } else {
+      f.blobUrl = URL.createObjectURL(new Blob([`import ${JSON.stringify(absUrl)};`], { type: 'text/javascript' }));
+      f.worker = new Worker(f.blobUrl, { type: 'module' });
+    }
+    fast = f;
+    f.worker.onmessage = (ev) => handleFastMessage(f, ev.data);
+    f.worker.onerror = (ev) => { if (ev && ev.preventDefault) ev.preventDefault(); handleFastError(f, ev); };
+    f.worker.onmessageerror = (ev) => handleFastError(f, ev);
+  }
+
   function start() {
     generation += 1;
     const gen = generation;
@@ -165,6 +227,7 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
       clearLong();
       if (onLongRun) longTimer = setT(() => { longTimer = null; if (running) onLongRun(LONG_RUN_SECONDS); }, LONG_RUN_SECONDS * 1000);
       // kind: 'script' (Run do editor: as declarações recomeçam) ou 'command' (linha de comando: mantém).
+      if (opts.mode === 'fast') { startFast({ type: 'run', mode: 'fast', source: String(source), format, lang }); return true; }
       post({ type: 'run', source: String(source), format, lang, kind: opts.kind === 'command' ? 'command' : 'script' });
       return true;
     },
@@ -173,11 +236,19 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
       if (disposed) return;
       const wasRunning = running;
       running = false;
+      if (fast) { // Fast Run: só o Worker rápido morre; a sessão de depuração continua intacta
+        killFast();
+        clearLong();
+        if (wasRunning) emit({ type: 'stopped' });
+        return;
+      }
       kill();
       start();
       post({ type: 'restore', snapshot: snapshot ? { ...snapshot, format } : { env: {}, decls: {}, format } });
       if (wasRunning) emit({ type: 'stopped' });
     },
+    /** Reenvia o último snapshot ao Worker de depuração (a UI recebe `ws {replace}`): usado depois de um Fast Run. */
+    restoreWorkspace() { post({ type: 'restore', snapshot: snapshot ? { ...snapshot, format } : { env: {}, decls: {}, format } }); },
     pause() { post({ type: 'pause' }); },
     step() { post({ type: 'step' }); },
     cont() { post({ type: 'continue' }); },
@@ -186,12 +257,14 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
     /** Console atual (últimas 10 000 linhas) e linhas descartadas. */
     getConsole() { return { lines: lines.slice(), dropped, notice: dropped > 0 ? truncationNotice(lang, dropped) : null }; },
     isRunning() { return running; },
+    isFastRunning() { return fast !== null; },
     /** Mensagem arbitrária ao Worker (testes e diagnóstico). */
     postRaw(m) { post(m); },
     dispose() {
       if (disposed) return;
       disposed = true;
       running = false;
+      killFast();
       kill();
       queue = [];
     },

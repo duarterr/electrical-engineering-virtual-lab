@@ -136,6 +136,9 @@ async function doRun(m) {
     // Run do editor: as declarações recomeçam (editar `real A = zeros(2)` para `zeros(3)` e rodar de novo
     // não pode dar declSize); os valores do workspace continuam. Na linha de comando elas são mantidas.
     if (m.kind !== 'command') session.decls = Object.create(null);
+    // Run do editor: o gerador aleatório recomeça na semente 0, como cada Fast Run (Worker novo) e como o
+    // MATLAB ao abrir; assim `rand` dá a mesma sequência nos dois modos. A linha de comando continua a sequência.
+    if (m.kind !== 'command' && typeof rt.resetRandom === 'function') rt.resetRandom(0);
     const translate = translator.translate || translator.default;
     let tr;
     try {
@@ -180,10 +183,61 @@ async function doRun(m) {
   }
 }
 
+/**
+ * Fast Run (docs/SCRIPT-STUDIO.md, seção 4): este Worker é novo para a execução (criado pelo host), com
+ * env/decls vazios. Traduz em modo 'fast', carrega o módulo e chama `main(rt, env, io)` de forma síncrona.
+ * Termina com out, ws (só as variáveis publicadas), [error] e done. Não envia `snapshot`.
+ */
+async function doRunFast(m) {
+  const t0 = performance.now();
+  busy = true;
+  try {
+    if (m.format) session.format = m.format;
+    if (m.lang) session.lang = m.lang;
+    session.env = Object.create(null);
+    session.decls = Object.create(null);
+    const translate = translator.translate || translator.default;
+    let tr;
+    try {
+      if (typeof translate !== 'function') throw new Error('translate.js não exporta translate()');
+      tr = normalizeTranslation(translate(String(m.source ?? ''), { validate: true, mode: 'fast', knownVariables: [], lang: session.lang }));
+    } catch (e) {
+      reportFailure([e], t0);
+      return;
+    }
+    if (tr.errors) { reportFailure(tr.errors, t0, tr.errors); return; }
+    let mod;
+    const url = createBlobUrl(new Blob([tr.code], { type: 'text/javascript' }));
+    try {
+      mod = await loadModule(url);
+    } catch (e) {
+      reportFailure([e], t0);
+      return;
+    } finally {
+      revokeBlobUrl(url);
+    }
+    if (typeof mod.main !== 'function') { reportFailure([new Error('módulo gerado sem main()')], t0); return; }
+    conductor = new Conductor({
+      post: rawPost,
+      counter,
+      env: session.env,
+      decls: session.decls,
+      format: session.format,
+      lang: session.lang,
+      yieldFn: yielder,
+      rt,
+    });
+    conductor.runFast(() => { mod.main(rt, session.env, conductor.io); });
+  } finally {
+    conductor = null;
+    busy = false;
+  }
+}
+
 self.onmessage = (ev) => {
   const m = ev.data;
   switch (m && m.type) {
-    case 'run': if (!busy) doRun(m); break;
+    case 'run': if (!busy) { if (m.mode === 'fast') doRunFast(m); else doRun(m); } break;
     case 'pause': case 'step': case 'continue': if (conductor) conductor.handle(m.type); break;
     case 'breakpoints': if (conductor) conductor.setBreakpoints(m.lines); break;
     case 'setFormat':
