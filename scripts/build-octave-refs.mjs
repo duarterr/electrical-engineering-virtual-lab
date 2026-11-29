@@ -1,7 +1,7 @@
 /**
  * Gera tests/script-studio/octave/runtime.expected.json avaliando no GNU Octave as expressões de
  * tests/script-studio/octave/cases.mjs. Ferramenta de desenvolvimento (Node + octave-cli); o site não
- * depende dela. Uso: node scripts/build-octave-refs.mjs [--octave caminho/do/octave-cli]
+ * depende dela. Uso: node scripts/build-octave-refs.mjs [--octave caminho/do/octave-cli] [--only-missing]
  *
  * Casos com `pkg` (por exemplo ['signal'] para xcorr e hann, ['control'] para nyquist/rlocus): o gerador executa
  * `pkg load <pacote>` dentro do bloco do caso; se o pacote não está instalado (ou a função falha), o caso é ignorado
@@ -15,7 +15,14 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('../', import.meta.url)));
-const { cases } = await import(new URL('../tests/script-studio/octave/cases.mjs', import.meta.url));
+const { cases: allCases } = await import(new URL('../tests/script-studio/octave/cases.mjs', import.meta.url));
+const targetFile = join(root, 'tests/script-studio/octave/runtime.expected.json');
+// --only-missing: mantém as referências já gravadas (com a versão do Octave de cada uma) e calcula só os casos sem referência.
+// Sem a opção, tudo é recalculado e cada resultado grava a versão do Octave usada (campo `octave` da entrada).
+const onlyMissing = process.argv.includes('--only-missing');
+const oldFile = await readFile(targetFile, 'utf8').then(JSON.parse).catch(() => null);
+const kept = onlyMissing && oldFile ? oldFile.results : {};
+const cases = allCases.filter((c) => !(c.id in kept));
 const argOct = process.argv.indexOf('--octave');
 const octave = argOct > 0 ? process.argv[argOct + 1] : 'octave-cli';
 
@@ -31,7 +38,7 @@ function topLevelSemicolon(src) {
 }
 
 const ids = new Set();
-for (const c of cases) {
+for (const c of allCases) {
   if (!/^[a-z0-9-]+$/.test(c.id)) throw Error(`id inválido: ${c.id}`);
   if (ids.has(c.id)) throw Error(`id repetido: ${c.id}`);
   if (c.octave.includes("'") && c.octave.includes('"')) throw Error(`use um só tipo de aspas: ${c.id}`);
@@ -98,13 +105,17 @@ try {
   }
   const errors = Object.entries(results).filter(([, r]) => r.error);
   if (errors.length) throw Error(`casos com erro no Octave:\n${errors.map(([id, r]) => `${id}: ${r.error}`).join('\n')}`);
-  const target = join(root, 'tests/script-studio/octave/runtime.expected.json');
+  const target = targetFile;
   const ordered = {};
-  for (const c of cases) if (results[c.id]) ordered[c.id] = results[c.id];
-  const json = `${JSON.stringify({ generator: 'scripts/build-octave-refs.mjs', octave: version, results: ordered }, null, 1)}\n`;
+  for (const c of allCases) {
+    if (kept[c.id]) ordered[c.id] = kept[c.id];
+    else if (results[c.id]) ordered[c.id] = { octave: version, ...results[c.id] };
+  }
+  const topVersion = onlyMissing && oldFile ? oldFile.octave : version;
+  const json = `${JSON.stringify({ generator: 'scripts/build-octave-refs.mjs', octave: topVersion, results: ordered }, null, 1)}\n`;
   const old = await readFile(target, 'utf8').catch(() => null);
   await writeFile(target, json, 'utf8');
-  console.log(`${Object.keys(ordered).length} de ${cases.length} referências (Octave ${version})${old === json ? ', sem mudanças' : ''}${skipped.length ? `; ${skipped.length} ignorada(s) por falta de pacote (casos com pkg)` : ''}.`);
+  console.log(`${Object.keys(ordered).length} de ${allCases.length} referências (Octave ${version})${old === json ? ', sem mudanças' : ''}${skipped.length ? `; ${skipped.length} ignorada(s) por falta de pacote (casos com pkg)` : ''}.`);
 } finally {
   await rm(dir, { recursive: true, force: true });
 }
