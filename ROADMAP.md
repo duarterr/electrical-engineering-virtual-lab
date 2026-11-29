@@ -59,7 +59,10 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
    sem instrumentação, verificada pelo corpus diferencial), a ajuda do Studio (página
    `help.html` e comando `help` na Command Window, gerados do registro de funções,
    com tutoriais e a seção sobre a linguagem; só o conteúdo em pt-BR) e a prova de
-   conceito da fase 0.
+   conceito da fase 0. Um pacote de estatística e probabilidade (quantile, prctile, iqr,
+   skewness, kurtosis, zscore, cov, corrcoef, histcounts, hist, erf/erfinv, normpdf/normcdf/norminv,
+   gamma, beta, factorial, nchoosek, randperm e outras) está registrado e testado contra
+   NumPy/SciPy; as referências do Octave desses casos ainda estão pendentes (56 casos `stat-*`).
    O desempenho com análise de tipos (fase 5) está parcialmente implementado: escalares nativos,
    laços nativos, escrita sem cópia e acesso direto de `A(i)`/`A(i,j)` em laços (meta de 20×
    atingida); faltam crescimento com capacidade reservada, avisos de desempenho e a especialização
