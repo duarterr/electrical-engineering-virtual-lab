@@ -245,6 +245,11 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
   .s-toasts{bottom:calc(56px + env(safe-area-inset-bottom))}
   .s-layout{padding:4px}
 }
+/* Celular = interface reduzida (mesmo ponto de corte do layout compacto; app.js: liteUi): sem Run Selection, breakpoints,
+   Depuração (botão, painel, aba e barra de passos). display:none também tira os controles da ordem de foco. */
+@media (max-width:820px){
+  #run-selection,#bp-toggle,#bp-clear,#debug-toggle,#dbg-bar,#tab-debug,#panel-debug{display:none!important}
+}
 @media (forced-colors:active){.s-menu-pop{border:2px solid CanvasText}.s-toast{border:1px solid CanvasText}}
 @media (prefers-reduced-motion:reduce){.s-stop.hot{animation:none}}
 .s-filetabs{flex:none}

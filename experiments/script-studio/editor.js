@@ -359,6 +359,8 @@ export function createEditor(o) {
   const darkComp = new Compartment();
   const phraseComp = new Compartment();
   const attrComp = new Compartment();
+  const bpGutterComp = new Compartment(); // margem de breakpoints: ausente na interface de celular (sem depuração)
+  let bpGutterOn = o.breakpointGutter !== false;
   const parser = createStudioParser(octave, { isFunction: (n) => !!lookup(n) });
   const language = StreamLanguage.define(parser);
 
@@ -502,6 +504,21 @@ export function createEditor(o) {
   };
 
   // -- breakpoints: marcadores da margem e alternância
+  function bpGutterExt() {
+    return gutter({
+      class: 'cm-bp-gutter',
+      markers: (v) => bpGutterMarkers(v.state),
+      initialSpacer: () => new BpMarker(null, 'top', ''),
+      domEventHandlers: {
+        mousedown(v, block, event) {
+          if (event.button !== 0) return false;
+          event.preventDefault();
+          toggleLine(v.state.doc.lineAt(block.from).number);
+          return true;
+        },
+      },
+    });
+  }
   const bpText = (key, params) => ctx.tr(key, params);
   function bpGutterMarkers(st) {
     const doc = st.doc;
@@ -579,19 +596,7 @@ export function createEditor(o) {
       crosshairCursor(),
       highlightActiveLine(),
       highlightSelectionMatches(),
-      gutter({
-        class: 'cm-bp-gutter',
-        markers: (v) => bpGutterMarkers(v.state),
-        initialSpacer: () => new BpMarker(null, 'top', ''),
-        domEventHandlers: {
-          mousedown(v, block, event) {
-            if (event.button !== 0) return false;
-            event.preventDefault();
-            toggleLine(v.state.doc.lineAt(block.from).number);
-            return true;
-          },
-        },
-      }),
+      bpGutterComp.of(bpGutterOn ? bpGutterExt() : []),
       lineNumbers(),
       marksField,
       bpField,
@@ -666,7 +671,7 @@ export function createEditor(o) {
     getState: () => view.state,
     setState(st) {
       view.setState(st);
-      view.dispatch({ effects: [phraseComp.reconfigure(EditorState.phrases.of(CM_PHRASES[ctx.lang] || {})), attrComp.reconfigure(contentAttrs()), darkComp.reconfigure(EditorView.darkTheme.of(isDark()))] });
+      view.dispatch({ effects: [phraseComp.reconfigure(EditorState.phrases.of(CM_PHRASES[ctx.lang] || {})), attrComp.reconfigure(contentAttrs()), darkComp.reconfigure(EditorView.darkTheme.of(isDark())), bpGutterComp.reconfigure(bpGutterOn ? bpGutterExt() : [])] });
       if (on.onBreakpoints) on.onBreakpoints(bpListOf(view.state));
       if (on.onCursor) on.onCursor(cursorOf(view.state));
     },
@@ -683,6 +688,8 @@ export function createEditor(o) {
     setBreakpoints(lines) { view.dispatch({ effects: setBps.of(lines) }); },
     toggleBreakpoint(line) { toggleLine(line || cursorOf(view.state).line); },
     clearBreakpoints() { view.dispatch({ effects: setBps.of([]) }); },
+    /** Liga/desliga a margem de breakpoints (interface de celular: desligada, sem clique para criar; os breakpoints do estado ficam guardados). */
+    setBreakpointGutter(on) { bpGutterOn = !!on; view.dispatch({ effects: bpGutterComp.reconfigure(bpGutterOn ? bpGutterExt() : []) }); },
     setBreakpointInfo(list) { view.dispatch({ effects: setBpInfo.of(list) }); },
     /** Seleção principal em deslocamentos UTF-16 (`to` exclusivo), como o Run Selection pede ao Worker. */
     getSelection() { const r = view.state.selection.main; return { from: r.from, to: r.to }; },
