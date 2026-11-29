@@ -93,5 +93,11 @@ export const CORPUS = [
   ['matrix building', 'a = [1 2; 3 4]; b = [a; 5 6]; c = [a, [7; 8]]; d = [];  e1 = [d 1 2];'],
   ['numeric edge', 'a = 1/0; b = -1/0; c = 0/0; d = isnan(c); e1 = 1e999; f = realmax * 10;'],
   ['multiple assign from builtin', '[m, i] = max([4 9 1]); [q, r] = deal_like(7);\nfunction [a, b] = deal_like(x)\n  a = x; b = x + 1;\nend\n'],
+  ['statistics descriptive', 'x = [4 8 15 16 23 42]; q = quantile(x, [0.25 0.5 0.75]); p = prctile(x, 90); r = iqr(x); g = range(x); [lo, hi] = bounds(x); sk = skewness(x); ku = kurtosis(x, 0); d = mad(x, 1); [z, mu, sg] = zscore(x); fprintf("%.6f ", q, p, r, g, lo, hi, sk, ku, d, mu, sg, z); fprintf("\\n");'],
+  ['statistics matrix and dim', 'A = [1 5 2; 4 3 9; 7 8 6]; qc = quantile(A, 0.5); qr_ = quantile(A, [0.25 0.75], 2); cm = cummax(A); cn = cummin(A, 2); mm = movmean(A, 3); mr = movmean(A, [1 0], 2); c = cov(A); r = corrcoef(A); disp(qc); disp(qr_); disp(c); disp(r);'],
+  ['statistics histograms', 'x = [1 2 2 3 3 3 4 4 4 4]; [n, e] = histcounts(x, 4); n2 = histcounts(x, [0 2 4 5]); [c, xc] = hist(x, 4); fprintf("%d ", n, n2, c); fprintf("%.4f ", e, xc); fprintf("\\n");'],
+  ['statistics special functions', 'x = [0.1 0.5 0.9]; y = erf(x); a = erfinv(y); b = erfc(x); c2 = erfcinv(b); p = normcdf(norminv(x), 0, 1); f = normpdf(1, 2, 0.5); g = gamma(5.5); l = gammaln(100); h = beta(2.5, 3); k = factorial(6); n = nchoosek(10, 3); C = nchoosek([5 6 7 8], 2); fprintf("%.12g ", a, c2, p, f, g, l, h, k, n, C); fprintf("\\n");'],
+  ['statistics randperm reproducible', 'rng(11); p = randperm(8); q = randperm(20, 4); rng(11); p2 = randperm(8); ok = isequal(p, p2); s = sort(p); fprintf("%d ", s, ok);'],
+  ['statistics error', 'x = [1 2 3];\ny = gammaln(-1);\nz = 2;\n'],
   ['while with function', 'n = 0; x = 27;\nwhile x ~= 1\n  x = step(x); n = n + 1;\nend\nfunction y = step(x)\n  if mod(x, 2) == 0, y = x / 2; else y = 3 * x + 1; end\nend\n'],
 ];
