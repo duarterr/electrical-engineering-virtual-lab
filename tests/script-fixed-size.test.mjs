@@ -261,3 +261,20 @@ test('tamanho fixo: enumeração de índices (leitura e escrita) iguais nos dois
   }
   assert.ok(n > 1000);
 });
+
+// ---- validador (acesso direto ao array) -----------------------------------------------------------------------------
+
+import { validateGenerated } from '../assets/js/script/translate/validate.js';
+import { EMITTED_RT_FAST } from '../assets/js/script/translate/codegen-fast.js';
+
+test('validador: a<n>[...] só com aritmética de t<n>; o resto é rejeitado', () => {
+  const wrap = (body) => `//# sourceURL=eevl-script-fast.js\nexport function main(rt, env, io) {\n  let ln = 0;\n  let t1, t2, a3;\n  try {\n    ${body}\n  } catch (e) {\n    throw rt.atLine(e, ln, null);\n  }\n}\n`;
+  const ok = (body, mode = 'fast') => validateGenerated(wrap(body), { mode, allowedRt: EMITTED_RT_FAST }).ok;
+  assert.ok(ok('t1 = a3[t2 - 1];'));
+  assert.ok(ok('a3[(t1 - 1) * t2 + (t2 - 1)] = t1;'));
+  for (const bad of [
+    't1 = a3["constructor"];', 't1 = a3[env];', 't1 = a3[rt.x];', 't1 = a3[io.write];', 't1 = a3[];', 't1 = a3[t2 / 2];',
+    't1 = a3[t2["x"]];', 't1 = a3[v_x];', 't1 = a3.length;', 'a3["x"] = 1;', 'a3[rt.bad] = 1;', 't1 = rt.sin[t2];',
+  ]) assert.ok(!ok(bad), bad);
+  assert.ok(!ok('t1 = a3[t2 - 1];', 'debug')); // fora do modo rápido, a<n> não existe
+});
