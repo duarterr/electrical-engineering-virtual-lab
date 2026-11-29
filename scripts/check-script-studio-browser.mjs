@@ -166,7 +166,7 @@ try {
   await fresh();
   console.log('\nPainel Figuras do Script Studio (Plotly SVG sob a CSP da página):');
   const { runFigureChecks } = await import('./lib/studio-figures-checks.mjs');
-  const figResults = await runFigureChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
+  const figResults = await runFigureChecks({ cdp, events, base: `http://127.0.0.1:${port}`, debugPort });
   for (const r of figResults) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
   const figFails = figResults.filter((r) => r.status === 'FAIL').length;
   console.log(`\n${figResults.length - figFails} PASS, ${figFails} FAIL (figuras)`);

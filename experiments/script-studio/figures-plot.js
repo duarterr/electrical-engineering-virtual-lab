@@ -87,10 +87,20 @@ function dataRange(ax, key) {
 const rangeFor = (r, scale) => (r && Number.isFinite(r[0]) && Number.isFinite(r[1]) ? (scale === 'log' ? [Math.log10(r[0]), Math.log10(r[1])] : r) : undefined);
 
 /**
- * Dados e layout do Plotly para a especificação `spec`. `pins` são datatips fixos [{axes, x, y}] (valores dos dados);
+ * Estado efetivo da grade de uma figura (para o botão Grade): `override` 'on'/'off' vence; sem ele vale a especificação do script
+ * (verdadeiro se algum eixo tem grade em x ou y). Só visualização: não altera o runtime.
+ */
+export function gridState(spec, override = null) {
+  if (override === 'on') return true;
+  if (override === 'off') return false;
+  return spec.axes.some((a) => a.grid.x || a.grid.y);
+}
+
+/**
+ * Dados e layout do Plotly para a especificação `spec`. `pins` são datatips fixos [{axes, x, y}] (valores dos dados); `gridOverride` ('on'|'off'|null) liga/desliga a grade de todos os eixos só na visualização;
  * `tr` traz os textos {x, y}; `rev` mantém o zoom do usuário entre redesenhos (uirevision).
  */
-export function buildPlot(spec, { theme = DEFAULT_THEME, tr = { x: 'x', y: 'y' }, pins = [], rev = '', fmt = (v) => String(Number(v.toPrecision(6))) } = {}) {
+export function buildPlot(spec, { theme = DEFAULT_THEME, tr = { x: 'x', y: 'y' }, pins = [], rev = '', fmt = (v) => String(Number(v.toPrecision(6))), gridOverride = null } = {}) {
   const data = []; const layout = {
     paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: theme.paper, font: { color: theme.ink, size: 12 },
     margin: { l: 56, r: 18, t: spec.sgtitle ? 56 : 30, b: 44 }, hovermode: 'closest', dragmode: 'zoom', uirevision: `${spec.id}:${rev}`,
@@ -108,8 +118,9 @@ export function buildPlot(spec, { theme = DEFAULT_THEME, tr = { x: 'x', y: 'y' }
       ...(range ? { range, autorange: false } : { autorange: true }), ...(grid && minor ? { minor: { showgrid: true, gridcolor: theme.line, griddash: 'dot' } } : {}),
     });
     const tight = ax.tight;
-    layout[`xaxis${n}`] = { ...common(ax.xlabel, ax.xscale, ax.grid.x, rangeFor(ax.xlim || (tight ? dataRange(ax, 'x') : null), ax.xscale), ax.grid.minor), domain: [x0, x1], anchor: `y${n}` };
-    layout[`yaxis${n}`] = { ...common(ax.ylabel, ax.yscale, ax.grid.y, rangeFor(ax.ylim || (tight ? dataRange(ax, 'y') : null), ax.yscale), ax.grid.minor), domain: [y0, y1], anchor: `x${n}` };
+    const gx = gridOverride ? gridOverride === 'on' : ax.grid.x; const gy = gridOverride ? gridOverride === 'on' : ax.grid.y;
+    layout[`xaxis${n}`] = { ...common(ax.xlabel, ax.xscale, gx, rangeFor(ax.xlim || (tight ? dataRange(ax, 'x') : null), ax.xscale), ax.grid.minor), domain: [x0, x1], anchor: `y${n}` };
+    layout[`yaxis${n}`] = { ...common(ax.ylabel, ax.yscale, gy, rangeFor(ax.ylim || (tight ? dataRange(ax, 'y') : null), ax.yscale), ax.grid.minor), domain: [y0, y1], anchor: `x${n}` };
     if (ax.equal) { layout[`yaxis${n}`].scaleanchor = `x${n}`; layout[`yaxis${n}`].scaleratio = 1; }
     if (ax.traces.some((t) => t.kind === 'bar')) layout.barmode = ax.barmode;
     if (ax.title) layout.annotations.push({ text: ax.title, xref: 'paper', yref: 'paper', x: (x0 + x1) / 2, y: y1, xanchor: 'center', yanchor: 'bottom', showarrow: false, font: { size: 14 }, name: 'title' });

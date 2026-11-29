@@ -61,5 +61,5 @@ Depois do editor, o mesmo comando abre de novo `experiments/script-studio/index.
 esta parte). Confere: SVG do Plotly no DOM (dois subplots, três linhas, legenda, barra de ferramentas) e nenhum canvas WebGL;
 **zero eventos `securitypolicyviolation` e zero erros do console**; hover com o valor; clique que fixa um datatip (anotação),
 clique nele que o remove e Esc que remove todos; zoom por caixa arrastada e "Restaurar escala"; exportação PNG (data URL);
-tema escuro e troca de idioma (rótulos do painel e dicas da barra do Plotly). Detalhes da CSP em
+botão Grade (SVG nos dois subplots; precedência ao rodar de novo), modo datatip desligado (clique não fixa) e Remover datatips, Ampliar (sobreposição, Tab preso, Esc fecha e devolve o foco), nova janela (alvo capturado pelo DevTools em `/json/list`, recebe a atualização do script, tema, PNG, zero erros/CSP nas duas páginas e aviso de pop-up bloqueado), tema escuro e troca de idioma (rótulos do painel e dicas da barra do Plotly). Detalhes da CSP em
 [docs/SCRIPT-EXECUTION.md](../../docs/SCRIPT-EXECUTION.md#figuras-fase-7).
