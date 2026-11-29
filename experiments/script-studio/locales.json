@@ -157,7 +157,21 @@
   "helpCat_solvers": "EDOs, raízes e otimização",
   "helpCat_control": "Sistemas de controle",
   "helpCat_text": "Texto e formatação",
-  "helpCat_env": "Ambiente, saída e erros"
+  "helpCat_env": "Ambiente, saída e erros",
+  "tabHintCm": "Tab recua; Esc sai do editor; F1 mostra a ajuda",
+  "helpCursorBtn": "Ajuda (F1)",
+  "helpCursorTip": "Ajuda da função sob o cursor (F1 ou Ctrl+Shift+clique)",
+  "helpPanelHint": "F1 de novo abre a página; Esc fecha",
+  "helpPanelLabel": "Ajuda de {name}",
+  "helpNoWord": "Coloque o cursor sobre o nome de uma função.",
+  "helpWordVar": "'{name}' é uma variável do workspace ({detail}).",
+  "helpWordKeyword": "'{name}' é palavra-chave ou palavra de declaração do Script Studio.",
+  "lintSource": "Sintaxe",
+  "lintCount": "{n} erro(s) de sintaxe no script",
+  "lintNone": "Sem erros de sintaxe.",
+  "cmpKeyword": "palavra-chave",
+  "cmpType": "tipo de declaração",
+  "cmpConstant": "constante"
  },
  "en": {
   "pageTitle": "EEVL Script Studio · phase 3 (experimental)",
@@ -317,7 +331,21 @@
   "helpCat_solvers": "ODEs, roots and optimization",
   "helpCat_control": "Control systems",
   "helpCat_text": "Text and formatting",
-  "helpCat_env": "Environment, output and errors"
+  "helpCat_env": "Environment, output and errors",
+  "tabHintCm": "Tab indents; Esc leaves the editor; F1 shows help",
+  "helpCursorBtn": "Help (F1)",
+  "helpCursorTip": "Help for the function under the cursor (F1 or Ctrl+Shift+click)",
+  "helpPanelHint": "F1 again opens the page; Esc closes",
+  "helpPanelLabel": "Help for {name}",
+  "helpNoWord": "Place the cursor on a function name.",
+  "helpWordVar": "'{name}' is a workspace variable ({detail}).",
+  "helpWordKeyword": "'{name}' is a Script Studio keyword or declaration word.",
+  "lintSource": "Syntax",
+  "lintCount": "{n} syntax error(s) in the script",
+  "lintNone": "No syntax errors.",
+  "cmpKeyword": "keyword",
+  "cmpType": "declaration type",
+  "cmpConstant": "constant"
  },
  "es": {
   "pageTitle": "EEVL Script Studio · fase 3 (experimental)",
@@ -477,6 +505,20 @@
   "helpCat_solvers": "EDO, raíces y optimización",
   "helpCat_control": "Sistemas de control",
   "helpCat_text": "Texto y formato",
-  "helpCat_env": "Entorno, salida y errores"
+  "helpCat_env": "Entorno, salida y errores",
+  "tabHintCm": "Tab sangra; Esc sale del editor; F1 muestra la ayuda",
+  "helpCursorBtn": "Ayuda (F1)",
+  "helpCursorTip": "Ayuda de la función bajo el cursor (F1 o Ctrl+Mayús+clic)",
+  "helpPanelHint": "F1 otra vez abre la página; Esc cierra",
+  "helpPanelLabel": "Ayuda de {name}",
+  "helpNoWord": "Coloque el cursor sobre el nombre de una función.",
+  "helpWordVar": "'{name}' es una variable del workspace ({detail}).",
+  "helpWordKeyword": "'{name}' es una palabra clave o de declaración de Script Studio.",
+  "lintSource": "Sintaxis",
+  "lintCount": "{n} error(es) de sintaxis en el script",
+  "lintNone": "Sin errores de sintaxis.",
+  "cmpKeyword": "palabra clave",
+  "cmpType": "tipo de declaración",
+  "cmpConstant": "constante"
  }
 }
