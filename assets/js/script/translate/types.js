@@ -1,0 +1,130 @@
+// Análise de tipos do modo rápido (fase 5). Módulo ESM puro, sem DOM.
+// Referência: docs/SCRIPT-STUDIO.md seções 6 e 6.1; uso em codegen-fast.js.
+//
+// Primeira versão, deliberadamente simples e conservadora: por escopo (script ou função), cada variável
+// recebe UM tipo para o escopo inteiro (análise insensível ao fluxo), resultado da junção dos tipos de todas
+// as atribuições a ela, até um ponto fixo:
+//   'num'     double real escalar: o valor é sempre um `number` do JavaScript (forma canônica de value.js);
+//   'bool'    lógico escalar: sempre um `boolean`;
+//   'unknown' qualquer outro caso (matriz, complexo, texto, função, ou tipo que a análise não prova).
+// Se uma variável tem tipo 'num', TODO valor que ela recebe no escopo é um number; uma leitura dela antes da
+// primeira atribuição continua dando o erro de variável não definida (o gerador mantém a verificação `??`).
+//
+// O tipo de uma expressão depende só dos tipos dos operandos e do nome da função (requisito 2), nunca dos
+// valores; por isso o código especializado dá exatamente o mesmo resultado que o despachante genérico.
+// O que fica 'unknown' vai para as rotinas genéricas do runtime, como no modo de depuração.
+
+/** Constantes do registro sem argumentos com tipo fixo (verificado em tests/script-types-analysis.test.mjs). */
+export const NUM_CONSTANTS = new Set(['pi', 'Inf', 'inf', 'NaN', 'nan', 'eps', 'realmax', 'realmin']);
+export const BOOL_CONSTANTS = new Set(['true', 'false']);
+
+/**
+ * Funções do registro que, com todos os argumentos 'num', devolvem sempre um number (ou dão erro): o tipo
+ * do resultado é 'num'. As de "real para real" (sqrt, log...) dão erro em vez de complexo (seção 6.1).
+ * Lista verificada em tests/script-types-analysis.test.mjs com valores aleatórios e casos de borda.
+ */
+export const NUM_FUNCTIONS = new Map([
+  ...['abs', 'sqrt', 'sin', 'cos', 'tan', 'atan', 'sinh', 'cosh', 'tanh', 'exp', 'log', 'log10', 'log2',
+    'floor', 'ceil', 'round', 'fix', 'sign'].map((n) => [n, 1]),
+  ...['mod', 'rem', 'atan2', 'hypot'].map((n) => [n, 2]),
+]);
+
+const ARITH = new Set(['+', '-', '.*', '*', './', '/', '.\\', '\\', '.^', '^']);
+const COMPARE = new Set(['==', '~=', '<', '<=', '>', '>=']);
+const LOGICAL = new Set(['&', '|']);
+
+const RANK = { bottom: 0, num: 1, bool: 1, unknown: 2 };
+export function join(a, b) {
+  if (a === b) return a;
+  if (a === 'bottom') return b;
+  if (b === 'bottom') return a;
+  return RANK[a] === RANK[b] && a !== b ? 'unknown' : (RANK[a] > RANK[b] ? a : b);
+}
+
+const scalarLike = (t) => t === 'num' || t === 'bool';
+
+/**
+ * Tipos das variáveis de um escopo. `body`: instruções do escopo; `seedUnknown`: nomes com valor de fora
+ * (parâmetros, variáveis do workspace anterior). Devolve Map nome -> 'num' | 'bool' | 'unknown'
+ * (variável nunca atribuída no escopo não aparece; o gerador trata como 'unknown').
+ */
+export function inferScope(body, info, seedUnknown = []) {
+  const vars = new Map();
+  for (const n of seedUnknown) vars.set(n, 'unknown');
+  let changed = true;
+  const set = (name, t) => {
+    const old = vars.get(name) || 'bottom';
+    const nw = join(old, t);
+    if (nw !== old) { vars.set(name, nw); changed = true; }
+  };
+  const typeOf = (n) => exprType(n, info, vars);
+
+  const visit = (stmts) => {
+    for (const s of stmts) {
+      switch (s.type) {
+        case 'Assign':
+          if (s.targets.length === 1 && s.targets[0].type === 'Ident') set(s.targets[0].name, typeOf(s.value));
+          else for (const t of s.targets) { if (t.type === 'Ident') set(t.name, 'unknown'); else if (t.type !== 'Ignore') set(t.callee.name, 'unknown'); }
+          break;
+        case 'ExprStmt': set('ans', 'unknown'); break;
+        case 'Decl': for (const d of s.declarators) if (d.init) set(d.name, typeOf(d.init)); break;
+        case 'If': visit(s.body); for (const ei of s.elseifs) visit(ei.body); if (s.elseBody) visit(s.elseBody); break;
+        case 'While': visit(s.body); break;
+        case 'For':
+          if (s.variable.type === 'Ident') set(s.variable.name, s.iterable.type === 'Range' ? 'num' : 'unknown');
+          else set(s.variable.callee.name, 'unknown');
+          visit(s.body);
+          break;
+        case 'Switch': for (const c of s.cases) visit(c.body); if (s.otherwise) visit(s.otherwise.body); break;
+        default: break; // Break, Continue, Return, Section
+      }
+    }
+  };
+  while (changed) { changed = false; visit(body); }
+  return vars;
+}
+
+/** Tipo de uma expressão, dados os tipos das variáveis do escopo (`vars`, Map; null = tudo 'unknown'). */
+export function exprType(n, info, vars) {
+  switch (n.type) {
+    case 'Number': return n.imaginary ? 'unknown' : 'num';
+    case 'Paren': return exprType(n.expression, info, vars);
+    case 'Ident': {
+      const k = info.ident.get(n);
+      if (k === 'var') return (vars && vars.get(n.name)) || 'unknown';
+      if (k === 'nargin' || k === 'nargout') return 'num';
+      if (k === 'builtin') {
+        if (NUM_CONSTANTS.has(n.name)) return 'num';
+        if (BOOL_CONSTANTS.has(n.name)) return 'bool';
+      }
+      return 'unknown';
+    }
+    case 'Binary': {
+      const l = exprType(n.left, info, vars);
+      const r = exprType(n.right, info, vars);
+      if (n.operator === '&&' || n.operator === '||') return 'bool'; // rt.shortCircuit devolve boolean
+      if (!scalarLike(l) || !scalarLike(r)) return 'unknown';
+      // Aritmética e comparação: só com os dois number (com lógicos o runtime promove; fica genérico).
+      if (ARITH.has(n.operator)) return l === 'num' && r === 'num' ? 'num' : 'unknown';
+      if (COMPARE.has(n.operator)) return l === 'num' && r === 'num' ? 'bool' : 'unknown';
+      if (LOGICAL.has(n.operator)) return 'bool';
+      return 'unknown';
+    }
+    case 'Unary': {
+      const t = exprType(n.operand, info, vars);
+      if (n.operator === '~' || n.operator === '!') return scalarLike(t) ? 'bool' : 'unknown';
+      return t === 'num' ? 'num' : 'unknown'; // - e + de um number dão number
+    }
+    case 'Postfix': {
+      const t = exprType(n.operand, info, vars);
+      return t === 'num' ? 'num' : 'unknown';
+    }
+    case 'CallOrIndex': {
+      if (n.callee.type !== 'Ident' || info.call.get(n) !== 'builtin') return 'unknown';
+      const arity = NUM_FUNCTIONS.get(n.callee.name);
+      if (arity === undefined || n.args.length !== arity) return 'unknown';
+      return n.args.every((a) => exprType(a, info, vars) === 'num') ? 'num' : 'unknown';
+    }
+    default: return 'unknown';
+  }
+}

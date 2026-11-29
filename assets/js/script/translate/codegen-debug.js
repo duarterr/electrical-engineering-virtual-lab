@@ -40,8 +40,8 @@ const BINARY = {
 export const EMITTED_RT = Object.freeze(new Set([
   ...Object.values(BINARY), 'uminus', 'uplus', 'not', 'ctranspose', 'transpose',
   'COLON', 'argCheck', 'atLine', 'callAuto', 'callFunction', 'callStmt', 'callValue', 'checkAssign', 'checkCall',
-  'checkSwitch', 'colon', 'complexScalar', 'declCheck', 'declare', 'displayLocal', 'empty', 'endValue', 'forValues',
-  'getField', 'horzcat', 'indexOrCall', 'len', 'makeAnon', 'one', 'outputs', 'redeclare', 'registryHandle',
+  'checkSwitch', 'colon', 'forRange', 'complexScalar', 'declCheck', 'declare', 'displayLocal', 'empty', 'endValue', 'forValues',
+  'getField', 'horzcat', 'indexOrCall', 'len', 'makeAnon', 'one', 'outputs', 'rangeValues', 'redeclare', 'registryHandle',
   'share', 'shortCircuit', 'subsasgn', 'subsasgnOwned', 'switchMatch', 'takeOutputs', 'truthy', 'undefinedName', 'userHandle', 'vertcat',
 ]));
 
@@ -261,6 +261,9 @@ export class Gen {
   }
 
   // ---- instruções ----------------------------------------------------------------------------------
+  /** Condição de if/elseif/while como boolean do JS (o modo rápido pula rt.truthy quando já é boolean). */
+  condJs(n) { return `rt.truthy(${this.expr(n)})`; }
+
   at(s) { this.emit(this.lineStmt(s.loc.line)); }
 
   block(body) {
@@ -418,8 +421,8 @@ export class Gen {
 
   ifStmt(s) {
     this.at(s);
-    const items = [{ line: s.loc.line, cond: () => `rt.truthy(${this.expr(s.condition)})`, body: s.body }];
-    for (const ei of s.elseifs) items.push({ line: ei.loc.line, cond: () => `rt.truthy(${this.expr(ei.condition)})`, body: ei.body });
+    const items = [{ line: s.loc.line, cond: () => this.condJs(s.condition), body: s.body }];
+    for (const ei of s.elseifs) items.push({ line: ei.loc.line, cond: () => this.condJs(ei.condition), body: ei.body });
     this.chain(items, s.elseBody || null, true);
   }
 
@@ -427,16 +430,24 @@ export class Gen {
     this.emit('while (true) {');
     this.ind++;
     this.at(s);
-    this.emit(`if (!rt.truthy(${this.expr(s.condition)})) break;`);
+    this.emit(`if (!${this.condJs(s.condition)}) break;`);
     this.block(s.body);
     this.ind--;
     this.emit('}');
   }
 
+  /** Argumentos JS de a:b ou a:s:b (para rt.colon e rt.forRange). */
+  rangeArgs(n) {
+    return n.step ? `${this.expr(n.start)}, ${this.expr(n.step)}, ${this.expr(n.stop)}` : `${this.expr(n.start)}, ${this.expr(n.stop)}`;
+  }
+
   forStmt(s) {
     this.at(s);
     const t = `t${++this.counter}`;
-    this.emit(`for (const ${t} of rt.forValues(${this.expr(s.iterable)})) {`);
+    const it = s.iterable.type === 'Range'
+      ? `rt.rangeValues(rt.forRange(${this.rangeArgs(s.iterable)}))` // intervalo: sem alocar o vetor
+      : `rt.forValues(${this.expr(s.iterable)})`;
+    this.emit(`for (const ${t} of ${it}) {`);
     this.ind++;
     this.assignTo(s.variable, t);
     this.block(s.body);

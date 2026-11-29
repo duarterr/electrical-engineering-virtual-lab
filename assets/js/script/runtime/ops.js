@@ -170,7 +170,9 @@ export function ldivide(a, b) {
 
 /** Potência real com a semântica do pow do C (IEEE 754): 1^y = 1 para todo y, inclusive Inf e NaN.
  *  O operador ** do JavaScript dá NaN em 1 ** Infinity e 1 ** NaN. */
-const realPow = (a, b) => (a === 1 ? 1 : a ** b);
+// Expoente 2: a*a, o valor corretamente arredondado (como o pow da glibc usado pelo Octave); o ** do V8 pode
+// errar o último dígito. Vale nos dois modos (mesma rotina), então a regra de exatidão da seção 6.3 continua.
+const realPow = (a, b) => (a === 1 ? 1 : b === 2 ? a * a : a ** b);
 
 /** Erro de domínio da potência real: base negativa com expoente não inteiro. */
 function powerDomain(index, base, expo) {

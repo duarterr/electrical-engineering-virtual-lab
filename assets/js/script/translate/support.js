@@ -19,7 +19,7 @@ import { formatMessage as syntaxMessage } from '../errors.js';
 import {
   truthy, isMatrix, classOf, describe, sizeOf, makeMatrix, canon, toMatrix, complexScalar,
 } from '../runtime/value.js';
-import { subsref, subsasgn as rtSubsasgn } from '../runtime/indexing.js';
+import { subsref, subsasgn as rtSubsasgn, rangeSpec } from '../runtime/indexing.js';
 import { checkAssign } from '../runtime/decl.js';
 import { callFunction, lookup } from '../runtime/registry.js';
 import { writeOutput } from '../runtime/io.js';
@@ -496,4 +496,37 @@ export function subsasgnOwned(A, subs, V, token) {
   if (r !== null && typeof r === 'object' && r.type === 'matrix' && r !== A && r !== V
     && !(A && typeof A === 'object' && A.re === r.re) && !(V && typeof V === 'object' && V.re === r.re)) r.owner = token;
   return r;
+}
+
+
+// ---- laço for sobre um intervalo (fase 5) ------------------------------------------------------------------
+// `for k = a:s:b` não aloca o vetor (como no MATLAB, o laço não tem o limite de elementos de uma matriz):
+// os dois modos usam a mesma descrição [n, base, inc, last] de rangeSpec, e o elemento i vale
+// base + i·inc (o último vale `last`), exatamente os valores de a:s:b.
+
+/** [n, base, inc, last] de a:b ou a:s:b para um laço for. */
+export function forRange(a, b, c) {
+  const { n, base, inc, last } = rangeSpec(a, b, c);
+  if (!Number.isFinite(n)) rtFail('rangeTooLong', { n, limit: Number.MAX_SAFE_INTEGER });
+  return [n, base, inc, last];
+}
+
+/** Valores do laço (modo de depuração): os mesmos que o laço nativo do modo rápido calcula. */
+export function* rangeValues(spec) {
+  const n = spec[0], base = spec[1], inc = spec[2], last = spec[3];
+  for (let i = 0; i < n; i++) yield i === n - 1 ? last : base + i * inc;
+}
+
+
+// ---- chamadas escalares do modo rápido (fase 5) -------------------------------------------------------------
+// Para as funções de types.js NUM_FUNCTIONS com argumentos number: a mesma implementação do registro (e.fn),
+// sem as verificações de aridade (o tradutor só emite com a aridade certa) nem os arrays de saída.
+// Resultado idêntico a rt.one(rt.callFunction(nome, args, 1), nome).
+export function callNum1(name, a) {
+  const r = lookup(name).fn([a], 1);
+  return Array.isArray(r) ? r[0] : r;
+}
+export function callNum2(name, a, b) {
+  const r = lookup(name).fn([a, b], 1);
+  return Array.isArray(r) ? r[0] : r;
 }

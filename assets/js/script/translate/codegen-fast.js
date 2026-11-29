@@ -19,12 +19,22 @@
 
 import { mangle } from './resolve.js';
 import { Gen, Frame, EMITTED_RT, str } from './codegen-debug.js';
+import { inferScope, exprType } from './types.js';
+
+// Fase 5: operadores com os dois operandos 'num' (number do JS) viram o operador nativo, com o mesmo
+// resultado bit a bit das rotinas do runtime (ops.js começa cada uma por `typeof a === 'number' && ...`
+// e devolve exatamente a + b, a - b, a * b, a / b, a < b ...). `==` é `===` e `~=` é `!==` (NaN e -0 iguais).
+const NATIVE_BINARY = {
+  '+': '+', '-': '-', '.*': '*', '*': '*', './': '/', '/': '/',
+  '<': '<', '<=': '<=', '>': '>', '>=': '>=', '==': '===', '~=': '!==',
+};
 
 
 /** Nomes que o gerador rápido pode emitir depois de `rt.` (os do debug, menos os de gerador, mais os síncronos). */
 export const EMITTED_RT_FAST = Object.freeze(new Set([
   ...[...EMITTED_RT].filter((n) => !['indexOrCall', 'makeAnon', 'userHandle', 'registryHandle', 'displayLocal'].includes(n)),
   'indexOrCallSync', 'makeAnonSync', 'userHandleSync', 'registryHandleSync',
+  'callNum1', 'callNum2',
 ]));
 
 // Funções do registro que olham ou alteram o workspace (via sessão): precisam de `env` sincronizado.
@@ -76,6 +86,81 @@ class FastGen extends Gen {
     this.known = new Set(known);
     this.scriptUsed = new Set();
     this.envMode = envMode; // variáveis do script em env["x"] (programa usa clear/who)
+    this.scopeTypes = null; // tipos do escopo atual (types.js); null nas funções anônimas
+    this.defined = new Set(); // variáveis certamente atribuídas neste ponto (dispensam a verificação `??`)
+  }
+
+  // Atribuição certa (fase 5): depois de `x = ...` no mesmo bloco (ou dentro de um bloco aninhado que vem depois),
+  // x já tem valor; o modo rápido lê `v_x` direto, sem `?? rt.undefinedName`. Atribuições dentro de if/laços não
+  // valem depois deles (conservador). Variáveis locais `v_*` nunca voltam a undefined: `clear` só existe no modo
+  // com env (envMode), onde isto fica desligado no escopo do script.
+  trackDefined() { return this.frame.kind !== 'anon' && !(this.envMode && this.frame.kind === 'script'); }
+
+  varReadBase(name) {
+    if (this.trackDefined() && this.defined.has(name)) return this.varRef(name);
+    return super.varReadBase(name);
+  }
+
+  // ---- tipos (fase 5) ------------------------------------------------------------------------------
+  typeOf(n) { return exprType(n, this.info, this.frame.kind === 'anon' ? null : this.scopeTypes); }
+
+  varType(name) {
+    if (this.frame.kind === 'anon' || !this.scopeTypes) return 'unknown';
+    return this.scopeTypes.get(name) || 'unknown';
+  }
+
+  // number e boolean não têm posse a liberar (escrita sem cópia): leitura direta.
+  varRead(name) {
+    const t = this.varType(name);
+    return t === 'num' || t === 'bool' ? this.varReadBase(name) : super.varRead(name);
+  }
+
+  expr(n) {
+    if (n.type === 'Binary' && NATIVE_BINARY[n.operator]
+      && this.typeOf(n.left) === 'num' && this.typeOf(n.right) === 'num') {
+      return `(${this.expr(n.left)} ${NATIVE_BINARY[n.operator]} ${this.expr(n.right)})`;
+    }
+    if (n.type === 'Binary' && (n.operator === '^' || n.operator === '.^') && this.typeOf(n.left) === 'num'
+      && n.right.type === 'Number' && !n.right.imaginary && n.right.value === 2 && n.left.type === 'Ident') {
+      // x^2 de number é x*x: ops.js realPow usa a*a para expoente 2 (e power não dá erro com expoente inteiro).
+      const x = this.expr(n.left);
+      return `(${x} * ${x})`;
+    }
+    if (n.type === 'Binary' && (n.operator === '^' || n.operator === '.^')
+      && this.typeOf(n.left) === 'num' && this.typeOf(n.right) === 'num') {
+      return `rt.power(${this.expr(n.left)}, ${this.expr(n.right)})`; // mpower(number, number) é power
+    }
+    if (n.type === 'Unary' && n.operator === '-' && this.typeOf(n.operand) === 'num') return `(-${this.expr(n.operand)})`;
+    if (n.type === 'CallOrIndex' && this.typeOf(n) === 'num' && n.callee.type === 'Ident' && this.info.call.get(n) === 'builtin') {
+      const fn = n.args.length === 1 ? 'callNum1' : 'callNum2'; // NUM_FUNCTIONS: aridade 1 ou 2
+      return `rt.${fn}(${str(n.callee.name)}, ${n.args.map((a) => this.expr(a)).join(', ')})`;
+    }
+    return super.expr(n);
+  }
+
+  condJs(n) { return this.typeOf(n) === 'bool' ? `(${this.expr(n)})` : super.condJs(n); }
+
+  /** for k = a:s:b: laço nativo sobre [n, base, inc, last] de rt.forRange (mesmos valores de rt.rangeValues). */
+  forStmt(s) {
+    if (s.iterable.type !== 'Range') { super.forStmt(s); return; }
+    this.at(s);
+    const spec = this.temp(), n = this.temp(), i = this.temp(), base = this.temp(), inc = this.temp(), last = this.temp();
+    this.emit(`${spec} = rt.forRange(${this.rangeArgs(s.iterable)});`);
+    this.emit(`${n} = ${spec}[0]; ${base} = ${spec}[1]; ${inc} = ${spec}[2]; ${last} = ${spec}[3];`);
+    this.emit(`for (${i} = 0; ${i} < ${n}; ${i} = ${i} + 1) {`);
+    this.ind++;
+    this.assignTo(s.variable, `(${i} === ${n} - 1 ? ${last} : ${base} + ${i} * ${inc})`);
+    if (s.variable.type === 'Ident') this.defined.add(s.variable.name); // o corpo só roda depois da atribuição
+    this.block(s.body);
+    this.ind--;
+    this.emit('}');
+  }
+
+  genFunction(fn) {
+    const seed = fn.params.filter((p) => !p.ignored).map((p) => p.name);
+    this.scopeTypes = inferScope(fn.body, this.info, seed);
+    this.defined = new Set(); // parâmetros podem faltar (nargin menor): sempre verificados
+    return super.genFunction(fn);
   }
 
   varRef(name) {
@@ -96,6 +181,18 @@ class FastGen extends Gen {
   get fnKeyword() { return 'function'; }
 
   stmt(s) {
+    if (s.type === 'If' || s.type === 'While' || s.type === 'For' || s.type === 'Switch') {
+      const saved = new Set(this.defined);
+      this.stmtInner(s);
+      this.defined = saved;
+      return;
+    }
+    this.stmtInner(s);
+    if (s.type === 'Assign' && s.targets.length === 1 && s.targets[0].type === 'Ident') this.defined.add(s.targets[0].name);
+    if (s.type === 'Decl') for (const d of s.declarators) if (d.init) this.defined.add(d.name);
+  }
+
+  stmtInner(s) {
     const simple = s.type === 'Assign' || s.type === 'ExprStmt' || s.type === 'Decl';
     if (!this.envMode && simple && this.frame.kind === 'script' && hasEnvCall(s, this.info)) {
       this.emit(SYNC_OUT);
@@ -109,6 +206,8 @@ class FastGen extends Gen {
   genMain(ast) {
     const frame = new Frame('script');
     this.frame = frame;
+    this.scopeTypes = inferScope(ast.body, this.info, [...this.known]);
+    this.defined = new Set();
     this.lines = [];
     this.ind = 2;
     this.block(ast.body);

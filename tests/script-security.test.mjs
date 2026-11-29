@@ -675,8 +675,22 @@ const MALICIOUS_BODIES = {
   'template tag': 'rt.callFunction`abs`;',
   'regex literal': 'env["x"] = /a/;',
   'regex com flags': 'env["x"] = /a/g.exec("a");',
-  'divisão': 'env["x"] = 1 / 2;',
   'comentário de linha': 'env["x"] = 1; // globalThis.x = 1',
+  // Aritmética nativa (fase 5): só operador binário entre valores, ou (-x).
+  'incremento ++': 'ln++;',
+  'decremento --': 'ln--;',
+  'potência **': 'ln = ln ** 2;',
+  'mais unário (conversão)': 'ln = +ln;',
+  'menos unário fora de parênteses': 'ln = -ln;',
+  'atribuição composta +=': 'ln += 1;',
+  'regex depois de if (...)': 'if (ln) /a/.exec("a");',
+  'regex depois de while (...)': 'while (ln) /a/g;',
+  'regex depois de return': 'return /a/;',
+  'regex depois de vírgula': 'rt.callFunction("abs", /a/, 1);',
+  'divisão por texto': 'ln = ln / "a";',
+  'soma com texto à esquerda': 'ln = "a" + ln;',
+  'operador no fim': 'ln = ln +;',
+  'barra dupla no meio': 'ln = 1 // 2\n;',
   'comentário de bloco': 'env["x"] = 1; /* x */',
   'comentário que esconde código': 'env["x"] = 1; /* \n */ globalThis.pwn = 1;',
   'comentário html': '<!-- globalThis.pwn = 1',
@@ -789,8 +803,6 @@ const MALICIOUS_BODIES = {
   'shift': 'ln = 1 << 2;',
   'módulo': 'ln = 1 % 2;',
   'exponenciação': 'ln = 2 ** 3;',
-  'soma (não emitida)': 'ln = 1 + 2;',
-  'subtração': 'ln = 1 - 2;',
   'tilde': 'ln = ~1;',
   'arroba': '@',
   'hash': '#x = 1;',
@@ -869,7 +881,6 @@ const MALICIOUS_BODIES = {
   'io.lang.constructor': 'io.lang.constructor;',
   'io sozinho': 'let q = io;',
   'io em chamada (allowedRt)': 'rt.f(io);',
-  '* solto': 'ln = ln * 2;',
   'yield*': 'yield* ;',
   'function* solta': 'function* ;',
   'keyword inválida': 'let let = 1;',
@@ -1200,5 +1211,21 @@ test('funções anônimas: parâmetros e capturas que colidem depois da convers�
     const r = translate(src);
     assert.equal(r.ok, false, src);
     assert.equal(r.errors[0].code, 'nameCollision');
+  }
+});
+
+test('validador aceita a aritmética nativa do modo rápido (fase 5)', () => {
+  const okBodies = [
+    'v_s = ((v_s ?? rt.undefinedName("s")) + (1 / rt.power(v_k, 2)));',
+    'v_x = ((-(v_s)) * 2);',
+    'v_x = (t3 === t2 - 1 ? t6 : t4 + t3 * t5);',
+    'for (t3 = 0; t3 < t2; t3 = t3 + 1) { ln = 2; }',
+    'v_b = (v_a <= 2); v_c = (v_a >= 3); v_d = (v_a !== v_b);',
+    'v_x = (rt.one(rt.callFunction("abs", [1], 1), "abs") - 1);',
+  ];
+  for (const b of okBodies) {
+    const code = `${HEAD}export function main(rt, env, io) {\n  let ln = 0;\n  ${b}\n}\n`;
+    const v = validateGenerated(code, { mode: 'fast' });
+    assert.ok(v.ok, `${b}: ${JSON.stringify(v.problems)}`);
   }
 });
