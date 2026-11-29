@@ -82,8 +82,11 @@ function applyLanguage() {
 // ---- Menus (configurações e arquivos no celular) ------------------------------------------------------
 // No celular o botão abre um popover (aria-haspopup/aria-expanded); no computador os controles ficam na própria barra.
 const narrowMq = window.matchMedia('(max-width: 820px)');
+// Interface de celular = reduzida: sem depuração (breakpoints, passos, painel) nem Run Selection. É o mesmo critério do layout
+// compacto (narrowMq); no celular nenhum breakpoint vai ao host, então a execução nunca pausa sem controles para continuar.
+const liteUi = () => narrowMq.matches;
 const menus = [...document.querySelectorAll('.s-menu')].map((box) => ({ box, btn: box.querySelector('.s-menu-btn'), pop: box.querySelector('.s-menu-pop') }));
-const menuItems = (m) => [...m.pop.querySelectorAll('button:not(:disabled), select:not(:disabled)')].filter((x) => !x.closest('[hidden]'));
+const menuItems = (m) => [...m.pop.querySelectorAll('button:not(:disabled), select:not(:disabled), a[href]')].filter((x) => !x.closest('[hidden]'));
 function menuIsOpen(m) { return m.box.classList.contains('is-open'); }
 function closeMenu(m, restoreFocus) {
   if (!menuIsOpen(m)) return;
@@ -832,7 +835,7 @@ document.addEventListener('keydown', (e) => { if (!e.defaultPrevented && debugKe
 // Over, F11 Step Into, Shift+F11 Step Out, F9 Run Selection, F12 alterna o breakpoint, Ctrl+Shift+Enter Run Section.
 function runSection() { if (!running) startRun('section', undefined, 'debug', { line: cursorInfo().line }); }
 function runSelection() {
-  if (running) return;
+  if (running || liteUi()) return;
   const sel = cm ? cm.getSelection() : { from: editor.selectionStart, to: editor.selectionEnd };
   startRun('selection', undefined, 'debug', sel);
 }
@@ -853,6 +856,7 @@ function debugAction(kind) {
 }
 function debugKey(e) {
   if (e.altKey) return false;
+  if (liteUi() && (e.key === 'F9' || e.key === 'F10' || e.key === 'F11' || e.key === 'F12')) return false; // celular: sem Run Selection, passos nem breakpoints
   const mod = e.ctrlKey || e.metaKey;
   switch (e.key) {
     case 'F5':
@@ -949,6 +953,7 @@ function showFrame(lineOverride) {
   renderStatus();
 }
 function onPaused(msg) {
+  if (liteUi()) { session?.cont(); return; } // pausa tardia (ex.: rotação durante a execução): sem controles no celular, segue adiante
   if (runTabId && runTabId !== model.activeId && model.get(runTabId)) activateTab(runTabId);
   paused = true;
   pauseInfo = { frames: msg.frames || [], selected: msg.selected || 0, vars: msg.vars || [] };
@@ -1022,29 +1027,40 @@ function renderBreakpointList() {
 // vai ao host sempre que muda, também durante a pausa.
 function onBreakpoints(list) {
   bpList = list.slice().sort((a, b) => a.line - b.line);
-  const lines = [...new Set(bpList.map((i) => i.line))];
   persistSoon();
   if (running && model.activeId !== runTabId) { renderBreakpointList(); return; } // a execução usa os breakpoints do arquivo em execução
-  const key = lines.join(',');
-  if (key !== sentBpKey) {
-    const was = new Set(sentBpKey ? sentBpKey.split(',').map(Number) : []);
-    sentBpKey = key;
-    try { ensureSession().setBreakpoints(lines); } catch { /* sem host */ }
-    const added = lines.filter((l) => !was.has(l));
-    const removed = [...was].filter((l) => !lines.includes(l));
-    if (added.length === 1 && !removed.length) $('announce').textContent = tr('bpAdded', { line: added[0] });
-    else if (removed.length === 1 && !added.length) $('announce').textContent = tr('bpRemoved', { line: removed[0] });
-  }
+  pushBreakpoints(true);
   renderBreakpointList();
 }
-
-function syncBreakpointsToHost() {
-  const lines = [...new Set(bpList.map((i) => i.line))];
+// No celular o host recebe sempre o conjunto vazio (os breakpoints da aba ficam guardados e voltam a valer no desktop).
+function hostBreakpointLines() { return liteUi() ? [] : [...new Set(bpList.map((i) => i.line))]; }
+function pushBreakpoints(announce) {
+  const lines = hostBreakpointLines();
   const key = lines.join(',');
   if (key === sentBpKey) return;
+  const was = new Set(sentBpKey ? sentBpKey.split(',').map(Number) : []);
   sentBpKey = key;
   try { ensureSession().setBreakpoints(lines); } catch { /* sem host */ }
+  if (!announce || liteUi()) return;
+  const added = lines.filter((l) => !was.has(l));
+  const removed = [...was].filter((l) => !lines.includes(l));
+  if (added.length === 1 && !removed.length) $('announce').textContent = tr('bpAdded', { line: added[0] });
+  else if (removed.length === 1 && !added.length) $('announce').textContent = tr('bpRemoved', { line: removed[0] });
 }
+function syncBreakpointsToHost() { pushBreakpoints(false); }
+// Troca de largura (rotação, tablet, janela): a interface e o envio de breakpoints acompanham.
+function applyLiteUi() {
+  const lite = liteUi();
+  if (cm) cm.setBreakpointGutter(!lite);
+  if (lite) {
+    stopPauseRetry();
+    setDebugPanel(false);
+    if (layout.dataset.panel === 'debug') showPanel('editor');
+  } else if (debugPinned || paused) setDebugPanel(true);
+  if (!(running && model.activeId !== runTabId)) pushBreakpoints(false);
+  if (lite && paused && session) debugAction('cont'); // estava pausado ao encolher: sem controles, continua
+}
+narrowMq.addEventListener('change', applyLiteUi);
 
 // Formato: equivale a format("..."); o comando aparece no console.
 formatSel.addEventListener('change', () => {
@@ -1550,6 +1566,7 @@ async function mountEditor(tab) {
     const mod = await import('./editor.js');
     cm = mod.createEditor({
       host: cmHost,
+      breakpointGutter: !liteUi(),
       doc,
       cursor: tab.cursor,
       breakpoints: tab.breakpoints,
@@ -1573,6 +1590,7 @@ async function mountEditor(tab) {
       },
     });
     mountedFor = tab;
+    onBreakpoints(cm.getBreakpointList()); // breakpoints restaurados da sessão: o editor nasce com eles e não avisa
     cmHost.hidden = false;
     $('bp-toggle').disabled = false;
     $('bp-clear').disabled = false;
