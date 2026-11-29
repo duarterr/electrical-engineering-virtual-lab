@@ -9,7 +9,7 @@ import {
   EditorView, EditorState, Compartment, StateField, StateEffect, Transaction, Prec, RangeSet, Decoration, GutterMarker,
   keymap, ViewPlugin, lineNumbers, lineNumberMarkers, gutter, highlightActiveLineGutter, highlightSpecialChars, drawSelection, dropCursor,
   rectangularSelection, crosshairCursor, highlightActiveLine, showTooltip, indentUnit,
-  history, historyKeymap, defaultKeymap, indentMore, indentLess,
+  history, historyKeymap, undoDepth, defaultKeymap, indentMore, indentLess,
   StreamLanguage, syntaxHighlighting, HighlightStyle, indentOnInput, bracketMatching,
   searchKeymap, highlightSelectionMatches,
   autocompletion, completionKeymap, completionStatus, selectedCompletion, acceptCompletion, closeCompletion, closeBrackets, closeBracketsKeymap,
@@ -18,7 +18,7 @@ import {
 } from '../../assets/vendor/codemirror/index.js';
 import { lookup } from '../../assets/js/script/runtime/registry.js';
 import { createStudioParser } from './editor-language.js';
-import { staticCompletions, wordAt, lintDiagnostics, helpEntry, helpUrl, sectionRanges, sectionAtLine, mapBreakpointPositions } from './editor-core.js';
+import { staticCompletions, wordAt, lintDiagnostics, helpEntry, helpUrl, sectionRanges, sectionAtLine, mapBreakpointPositions, formatChanges } from './editor-core.js';
 import { greekQuery, inStringOrComment } from './greek.js';
 import { CM_PHRASES } from './editor-phrases.js';
 
@@ -537,9 +537,26 @@ export function createEditor(o) {
     view.dispatch({ effects: setBps.of(next) });
   }
 
-  const state = EditorState.create({
-    doc: o.doc || '',
-    extensions: [
+  // -- formatador de indentação (Ctrl+I): a seleção (linhas tocadas) ou o arquivo; uma única transação = um passo de desfazer
+  function formatDoc(v) {
+    const st = v.state;
+    const r = st.selection.main;
+    let fromLine = 1;
+    let toLine = Infinity;
+    let scope = 'file';
+    if (!r.empty) {
+      scope = 'selection';
+      fromLine = st.doc.lineAt(r.from).number;
+      const end = st.doc.lineAt(r.to);
+      toLine = r.to > end.from || end.number === fromLine ? end.number : end.number - 1; // seleção que termina no início de uma linha não a inclui
+    }
+    const res = formatChanges(st.doc.toString(), { fromLine, toLine }, { indentUnit: 4, tabSize: 4 });
+    if (res.ok && res.changes.length) v.dispatch({ changes: res.changes, userEvent: 'format', scrollIntoView: true });
+    if (on.onFormat) on.onFormat({ ok: res.ok, changedLines: res.changedLines, scope, errors: res.errors || [] });
+    return true;
+  }
+
+  const extensions = [
       language,
       indentUnit.of('    '),
       EditorState.tabSize.of(4),
@@ -588,6 +605,8 @@ export function createEditor(o) {
       Prec.highest(keymap.of([
         { key: 'Mod-Enter', run: () => { if (on.onRun) on.onRun(); return true; }, preventDefault: true },
         { key: 'F1', run: f1Key, preventDefault: true },
+        { key: 'Mod-i', run: formatDoc, preventDefault: true }, // MATLAB; substitui "selecionar bloco pai" do CodeMirror
+        { key: 'Shift-Alt-f', run: formatDoc, preventDefault: true }, // como no VS Code
         { key: 'Escape', run: closeHelp },
         { key: 'Tab', run: tabKey, shift: indentLess, preventDefault: true },
         { key: 'Enter', run: enterKey },
@@ -616,9 +635,15 @@ export function createEditor(o) {
         if (u.state.field(bpField) !== u.startState.field(bpField) && on.onBreakpoints) on.onBreakpoints(bpListOf(u.state));
         if ((u.selectionSet || u.docChanged) && on.onCursor) on.onCursor(cursorOf(u.state));
       }),
-    ],
-  });
-  const view = new EditorView({ state, parent: mount, root: shadow });
+  ];
+  // Um EditorState por arquivo (abas): cada um guarda o seu desfazer, a seleção e os breakpoints (bpField).
+  function makeState(doc, opts = {}) {
+    const cursor = Math.min(Math.max(Number(opts.cursor) || 0, 0), doc.length);
+    let st = EditorState.create(cursor ? { doc, extensions, selection: { anchor: cursor } } : { doc, extensions });
+    if (opts.breakpoints && opts.breakpoints.length) st = st.update({ effects: setBps.of(opts.breakpoints) }).state;
+    return st;
+  }
+  const view = new EditorView({ state: makeState(o.doc || '', { cursor: o.cursor, breakpoints: o.breakpoints }), parent: mount, root: shadow });
 
   // Troca de tema do site (data-theme em <html>): as cores já seguem as variáveis; o flag escuro ajusta os padrões do CM.
   const observer = new MutationObserver(() => view.dispatch({ effects: darkComp.reconfigure(EditorView.darkTheme.of(isDark())) }));
@@ -636,6 +661,18 @@ export function createEditor(o) {
       view.dispatch(view.state.update(view.state.replaceSelection(text), { scrollIntoView: true, userEvent: 'input' }));
       view.focus();
     },
+    /** Troca de aba: `getState`/`setState` guardam e restauram o EditorState inteiro (texto, desfazer, seleção, breakpoints, marcas). */
+    createState: makeState,
+    getState: () => view.state,
+    setState(st) {
+      view.setState(st);
+      view.dispatch({ effects: [phraseComp.reconfigure(EditorState.phrases.of(CM_PHRASES[ctx.lang] || {})), attrComp.reconfigure(contentAttrs()), darkComp.reconfigure(EditorView.darkTheme.of(isDark()))] });
+      if (on.onBreakpoints) on.onBreakpoints(bpListOf(view.state));
+      if (on.onCursor) on.onCursor(cursorOf(view.state));
+    },
+    getCursorOffset: () => view.state.selection.main.head,
+    format: () => formatDoc(view),
+    undoDepthInfo: () => undoDepth(view.state),
     focus: () => view.focus(),
     hasFocus: () => view.hasFocus,
     getCursor: () => cursorOf(view.state),

@@ -309,3 +309,36 @@ test('seções: o editor usa sectionRanges do núcleo (limites pelo marcador %%)
   assert.equal(sectionAtLine(r, 3).title.trim(), 'um');
   assert.equal(sectionAtLine(r, 6).index, 2);
 });
+
+test('arquivos: chaves dinâmicas (erros, nomes, abertura) e as de say()/tr() existem nos três idiomas', async () => {
+  const loc = JSON.parse(await read('locales.json'));
+  const app = await read('app.js');
+  const need = new Set(['fileErr_generic']);
+  for (const c of ['tooManyTabs', 'size', 'badName', 'sessionTooLarge', 'invalidSession']) need.add(`fileErr_${c}`);
+  for (const c of ['empty', 'tooLong', 'chars', 'dots', 'duplicate', 'missing']) need.add(`fileRename_${c}`);
+  for (const c of ['size', 'encoding', 'binary', 'read']) need.add(`fileOpenErr_${c}`);
+  for (const m of app.matchAll(/\b(?:say|tr)\('(\w+)'/g)) need.add(m[1]);
+  for (const k of ['fileSaved', 'fileDownloaded', 'fmtDone', 'fmtNone', 'fmtError', 'problemsTitle', 'problemsN', 'problemsEmpty', 'statusProblems', 'persistRestored', 'persistInvalid']) need.add(k);
+  for (const l of LANGS) for (const k of need) assert.ok(loc[l][k], `${l}/${k}`);
+  // todo erro lançado pelo modelo tem texto
+  const core = await read('files-core.js');
+  for (const m of core.matchAll(/new FilesError\('(\w+)'/g)) assert.ok(`fileErr_${m[1]}` in loc.en, m[1]);
+});
+
+test('arquivos: index.html tem as abas (tablist), a barra de arquivos, o seletor oculto e o painel Problemas, sem inline', async () => {
+  const html = await read('index.html');
+  assert.match(html, /id="filetabs"[^>]*role="tablist"/);
+  for (const id of ['file-new', 'file-open', 'file-save', 'file-saveas', 'file-rename', 'file-close', 'fmt-indent', 'file-input', 'problems', 'problems-toggle', 'problems-list', 'st-problems']) assert.match(html, new RegExp(`id="${id}"`), id);
+  assert.match(html, /<input type="file" id="file-input"[^>]*\.evls[^>]*\.m[^>]*\.txt[^>]*hidden/);
+  for (const m of html.matchAll(/<button[^>]*id="file-[a-z]+"[^>]*>/g)) assert.match(m[0], /data-m-tip=/);
+  assert.ok(!/\sstyle\s*=|\son[a-z]+\s*=/i.test(html));
+});
+
+test('arquivos: atalhos documentados no código (Ctrl+S/O, Alt+N/W, Alt+PageUp/Down, Ctrl+I e Shift+Alt+F no editor)', async () => {
+  const app = await read('app.js');
+  for (const k of ["'KeyS'", "'KeyO'", "'KeyN'", "'KeyW'", "'PageDown'", "'PageUp'"]) assert.ok(app.includes(k), k);
+  const ed = await read('editor.js');
+  assert.match(ed, /key: 'Mod-i'/);
+  assert.match(ed, /key: 'Shift-Alt-f'/);
+  assert.ok(!/key: '(Mod|Ctrl)-(n|t|w)'/.test(ed + app), 'atalhos que o navegador captura');
+});
