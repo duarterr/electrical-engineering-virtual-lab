@@ -66,10 +66,10 @@ especiais (tamanhos, handles, `sys`), acrescente uma entrada em `FUNCTION_SPECS`
 
 - Funções de controle (`tf`, `ss`, `step`, `lqr`, ...) têm especificação própria (`FUNCTION_SPECS`) com os tipos `sg/sd/sx/sy`; a
   forma de saídas cujo tamanho é a ordem do sistema (`pole`, `tfdata`, `step`, ...) é marcada como dependente de valores.
-- `expm` e `lsim` só recebem valores moderados: `expm` não retorna para normas acima de ~9e307 (`KNOWN_HANGS`, verificado em
-  processo filho). `rand`, `randn` e `randi` entram no teste mesmo sendo impuras.
+- `expm` e `lsim` recebem também valores enormes: `expm` não retornava para normas acima de ~9e307 (corrigido; `FORMER_HANGS`
+  é a regressão, verificada em processo filho). `rand`, `randn` e `randi` entram no teste mesmo sendo impuras.
 - Lista de violações, divergências de metadados e exceções internas conhecidas: `KNOWN_VIOLATIONS`, `KNOWN_METADATA_MISMATCHES`,
-  `KNOWN_CRASHES`, `KNOWN_HANGS` no teste (cada entrada tem a reprodução). `lqe` e `dlqe` não são exercitadas com sucesso
+  `KNOWN_CRASHES` no teste (cada entrada tem a reprodução). `lqe` e `dlqe` não são exercitadas com sucesso
   (`KNOWN_UNCOVERED`).
 - Depuração: `TYPES_ONLY=<função>` roda só uma função; `TYPES_TRACE=<função>` imprime cada chamada antes de executá-la (a última
   linha é a que trava); `TYPES_TIMING=1` mostra o tempo por função; `TYPES_DUMP=1` imprime todos os achados e as chamadas lentas
