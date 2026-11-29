@@ -741,6 +741,17 @@ Sistemas discretos usam `z` e indicam o período de amostragem (`Sample time: 0.
 | Painel esquerdo, recolhível | Arquivos (pasta do computador), Ajuda, Busca | Fechado por padrão; aberto por uma faixa estreita de ícones ou por atalho de teclado |
 | Sob demanda | Depuração (pilha, variáveis locais), JavaScript gerado | Aparece ao parar num breakpoint ou quando pedido |
 
+**Layout de computador aprovado (página experimental, > 820 px).** Substitui, na página, o painel direito "em abas" e o painel esquerdo de ícones descritos acima:
+
+- **Barra superior:** à esquerda "EEVL Script Studio" e o selo Experimental; ao centro, Run, Fast Run (com texto), Run Section, Run Selection e Stop (Pausar, Continuar e Passos só durante a execução ou a pausa); à direita, a lista **Fonte**, **Ajuda** (livro, abre `help.html`) e **Configurações** (idioma).
+- **Coluna esquerda "Pasta"** (como o Current Folder do MATLAB), recolhível: Novo, Abrir, Salvar, Salvar como, Renomear (e Fechar) no topo; os scripts da sessão guardados no navegador, com o aberto destacado e marca de modificado; e, se o usuário abrir uma pasta do computador (File System Access, quando disponível), os arquivos dela (`.evls`, `.evlm`, `.m` e `.txt` abrem numa aba; outros só aparecem). Reaproveita o modelo de abas e a sessão de `files-core.js`/`files-store.js`.
+- **Centro:** editor com abas (barra só com `α`, Indentar e `?`) e o resumo "Problemas" embaixo; abaixo, a Command Window (formato, limpar, copiar). Não há botões Breakpoint nem Limpar breakpoints: margem e F12 continuam, e "Limpar todos" fica na lista de breakpoints do painel de depuração.
+- **Coluna direita:** Workspace em cima e Figuras embaixo; a Depuração (pilha, variáveis, breakpoints), quando ativa, entra entre os dois como seção, sem escondê-los. O botão Depuração fica no cabeçalho do Workspace.
+- **Rodapé:** barra de status (modo, tempo, linha, problemas, cursor, estado).
+- **Divisórias** pasta|centro, centro|direita, editor/Command Window e Workspace/Figuras: arrastáveis, acessíveis por teclado (`role="separator"`, `aria-valuenow`, setas, Shift, Home/End), duplo clique restaura o padrão, tamanhos em `localStorage`, mínimos em pixels. Ainda **não** há recolher/maximizar os demais painéis nem arrastar abas entre painéis.
+- **Fonte:** quatro tamanhos (pequena, média, grande, muito grande) por variável CSS, valendo para o editor, a Command Window e o Workspace; guardada; no celular fica no menu de configurações.
+- Implementação e verificação: `experiments/script-studio/layout-core.js`, `layout.js`, README do experimento e `check-script-studio-browser.mjs --only-layout`.
+
 **Mockup — computador.** Editor com a linha em execução destacada; Command Window com a lista suspensa de formato e os botões acima da linha de comando; painel direito com a aba Workspace ativa e um ponto laranja na aba Figuras indicando figura nova; painel esquerdo recolhido (só os ícones de Arquivos, Ajuda e Busca); divisórias arrastáveis entre os painéis; barra de status embaixo. Os botões de execução são *Run* e *Fast Run* (questão 8); o mockup pode mostrar os nomes antigos.
 
 ![Mockup do Script Studio no computador](images/script-studio-mockup-computador.png)

@@ -6,11 +6,14 @@ import { GREEK_ENTRIES, cap, isConstant, greekQuery } from './greek.js';
 import { formatDisp } from '../../assets/js/script/runtime/format.js';
 import { parseHelpCommand, helpEntry, formatHelpText, formatNotFound, helpUrl } from './help-core.js';
 import { createFigurePanel } from './figures.js';
+import { initLayout } from './layout.js';
+import { FONT_SIZES, FONT_KEY, parseFont } from './layout-core.js';
 import { createTabs, validateName, uniqueName, extensionOf, decodeFileBytes, FilesError, LIMITS, DEFAULT_EXTENSION } from './files-core.js';
 import { createFilesStore } from './files-store.js';
 import { lintDiagnostics } from './editor-core.js';
 import { saveProject } from '../../assets/js/project-files.js';
 const figures = createFigurePanel(); // painel Figuras (figures.js): recebe as mensagens `fig` do Worker
+document.getElementById('col-right').append(figures.panel); // computador: Figuras na coluna direita, abaixo do Workspace (no celular a coluna é transparente)
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const MAX_CONSOLE_LINES = 10000;
@@ -34,6 +37,15 @@ function applyTheme() {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
 }
 applyTheme();
+// Tamanho da fonte (lista "Fonte"): uma variável CSS no <html> vale para o editor, a Command Window e o Workspace.
+const FONT_LABEL = { small: 'fontSmall', medium: 'fontMedium', large: 'fontLarge', xlarge: 'fontXlarge' };
+const SPLIT_LABEL = { folder: 'splitFolder', right: 'splitRight', console: 'splitConsole', ws: 'splitWs' };
+let fontKey = parseFont(store.get(FONT_KEY));
+function applyFont() {
+  document.documentElement.dataset.font = fontKey;
+  document.documentElement.style.setProperty('--s-fs', `${FONT_SIZES[fontKey]}px`);
+}
+applyFont();
 
 let dict = {};
 let lang = pickLanguage();
@@ -57,6 +69,7 @@ const formatSel = $('format');
 const cmHost = $('cm-host');
 // Controlador do CodeMirror (editor.js) ou null quando o editor é o <textarea> de reserva.
 let cm = null;
+let panes = null; // divisórias e pasta recolhível (layout.js)
 const edGet = () => (cm ? cm.getValue() : editor.value);
 const edFocus = () => { if (cm) cm.focus(); else editor.focus(); };
 
@@ -70,6 +83,9 @@ function applyLanguage() {
   for (const el of document.querySelectorAll('[data-m-tip]')) el.dataset.tip = tr(el.dataset.mTip);
   for (const b of document.querySelectorAll('.s-greek-btn')) b.setAttribute('aria-label', tr('greekButton'));
   $('language').value = lang;
+  $('font-size').value = fontKey;
+  renderFolderToggle();
+  for (const n of ['folder', 'right', 'console', 'ws']) $(`split-${n}`).dataset.tip = tr('splitTip');
   $('tab-hint').textContent = tr(cm ? 'tabHintCm' : 'tabHint');
   if (cm) cm.setLanguage(lang, tr);
   buildPalette();
@@ -86,7 +102,7 @@ const narrowMq = window.matchMedia('(max-width: 820px)');
 // compacto (narrowMq); no celular nenhum breakpoint vai ao host, então a execução nunca pausa sem controles para continuar.
 const liteUi = () => narrowMq.matches;
 const menus = [...document.querySelectorAll('.s-menu')].map((box) => ({ box, btn: box.querySelector('.s-menu-btn'), pop: box.querySelector('.s-menu-pop') }));
-const menuItems = (m) => [...m.pop.querySelectorAll('button:not(:disabled), select:not(:disabled), a[href]')].filter((x) => !x.closest('[hidden]'));
+const menuItems = (m) => [...m.pop.querySelectorAll('button:not(:disabled), select:not(:disabled), a[href]')].filter((x) => !x.closest('[hidden]') && x.getClientRects().length > 0);
 function menuIsOpen(m) { return m.box.classList.contains('is-open'); }
 function closeMenu(m, restoreFocus) {
   if (!menuIsOpen(m)) return;
@@ -106,26 +122,34 @@ function openMenu(m) {
 }
 // Celular: uma única linha de botões. α, "?" e o menu da pasta sobem para a barra principal (entre Stop e configurações) e
 // "Indentar" vai para o menu da pasta; na tela larga tudo volta à ordem original da barra do editor.
+const FILE_BTNS = ['file-new', 'file-open', 'file-save', 'file-saveas', 'file-rename', 'file-close'].map((id) => $(id));
 function placeLiteControls() {
   const lite = narrowMq.matches;
   const top = document.querySelector('.s-top'), bar = document.querySelector('.s-editor-bar'), head = document.querySelector('.s-editor-head');
   const greek = $('greek-editor'), help = $('help-cursor'), indent = $('fmt-indent'), files = document.querySelector('.s-files-menu'), pop = $('files-pop');
+  const font = $('font-field'), helpTop = $('help-top');
   if (lite) {
     const prefs = top.querySelector('.s-prefs');
-    for (const el of [greek, help, files]) if (el.parentNode !== top) top.insertBefore(el, prefs);
+    for (const el of [greek, help, files]) if (el.parentNode !== prefs.parentNode) prefs.parentNode.insertBefore(el, prefs);
+    pop.prepend(...FILE_BTNS); // comandos de arquivo no menu da pasta (ordem: Novo ... Fechar, Indentar)
     if (indent.parentNode !== pop) pop.insertBefore(indent, $('file-close').nextSibling);
+    if (font.parentNode !== $('settings-pop')) $('settings-pop').insertBefore(font, $('help-menu')); // a fonte vai ao menu de configurações
   } else {
     if (greek.parentNode !== bar) bar.insertBefore(greek, bar.firstChild);
-    if (indent.parentNode !== bar) { indent.removeAttribute('role'); bar.append(indent); }
+    if (indent.parentNode !== bar) { indent.removeAttribute('role'); bar.insertBefore(indent, help); }
     if (help.parentNode !== bar) bar.append(help);
     if (files.parentNode !== head) head.insertBefore(files, $('tab-hint'));
+    // Computador: Novo, Abrir, Salvar, Salvar como, Renomear e Fechar ficam no topo da pasta; a fonte, na barra superior.
+    const fb = $('folder-bar');
+    for (const b of FILE_BTNS) { b.removeAttribute('role'); if (b.parentNode !== fb) fb.append(b); }
+    if (font.parentNode !== helpTop.parentNode) helpTop.parentNode.insertBefore(font, helpTop);
   }
 }
 function syncMenuRoles() {
   placeLiteControls();
   for (const m of menus) {
     const menuRole = m.btn.getAttribute('aria-haspopup') === 'menu';
-    if (narrowMq.matches) {
+    if (narrowMq.matches || m.btn.id === 'settings-btn') { // Configurações é um popover também no computador
       m.pop.setAttribute('role', menuRole ? 'menu' : 'dialog');
       if (menuRole) for (const b of m.pop.querySelectorAll('button')) b.setAttribute('role', 'menuitem');
     } else {
@@ -956,8 +980,9 @@ $('debug-toggle').addEventListener('click', () => {
   setDebugPanel(open);
 });
 $('debug-close').addEventListener('click', () => { debugPinned = false; setDebugPanel(false); edFocus(); });
-$('bp-toggle').addEventListener('click', () => { if (cm) { cm.toggleBreakpoint(); cm.focus(); } });
-$('bp-clear').addEventListener('click', () => { if (cm) cm.clearBreakpoints(); });
+// Sem botões Breakpoint/Limpar na barra do editor: clique na margem e F12 ligam e desligam; "Limpar todos" fica na lista de
+// breakpoints do painel de depuração.
+$('bp-clear-all').addEventListener('click', () => { if (cm) cm.clearBreakpoints(); });
 
 function showFrame(lineOverride) {
   if (!pauseInfo) return;
@@ -1022,6 +1047,7 @@ function renderBreakpointList() {
   const list = $('bp-list');
   list.replaceChildren();
   $('bp-empty').hidden = bpList.length > 0;
+  $('bp-clear-all').disabled = bpList.length === 0;
   for (const it of bpList) {
     const li = document.createElement('li');
     const go = document.createElement('button');
@@ -1307,6 +1333,7 @@ function renderTabs() {
   }
   if (focusId) $(`ftab-${focusId}`)?.focus();
   list.querySelector('[aria-selected=true]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  renderFolder();
 }
 $('filetabs').addEventListener('click', (e) => { const b = e.target.closest('.s-ftab'); if (b) activateTab(Number(b.dataset.fileId), true); });
 $('filetabs').addEventListener('auxclick', (e) => { const b = e.target.closest('.s-ftab'); if (b && e.button === 1) { e.preventDefault(); closeTab(Number(b.dataset.fileId)); } });
@@ -1326,6 +1353,104 @@ $('filetabs').addEventListener('keydown', (e) => {
   activateTab(model.tabs[j].id);
   $(`ftab-${model.tabs[j].id}`)?.focus();
 });
+// ---- Pasta (coluna esquerda do computador) ----------------------------------------------
+// Como o "Current Folder" do MATLAB: os scripts da sessão (as abas, guardadas no navegador) e, se o usuário abrir uma pasta
+// do computador (File System Access, só Chromium), os arquivos dela. Clique abre numa aba (readFiles, a mesma infraestrutura
+// do Abrir); o arquivo aberto fica destacado e ● marca modificado. O handle da pasta só vive na memória (não é guardado).
+const canPickDir = typeof window.showDirectoryPicker === 'function';
+let dirHandle = null;
+let dirEntries = [];
+let dirErr = '';
+function renderFolderToggle() {
+  const c = panes ? panes.isCollapsed() : false;
+  const t = $('folder-toggle');
+  t.setAttribute('aria-label', tr(c ? 'folderExpand' : 'folderCollapse'));
+  t.dataset.tip = tr(c ? 'folderExpandTip' : 'folderCollapseTip');
+}
+function folderItem(name, { tab, mod, current, onClick }) {
+  const li = document.createElement('li');
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 's-fitem';
+  if (tab) b.dataset.folderId = String(tab.id);
+  b.dataset.name = name;
+  b.setAttribute('aria-current', current ? 'true' : 'false');
+  b.setAttribute('aria-label', name + (mod ? ` (${tr('fileModified')})` : ''));
+  const n = document.createElement('span');
+  n.className = 's-fitem-name';
+  n.textContent = name;
+  b.append(n);
+  if (mod) { const m = document.createElement('i'); m.className = 's-fitem-mod'; m.setAttribute('aria-hidden', 'true'); m.textContent = '●'; b.append(m); }
+  b.addEventListener('click', onClick);
+  li.append(b);
+  return li;
+}
+const folderTab = (name) => model.tabs.find((t) => t.rt.handle && t.rt.folderOf === dirHandle && t.rt.folderName === name);
+function renderFolder() {
+  const focused = document.activeElement?.closest?.('.s-flist') ? document.activeElement.dataset : null;
+  const session = $('folder-session');
+  session.replaceChildren(...model.tabs.map((tab) => folderItem(tab.name, { tab, mod: model.isModified(tab.id), current: tab.id === model.activeId, onClick: () => activateTab(tab.id, true) })));
+  $('folder-pick').hidden = !canPickDir;
+  $('folder-refresh').hidden = !dirHandle;
+  $('folder-disk-title').textContent = dirHandle ? tr('folderDiskNamed', { name: dirHandle.name }) : tr('folderDisk');
+  const note = $('folder-disk-note');
+  note.textContent = dirErr ? tr(dirErr) : !canPickDir ? tr('folderUnsupported') : !dirHandle ? tr('folderNoDir') : !dirEntries.length ? tr('folderEmpty') : '';
+  note.classList.toggle('is-error', !!dirErr);
+  $('folder-disk').replaceChildren(...dirEntries.map((en) => {
+    if (!en.openable) {
+      const li = document.createElement('li');
+      const sp = document.createElement('span');
+      sp.className = 's-fitem s-fitem-other';
+      sp.textContent = en.name;
+      sp.setAttribute('aria-disabled', 'true');
+      sp.dataset.tip = tr('folderOtherTip');
+      li.append(sp);
+      return li;
+    }
+    const tab = folderTab(en.name);
+    return folderItem(en.name, { tab: null, mod: !!tab && model.isModified(tab.id), current: !!tab && tab.id === model.activeId, onClick: () => openFolderEntry(en) });
+  }));
+  if (focused && (focused.folderId || focused.name)) {
+    const sel = focused.folderId ? `#folder-session [data-folder-id="${focused.folderId}"]` : `#folder-disk [data-name="${CSS.escape(focused.name)}"]`;
+    document.querySelector(sel)?.focus();
+  }
+}
+async function listFolder() {
+  dirErr = '';
+  try {
+    const out = [];
+    for await (const [name, h] of dirHandle.entries()) if (h.kind === 'file') out.push({ name, handle: h, openable: !!extensionOf(name) });
+    out.sort((a, b) => a.name.localeCompare(b.name, lang, { numeric: true, sensitivity: 'base' }));
+    dirEntries = out;
+  } catch { dirEntries = []; dirErr = 'folderReadErr'; }
+  renderFolder();
+}
+async function pickFolder() {
+  if (!canPickDir) return;
+  try {
+    const h = await window.showDirectoryPicker({ mode: 'readwrite' });
+    dirHandle = h;
+    await listFolder();
+    $('announce').textContent = tr('folderOpened', { name: h.name, n: dirEntries.length });
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    dirErr = 'folderPickErr';
+    renderFolder();
+  }
+}
+async function openFolderEntry(en) {
+  const open = folderTab(en.name);
+  if (open) { activateTab(open.id, true); return; }
+  try {
+    const file = await en.handle.getFile();
+    await readFiles([{ file, handle: en.handle }]);
+    const tab = model.active;
+    if (tab && tab.rt.handle === en.handle) { tab.rt.folderOf = dirHandle; tab.rt.folderName = en.name; renderFolder(); }
+  } catch { say('fileOpenErr_read', { name: en.name }, true); }
+}
+$('folder-pick').addEventListener('click', pickFolder);
+$('folder-refresh').addEventListener('click', () => { if (dirHandle) listFolder(); });
+
 function renderFiles() {
   renderTabs();
   renderFileMsg();
@@ -1566,6 +1691,14 @@ async function initFiles() {
 }
 
 // ---- Inicialização -----------------------------------------------------------------
+$('font-size').addEventListener('change', (e) => {
+  fontKey = parseFont(e.target.value);
+  store.set(FONT_KEY, fontKey);
+  applyFont();
+  if (cm) cm.refresh(); // a altura da linha muda: o CodeMirror remede
+  panes?.refresh();
+  $('announce').textContent = tr('fontChanged', { size: tr(FONT_LABEL[fontKey]) });
+});
 $('language').addEventListener('change', (e) => {
   const prevSample = dict.sample;
   lang = e.target.value;
@@ -1610,8 +1743,6 @@ async function mountEditor(tab) {
     mountedFor = tab;
     onBreakpoints(cm.getBreakpointList()); // breakpoints restaurados da sessão: o editor nasce com eles e não avisa
     cmHost.hidden = false;
-    $('bp-toggle').disabled = false;
-    $('bp-clear').disabled = false;
     $('help-cursor').hidden = false;
     $('fmt-indent').disabled = false;
     return;
@@ -1638,6 +1769,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyThe
   dict = locales[lang] || locales.en || {};
   await initFiles();
   await mountEditor(model.active);
+  panes = initLayout({ layout, store, onResize: () => { if (cm) cm.refresh(); }, onToggle: renderFolderToggle, announce: (n) => { $('announce').textContent = tr('splitReset', { name: tr(SPLIT_LABEL[n]) }); } });
   loadActive();
   applyLanguage();
   updateCursor();
