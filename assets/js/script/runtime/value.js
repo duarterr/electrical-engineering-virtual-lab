@@ -43,6 +43,7 @@ export function makeMatrix(rows, cols, re, im = null, logical = false) {
     re: re || new Float64Array(n),
     im: im === true ? new Float64Array(n) : im || null, // true: aloca zerada depois de checar o limite
     logical: !!logical,
+    owner: null, // posse exclusiva (escrita sem cópia, rt.subsasgnOwned); null = pode estar compartilhada
   };
 }
 

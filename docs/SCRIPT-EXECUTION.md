@@ -1,6 +1,6 @@
 # EEVL Script Studio — Tradutor e execução (fase 3)
 
-**Estado: em desenvolvimento.** Este documento descreve o tradutor do modo de depuração (*Run*), o condutor, o Worker de sessão e o host da fase 3, e a página experimental que os usa. O modo rápido (*Fast Run*) é a fase 4. O Script Studio não está no catálogo nem no site; a página fica em `experiments/script-studio/`. As regras da linguagem estão em [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md) (seções 3, 4, 5, 6, 6.1, 8 e 9), a gramática em [SCRIPT-GRAMMAR.md](SCRIPT-GRAMMAR.md) e o runtime em [SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md).
+**Estado: em desenvolvimento.** Este documento descreve o tradutor do modo de depuração (*Run*), o condutor, o Worker de sessão e o host da fase 3, e a página experimental que os usa. O modo rápido (*Fast Run*) é a fase 4; o desempenho do modo rápido (fase 5) está parcialmente implementado, ver "Desempenho (fase 5)". O Script Studio não está no catálogo nem no site; a página fica em `experiments/script-studio/`. As regras da linguagem estão em [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md) (seções 3, 4, 5, 6, 6.1, 8 e 9), a gramática em [SCRIPT-GRAMMAR.md](SCRIPT-GRAMMAR.md) e o runtime em [SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md).
 
 ## Arquivos
 
@@ -10,6 +10,7 @@
 | `assets/js/script/translate/resolve.js` | Resolução estática de nomes (variável, função local, registro), escopos, `end`, erros de compilação |
 | `assets/js/script/translate/codegen-debug.js` | Gera o módulo do modo de depuração |
 | `assets/js/script/translate/support.js` | Auxiliares do código gerado (`rt.atLine`, `rt.forValues`, `rt.indexOrCall`, funções anônimas, `switch`, verificação de chamadas e do bloco `arguments`) |
+| `assets/js/script/translate/codegen-fast.js`, `types.js` | Gerador do modo rápido (subclasse do da depuração) e análise de tipos `num`/`bool`/`rd`/`unknown` (fase 5) |
 | `assets/js/script/translate/validate.js` | Validador de segurança do JavaScript emitido (seção 10) |
 | `assets/js/script/exec/conductor.js` | Condutor: consome o gerador, linha atual, pausa/passo, lotes de saída, objeto `io`, erros |
 | `assets/js/script/exec/runtime-worker.js` | Worker de sessão: traduz, carrega o módulo emitido por Blob URL, neutraliza capacidades, mantém o workspace |
@@ -55,7 +56,7 @@ O Worker é criado a partir de um Blob mínimo que só importa `runtime-worker.j
 
 `translate(fonte, {mode: 'fast'})` (`codegen-fast.js`, subclasse do gerador da depuração) emite `export function main(rt, env, io)` e `function uf_x(rt, io, nargout, args)` comuns, sem `yield`: as variáveis do script são locais `v_*`, copiadas para `env` num `finally` (o workspace final é observável mesmo depois de um erro); `ln = N;` antes de cada instrução e o mesmo `try/catch` com `rt.atLine`, de modo que o código e a linha de um erro são os mesmos da depuração (requisito 1); sem exibição implícita (`ans` continua atribuído); `disp(x)`/`print(x)` de variável publicam como na depuração; declarações idênticas (`io.decls`, `rt.checkAssign`). Valores de função usam versões síncronas (`userHandleSync`, `makeAnonSync`, `indexOrCallSync`) com a mesma forma `{type: 'function', call, callSync}`. O validador tem regras próprias para o modo rápido (só `function main`, `function uf_*` e `function (` anônima como argumento; nada de `yield` nem `function*`) e a lista `EMITTED_RT_FAST`. Nomes do script que colidem depois da conversão para ASCII (`ω` e `_u03C9`) são `nameCollision` nos dois modos.
 
-**`clear` e `who`:** precisam do workspace real. Se o programa menciona `clear` ou `who` em qualquer lugar (instrução, função do usuário, função anônima ou handle `@clear`/`@who`), o modo rápido guarda as variáveis do script em `env["x"]`, como o modo de depuração (fica um pouco mais lento, mas o resultado é idêntico). Sem essas menções, as variáveis são locais `v_x`. A fase 5 pode refinar isso com a análise de variáveis.
+**`clear` e `who`:** precisam do workspace real. Se o programa menciona `clear` ou `who` em qualquer lugar (instrução, função do usuário, função anônima ou handle `@clear`/`@who`), o modo rápido guarda as variáveis do script em `env["x"]`, como o modo de depuração (fica um pouco mais lento, mas o resultado é idêntico). Sem essas menções, as variáveis são locais `v_x`. O refinamento com a análise de variáveis não foi feito na fase 5 (ver "Pendente" em "Desempenho (fase 5)").
 
 **Recursão:** limite fixo de **500 chamadas aninhadas** de funções do usuário nos dois modos (o `RecursionLimit` padrão do MATLAB), contado em `checkCall`/`outputs` de support.js. Antes o limite dependia da pilha nativa do navegador, que é menor no modo rápido; agora os dois modos param no mesmo ponto com `recursionTooDeep` e a linha da chamada. Se a pilha nativa estourar antes (funções anônimas recursivas, por exemplo), `atLine` também traduz o estouro para `recursionTooDeep` (sem usar expressão regular, que falha na borda da pilha).
 
@@ -63,7 +64,7 @@ O Worker é criado a partir de um Blob mínimo que só importa `runtime-worker.j
 
 **`format` no Fast Run:** o Fast Run roda num Worker novo, mas a mudança de `format` é enviada à página (mensagem `format`) e passa a valer para a sessão de depuração e a linha de comando, como se o comando tivesse sido digitado. Decisão provisória, a confirmar pelo autor.
 
-A velocidade ainda é a das operações genéricas (`rt.plus`, `rt.forValues`): um laço escalar de 10⁶ iterações leva ~100 ms no modo rápido e ~240 ms no de depuração (Node). O caminho rápido nativo com análise de tipos é a fase 5.
+Na fase 4 a velocidade era a das operações genéricas (`rt.plus`, `rt.forValues`): um laço escalar de 10⁶ iterações levava ~100 ms no modo rápido e ~240 ms no de depuração (Node). A fase 5 (seção "Desempenho (fase 5)", abaixo) acrescenta a análise de tipos, o caminho rápido de escalares e os laços nativos.
 
 ## Execução no modo rápido (Fast Run)
 
@@ -72,6 +73,53 @@ A velocidade ainda é a das operações genéricas (`rt.plus`, `rt.forValues`): 
 Página → Worker: `run {mode: 'fast', source, format, lang}`. O Worker traduz com `mode: 'fast'` (sem `knownVariables`), carrega o módulo por Blob `import()`, instala os mesmos canais do runtime que a depuração (`setOutputSink`, `setWarningSink`, `resetWarningState`, `setSession`) e chama `main(rt, env, io)` de forma SÍNCRONA (`Conductor.runFast`): sem `yield`, `line`, pausa nem passo. A saída (`out`) e as variáveis publicadas (`ws`) saem em lotes por tempo (~50 ms, avaliados a cada `io.write`/`io.publish`, e acima de 200 itens), porque `postMessage` de um Worker ocupado é entregue mesmo durante o laço. Um laço que não escreve nada só entrega o que ficou pendente no fim ou na próxima escrita. Ao terminar: `out`, `ws` (só o que foi publicado explicitamente por `io.publish`/`disp`; as demais variáveis ficam em `env` mas não vão ao painel), `error` (mesma forma e mesmo código/linha da depuração) e `done {stats: {ms, statements: 0, ok}}`. Não há `snapshot`: o workspace do modo rápido não volta à sessão de depuração. `format` mudado por um Fast Run é repassado ao Worker de depuração (só o formato numérico). Falha ao carregar o Worker rápido vira `error workerFailed` + `done`.
 
 Na página experimental, Fast Run chama `run(source, {mode: 'fast'})`; enquanto roda, Run e Fast Run ficam desabilitados e Stop habilitado, e a barra de status mostra o modo ("rápido" / "fast" / "rápido"). O painel de workspace é esvaziado no início e mostra o que o Fast Run publicar; o Run seguinte volta ao workspace da depuração (`session.restoreWorkspace()`). Se `translate` devolver `unsupportedMode`, o erro aparece como qualquer erro de tradução.
+
+## Desempenho (fase 5)
+
+**Estado: parcialmente implementada.** A meta de aceitação (laço escalar de 10⁷ iterações pelo menos 20× mais rápido que a depuração) foi atingida; o item "tamanho fixo" foi implementado na parte provadamente segura; o restante está listado em "Pendente" e **não** deve ser tratado como pronto.
+
+### O que o modo rápido faz hoje
+
+- **Análise de tipos** (`translate/types.js`), uma por escopo (script ou função), insensível ao fluxo: cada variável recebe UM tipo para o escopo todo, a junção dos tipos de todas as atribuições: `num` (sempre um `number`), `bool` (sempre `boolean`), `rd` (double real: `number` ou matriz real não lógica; vem de `zeros`/`ones`/`eye`/`rand`/`randn`/`linspace` e `a:b` com argumentos `num`, de literais `[...]` só com `num`/`rd` e de `A(i) = v` com `v` `num`) e `unknown` (o resto, tratado pelas rotinas genéricas como na depuração). Variável declarada com `complex`, `bool`, `char` ou `sys` é sempre `unknown`, porque `rt.checkAssign` pode mudar o valor guardado (`complex z = 1` guarda um complexo). O tipo de uma expressão depende só dos tipos dos operandos (requisito 2); `A(i)`/`A(i,j)` de variável `rd` com índices `num` é `num`.
+- **Escalares nativos** (`codegen-fast.js`): `+ - * / .* ./` e comparações entre dois `num` viram o operador do JavaScript (mesmo resultado bit a bit que `ops.js`); `x^2` vira `x*x`; funções escalares do registro (`NUM_FUNCTIONS`: `sin`, `exp`, `mod`...) por `rt.callNum1`/`callNum2`; condições `bool` sem `rt.truthy`; leitura direta de variável certamente atribuída (sem `?? rt.undefinedName`).
+- **Laços nativos:** `for k = a:s:b` com `rt.forRange` (mesmos valores de `a:s:b`, sem alocar o vetor) e `for` nativo; a depuração usa os mesmos valores (`rt.rangeValues`).
+- **Declarações:** `runtime/decl.js` (`checkAssign` com tamanho fixado na primeira atribuição); `varsize` desliga a verificação de tamanho.
+- **Escrita sem cópia:** `A(i) = v` e `A(i,j) = v` escrevem no próprio array quando a matriz pertence só à variável (`rt.subsasgnOwned`, campo interno `owner`; toda leitura que cria outra referência passa por `rt.share`). Semântica de valor testada nos dois modos (`tests/script-copy-on-write.test.mjs`).
+- **Tamanho fixo no laço** (seção 6.3 de SCRIPT-STUDIO.md; `codegen-fast.js` `scanUses`/`hoistLoop`, `support.js` `hoistReal`). Em cada laço `for` (intervalo) ou `while`, uma variável `A` é "içada" quando TODAS as condições valem: (1) no laço aparece só como `A(i)` ou `A(i,j)` com 1 ou 2 índices e sem `end` (nome sozinho, `A()`, `A(:)`, `A(end)`, argumento de função, captura por função anônima, `A = ...`, alvo de `for` ou de atribuição múltipla e declaração fazem a variável ficar de fora); (2) toda escrita `A(i...) = v` tem índices e valor `num`; (3) está certamente definida antes do laço (parâmetros e variáveis criadas dentro do laço ficam de fora); (4) não tem declaração além de `real` (`int` exigiria a verificação do inteiro; `complex` converte) e não vem de uma execução anterior (`knownVariables`); (5) só no escopo com variáveis locais (nada com `clear`/`who` no programa). Antes do laço (e depois de avaliado o intervalo, que pode ler `A` e tirar a posse), o código chama `rt.hoistReal(A, escreve, "A")`: devolve a própria matriz se for real, não lógica e não complexa (copiando-a uma vez, com posse da variável, se o laço escreve e ela está compartilhada) ou `null`; o `Float64Array` e as dimensões são lidos uma vez em locais do código gerado (`a<n>`, `t<n>`). Dentro do laço: `(i >= 1 && i <= n && rt.isInt(i)) ? a[i - 1] : <caminho genérico>` (2-D: limites por dimensão e `a[(j - 1) * linhas + (i - 1)]`); a escrita faz o mesmo `if/else`. Qualquer índice fora dos limites, não inteiro, 0, negativo, NaN ou Inf, e qualquer matriz que não seja real (vazia, escalar, lógica, complexa), cai no caminho genérico já avaliado, que dá o mesmo valor ou o mesmo erro, com o mesmo código, parâmetros e linha da depuração (índices avaliados antes do valor, como no genérico); o genérico ainda zera as dimensões içadas, porque pode ter criado outro array (crescimento). Variáveis declaradas `real` deixam de copiar a matriz a cada escrita. O validador do modo rápido aceita `a<n>[...]` só com aritmética de `t<n>` e números (`validate.js`). Testes: `tests/script-fixed-size.test.mjs` (paridade, enumeração de mais de 1600 combinações de índice, forma do código).
+
+### Medição
+
+Ferramenta: `node scripts/bench-script-studio.mjs [filtro]` (`BENCH_REPS=5` para mais repetições). É uma ferramenta de desenvolvimento e não faz parte de `npm test`. O modo de depuração é medido com o gerador consumido direto, sem condutor nem Worker, ou seja, o custo mínimo dele; na página (condutor, lotes de saída, pausa) o modo de depuração é mais lento, e o ganho real do Fast Run é maior que o da tabela. A saída de cada caso é comparada entre os dois modos; o script termina com código 1 se divergir.
+
+**Ambiente:** Node v22.23.5 (V8), Linux, Intel Xeon 2,10 GHz (2 vCPUs, máquina virtual de nuvem), sem outra carga relevante. Mediana de 5 repetições depois de uma execução de aquecimento. Os tempos variam entre máquinas e execuções (±20% nos casos curtos); compare a coluna de ganho e repita o script na sua máquina.
+
+| Caso | Depuração (ms) | Rápido (ms) | Ganho |
+| --- | ---: | ---: | ---: |
+| laço escalar 1e7 (`s = s + 1/k^2`) | 820 | 22 | 36,7× (meta 20×: atingida) |
+| laço escalar com `if` (1e7) | 1275 | 120 | 10,6× |
+| `while` escalar (1e7) | 1163 | 6 | 179,2× |
+| laços aninhados com `A(i,j)` (500×500, só preenche) | 47 | 5 | 10,3× |
+| preencher e ler 500×500 em laço duplo | 173 | 5 | 35,8× |
+| declarada `real` 100×100 (preencher e ler) | 139 | 1 | 143,1× |
+| crescimento `y(end+1) = k` em laço (3·10⁴) | 590 | 579 | 1,0× |
+| leitura `A(i)` em laço (1e6) | 507 | 52 | 9,8× |
+| função do usuário em laço (1e6) | 212 | 40 | 5,3× |
+| `sin`/`exp` escalares (1e6) | 498 | 103 | 4,8× |
+| vetorizado `sin` (1e6 elementos × 20) | 558 | 542 | 1,0× |
+| complexo escalar em laço (2e5) | 197 | 164 | 1,2× |
+
+Efeito do tamanho fixo, mesma máquina, modo rápido antes e depois (ms): leitura `A(i)` 1e6, 302 → 52; preencher e ler 500×500, 68 → 5; só preencher 500×500, 8 → 5 (a escrita já era sem cópia); declarada `real` 100×100, 139 → 1 (antes copiava a matriz inteira a cada escrita; no modo de depuração continua copiando, por isso o caso só usa 100×100: com 500×500 a depuração leva minutos).
+
+Leitura dos números: o ganho é grande onde o código é escalar ou indexa com `number`; casos com complexos, rotinas vetorizadas (o tempo está dentro do runtime, igual nos dois modos; 1,0× é ruído) e crescimento por indexação não ganham. O laço escalar com `if` ainda paga `rt.callNum2("mod", ...)`.
+
+### Pendente (não implementado nesta fase)
+
+- **Crescimento com capacidade reservada** (`y(end+1) = v`, `A(k) = v` com `k = numel + 1`): não implementado. Exige buffer maior que o tamanho lógico (`re.length > rows * cols`), e o runtime inteiro assume `re.length === rows * cols` (por exemplo `decl.js`, formatação, `canon`, todas as rotinas que percorrem `re`): é mudança de contrato do tipo matriz, a fazer com todas essas rotinas e seus testes. Hoje cada crescimento realoca e copia (O(n²) no total; `y(end+1) = k` com 3·10⁴ elementos leva ~0,6 s nos dois modos). Enquanto isso, um laço com crescimento por índice fora do limite continua correto: a escrita genérica zera o acesso direto do laço.
+- **Aviso de variável que cresce dentro de laço** ("pré-aloque com `real y = zeros(1,n)`", seção 6.3 de SCRIPT-STUDIO.md): não implementado. O único canal de avisos que existe é `setWarningSink` (avisos do usuário em tempo de execução, impressos no console, iguais nos dois modos); não há canal de diagnóstico de desempenho nem painel (fase 7). Acrescentar o aviso por esse canal mudaria a saída dos scripts.
+- **Especialização de funções por tipo** (seção 6.2: variantes `sin_ra`, `sin_ca`, `csin`...): fora do escopo desta fase. Hoje só as funções escalares de `NUM_FUNCTIONS` têm variante direta (`callNum1`/`callNum2`); o resto passa pelo despachante genérico.
+- **Tipos:** sem tipo para complexo escalar (sem o "complexo sem objetos", `z_re`/`z_im`), matriz real fora de `rd` (resultado de aritmética de arrays, `size`, funções do registro em geral são `unknown`), nem análise por fluxo (um tipo por escopo). Parâmetros de função são sempre `unknown`, então `v(k)` de parâmetro não usa o acesso direto.
+- **Tamanho fixo, limites:** `A(:)`, `A(:,j)`, índices vetoriais, `A(end)` e escritas com valor ou índice não `num` ficam no caminho genérico (a variável deixa de ser içada no laço); não há prova de que `for i = 1:size(A,1)` está dentro dos limites (a verificação de limites continua em cada acesso, barata); variável usada no intervalo de um `for` interno (`for j = 1:numel(A)`) não é içada no laço externo. Linhas e colunas do crescimento (`A(:,end+1) = c`) não têm caminho próprio.
+- **Outras otimizações da seção 6.3** não implementadas: constantes calculadas na tradução, reaproveitamento de memória em `y = A*x`, funções anônimas especializadas (`ode45`), fusão de laços, `mod`/`rem` nativos, SIMD/WebAssembly.
 
 ## Ajuda (help.html e comando help)
 
@@ -104,6 +152,8 @@ A ajuda é uma página à parte (`experiments/script-studio/help.html`), aberta 
 | `tests/script-translate-fast.test.mjs` | modo rápido: 93 scripts nos dois modos (`tests/fixtures/script-fast-corpus.mjs`), forma do código, validador do modo rápido |
 | `tests/script-differential.test.mjs` | critério da fase 4: 54 scripts e 200 scripts sorteados nos dois modos, com workspace final, saída explícita, publicações e erros idênticos |
 | `tests/script-exec-fast.test.mjs` | condutor e host do modo rápido |
+| `tests/script-fixed-size.test.mjs` | tamanho fixo no laço: ~80 scripts, enumeração de índices (0, negativos, não inteiros, NaN, Inf, complexos, matrizes vazias) e forma do código nos dois modos |
+| `tests/script-copy-on-write.test.mjs`, `tests/script-types-analysis.test.mjs` | escrita sem cópia (semântica de valor) e análise de tipos (listas verificadas, casos de borda) |
 | `tests/script-runtime-types.test.mjs` | requisito 2: o tipo do resultado depende só dos tipos das entradas ([tests/script-studio/types/README.md](../tests/script-studio/types/README.md)) |
 | `tests/script-studio-ui.test.mjs` | página experimental: traduções completas, CSP, nada inline |
 | `tests/script-help-forms.test.mjs`, `tests/script-help-content.test.mjs`, `tests/script-help-page.test.mjs` | ajuda: formas de uso contra o registro, tutoriais executados nos dois modos com saída conferida, página e `help` |
