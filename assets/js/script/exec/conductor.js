@@ -12,6 +12,7 @@
 // laço de eventos são injetáveis, para testes determinísticos.
 
 import { formatValue } from '../runtime/format.js';
+import { resolveBreakpoints } from './debug.js';
 
 export const FORMATS = Object.freeze(['short', 'long', 'shortEng', 'longEng']);
 export const MAX_FULL_ELEMENTS = 1e6; // acima disso o workspace recebe só um resumo (seção 4)
@@ -163,7 +164,15 @@ export class Conductor {
     this.checkEvery = o.checkEvery ?? 64;
     this.flushMs = o.flushMs ?? FLUSH_MS;
     this.maxItems = o.maxItems ?? MAX_OUT_ITEMS;
-    this.breakpoints = new Set(); // linhas; ao receber o yield de uma delas, pausa antes de executá-la
+    this.requested = []; // breakpoints pedidos pela página (linhas)
+    this.breakpoints = new Set(); // linhas executáveis já ajustadas; ao receber o yield de uma delas, pausa antes de executá-la
+    this.execLines = null; // linhas executáveis do módulo em execução (ajuste dos breakpoints)
+    this.frames = []; // pilha de chamadas: [{name, kind, line, names, getter}], o script primeiro
+    this.scriptName = 'script';
+    this.selected = 0; // quadro selecionado na pausa (0 = o mais interno)
+    this.stepMode = null; // {kind: 'into' | 'over' | 'out', depth} do passo em andamento
+    this.errObj = null;
+    this.errFrames = [];
     this.statements = 0;
     this.line = null;
     this.state = 'idle'; // 'idle' | 'running' | 'paused'
@@ -254,6 +263,13 @@ export class Conductor {
         self.outItems.length = 0; // o que ainda não foi enviado seria apagado de qualquer modo
         self.send({ type: 'clc' });
       },
+      // Depuração (rt.enterFrame/leaveFrame/atLine): pilha de chamadas e pilha do erro.
+      enterFrame(name, names, getter) { self.frames.push({ name, kind: 'function', line: null, names, getter }); },
+      leaveFrame() { if (self.frames.length > 1) self.frames.pop(); },
+      unwind(err, func, line) {
+        if (self.errObj !== err) { self.errObj = err; self.errFrames = []; }
+        self.errFrames.push({ name: func ?? self.scriptName, kind: func ? 'function' : 'script', line });
+      },
       clearVars(names) {
         const all = names === null || names === undefined;
         const list = all ? Object.keys(self.env) : [...names];
@@ -274,19 +290,68 @@ export class Conductor {
 
   // -- mensagens da página --
 
-  /** 'pause' | 'step' | 'continue' */
-  handle(type) {
+  /**
+   * 'pause' | 'step' | 'continue'. `step` aceita `{mode: 'into' | 'over' | 'out'}` (padrão 'into': a próxima
+   * instrução, entrando em funções do usuário). Parado: retoma no modo pedido; em execução: `step` pausa.
+   */
+  handle(type, opts = {}) {
     if (type === 'pause') {
       if (this.state === 'running') this.pauseReq = true;
     } else if (type === 'step') {
-      if (this.state === 'paused') { this.stepReq = true; this.#wake(); } else if (this.state === 'running') this.pauseReq = true;
+      if (this.state === 'paused') {
+        const mode = ['into', 'over', 'out'].includes(opts && opts.mode) ? opts.mode : 'into';
+        this.stepMode = { kind: mode, depth: this.frames.length };
+        this.state = 'running';
+        this.#wake();
+      } else if (this.state === 'running') this.pauseReq = true;
     } else if (type === 'continue') {
       this.pauseReq = false;
+      this.stepMode = null;
       if (this.state === 'paused') { this.state = 'running'; this.#wake(); }
     }
   }
 
-  setBreakpoints(lines) { this.breakpoints = new Set(lines || []); }
+  /**
+   * Define os breakpoints (linhas pedidas; substitui o conjunto) e ajusta cada um à próxima linha executável.
+   * Pode ser chamado a qualquer momento. Em execução ou parado, responde `breakpoints {breakpoints: [{line, resolved}]}`.
+   */
+  setBreakpoints(lines) {
+    this.requested = [...(lines || [])];
+    return this.#applyBreakpoints(this.state !== 'idle');
+  }
+
+  #applyBreakpoints(report) {
+    const res = resolveBreakpoints(this.execLines, this.requested);
+    this.breakpoints = new Set(res.filter((r) => r.resolved !== null).map((r) => r.resolved));
+    if (report) this.send({ type: 'breakpoints', breakpoints: res });
+    return res;
+  }
+
+  /** Quadros da pilha, o mais interno primeiro: [{index, name, kind, line}]. */
+  stackFrames() {
+    return this.frames.map((f, i) => ({ index: this.frames.length - 1 - i, name: f.name, kind: f.kind, line: f.line })).reverse();
+  }
+
+  /** Variáveis do quadro `index` (0 = mais interno), formatadas e limitadas como as do workspace (`wsEntry`). */
+  frameVars(index) {
+    const f = this.frames[this.frames.length - 1 - index];
+    if (!f) return [];
+    if (f.kind === 'script') return Object.keys(this.env).map((k) => wsEntry(k, this.env[k]));
+    const vals = f.getter();
+    const out = [];
+    f.names.forEach((n, i) => { if (vals[i] !== undefined) out.push(wsEntry(n, vals[i])); });
+    return out;
+  }
+
+  /** Página -> condutor, só parado: escolhe o quadro e responde `frame {selected, line, vars}`. */
+  selectFrame(index) {
+    if (this.state !== 'paused') return false;
+    const i = Math.trunc(Number(index));
+    if (!(i >= 0 && i < this.frames.length)) return false;
+    this.selected = i;
+    this.send({ type: 'frame', selected: i, line: this.frames[this.frames.length - 1 - i].line, vars: this.frameVars(i) });
+    return true;
+  }
 
   #wake() { const w = this.wake; this.wake = null; if (w) w(); }
 
@@ -316,33 +381,45 @@ export class Conductor {
   #step(gen) {
     const r = gen.next();
     if (r.done) return true;
-    if (typeof r.value === 'number') this.line = r.value;
+    if (typeof r.value === 'number') {
+      this.line = r.value;
+      const top = this.frames[this.frames.length - 1];
+      if (top) top.line = r.value;
+    }
     this.statements += 1;
     return false;
   }
 
-  async #pausedLoop(gen) {
+  /**
+   * Motivo da pausa depois de um yield (ou null). Passos e breakpoints contam por INSTRUÇÃO (cada yield), não por
+   * linha: duas instruções na mesma linha (`a = 1; b = 2`) são dois passos e um breakpoint nela para nas duas.
+   */
+  #pauseReason() {
+    const depth = this.frames.length;
+    if (this.pauseReq) return 'pause';
+    if (this.breakpoints.size && this.breakpoints.has(this.line)) return 'breakpoint';
+    const s = this.stepMode;
+    if (s && (s.kind === 'into' || (s.kind === 'over' && depth <= s.depth) || (s.kind === 'out' && depth < s.depth))) return 'step';
+    return null;
+  }
+
+  /** Pausa: envia `paused` (linha, motivo, pilha e variáveis do quadro 0) e espera `step`/`continue`. */
+  async #pausedLoop(reason) {
     this.flush();
+    this.pauseReq = false;
+    this.stepMode = null;
+    this.selected = 0;
     this.state = 'paused';
-    this.send({ type: 'paused', line: this.line });
-    while (this.state === 'paused') {
-      if (!this.stepReq) await new Promise((resolve) => { this.wake = resolve; });
-      if (this.stepReq) {
-        this.stepReq = false;
-        if (this.state !== 'paused') break; // 'continue' chegou junto
-        if (this.#step(gen)) return true;
-        this.flush();
-        this.send({ type: 'paused', line: this.line });
-      }
-    }
-    return false;
+    this.send({ type: 'paused', line: this.line, reason, frames: this.stackFrames(), selected: 0, vars: this.frameVars(0) });
+    while (this.state === 'paused') await new Promise((resolve) => { this.wake = resolve; });
   }
 
   /**
    * Executa o gerador até o fim ou erro. Nunca rejeita: erros viram `error`.
    * Ao final: saída pendente, [error], snapshot e done.
+   * `opts.executableLines`: linhas com instrução (ajuste dos breakpoints); `opts.name`: nome do script na pilha.
    */
-  async run(gen) {
+  async run(gen, opts = {}) {
     const t0 = this.now();
     this.lastFlush = t0;
     this.statements = 0;
@@ -352,6 +429,13 @@ export class Conductor {
     this.pauseReq = false;
     this.stepReq = false;
     this.outBytes = 0;
+    this.scriptName = opts.name || 'script';
+    this.frames = [{ name: this.scriptName, kind: 'script', line: null, names: null, getter: null }];
+    this.stepMode = null;
+    this.errObj = null;
+    this.errFrames = [];
+    this.execLines = opts.executableLines || null;
+    if (this.requested.length) this.#applyBreakpoints(true);
     let failed = false;
     this.installRuntime();
     try {
@@ -361,10 +445,10 @@ export class Conductor {
         let n = 0;
         for (;;) {
           if (this.#step(gen)) { finished = true; break; }
-          if (this.pauseReq || (this.breakpoints.size && this.breakpoints.has(this.line))) {
-            this.pauseReq = false;
-            if (await this.#pausedLoop(gen)) { finished = true; break; }
-            break; // continuar: nova fatia
+          const reason = this.#pauseReason();
+          if (reason) {
+            await this.#pausedLoop(reason);
+            break; // retomou: nova fatia
           }
           if (this.outItems.length > this.maxItems) this.flush();
           if (++n % this.checkEvery === 0) {
@@ -380,8 +464,11 @@ export class Conductor {
     } catch (e) {
       failed = true;
       this.flush();
-      this.send({ type: 'error', error: errorToMessage(e, this.line) });
+      const em = errorToMessage(e, this.line);
+      if (this.errObj === e && this.errFrames.length) em.stack = this.errFrames; // pilha do erro, o quadro mais interno primeiro
+      this.send({ type: 'error', error: em });
     }
+    this.frames = [];
     this.state = 'idle';
     this.flush();
     this.send({ type: 'snapshot', ...this.snapshot() });

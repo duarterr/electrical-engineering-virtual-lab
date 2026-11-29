@@ -504,7 +504,7 @@ export class Gen {
     this.lines = [];
     this.ind = 2;
     this.block(fn.body);
-    this.emit(`ln = ${fn.loc.endLine};`);
+    this.emit(this.lineStmt(fn.loc.endLine)); // depuração: pausa no `end` da função antes de devolver o controle ao chamador
     this.emit(`return ${this.outputsJs()};`);
     const body = this.lines;
 

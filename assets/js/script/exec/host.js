@@ -65,6 +65,7 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
   let snapshot = null; // último {env, decls} recebido
   let format = 'short';
   let lang = 'pt-BR';
+  let breakpointLines = []; // breakpoints pedidos (reenviados depois de um Stop, que recria o Worker)
   let fast = null; // {worker, blobUrl, gen} do Fast Run em curso
   let fastGen = 0;
   let lines = []; // console (últimas MAX_CONSOLE_LINES linhas)
@@ -228,7 +229,13 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
       if (onLongRun) longTimer = setT(() => { longTimer = null; if (running) onLongRun(LONG_RUN_SECONDS); }, LONG_RUN_SECONDS * 1000);
       // kind: 'script' (Run do editor: as declarações recomeçam) ou 'command' (linha de comando: mantém).
       if (opts.mode === 'fast') { startFast({ type: 'run', mode: 'fast', source: String(source), format, lang }); return true; }
-      post({ type: 'run', source: String(source), format, lang, kind: opts.kind === 'command' ? 'command' : 'script' });
+      // Depuração: `kind` 'section' ({line} ou {index}) e 'selection' ({from, to}, deslocamentos no texto) rodam o trecho
+      // no workspace atual; os breakpoints do host vão junto (o Fast Run os ignora).
+      const kind = ['command', 'section', 'selection'].includes(opts.kind) ? opts.kind : 'script';
+      const msg = { type: 'run', source: String(source), format, lang, kind, breakpoints: [...breakpointLines] };
+      if (opts.name) msg.name = String(opts.name);
+      for (const k of ['line', 'index', 'from', 'to']) if (opts[k] !== undefined) msg[k] = opts[k];
+      post(msg);
       return true;
     },
     /** Stop: encerra o Worker, cria outro e restaura o último snapshot. */
@@ -245,14 +252,24 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
       kill();
       start();
       post({ type: 'restore', snapshot: snapshot ? { ...snapshot, format } : { env: {}, decls: {}, format } });
+      if (breakpointLines.length) post({ type: 'breakpoints', lines: [...breakpointLines] });
       if (wasRunning) emit({ type: 'stopped' });
     },
     /** Reenvia o último snapshot ao Worker de depuração (a UI recebe `ws {replace}`): usado depois de um Fast Run. */
     restoreWorkspace() { post({ type: 'restore', snapshot: snapshot ? { ...snapshot, format } : { env: {}, decls: {}, format } }); },
     pause() { post({ type: 'pause' }); },
-    step() { post({ type: 'step' }); },
+    /** Passo; `mode`: 'into' (padrão), 'over' ou 'out'. */
+    step(mode) { post(mode ? { type: 'step', mode } : { type: 'step' }); },
+    stepInto() { post({ type: 'step', mode: 'into' }); },
+    stepOver() { post({ type: 'step', mode: 'over' }); },
+    stepOut() { post({ type: 'step', mode: 'out' }); },
     cont() { post({ type: 'continue' }); },
-    setBreakpoints(linesList) { post({ type: 'breakpoints', lines: [...linesList] }); },
+    /** Escolhe o quadro da pilha (0 = mais interno); a resposta é `frame {selected, line, vars}`. */
+    selectFrame(index) { post({ type: 'selectFrame', index }); },
+    runSection(source, opts = {}) { return this.run(source, { ...opts, kind: 'section' }); },
+    runSelection(source, opts = {}) { return this.run(source, { ...opts, kind: 'selection' }); },
+    /** Define os breakpoints (substitui o conjunto); a resposta é `breakpoints {breakpoints: [{line, resolved}]}`. */
+    setBreakpoints(linesList) { breakpointLines = [...linesList]; post({ type: 'breakpoints', lines: [...breakpointLines] }); },
     setFormat(f) { format = f; post({ type: 'setFormat', format: f }); },
     /** Console atual (últimas 10 000 linhas) e linhas descartadas. */
     getConsole() { return { lines: lines.slice(), dropped, notice: dropped > 0 ? truncationNotice(lang, dropped) : null }; },
