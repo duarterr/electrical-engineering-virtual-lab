@@ -2,7 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { buildPlot, PALETTES, traceColor, DEFAULT_THEME } from '../experiments/script-studio/figures-plot.js';
+import { buildPlot, gridState, PALETTES, traceColor, DEFAULT_THEME } from '../experiments/script-studio/figures-plot.js';
+import { createFigureView } from '../experiments/script-studio/figure-view.js';
+import { ICONS } from '../experiments/script-studio/figure-icons.js';
 import { PALETTE_SIZE } from '../assets/js/script/runtime/figures.js';
 import { translate } from '../assets/js/script/translate/translate.js';
 import * as runtime from '../assets/js/script/runtime/runtime.js';
@@ -67,13 +69,16 @@ test('figures-locales.json: mesmas chaves e placeholders em pt-BR, en e es; chav
       assert.equal(ph(loc[l][k]), ph(loc.en[k]), `placeholders ${l}/${k}`);
     }
   }
-  const js = await read('figures.js');
-  for (const m of js.matchAll(/\btr\('(\w+)'/g)) assert.ok(m[1] in loc.en, `chave ausente: ${m[1]}`);
-  for (const m of js.matchAll(/\bd\.(mb\w+)/g)) assert.ok(m[1] in loc.en, `chave ausente: ${m[1]}`);
+  for (const f of ['figures.js', 'figure-view.js', 'figure-window.js']) {
+    const js = await read(f);
+    for (const m of js.matchAll(/\btr\('(\w+)'/g)) assert.ok(m[1] in loc.en, `chave ausente: ${m[1]} (${f})`);
+    for (const m of js.matchAll(/\bd\.(mb\w+)/g)) assert.ok(m[1] in loc.en, `chave ausente: ${m[1]}`);
+    for (const m of js.matchAll(/\b(?:tip|key): '(\w+)'/g)) assert.ok(m[1] in loc.en, `chave de botão ausente: ${m[1]}`);
+  }
 });
 
 test('figures.js: sem eval, Function, innerHTML, atributo style nem <style>; Plotly pelo caminho relativo do vendor', async () => {
-  for (const f of ['figures.js', 'figures-plot.js']) {
+  for (const f of ['figures.js', 'figures-plot.js', 'figure-view.js', 'figure-icons.js', 'figure-window.js']) {
     const js = await read(f);
     assert.ok(!/\beval\s*\(/.test(js) && !/new\s+Function/.test(js), f);
     assert.ok(!/innerHTML|insertAdjacentHTML/.test(js), f);
@@ -87,4 +92,42 @@ test('figures.js: sem eval, Function, innerHTML, atributo style nem <style>; Plo
   assert.match(app, /createFigurePanel/);
   const html = await read('index.html');
   assert.ok(!html.includes('unsafe-'), 'CSP intacta');
+});
+
+test('grade da figura: gridState e gridOverride só mudam a visualização (o spec do runtime não é tocado)', async () => {
+  const spec = await specOf("subplot(2, 1, 1); plot([1 2 3]); grid('on'); subplot(2, 1, 2); plot([3 2 1]);");
+  const before = JSON.stringify(spec);
+  assert.equal(gridState(spec), true); assert.equal(gridState(spec, 'off'), false); assert.equal(gridState(spec, 'on'), true);
+  const off = buildPlot(spec, { gridOverride: 'off' }).layout; const on = buildPlot(spec, { gridOverride: 'on' }).layout; const none = buildPlot(spec).layout;
+  assert.deepEqual([off.xaxis.showgrid, off.yaxis.showgrid, off.xaxis2.showgrid, off.yaxis2.showgrid], [false, false, false, false]);
+  assert.deepEqual([on.xaxis.showgrid, on.yaxis.showgrid, on.xaxis2.showgrid, on.yaxis2.showgrid], [true, true, true, true]);
+  assert.deepEqual([none.xaxis.showgrid, none.xaxis2.showgrid], [true, false]);
+  assert.equal(JSON.stringify(spec), before);
+  const bare = await specOf('plot([1 2 3]);');
+  assert.equal(gridState(bare), false);
+});
+
+test('figure-view: nova especificação do script cancela a grade do botão e descarta datatips de eixos que sumiram', async () => {
+  const two = await specOf('subplot(2, 1, 1); plot([1 2 3]); subplot(2, 1, 2); plot([3 2 1]);');
+  const one = await specOf('plot([1 2 3]); grid("on");');
+  const ctx = { tr: (k) => k, announce() {}, num: String, tipMode: () => true, getPlotly: async () => { throw new Error('sem Plotly'); }, onError() {} };
+  const v = createFigureView(ctx, 1, two, {});
+  assert.equal(v.grid(), false);
+  await v.toggleGrid(); assert.equal(v.gridOverride, 'on'); assert.equal(v.grid(), true);
+  await v.toggleGrid(); assert.equal(v.gridOverride, 'off'); assert.equal(v.grid(), false);
+  v.pins.push({ axes: 1, x: 1, y: 1 }, { axes: 0, x: 1, y: 1 });
+  v.setSpec(one);
+  assert.equal(v.gridOverride, null); assert.equal(v.grid(), true); assert.deepEqual(v.pins, [{ axes: 0, x: 1, y: 1 }]); assert.equal(v.rev, 1);
+});
+
+test('janela da figura: mesma CSP do Studio, sem unsafe-*, ícones do sprite e protocolo do canal', async () => {
+  const csp = (h) => /Content-Security-Policy" content="([^"]+)"/.exec(h)[1];
+  const win = await read('figure-window.html'); const idx = await read('index.html');
+  assert.equal(csp(win), csp(idx)); assert.ok(!win.includes('unsafe-'));
+  assert.ok(!/<style|style=|<script(?![^>]*src=)/.test(win), 'sem estilo nem script inline');
+  assert.match(win, /figure-window\.js/);
+  for (const n of ['f-grid', 'f-tip', 'f-tip-clear', 'f-png', 'f-expand', 'f-window', 'f-close']) assert.ok(ICONS[n] && ICONS[n].length, n);
+  const js = await read('figure-window.js'); const fig = await read('figures.js');
+  for (const t of ['hello', 'bye', 'state', 'prefs', 'studio']) { assert.ok(js.includes(`'${t}'`) || fig.includes(`'${t}'`), t); }
+  assert.match(fig, /export const FIGURE_CHANNEL = 'eevl-script-studio-figures'/);
 });

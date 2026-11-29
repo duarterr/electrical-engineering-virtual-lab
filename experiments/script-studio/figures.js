@@ -5,11 +5,13 @@
 // CSP: o Plotly cria <style> em tempo de execução, o que `style-src 'self'` bloqueia (o <style> vazio já viola a CSP e a folha fica nula;
 // o Plotly então lança em `insertRule`). Em vez de afrouxar a CSP, `installStyleShim` entrega ao Plotly folhas de estilo construídas
 // (CSSStyleSheet + adoptedStyleSheets), que não são estilo inline. Detalhes em docs/SCRIPT-EXECUTION.md.
-import { buildPlot, DEFAULT_THEME } from './figures-plot.js';
+import { DEFAULT_THEME } from './figures-plot.js';
+import { createFigureView, createToolbar, el, readTheme, currentLang, makeTr, loadLocales, registerPlotlyLocales } from './figure-view.js';
+import { ensureFigureSprite } from './figure-icons.js';
 
 const PLOTLY_URL = new URL('../../assets/vendor/plotly-2.35.2.min.js', import.meta.url).href;
-const LOCALES_URL = new URL('figures-locales.json', import.meta.url).href;
-const LANGS = ['pt-BR', 'en', 'es'];
+/** Canal (BroadcastChannel) entre o Studio e as janelas das figuras; protocolo em docs/SCRIPT-EXECUTION.md. */
+export const FIGURE_CHANNEL = 'eevl-script-studio-figures';
 
 // ---- Plotly sob a CSP ----------------------------------------------------------------------------
 let shimmed = false;
@@ -56,42 +58,37 @@ export function loadPlotly() {
   return plotlyPromise;
 }
 
-const el = (tag, cls, attrs = {}) => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-  return e;
-};
-const fill = (s, p = {}) => String(s).replace(/\{(\w+)\}/g, (m, k) => (k in p ? p[k] : m));
-
 /** Cria o painel Figuras e a aba de navegação no Studio. Devolve a API (apply, exportPng, ...). */
 export function createFigurePanel({ layout = document.getElementById('layout'), nav = document.querySelector('.s-nav') } = {}) {
   if (!document.querySelector('link[data-figures-css]')) {
     const l = el('link', '', { rel: 'stylesheet', href: new URL('figures.css', import.meta.url).href, 'data-figures-css': '' });
     document.head.appendChild(l);
   }
+  ensureFigureSprite();
   let locales = null;
-  const figs = new Map(); // id -> {id, spec, rev, div, pins, dirty, bound, rendered}
+  const figs = new Map(); // id -> visão da figura (figure-view.js: id, spec, rev, div, pins, rendered, gridOverride, ...)
   let active = 0;
   let plotly = null;
+  let tipMode = true; // modo datatip: ligado por padrão (o clique sempre fixou); o botão desliga só a fixação por clique
+  let overlay = null; // sobreposição "expandir": {root, host, tools, title, f, opener, ro}
   const state = { renders: 0, exports: [], errors: [] };
+  const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(FIGURE_CHANNEL) : null;
+  const watchers = new Map(); // id da figura -> Set de janelas (wid) que a acompanham
 
   // ---- DOM
   const panel = el('section', 's-panel s-figs-panel', { id: 'panel-figures', role: 'tabpanel', 'aria-labelledby': 'tab-figures' });
   const head = el('div', 's-panel-head');
   const h2 = el('h2'); head.appendChild(h2);
-  const bar = el('div', 's-bar', { role: 'toolbar' }); head.appendChild(bar);
-  const exportBtn = el('button', 's-btn', { type: 'button', id: 'fig-export' });
-  const clearBtn = el('button', 's-btn', { type: 'button', id: 'fig-clear-tips' });
-  bar.append(exportBtn, clearBtn);
   const tabs = el('div', 's-fig-tabs', { role: 'tablist' });
   const body = el('div', 's-fig-body');
   const empty = el('p', 's-empty');
   const note = el('p', 's-fig-note');
   const live = el('div', 'sr-only', { role: 'status', 'aria-live': 'polite' });
+  const toasts = el('div', 's-fig-toasts', { role: 'status', 'aria-live': 'polite' });
   body.appendChild(empty);
   panel.append(head, tabs, body, note, live);
   layout.appendChild(panel);
+  document.body.appendChild(toasts);
   layout.classList.add('has-figures');
   let navTab = null; let navLabel = null;
   if (nav) {
@@ -100,23 +97,57 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
     nav.appendChild(navTab);
   }
 
-  const lang = () => { const l = document.documentElement.lang; return LANGS.includes(l) ? l : l && l.startsWith('es') ? 'es' : l && l.startsWith('pt') ? 'pt-BR' : 'en'; };
-  const tr = (k, p) => { const d = locales ? (locales[lang()] || locales.en) : null; return fill((d && d[k]) ?? (locales && locales.en[k]) ?? k, p); };
-  const theme = () => {
-    const cs = getComputedStyle(document.documentElement);
-    const v = (n, d) => (cs.getPropertyValue(n).trim() || d);
-    return { dark: document.documentElement.dataset.theme === 'dark', ink: v('--ink', DEFAULT_THEME.ink), paper: v('--paper', DEFAULT_THEME.paper), line: v('--line', DEFAULT_THEME.line), muted: v('--muted', DEFAULT_THEME.muted), blue: v('--blue', DEFAULT_THEME.blue) };
-  };
+  const lang = currentLang;
+  const tr = makeTr(() => locales);
+  const theme = () => readTheme(DEFAULT_THEME);
   const num = (v) => new Intl.NumberFormat(lang(), { maximumSignificantDigits: 6 }).format(v);
   const announce = (t) => { live.textContent = ''; live.textContent = t; };
+  let toastTimer = 0;
+  const toast = (t) => { toasts.textContent = t; toasts.classList.remove('is-gone'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toasts.classList.add('is-gone'), 6000); };
+
+  const ready = loadLocales().then((j) => { locales = j; renderText(); }).catch((e) => state.errors.push(String(e)));
+
+  async function getPlotly() {
+    if (!plotly) {
+      note.textContent = tr('loading');
+      plotly = await loadPlotly();
+      await ready;
+      if (locales) registerPlotlyLocales(plotly, locales);
+      renderNote();
+    }
+    return plotly;
+  }
+  const ctx = {
+    tr, theme, lang, num, announce, getPlotly, tipMode: () => tipMode, defaults: DEFAULT_THEME,
+    onError: (e, kind) => { state.errors.push(String(e)); if (kind === 'load') note.textContent = tr('loadFailed'); else if (kind === 'render') note.textContent = tr('renderFailed', { message: e.message || e }); },
+    onDrawn: () => { state.renders += 1; refreshTools(); },
+    onExport: (i) => state.exports.push(i),
+  };
+
+  // ---- barra de ferramentas do painel
+  const tools = createToolbar(ctx, { names: ['grid', 'tip', 'clear', 'png', 'expand', 'window'], prefix: 'fig-', actions: {
+    grid: () => { const f = figs.get(active); if (f) { f.toggleGrid(); refreshTools(); } },
+    tip: () => toggleTipMode(),
+    clear: () => clearPins(),
+    png: () => { exportPng().catch((e) => state.errors.push(String(e))); },
+    expand: () => openOverlay(),
+    window: () => openWindow(),
+  } });
+  head.appendChild(tools.root);
+
+  function toggleTipMode() { tipMode = !tipMode; announce(tr(tipMode ? 'tipOnMsg' : 'tipOffMsg')); refreshTools(); }
+  function refreshTools() {
+    const f = figs.get(active);
+    tools.refresh({ has: !!f, grid: f ? f.grid() : false, tip: tipMode, pins: f ? f.pins.length : 0 });
+    if (overlay) overlay.tools.refresh({ has: true, grid: overlay.f.grid(), tip: tipMode, pins: overlay.f.pins.length });
+  }
 
   function renderText() {
     if (!locales) return;
     h2.textContent = tr('figsTitle'); navLabel && (navLabel.textContent = tr('figsNav'));
-    bar.setAttribute('aria-label', tr('figsTitle'));
     tabs.setAttribute('aria-label', tr('figsTabs'));
-    exportBtn.textContent = tr('exportPng'); exportBtn.dataset.tip = tr('exportPngTip');
-    clearBtn.textContent = tr('clearTips'); clearBtn.dataset.tip = tr('clearTipsTip');
+    tools.retext();
+    if (overlay) { overlay.tools.retext(); overlay.title.textContent = tr('expandedTitle', { n: overlay.f.id }); overlay.root.setAttribute('aria-label', tr('expandedTitle', { n: overlay.f.id })); }
     empty.textContent = tr('figsEmpty');
     renderTabs();
     renderNote();
@@ -136,8 +167,8 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
       tabs.appendChild(b);
     }
     empty.hidden = figs.size > 0;
-    exportBtn.disabled = clearBtn.disabled = figs.size === 0;
     tabs.hidden = figs.size === 0;
+    refreshTools();
   }
 
   function renderNote() {
@@ -146,141 +177,171 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
     note.textContent = f ? `${tr('hint')}${dec ? ` ${tr('decimated', { n: dec })}` : ''}` : '';
   }
 
+  const showActive = () => { for (const f of figs.values()) f.div.hidden = f.id !== active && !(overlay && overlay.f === f); };
   function select(id) {
     if (!figs.has(id)) return;
     active = id;
-    for (const f of figs.values()) f.div.hidden = f.id !== id;
+    showActive();
     renderTabs(); renderNote();
-    draw(figs.get(id));
+    figs.get(id).draw();
+  }
+  const draw = (f) => f && f.draw();
+
+  function clearPins(f = figs.get(active)) { if (f && f.pins.length) { f.clearPins(); refreshTools(); } }
+  function exportPng(id = active) { const f = figs.get(id); return f ? f.exportPng() : Promise.resolve(null); }
+
+  // ---- sobreposição "expandir": a mesma <div> da figura é levada para uma caixa que ocupa a janela (estado, zoom e datatips preservados)
+  function openOverlay(id = active) {
+    const f = figs.get(id);
+    if (!f || overlay) return;
+    const root = el('div', 's-fig-overlay', { role: 'dialog', 'aria-modal': 'true' });
+    const box = el('div', 's-fig-ov-box');
+    const hd = el('div', 's-fig-ov-head');
+    const title = el('h2', '', { id: 'fig-ov-title' });
+    root.setAttribute('aria-labelledby', 'fig-ov-title');
+    const otools = createToolbar(ctx, { names: ['grid', 'tip', 'clear', 'png', 'window', 'close'], prefix: 'fig-ov-', actions: {
+      grid: () => { f.toggleGrid(); refreshTools(); }, tip: () => toggleTipMode(), clear: () => { f.clearPins(); refreshTools(); },
+      png: () => { f.exportPng().catch((e) => state.errors.push(String(e))); }, window: () => openWindow(f.id), close: () => closeOverlay(),
+    } });
+    hd.append(title, otools.root);
+    const host = el('div', 's-fig-ov-host');
+    box.append(hd, host); root.appendChild(box); document.body.appendChild(root);
+    const opener = document.activeElement;
+    overlay = { root, host, tools: otools, title, f, opener, ro: null };
+    host.appendChild(f.div); f.div.hidden = false;
+    overlay.ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (f.rendered && plotly) plotly.Plots.resize(f.div); }) : null;
+    overlay.ro && overlay.ro.observe(host);
+    root.addEventListener('mousedown', (e) => { if (e.target === root) closeOverlay(); });
+    document.addEventListener('keydown', overlayKeys, true);
+    title.textContent = tr('expandedTitle', { n: f.id }); otools.retext(); refreshTools();
+    otools.buttons.close.focus();
+    if (f.rendered && plotly) requestAnimationFrame(() => plotly.Plots.resize(f.div)); else f.draw();
+    announce(tr('expandedOpen', { n: f.id }));
+  }
+  function overlayKeys(e) {
+    if (!overlay) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeOverlay(); return; }
+    if (e.key !== 'Tab') return;
+    const items = [...overlay.root.querySelectorAll('button:not(:disabled)')];
+    if (!items.length) return;
+    const i = items.indexOf(document.activeElement);
+    if (!overlay.root.contains(document.activeElement)) { e.preventDefault(); items[0].focus(); } else if (e.shiftKey && i <= 0) { e.preventDefault(); items[items.length - 1].focus(); } else if (!e.shiftKey && i === items.length - 1) { e.preventDefault(); items[0].focus(); }
+  }
+  function closeOverlay() {
+    if (!overlay) return;
+    const { root, f, opener, ro } = overlay;
+    overlay = null;
+    ro && ro.disconnect();
+    document.removeEventListener('keydown', overlayKeys, true);
+    if (figs.get(f.id) === f) { body.appendChild(f.div); f.div.hidden = f.id !== active; }
+    root.remove();
+    const back = opener && opener.isConnected && !opener.disabled ? opener : tools.buttons.expand;
+    back.focus();
+    refreshTools();
+    if (f.rendered && plotly && f.id === active) requestAnimationFrame(() => plotly.Plots.resize(f.div));
+    announce(tr('expandedClosed'));
   }
 
-  // ---- desenho
-  async function draw(f) {
-    if (!f || f.id !== active) return;
-    try {
-      if (!plotly) { note.textContent = tr('loading'); plotly = await loadPlotly(); registerLocales(plotly); renderNote(); }
-    } catch (e) { state.errors.push(String(e)); note.textContent = tr('loadFailed'); return; }
-    if (!figs.has(f.id) || f.id !== active) return;
-    const { data, layout: lay } = buildPlot(f.spec, { theme: theme(), tr: { x: tr('tipX'), y: tr('tipY') }, pins: f.pins, rev: String(f.rev), fmt: num });
-    try {
-      await plotly.react(f.div, data, lay, { displaylogo: false, responsive: true, locale: lang(), scrollZoom: true, modeBarButtonsToRemove: ['select2d', 'lasso2d', 'sendDataToCloud', 'toImage'], modeBarButtonsToAdd: [{ name: 'figurePng', title: tr('mbPng'), icon: plotly.Icons.camera, click: () => { exportPng(f.id).catch((e) => state.errors.push(String(e))); } }] });
-      f.dirty = false; f.rendered = true; state.renders += 1;
-      bind(f);
-    } catch (e) { state.errors.push(String(e)); note.textContent = tr('renderFailed', { message: e.message || e }); }
+  // ---- janela da figura (figure-window.html): recebe a especificação e as atualizações por BroadcastChannel
+  function postState(id) {
+    if (!channel) return;
+    const f = figs.get(id);
+    channel.postMessage({ type: 'state', fig: id, spec: f ? f.spec : null, lang: lang(), theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light' });
   }
-
-  function registerLocales(P) {
-    for (const l of LANGS) {
-      const d = locales[l];
-      P.register({ moduleType: 'locale', name: l, dictionary: {
-        Zoom: d.mbZoom, Pan: d.mbPan, 'Zoom in': d.mbZoomIn, 'Zoom out': d.mbZoomOut, Autoscale: d.mbAutoscale, 'Reset axes': d.mbReset,
-        'Download plot as a png': d.mbPng, 'Toggle Spike Lines': d.mbSpike, 'Show closest data on hover': d.mbClosest, 'Compare data on hover': d.mbCompare,
-      }, format: l === 'en' ? {} : { decimal: ',', thousands: '.' } });
-    }
-  }
-
-  function bind(f) {
-    if (f.bound) return;
-    f.bound = true;
-    f.div.on('plotly_click', (ev) => {
-      const p = ev && ev.points && ev.points[0];
-      if (!p || !p.data || !p.data.meta || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
-      togglePin(f, p.data.meta.axes, p.x, p.y);
-    });
-    f.div.on('plotly_clickannotation', (ev) => {
-      const m = /^pin:(\d+)$/.exec((ev && ev.annotation && ev.annotation.name) || '');
-      if (m) { f.pins.splice(Number(m[1]), 1); announce(tr('pinRemoved')); draw(f); }
-    });
-  }
-
-  function togglePin(f, axes, x, y) {
-    const i = f.pins.findIndex((q) => q.axes === axes && q.x === x && q.y === y);
-    if (i >= 0) { f.pins.splice(i, 1); announce(tr('pinRemoved')); } else { f.pins.push({ axes, x, y }); announce(tr('pinned', { x: num(x), y: num(y) })); }
-    draw(f);
-  }
-  function clearPins(f = figs.get(active)) { if (f && f.pins.length) { f.pins = []; announce(tr('pinRemoved')); draw(f); } }
-
-  /** PNG sem blob: o Plotly gera o SVG (data URL), que desenhamos num canvas (a CSP só permite img-src 'self' data:). */
-  async function exportPng(id = active) {
+  function openWindow(id = active) {
     const f = figs.get(id);
     if (!f) return null;
-    if (!plotly || !f.rendered) await draw(f);
-    const w = Math.max(320, f.div.clientWidth); const h = Math.max(240, f.div.clientHeight);
-    const svgUrl = await plotly.toImage(f.div, { format: 'svg', width: w, height: h });
-    const img = new Image();
-    await new Promise((ok, bad) => { img.onload = ok; img.onerror = () => bad(new Error('SVG')); img.src = svgUrl; });
-    const scale = 2;
-    const canvas = el('canvas'); canvas.width = w * scale; canvas.height = h * scale;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = theme().paper; ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const url = canvas.toDataURL('image/png');
-    state.exports.push({ id, bytes: url.length, prefix: url.slice(0, 22) });
-    const a = el('a', '', { href: url, download: `figure-${id}.png` });
-    document.body.appendChild(a); a.click(); a.remove();
-    return url;
+    const url = new URL('figure-window.html', import.meta.url); url.searchParams.set('fig', String(id));
+    let w = null;
+    try { w = window.open(url.href, `eevl-figure-${id}`, 'popup=yes,width=1100,height=720'); } catch { w = null; }
+    if (!w) { toast(tr('popupBlocked')); announce(tr('popupBlocked')); return null; }
+    try { w.focus(); } catch { /* ignora */ }
+    announce(tr('windowOpened', { n: id }));
+    return w;
+  }
+  if (channel) {
+    channel.onmessage = (ev) => {
+      const m = ev.data || {};
+      if (m.type === 'hello' && Number.isInteger(m.fig)) {
+        if (!watchers.has(m.fig)) watchers.set(m.fig, new Set());
+        watchers.get(m.fig).add(m.wid);
+        postState(m.fig);
+      } else if (m.type === 'bye' && watchers.has(m.fig)) {
+        watchers.get(m.fig).delete(m.wid);
+        if (!watchers.get(m.fig).size) watchers.delete(m.fig);
+      }
+    };
+    channel.postMessage({ type: 'studio' }); // janelas abertas antes de recarregar o Studio voltam a se registrar
   }
 
   // ---- mensagens do Worker
   function drop(id) {
     const f = figs.get(id);
     if (!f) return;
+    if (overlay && overlay.f === f) closeOverlay();
+    f.dispose();
     try { plotly && plotly.purge(f.div); } catch { /* ignora */ }
     f.div.remove(); figs.delete(id);
   }
   function apply(msg) {
     if (!msg || msg.type !== 'fig') return;
     let touched = null;
+    const set = new Set(); const gone = new Set();
     for (const op of msg.ops || []) {
-      if (op.op === 'reset') { for (const id of [...figs.keys()]) drop(id); active = 0; } else if (op.op === 'close') { drop(op.id); announce(tr('closed', { n: op.id })); if (active === op.id) active = 0; } else if (op.op === 'set') {
+      if (op.op === 'reset') { for (const id of [...figs.keys()]) { gone.add(id); drop(id); } active = 0; } else if (op.op === 'close') { gone.add(op.id); drop(op.id); announce(tr('closed', { n: op.id })); if (active === op.id) active = 0; } else if (op.op === 'set') {
         let f = figs.get(op.id);
         if (!f) {
           const div = el('div', 's-fig-plot', { role: 'img', 'aria-label': tr('figCanvas', { n: op.id }), 'data-fig': String(op.id) });
           div.hidden = true; body.appendChild(div);
-          f = { id: op.id, spec: op.spec, rev: 0, div, pins: [], dirty: true, bound: false, rendered: false };
+          f = createFigureView(ctx, op.id, op.spec, div);
+          f.wanted = () => f.id === active || (overlay && overlay.f === f);
           figs.set(op.id, f);
-        }
-        f.spec = op.spec; f.rev += 1; f.dirty = true; f.pins = f.pins.filter((p) => op.spec.axes[p.axes]);
+        } else f.setSpec(op.spec);
+        set.add(op.id);
         touched = op.id;
         announce(tr('updated', { n: op.id }));
       }
     }
     if (touched !== null && figs.has(msg.current)) active = msg.current;
     else if (!figs.has(active)) active = figs.size ? Math.max(...figs.keys()) : 0;
-    for (const f of figs.values()) f.div.hidden = f.id !== active;
+    showActive();
     renderTabs(); renderNote();
-    if (figs.has(active)) draw(figs.get(active));
+    if (figs.has(active)) figs.get(active).draw();
+    if (overlay && overlay.f.id !== active && set.has(overlay.f.id)) overlay.f.draw();
+    for (const id of watchers.keys()) if ((set.has(id) && figs.has(id)) || (gone.has(id) && !figs.has(id))) postState(id);
   }
 
   // ---- eventos
-  exportBtn.addEventListener('click', () => { exportPng().catch((e) => state.errors.push(String(e))); });
-  clearBtn.addEventListener('click', () => clearPins());
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
+    if (e.key !== 'Escape' || overlay) return;
     const f = figs.get(active);
     if (f && f.pins.length && (panel.matches(':hover') || panel.contains(document.activeElement))) { e.preventDefault(); clearPins(f); }
   });
   let raf = 0;
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
     if (raf) return;
-    raf = requestAnimationFrame(() => { raf = 0; const f = figs.get(active); if (f && f.rendered && plotly) plotly.Plots.resize(f.div); });
+    raf = requestAnimationFrame(() => { raf = 0; const f = figs.get(active); if (f && f.rendered && plotly && !(overlay && overlay.f === f)) plotly.Plots.resize(f.div); });
   }) : null;
   ro && ro.observe(body);
-  const mo = new MutationObserver(() => { renderText(); for (const f of figs.values()) { f.dirty = true; f.rendered = false; } draw(figs.get(active)); });
+  const redrawAll = () => { for (const f of figs.values()) { f.dirty = true; f.rendered = false; } draw(figs.get(active)); if (overlay && overlay.f.id !== active) overlay.f.draw(); };
+  const mo = new MutationObserver(() => {
+    renderText(); redrawAll();
+    if (channel && watchers.size) channel.postMessage({ type: 'prefs', lang: lang(), theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light' });
+  });
   mo.observe(document.documentElement, { attributes: true, attributeFilter: ['lang', 'data-theme'] });
-  if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => draw(figs.get(active)));
+  if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', redrawAll);
 
-  const ready = fetch(LOCALES_URL).then((r) => r.json()).then((j) => { locales = j; renderText(); }).catch((e) => state.errors.push(String(e)));
   renderTabs();
 
   const api = {
-    apply, exportPng, select, clearPins, ready, state, panel, navTab,
-    /** Estado para testes e depuração: figuras, aba ativa, datatips. */
-    snapshot: () => ({ active, figures: [...figs.values()].map((f) => ({ id: f.id, pins: f.pins.map((p) => ({ ...p })), rendered: f.rendered, spec: f.spec })) }),
+    apply, exportPng, select, clearPins, ready, state, panel, navTab, openOverlay, closeOverlay, openWindow,
+    setTipMode: (on) => { if (tipMode !== !!on) toggleTipMode(); },
+    /** Estado para testes e depuração: figuras, aba ativa, datatips, modo datatip, grade efetiva. */
+    snapshot: () => ({ active, tipMode, overlay: overlay ? overlay.f.id : 0, figures: [...figs.values()].map((f) => ({ id: f.id, pins: f.pins.map((p) => ({ ...p })), rendered: f.rendered, grid: f.grid(), gridOverride: f.gridOverride, spec: f.spec })) }),
     plotDiv: (id = active) => (figs.get(id) || {}).div || null,
-    pin: (id, axes, x, y) => { const f = figs.get(id); if (f) togglePin(f, axes, x, y); },
+    pin: (id, axes, x, y) => { const f = figs.get(id); if (f) f.togglePin(axes, x, y); },
     redraw: () => draw(figs.get(active)),
-    dispose() { mo.disconnect(); ro && ro.disconnect(); panel.remove(); navTab && navTab.remove(); layout.classList.remove('has-figures'); },
+    dispose() { closeOverlay(); mo.disconnect(); ro && ro.disconnect(); channel && channel.close(); panel.remove(); toasts.remove(); navTab && navTab.remove(); layout.classList.remove('has-figures'); },
   };
   window.__figs = api; // gancho de diagnóstico (scripts/lib/studio-figures-checks.mjs)
   return api;

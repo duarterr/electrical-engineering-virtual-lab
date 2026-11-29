@@ -15,7 +15,7 @@ subplot(2, 1, 2);
 stem(0:4, [1 3 2 5 4]);
 `;
 
-export async function runFigureChecks({ cdp, events, base, lang = 'en', theme = 'light' }) {
+export async function runFigureChecks({ cdp, events, base, debugPort = 0, lang = 'en', theme = 'light' }) {
   const results = [];
   const record = (name, ok, detail = '') => results.push({ name, status: ok ? 'PASS' : 'FAIL', detail: ok ? '' : String(detail) });
   const test = async (name, fn) => { try { const r = await fn(); record(name, r === undefined || r === true, r); } catch (e) { record(name, false, (e && e.message) || e); } };
@@ -132,6 +132,146 @@ export async function runFigureChecks({ cdp, events, base, lang = 'en', theme = 
   await test('exportar PNG gera data URL PNG', async () => {
     const r = await ev("window.__figs.exportPng().then((u) => ({ prefix: u.slice(0, 22), len: u.length }))");
     return r.prefix === 'data:image/png;base64,' && r.len > 2000 ? true : JSON.stringify(r);
+  });
+
+  // ---- ferramentas da figura: grade, modo datatip, remover datatips, expandir e nova janela ----
+  const GRID = "document.querySelectorAll('#panel-figures .s-fig-plot:not([hidden]) .gridlayer path').length"; // o Plotly dá a cada traço a classe <eixo>grid (x, y2...)
+  const pressed = (id) => ev(`document.getElementById('${id}').getAttribute('aria-pressed')`);
+  const realClick = async (selector) => {
+    const r = await ev(`(() => { const b = document.querySelector(${JSON.stringify(selector)}); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    await mouse('mouseMoved', r.x, r.y); await mouse('mousePressed', r.x, r.y); await mouse('mouseReleased', r.x, r.y);
+  };
+  const pinsNow = () => ev('window.__figs.snapshot().figures[0].pins.length');
+  const clickPoint = async (axes, k, j) => { const p = await point(axes, k, j); await mouse('mouseMoved', p.x - 30, p.y - 30); await mouse('mouseMoved', p.x, p.y); await mouse('mousePressed', p.x, p.y); await mouse('mouseReleased', p.x, p.y); await sleep(300); };
+
+  await test('Grade: botão pressionado reflete o script; desliga e liga a grade de todos os subplots no SVG (só visualização)', async () => {
+    await runWith('run'); await waitFor("window.__figs.snapshot().figures[0] && window.__figs.snapshot().figures[0].rendered", 15000); await sleep(400);
+    if ((await pressed('fig-grid')) !== 'true') return 'o script usa grid(on): botão deveria estar pressionado';
+    const g0 = await ev(GRID);
+    await ev("document.getElementById('fig-grid').click(), true"); await sleep(600);
+    const gOff = await ev(GRID);
+    if ((await pressed('fig-grid')) !== 'false' || gOff !== 0) return `desligar: pressed=${await pressed('fig-grid')}, linhas=${gOff}`;
+    await ev("document.getElementById('fig-grid').click(), true"); await sleep(600);
+    const gOn = await ev(GRID);
+    if ((await pressed('fig-grid')) !== 'true' || !(gOn > g0)) return `ligar: linhas ${g0} -> ${gOn} (os dois subplots deveriam ter grade)`;
+    const sn = await ev('window.__figs.snapshot().figures[0]');
+    return sn.gridOverride === 'on' ? true : `gridOverride=${sn.gridOverride}`;
+  });
+
+  await test('Grade: nova execução do script devolve a grade ao que o script define (precedência)', async () => {
+    await ev("document.getElementById('fig-grid').click(), true"); await sleep(500); // override 'off'
+    if ((await ev(GRID)) !== 0) return 'grade deveria estar desligada antes de rodar de novo';
+    await runWith('run'); await waitFor("window.__figs.snapshot().figures[0] && window.__figs.snapshot().figures[0].rendered", 15000); await sleep(500);
+    const sn = await ev('window.__figs.snapshot().figures[0]');
+    return sn.gridOverride === null && (await pressed('fig-grid')) === 'true' && (await ev(GRID)) > 0 ? true : `override=${sn.gridOverride}`;
+  });
+
+  await test('Modo datatip desligado: clicar num ponto não fixa; ligado fixa; "Remover datatips" limpa', async () => {
+    if ((await pressed('fig-tipmode')) !== 'true') return 'o modo datatip deveria começar ligado';
+    await ev("document.getElementById('fig-tipmode').click(), true"); await sleep(200);
+    if ((await pressed('fig-tipmode')) !== 'false' || (await ev('window.__figs.snapshot().tipMode')) !== false) return 'não desligou';
+    await clickPoint(0, 0, 10);
+    if ((await pinsNow()) !== 0) return 'com o modo desligado o clique fixou um datatip';
+    await ev("document.getElementById('fig-tipmode').click(), true"); await sleep(200);
+    await clickPoint(0, 0, 10);
+    if ((await pinsNow()) !== 1) return `com o modo ligado esperava 1 datatip, há ${await pinsNow()}`;
+    await ev("document.getElementById('fig-clear-tips').click(), true");
+    return (await waitFor('window.__figs.snapshot().figures[0].pins.length === 0', 3000)) ? true : 'remover datatips não limpou';
+  });
+
+  await test('Expandir: sobreposição grande com foco preso; Esc fecha e devolve o foco ao botão', async () => {
+    await realClick('#fig-expand');
+    if (!(await waitFor("!!document.querySelector('.s-fig-overlay .s-fig-plot svg.main-svg')", 8000))) return 'sobreposição sem a figura';
+    const dim = await ev("(() => { const r = document.querySelector('.s-fig-ov-box').getBoundingClientRect(); return { w: r.width / innerWidth, h: r.height / innerHeight, role: document.querySelector('.s-fig-overlay').getAttribute('role'), modal: document.querySelector('.s-fig-overlay').getAttribute('aria-modal'), focus: document.activeElement.id }; })()");
+    if (!(dim.w > 0.9 && dim.h > 0.9) || dim.role !== 'dialog' || dim.modal !== 'true') return JSON.stringify(dim);
+    if (dim.focus !== 'fig-ov-close') return `foco inicial em ${dim.focus}`;
+    for (let k = 0; k < 9; k++) { await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }); }
+    if (!(await ev("document.querySelector('.s-fig-overlay').contains(document.activeElement)"))) return 'o foco saiu da sobreposição';
+    await ev("document.getElementById('fig-ov-grid').click(), true"); await sleep(400);
+    await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    if (!(await waitFor("!document.querySelector('.s-fig-overlay')", 3000))) return 'Esc não fechou';
+    const back = await ev("({ focus: document.activeElement.id, inBody: !!document.querySelector('#panel-figures .s-fig-body > .s-fig-plot'), svg: !!document.querySelector('#panel-figures .s-fig-plot svg.main-svg') })");
+    return back.focus === 'fig-expand' && back.inBody && back.svg ? true : JSON.stringify(back);
+  });
+
+  // nova janela: o alvo novo é capturado pelo DevTools (/json/list) e controlado por um segundo WebSocket
+  let popup = null;
+  const popupCdp = async () => {
+    let t = null;
+    for (let i = 0; i < 60 && !t; i++) { t = (await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json()).find((x) => x.type === 'page' && /figure-window\.html/.test(x.url)); if (!t) await sleep(150); }
+    if (!t) throw new Error('janela da figura não apareceu como alvo');
+    const sock = new WebSocket(t.webSocketDebuggerUrl);
+    await new Promise((ok, bad) => { sock.onopen = ok; sock.onerror = () => bad(new Error('DevTools da janela')); });
+    let id = 1; const pend = new Map(); const evs = [];
+    sock.onmessage = (m) => { const j = JSON.parse(m.data); if (j.id && pend.has(j.id)) { const p = pend.get(j.id); pend.delete(j.id); j.error ? p.bad(new Error(j.error.message)) : p.ok(j.result); } else if (j.method) evs.push(j); };
+    const send = (method, params = {}) => new Promise((ok, bad) => { const i = id++; pend.set(i, { ok, bad }); sock.send(JSON.stringify({ id: i, method, params })); });
+    await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 700, deviceScaleFactor: 1, mobile: false });
+    const pev = async (expression) => { const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
+    const pwait = async (expr, ms = 15000) => { const t0 = Date.now(); for (;;) { let v; try { v = await pev(expr); } catch { v = false; } if (v) return v; if (Date.now() - t0 > ms) return false; await sleep(100); } };
+    return { send, evs, pev, pwait, close: () => { try { sock.close(); } catch { /* ignora */ } }, target: t };
+  };
+
+  await test('Nova janela: popup bloqueado avisa por toast', async () => {
+    await ev('window.__origOpen = window.open; window.open = () => null; true');
+    await ev("document.getElementById('fig-window').click(), true");
+    const t = await waitFor("(() => { const n = document.querySelector('.s-fig-toasts'); return n && !n.classList.contains('is-gone') ? n.textContent : ''; })()", 3000);
+    await ev('window.open = window.__origOpen; true');
+    return /pop-?ups?|blocked|bloque/i.test(t || '') ? true : `toast: ${t}`;
+  });
+
+  await test('Nova janela: abre a figura, mesmas ferramentas, e recebe a atualização quando o script desenha de novo', async () => {
+    await realClick('#fig-window');
+    popup = await popupCdp();
+    const ok = await popup.pwait("!!document.querySelector('svg.main-svg') && window.__figwin && window.__figwin.snapshot().rendered", 20000);
+    if (!ok) return `janela sem figura: ${JSON.stringify(await popup.pev('window.__figwin ? ({ s: window.__figwin.snapshot(), e: window.__figwin.state.errors, t: document.body.textContent.slice(0, 200) }) : document.body.textContent.slice(0, 200)'))}`;
+    const info = await popup.pev("({ lines: document.querySelectorAll('.scatterlayer .trace .lines path').length, subplots: document.querySelectorAll('.cartesianlayer .subplot').length, modebar: document.querySelectorAll('.modebar-btn').length, btns: Array.from(document.querySelectorAll('.s-fig-tools button')).map((b) => b.id + ':' + b.title) })");
+    if (!(info.lines >= 3 && info.subplots === 2 && info.modebar >= 4 && info.btns.length === 4 && info.btns.every((b) => /:\S/.test(b)))) return JSON.stringify(info);
+    // grade e modo datatip na janela
+    const pg = () => popup.pev("document.querySelectorAll('.gridlayer path').length");
+    const g0 = await pg();
+    await popup.pev("document.getElementById('figwin-grid').click(), true"); await sleep(600);
+    if ((await pg()) !== 0 || (await popup.pev("document.getElementById('figwin-grid').getAttribute('aria-pressed')")) !== 'false') return 'grade da janela não desligou';
+    await popup.pev("document.getElementById('figwin-grid').click(), true"); await sleep(600);
+    if (!((await pg()) > g0)) return 'grade da janela não ligou nos dois subplots';
+    const pt = await popup.pev("(() => { const d = document.querySelector('.s-fig-plot'); const t = d.data.filter((q) => q.meta && q.meta.axes === 0)[0]; const xa = d._fullLayout.xaxis; const ya = d._fullLayout.yaxis; const r = d.getBoundingClientRect(); return { x: r.left + xa._offset + xa.l2p(t.x[10]), y: r.top + ya._offset + ya.l2p(t.y[10]) }; })()");
+    const pclick = async () => { for (const [type, dx] of [['mouseMoved', -30], ['mouseMoved', 0], ['mousePressed', 0], ['mouseReleased', 0]]) { await popup.send('Input.dispatchMouseEvent', { type, x: pt.x + dx, y: pt.y + dx, button: 'left', clickCount: 1 }); await sleep(120); } await sleep(300); };
+    await popup.pev("document.getElementById('figwin-tipmode').click(), true"); await pclick();
+    if ((await popup.pev('window.__figwin.snapshot().pins')) !== 0) return 'janela: modo datatip desligado fixou';
+    await popup.pev("document.getElementById('figwin-tipmode').click(), true"); await pclick();
+    if ((await popup.pev('window.__figwin.snapshot().pins')) !== 1) return 'janela: modo datatip ligado não fixou';
+    await popup.pev("document.getElementById('figwin-clear-tips').click(), true"); await sleep(300);
+    if ((await popup.pev('window.__figwin.snapshot().pins')) !== 0) return 'janela: remover datatips não limpou';
+    const png = await popup.pev("window.__figwin.exportPng().then((u) => u.slice(0, 22))");
+    if (png !== 'data:image/png;base64,') return `PNG da janela: ${png}`;
+    // atualização: o Studio roda outro script e a janela acompanha
+    await setDoc("t = 0:0.1:1;\nplot(t, t.^2, 'g');\ntitle('Atualizada'); xlabel('t'); ylabel('y');\n");
+    await runWith('run');
+    const upd = await popup.pwait("Array.from(document.querySelectorAll('.infolayer .annotation-text')).some((n) => n.textContent === 'Atualizada')", 15000);
+    const sn = await popup.pev('window.__figwin.snapshot()');
+    const sp = await popup.pev("document.querySelectorAll('.cartesianlayer .subplot').length");
+    return upd && sp === 1 && sn.gridOverride === null ? true : `sem atualização: ${JSON.stringify(sn)} subplots=${sp}`;
+  });
+
+  await test('Nova janela: tema do Studio chega à janela; fechar a janela não quebra o Studio', async () => {
+    if (!popup) return 'sem janela';
+    await ev("document.documentElement.dataset.theme = 'dark'; true");
+    const dark = await popup.pwait("document.documentElement.dataset.theme === 'dark'", 8000);
+    await ev("document.documentElement.dataset.theme = 'light'; true");
+    const lightBack = await popup.pwait("document.documentElement.dataset.theme === 'light'", 8000);
+    const errs = await popup.pev('window.__figwin.state.errors');
+    const logs = popup.evs.filter((e) => e.method === 'Log.entryAdded' && e.params.entry.level === 'error' && !/favicon/.test(e.params.entry.url || ''));
+    const exc = popup.evs.filter((e) => e.method === 'Runtime.exceptionThrown');
+    if (!dark || !lightBack) return `tema: dark=${dark} light=${lightBack}`;
+    if (errs.length || logs.length || exc.length) return `janela: erros=${JSON.stringify(errs)} log=${logs.map((e) => e.params.entry.text)} exc=${exc.length}`;
+    await popup.pev('setTimeout(() => window.close(), 50), true'); popup.close();
+    await sleep(600);
+    await runWith('run');
+    const ok = await waitFor("!!document.querySelector('#panel-figures .s-fig-plot:not([hidden]) svg.main-svg')", 10000);
+    const csp = await ev('window.__csp');
+    const errsS = events.filter((e) => e.method === 'Runtime.exceptionThrown' || (e.method === 'Log.entryAdded' && e.params.entry.level === 'error' && !/favicon/.test(e.params.entry.url || '')));
+    return ok && !csp.length && !errsS.length ? true : `studio: ok=${ok} csp=${JSON.stringify(csp)} erros=${errsS.length}`;
   });
 
   await test('tema escuro redesenha com as cores do tema', async () => {
