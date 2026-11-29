@@ -1,6 +1,6 @@
-# Script Studio · interface experimental (fases 3 a 4; editor CodeMirror 6 da fase 7)
+# Script Studio · interface experimental (fases 3 a 4; editor, gráficos e arquivos da fase 7)
 
-Página experimental: console, workspace e editor para o Script Studio. **Não** está no catálogo (`data/simulators.json`), **não** tem link no site, **não** é guardada pelo service worker nem entra no manifesto offline. Para abrir: `npm start` e `http://localhost:8000/experiments/script-studio/` (Workers de módulo não funcionam em `file://`). O editor é o CodeMirror 6 (parte da fase 7; gráficos, abas e painel Problemas ainda não existem).
+Página experimental: console, workspace e editor para o Script Studio. **Não** está no catálogo (`data/simulators.json`), **não** tem link no site, **não** é guardada pelo service worker nem entra no manifesto offline. Para abrir: `npm start` e `http://localhost:8000/experiments/script-studio/` (Workers de módulo não funcionam em `file://`). O editor é o CodeMirror 6 (parte da fase 7; abas de arquivos e painel Problemas: ver "Arquivos" abaixo).
 
 ## Arquivos
 
@@ -39,6 +39,15 @@ O editor é o CodeMirror 6 vendorizado, montado num **ShadowRoot**: sob a CSP da
 - **Offline:** a página ainda não está no catálogo, no manifesto offline nem no service worker. Quando entrar, listar `assets/vendor/codemirror` e `assets/js/script` em `offlineDependencies` (README do vendor).
 - **Custo:** o `index.js` do vendor importa o CodeMirror inteiro (~210 KiB comprimidos); um ponto de entrada menor reduziria o download.
 
+## Arquivos, abas, Problemas e formatador
+
+- `files-core.js`, `files-store.js` (sem DOM, testados em Node): modelo de abas, nomes, UTF-8, sessão no IndexedDB (`eevl-script-studio`). `app.js` liga ao DOM; `editor.js` guarda um EditorState por aba.
+- Barra Arquivos: Novo, Abrir, Salvar, Salvar como, Renomear, Fechar, Indentar. Abas em `role=tablist` (setas, Home/End, Delete); `●` marca arquivo modificado. Sessão (textos, breakpoints, cursor, aba ativa) volta ao recarregar; sessão corrompida é avisada e preservada em `session-invalid`.
+- Abrir `.evls`, `.evlm`, `.m`, `.txt` (UTF-8; File System Access ou `<input type=file>`); salvar `.evls` (padrão) ou `.m` (File System Access, ou download).
+- Problemas: erros de sintaxe de todos os arquivos abertos; clicar leva à linha.
+- Atalhos: Ctrl+S, Ctrl+Shift+S, Ctrl+O, Alt+N, Alt+W, Alt+PageUp/PageDown, Ctrl+I e Shift+Alt+F (formatar seleção ou arquivo, só indentação, um passo de desfazer). Detalhes e limites em docs/SCRIPT-EXECUTION.md ("Arquivos e abas").
+- Verificação: `node scripts/check-script-studio-browser.mjs --only-files`.
+
 ## Ajuda
 
 - **Botão `?`** na barra da Command Window abre `help.html` em nova aba. **`help`** na linha de comando faz o mesmo; **`help nome`** (ou `help("nome")`) mostra no console a descrição, as formas de uso e o link `help.html#nome`, e nome inexistente sugere nomes parecidos. `help` é tratado só pela página: em scripts, `help sin` dá erro de sintaxe de comando e `help("sin")` função não definida.
@@ -54,5 +63,5 @@ Tudo é operável pelo teclado, com foco visível (contorno de 3 px, também no 
 
 - Depende de `assets/js/script/exec/host.js` e `runtime-worker.js` (e do tradutor, que o Worker importa) para executar de verdade.
 - Figuras: painel Figuras (Plotly, SVG) com zoom, datatips por hover e clique (Esc remove) e exportação PNG, em `figures.js`, `figures-plot.js`, `figures.css` e `figures-locales.json`; ver docs/SCRIPT-EXECUTION.md. Não está no inventário offline enquanto o Studio não entrar no catálogo (Plotly, `figures*` e `plotly-LICENSE` precisarão constar em `offlineDependencies`).
-- Sem abas de arquivos nem painel Problemas (fases seguintes); a depuração está descrita abaixo. O script do editor não é guardado entre visitas (nem era antes).
+- Funções de outros arquivos abertos não são visíveis na execução (v1); o painel Problemas só traz erros de sintaxe (sem avisos da análise de tipos: falta um canal de diagnósticos no tradutor).
 - Verificado em Chrome sem interface (`node scripts/check-script-studio-browser.mjs`); não testado em Firefox/Safari, com leitor de tela nem com toque real. A mensagem de erro do lint e do console está só em pt-BR.
