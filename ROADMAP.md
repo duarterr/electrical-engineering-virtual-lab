@@ -50,7 +50,9 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
    [docs/SCRIPT-STUDIO.md](docs/SCRIPT-STUDIO.md): tradutor a partir de AST validada,
    JavaScript carregado num Worker por Blob URL, sob CSP. Já existem o lexer, o parser,
    a AST e o formatador de indentação (fase 1), o runtime de valores com o Function
-   Registry (fases 2 e 6, [docs/SCRIPT-RUNTIME.md](docs/SCRIPT-RUNTIME.md)), o tradutor do
+   Registry (fase 2; a fase 6 está em andamento, com o registry quase completo e as
+   referências do Octave das funções P2 pendentes, ver
+   [docs/SCRIPT-RUNTIME.md](docs/SCRIPT-RUNTIME.md)), o tradutor do
    modo de depuração e a execução num Worker de sessão (fase 3,
    [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md), com página experimental fora do
    catálogo em `experiments/script-studio/`), o modo rápido básico (fase 4, mesma tradução
