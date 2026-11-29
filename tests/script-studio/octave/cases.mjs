@@ -5,6 +5,8 @@
 // Campos opcionais da fase 6 (funções P2):
 //   tier: 'P2'  o caso ainda pode não ter referência em runtime.expected.json: o teste fica como `todo` até alguém rodar o
 //               Octave (sem valores inventados). Casos sem `tier` (P1) sem referência continuam sendo falha.
+//   tier: 'STAT' casos do pacote de estatística (ids `stat-*`, fn-stats.js e fn-special.js): mesma regra do 'P2' (sem referência o
+//               teste fica `todo`, nada é inventado); ver README.md. Os que no Octave podem existir só no pacote statistics têm pkg.
 //   pkg: [...]  pacotes do Octave Forge exigidos (`pkg load signal`, `pkg load control`); se o pacote não existe, o caso é
 //               ignorado pelo gerador (com aviso) em vez de impedir as demais referências.
 // Depois de mudar este arquivo: node scripts/build-octave-refs.mjs
@@ -12,6 +14,8 @@
 const M = (rt, rows, im) => rt.fromRows(rows, im);
 // Valor função falso (como o do executor: recebe argumentos do runtime, devolve um valor do runtime).
 const handle = (rt, f) => ({ type: 'function', name: 'f', text: '@f', callSync: (args) => [f(...args)] });
+// Dados das referências de estatística: 5×3, colunas com valores distintos.
+const STATA = (rt) => M(rt, [[3, 1, 4], [1, 5, 9], [2, 6, 5], [3, 5, 8], [9, 7, 9]]);
 const G1 = (rt) => rt.callFunction('tf', [M(rt, [[1]]), M(rt, [[1, 2, 0]])])[0]; // 1/(s(s+2))
 
 export const cases = [
@@ -206,4 +210,70 @@ export const cases = [
   // `todo`. Sem referência gerada ainda: rode node scripts/build-octave-refs.mjs --only-missing (README).
   { id: 'p2-rlocus-roots-k5', tier: 'P2', pkg: ['control'], tol: 1e-9, setup: '[rr, kk] = rlocus(tf(1, [1 2 0]), 1, 0, 5); assert(kk(end) == 5);', octave: 'sort(rr(:, end))',
     run: (rt) => rt.callFunction('sort', [rt.subsref(rt.callFunction('rlocus', [G1(rt), M(rt, [[0, 1, 2, 3, 4, 5]])], 2)[0], [rt.COLON, 6])])[0] },
+  // ---- estatística e probabilidade (tier 'STAT'; referências a gerar com --only-missing, ver README.md) ----
+  // Dados com colunas distintas (5×3), sem empates nos pontos médios de hist.
+  // quantile/prctile: o método do MATLAB e do Octave (método 5) é o implementado; matrizes dão numel(p) × colunas nos dois.
+  { id: 'stat-quantile-cols', tier: 'STAT', octave: 'quantile([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9], [0.1 0.5 0.9])', run: (rt) => rt.callFunction('quantile', [STATA(rt), M(rt, [[0.1, 0.5, 0.9]])])[0] },
+  { id: 'stat-quantile-p-column', tier: 'STAT', octave: 'quantile([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9], [0.25; 0.75])', run: (rt) => rt.callFunction('quantile', [STATA(rt), M(rt, [[0.25], [0.75]])])[0] },
+  { id: 'stat-quantile-dim2', tier: 'STAT', octave: 'quantile([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9], [0.25 0.75], 2)', run: (rt) => rt.callFunction('quantile', [STATA(rt), M(rt, [[0.25, 0.75]]), 2])[0] },
+  { id: 'stat-quantile-even-n', tier: 'STAT', octave: "quantile([1 2 3 4 5 6 7 8]', [0.05 0.125 0.3 0.5 0.95 1])", run: (rt) => rt.callFunction('quantile', [M(rt, [[1], [2], [3], [4], [5], [6], [7], [8]]), M(rt, [[0.05, 0.125, 0.3, 0.5, 0.95, 1]])])[0] },
+  { id: 'stat-prctile-cols', tier: 'STAT', octave: 'prctile([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9], [10 50 90])', run: (rt) => rt.callFunction('prctile', [STATA(rt), M(rt, [[10, 50, 90]])])[0] },
+  { id: 'stat-bounds-min', tier: 'STAT', setup: '[s, l] = bounds([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9]);', octave: 's', run: (rt) => rt.callFunction('bounds', [STATA(rt)], 2)[0] },
+  { id: 'stat-bounds-max', tier: 'STAT', setup: '[s, l] = bounds([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9]);', octave: 'l', run: (rt) => rt.callFunction('bounds', [STATA(rt)], 2)[1] },
+  { id: 'stat-skewness-biased', tier: 'STAT', octave: 'skewness([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9])', run: (rt) => rt.callFunction('skewness', [STATA(rt)])[0] },
+  { id: 'stat-skewness-corrected', tier: 'STAT', octave: 'skewness([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9], 0)', run: (rt) => rt.callFunction('skewness', [STATA(rt), 0])[0] },
+  { id: 'stat-kurtosis-biased', tier: 'STAT', octave: 'kurtosis([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9])', run: (rt) => rt.callFunction('kurtosis', [STATA(rt)])[0] },
+  { id: 'stat-kurtosis-corrected', tier: 'STAT', octave: 'kurtosis([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9], 0)', run: (rt) => rt.callFunction('kurtosis', [STATA(rt), 0])[0] },
+  { id: 'stat-mad-mean', tier: 'STAT', octave: 'mad([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9])', run: (rt) => rt.callFunction('mad', [STATA(rt)])[0] },
+  { id: 'stat-mad-median', tier: 'STAT', octave: 'mad([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9], 1)', run: (rt) => rt.callFunction('mad', [STATA(rt), 1])[0] },
+  { id: 'stat-zscore-z', tier: 'STAT', octave: 'zscore([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9])', run: (rt) => rt.callFunction('zscore', [STATA(rt)])[0] },
+  { id: 'stat-zscore-mu', tier: 'STAT', setup: '[z, mu, sigma] = zscore([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9]);', octave: 'mu', run: (rt) => rt.callFunction('zscore', [STATA(rt)], 3)[1] },
+  { id: 'stat-zscore-sigma', tier: 'STAT', setup: '[z, mu, sigma] = zscore([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9]);', octave: 'sigma', run: (rt) => rt.callFunction('zscore', [STATA(rt)], 3)[2] },
+  { id: 'stat-zscore-n-dim2', tier: 'STAT', octave: 'zscore([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9], 1, 2)', run: (rt) => rt.callFunction('zscore', [STATA(rt), 1, 2])[0] },
+  { id: 'stat-cummax-dim1', tier: 'STAT', octave: 'cummax([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9])', run: (rt) => rt.callFunction('cummax', [STATA(rt)])[0] },
+  { id: 'stat-cummin-dim2', tier: 'STAT', octave: 'cummin([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9], 2)', run: (rt) => rt.callFunction('cummin', [STATA(rt), 2])[0] },
+  { id: 'stat-cummax-index', tier: 'STAT', setup: '[m, i] = cummax([1 3 2 5 4 5 7]);', octave: 'i', run: (rt) => rt.callFunction('cummax', [M(rt, [[1, 3, 2, 5, 4, 5, 7]])], 2)[1] },
+  { id: 'stat-movmean-odd', tier: 'STAT', octave: 'movmean([2 4 1 8 5 7 3], 3)', run: (rt) => rt.callFunction('movmean', [M(rt, [[2, 4, 1, 8, 5, 7, 3]]), 3])[0] },
+  { id: 'stat-movmean-even', tier: 'STAT', octave: 'movmean([2 4 1 8 5 7 3], 4)', run: (rt) => rt.callFunction('movmean', [M(rt, [[2, 4, 1, 8, 5, 7, 3]]), 4])[0] },
+  { id: 'stat-movmean-nbna', tier: 'STAT', octave: 'movmean([2 4 1 8 5 7 3], [2 0])', run: (rt) => rt.callFunction('movmean', [M(rt, [[2, 4, 1, 8, 5, 7, 3]]), M(rt, [[2, 0]])])[0] },
+  { id: 'stat-movmean-matrix', tier: 'STAT', octave: 'movmean([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9], 3)', run: (rt) => rt.callFunction('movmean', [STATA(rt), 3])[0] },
+  { id: 'stat-cov-matrix', tier: 'STAT', octave: 'cov([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9])', run: (rt) => rt.callFunction('cov', [STATA(rt)])[0] },
+  { id: 'stat-cov-matrix-n', tier: 'STAT', octave: 'cov([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9], 1)', run: (rt) => rt.callFunction('cov', [STATA(rt), 1])[0] },
+  // cov(x, y) com dois vetores: 2×2 no MATLAB e no Octave 8+ (o Octave antigo dava um escalar).
+  { id: 'stat-cov-xy', tier: 'STAT', octave: 'cov([1 2 3 4 5], [2 4 5 9 11])', run: (rt) => rt.callFunction('cov', [M(rt, [[1, 2, 3, 4, 5]]), M(rt, [[2, 4, 5, 9, 11]])])[0] },
+  { id: 'stat-corrcoef-matrix', tier: 'STAT', octave: 'corrcoef([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9])', run: (rt) => rt.callFunction('corrcoef', [STATA(rt)])[0] },
+  { id: 'stat-corrcoef-xy', tier: 'STAT', octave: 'corrcoef([1 2 3 4 5], [2 4 5 9 11])', run: (rt) => rt.callFunction('corrcoef', [M(rt, [[1, 2, 3, 4, 5]]), M(rt, [[2, 4, 5, 9, 11]])])[0] },
+  { id: 'stat-hist-counts', tier: 'STAT', setup: '[nn, xx] = hist([1 2 2 3 5 7 8 9.5 4.1 6.3], 4);', octave: 'nn', run: (rt) => rt.callFunction('hist', [M(rt, [[1, 2, 2, 3, 5, 7, 8, 9.5, 4.1, 6.3]]), 4], 2)[0] },
+  { id: 'stat-hist-centers', tier: 'STAT', setup: '[nn, xx] = hist([1 2 2 3 5 7 8 9.5 4.1 6.3], 4);', octave: 'xx', run: (rt) => rt.callFunction('hist', [M(rt, [[1, 2, 2, 3, 5, 7, 8, 9.5, 4.1, 6.3]]), 4], 2)[1] },
+  { id: 'stat-hist-given-centers', tier: 'STAT', octave: 'hist([1 2 2 3 5 7 8 9.5 4.1 6.3], [2 5 8])', run: (rt) => rt.callFunction('hist', [M(rt, [[1, 2, 2, 3, 5, 7, 8, 9.5, 4.1, 6.3]]), M(rt, [[2, 5, 8]])])[0] },
+  { id: 'stat-erf', tier: 'STAT', tol: 1e-13, octave: 'erf([-2 -0.5 0 0.3 1 3.5])', run: (rt) => rt.callFunction('erf', [M(rt, [[-2, -0.5, 0, 0.3, 1, 3.5]])])[0] },
+  { id: 'stat-erfc', tier: 'STAT', tol: 1e-13, octave: 'erfc([-2 -0.5 0 0.3 1 3.5 8])', run: (rt) => rt.callFunction('erfc', [M(rt, [[-2, -0.5, 0, 0.3, 1, 3.5, 8]])])[0] },
+  { id: 'stat-erfinv', tier: 'STAT', tol: 1e-13, octave: 'erfinv([-0.95 -0.2 0 0.01 0.5 0.9 0.999999])', run: (rt) => rt.callFunction('erfinv', [M(rt, [[-0.95, -0.2, 0, 0.01, 0.5, 0.9, 0.999999]])])[0] },
+  { id: 'stat-erfcinv', tier: 'STAT', tol: 1e-13, octave: 'erfcinv([1e-10 0.01 0.5 1 1.3 1.9])', run: (rt) => rt.callFunction('erfcinv', [M(rt, [[1e-10, 0.01, 0.5, 1, 1.3, 1.9]])])[0] },
+  { id: 'stat-gamma', tier: 'STAT', tol: 1e-13, octave: 'gamma([0.1 0.5 1 2.5 5 10.5 30.25 100.5 -0.5 -1.5 -2.7])', run: (rt) => rt.callFunction('gamma', [M(rt, [[0.1, 0.5, 1, 2.5, 5, 10.5, 30.25, 100.5, -0.5, -1.5, -2.7]])])[0] },
+  // Polos: o MATLAB dá Inf em 0 e nos inteiros negativos; o Octave deve dar o mesmo (se não, é divergência a documentar).
+  { id: 'stat-gamma-poles', tier: 'STAT', octave: 'gamma([0 -1 -2 172])', run: (rt) => rt.callFunction('gamma', [M(rt, [[0, -1, -2, 172]])])[0] },
+  { id: 'stat-gammaln', tier: 'STAT', tol: 1e-13, octave: 'gammaln([0.1 0.5 1.5 3.3 10.5 100 1000.5 1e5])', run: (rt) => rt.callFunction('gammaln', [M(rt, [[0.1, 0.5, 1.5, 3.3, 10.5, 100, 1000.5, 1e5]])])[0] },
+  { id: 'stat-beta', tier: 'STAT', tol: 1e-13, octave: 'beta([0.5 2 10.5 30], [0.5 3 3.25 40])', run: (rt) => rt.callFunction('beta', [M(rt, [[0.5, 2, 10.5, 30]]), M(rt, [[0.5, 3, 3.25, 40]])])[0] },
+  { id: 'stat-betaln', tier: 'STAT', tol: 1e-12, octave: 'betaln([0.5 2 10.5 200], [0.5 3 3.25 300])', run: (rt) => rt.callFunction('betaln', [M(rt, [[0.5, 2, 10.5, 200]]), M(rt, [[0.5, 3, 3.25, 300]])])[0] },
+  { id: 'stat-factorial', tier: 'STAT', octave: 'factorial([0 1 5 10 20 25 100 170])', run: (rt) => rt.callFunction('factorial', [M(rt, [[0, 1, 5, 10, 20, 25, 100, 170]])])[0] },
+  { id: 'stat-nchoosek-scalar', tier: 'STAT', octave: 'nchoosek(52, 5)', run: (rt) => rt.callFunction('nchoosek', [52, 5])[0] },
+  { id: 'stat-nchoosek-vector', tier: 'STAT', octave: 'nchoosek([10 20 30 40 50], 3)', run: (rt) => rt.callFunction('nchoosek', [M(rt, [[10, 20, 30, 40, 50]]), 3])[0] },
+  // randperm: a sequência do Octave não é reproduzível aqui (gerador próprio); compara-se só o conjunto dos valores e o tamanho.
+  { id: 'stat-randperm-sorted', tier: 'STAT', octave: 'sort(randperm(12))', run: (rt) => rt.callFunction('sort', [rt.callFunction('randperm', [12])[0]])[0] },
+  { id: 'stat-randperm-k-size', tier: 'STAT', octave: 'size(randperm(20, 5))', run: (rt) => rt.callFunction('size', [rt.callFunction('randperm', [20, 5])[0]])[0] },
+  // ---- os casos abaixo carregam o pacote statistics (pkg load persiste): ficam depois dos que só usam o núcleo do Octave ----
+  // iqr: o Octave pode calcular o iqr com outro método de quantil; se a referência divergir, é uma divergência a documentar (ou decidir), não um valor a ajustar.
+  { id: 'stat-iqr-cols', tier: 'STAT', pkg: ['statistics'], octave: 'iqr([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9])', run: (rt) => rt.callFunction('iqr', [STATA(rt)])[0] },
+  { id: 'stat-range-cols', tier: 'STAT', pkg: ['statistics'], octave: 'range([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9])', run: (rt) => rt.callFunction('range', [STATA(rt)])[0] },
+  // histcounts não existe no Octave 10 core (e talvez nem no pacote statistics): se o gerador não achar a função, o caso é ignorado (pkg) e fica `todo`.
+  { id: 'stat-histcounts-nbins', tier: 'STAT', pkg: ['statistics'], setup: '[n, e] = histcounts([1 2 2 3 5 7 8 9.5 4.1 6.3], 4);', octave: 'n', run: (rt) => rt.callFunction('histcounts', [M(rt, [[1, 2, 2, 3, 5, 7, 8, 9.5, 4.1, 6.3]]), 4], 2)[0] },
+  { id: 'stat-histcounts-edges', tier: 'STAT', pkg: ['statistics'], setup: '[n, e] = histcounts([1 2 2 3 5 7 8 9.5 4.1 6.3], [0 2 4 6 10]);', octave: 'n', run: (rt) => rt.callFunction('histcounts', [M(rt, [[1, 2, 2, 3, 5, 7, 8, 9.5, 4.1, 6.3]]), M(rt, [[0, 2, 4, 6, 10]])], 2)[0] },
+  { id: 'stat-histcounts-edges-out', tier: 'STAT', pkg: ['statistics'], setup: '[n, e] = histcounts([1 2 2 3 5 7 8 9.5 4.1 6.3], 4);', octave: 'e', run: (rt) => rt.callFunction('histcounts', [M(rt, [[1, 2, 2, 3, 5, 7, 8, 9.5, 4.1, 6.3]]), 4], 2)[1] },
+  // normpdf, normcdf e norminv: pacote statistics no Octave (no MATLAB, Statistics Toolbox).
+  { id: 'stat-normpdf', tier: 'STAT', pkg: ['statistics'], tol: 1e-13, octave: 'normpdf([-3 -1 0 0.5 2 4], 1, 2)', run: (rt) => rt.callFunction('normpdf', [M(rt, [[-3, -1, 0, 0.5, 2, 4]]), 1, 2])[0] },
+  { id: 'stat-normcdf', tier: 'STAT', pkg: ['statistics'], tol: 1e-13, octave: 'normcdf([-3 -1 0 0.5 2 4], 1, 2)', run: (rt) => rt.callFunction('normcdf', [M(rt, [[-3, -1, 0, 0.5, 2, 4]]), 1, 2])[0] },
+  { id: 'stat-normcdf-standard', tier: 'STAT', pkg: ['statistics'], tol: 1e-13, octave: 'normcdf([-8 -1.96 0 1.96 8])', run: (rt) => rt.callFunction('normcdf', [M(rt, [[-8, -1.96, 0, 1.96, 8]])])[0] },
+  { id: 'stat-norminv', tier: 'STAT', pkg: ['statistics'], tol: 1e-12, octave: 'norminv([0.001 0.1 0.5 0.975 0.999999], 1, 2)', run: (rt) => rt.callFunction('norminv', [M(rt, [[0.001, 0.1, 0.5, 0.975, 0.999999]]), 1, 2])[0] },
+  { id: 'stat-norminv-broadcast', tier: 'STAT', pkg: ['statistics'], tol: 1e-12, octave: 'norminv([0.1; 0.9], [0 1 2], 1)', run: (rt) => rt.callFunction('norminv', [M(rt, [[0.1], [0.9]]), M(rt, [[0, 1, 2]]), 1])[0] },
 ];
