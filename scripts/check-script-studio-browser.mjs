@@ -101,6 +101,8 @@ try {
   await cdp('Runtime.enable');
   await cdp('Log.enable');
   await cdp('Page.enable');
+  // Janela de desktop (1366x768) para todas as verificações; o headless padrão (800 px) cairia na interface de celular (<= 820 px), sem depuração.
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
   const url = `http://127.0.0.1:${port}/tests/browser/script-exec.html?real=${haveReal ? 1 : 0}`;
   console.log(`Chrome ${(await getJson(`http://127.0.0.1:${debugPort}/json/version`)).Browser} | ${url}`);
   console.log(haveReal ? 'Tradutor real: presente' : 'Tradutor real: AUSENTE (testes com scripts reais ficam SKIP; stubs servidos pelo verificador)');

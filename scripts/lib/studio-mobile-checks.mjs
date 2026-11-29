@@ -80,21 +80,21 @@ export async function runMobileChecks({ cdp, events, base }) {
       const small = bs.filter((b) => b.w < 43.5 || b.h < 43.5);
       return small.length ? JSON.stringify(small) : true;
     });
-    await test('celular: Pausar/Continuar/Passos ocultos quando ocioso', () => ev("document.getElementById('dbg-bar').hidden && ['pause','continue','step-over','step-into','step-out'].every((i) => document.getElementById(i).getBoundingClientRect().width === 0)"));
-    await test('celular: com a depuração pausada os botões de depuração aparecem (≤ 2 linhas) e voltam a sumir ao parar', async () => {
-      await setDoc('a = 1;\nb = 2;\nc = a + b;\n', 0);
-      await ev("document.getElementById('bp-toggle').click(), document.getElementById('run').click(), true");
-      if (!(await waitFor("!document.getElementById('continue').disabled", 10000))) return 'não pausou';
-      const bs = await visibleButtons('.s-top');
-      const ids = bs.map((b) => b.id);
-      const rows = new Set(bs.map((b) => b.top)).size;
-      const need = ['pause', 'continue', 'step-over', 'step-into', 'step-out'].filter((i) => !ids.includes(i));
-      const w = await ev('[document.documentElement.scrollWidth, document.documentElement.clientWidth]');
-      if (need.length) return `ocultos: ${need}`;
-      if (rows > 2) return `${rows} linhas`;
-      if (w[0] > w[1]) return `rolagem horizontal ${w}`;
-      await ev("document.getElementById('stop').click(), true");
-      return (await waitFor("document.getElementById('dbg-bar').hidden", 5000)) ? true : 'a barra de depuração não sumiu';
+    await test('celular: interface reduzida (sem depuração nem Run Selection): controles ocultos, fora da ordem de foco, sem margem de breakpoints', async () => {
+      const gone = ['run-selection', 'bp-toggle', 'bp-clear', 'debug-toggle', 'dbg-bar', 'tab-debug', 'panel-debug', 'pause', 'continue', 'step-over', 'step-into', 'step-out'];
+      const r = await ev(`(() => { const out = { shown: [], focusable: [] };
+        for (const id of ${JSON.stringify(gone)}) { const e = document.getElementById(id); const b = e.getBoundingClientRect(); if (getComputedStyle(e).display !== 'none' && e.getClientRects().length || b.width > 0) out.shown.push(id); if (e.focus) { e.focus(); if (document.activeElement === e) out.focusable.push(id); } }
+        out.gutter = !!${SH}.querySelector('.cm-bp-gutter'); out.kept = ['run', 'fast-run', 'run-section', 'stop', 'greek-editor', 'fmt-indent', 'help-cursor', 'files-menu-btn', 'settings-btn'].filter((id) => document.getElementById(id).getBoundingClientRect().width === 0);
+        return out; })()`);
+      return !r.shown.length && !r.focusable.length && !r.gutter && !r.kept.length ? true : JSON.stringify(r);
+    });
+    await test('celular: F9/F10/F11/F12 inativos (F12 não cria breakpoint nem F9 executa seleção)', async () => {
+      await setDoc('a = 1;\nb = 2;\n', 0);
+      await ev("document.querySelector('#cm-host').shadowRoot.querySelector('.cm-content').focus(), true");
+      for (const k of ['F9', 'F12']) { const v = { F9: 120, F12: 123 }[k]; await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: v, nativeVirtualKeyCode: v }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: v, nativeVirtualKeyCode: v }); }
+      await sleep(300);
+      const r = await ev(`({ out: document.getElementById('console').textContent, dots: ${SH}.querySelectorAll('.cm-bp-dot').length, busy: document.getElementById('stop').disabled === false })`);
+      return !r.dots && !r.busy && !/\S/.test(r.out) ? true : JSON.stringify(r);
     });
     await test('celular: menu de configurações abre/fecha pelo teclado (aria-haspopup/expanded, foco volta ao botão)', async () => {
       const a = await ev("(() => { const b = document.getElementById('settings-btn'); return [b.getAttribute('aria-haspopup'), b.getAttribute('aria-expanded'), b.getBoundingClientRect().width > 0]; })()");
@@ -155,6 +155,39 @@ export async function runMobileChecks({ cdp, events, base }) {
     }
   }
 
+  // ---------------- breakpoint salvo: celular roda até o fim; largura de desktop restaura ----------------
+  try {
+    await open({ mobile: false });
+    await setDoc('a = 1;\nb = 2;\nc = a + b;\ndisp(c)\n', 0);
+    await ev("document.getElementById('bp-toggle').click(), true");
+    if (!(await waitFor(`${SH}.querySelectorAll('.cm-bp-dot').length === 1`, 3000))) throw new Error('breakpoint não criado no desktop');
+    await sleep(2000); // a sessão (com o breakpoint) é gravada com atraso
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
+    await cdp('Emulation.setTouchEmulationEnabled', { enabled: true });
+    await cdp('Page.reload');
+    if (!(await waitFor(`document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000))) throw new Error('a página não remontou');
+    await test('celular: script com breakpoint salvo roda até o fim sem pausar (sem controles de depuração)', async () => {
+      await ev("window.__sawPause = false; new MutationObserver(() => { if (!document.getElementById('continue').disabled) window.__sawPause = true; }).observe(document.getElementById('continue'), { attributes: true }), true");
+      await ev("document.getElementById('run').click(), true");
+      const done = await waitFor("!document.getElementById('run').disabled && /3/.test(document.getElementById('console').textContent)", 10000);
+      const r = await ev(`({ paused: window.__sawPause, dots: ${SH}.querySelectorAll('.cm-bp-dot').length, bar: document.getElementById('dbg-bar').getBoundingClientRect().width, state: document.getElementById('st-state').textContent })`);
+      return done && !r.paused && !r.dots && !r.bar ? true : JSON.stringify({ done, ...r });
+    });
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
+    await cdp('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await test('desktop (largura restaurada sem recarregar): controles e margem de breakpoints voltam e o breakpoint pausa a execução', async () => {
+      const back = await waitFor(`['run-selection', 'bp-toggle', 'bp-clear', 'debug-toggle'].every((id) => document.getElementById(id).getBoundingClientRect().width > 0) && ${SH}.querySelectorAll('.cm-bp-dot').length === 1`, 4000);
+      if (!back) return 'controles ou breakpoint não voltaram';
+      await ev("document.getElementById('run').click(), true");
+      if (!(await waitFor("!document.getElementById('continue').disabled", 10000))) return 'não pausou no breakpoint';
+      const vis = await ev("document.getElementById('dbg-bar').getBoundingClientRect().width > 0");
+      // encolher durante a pausa: sem controles, a execução continua sozinha
+      await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
+      const cont = await waitFor("!document.getElementById('run').disabled", 8000);
+      return vis && cont ? true : JSON.stringify({ vis, cont });
+    });
+  } catch (e) { record('celular: breakpoint salvo / largura', false, e.message); }
+
   // ---------------- desktop ----------------
   let deskOk = true;
   try { await open({ mobile: false }); } catch (e) { record('desktop: a página monta', false, e.message); deskOk = false; }
@@ -170,7 +203,7 @@ export async function runMobileChecks({ cdp, events, base }) {
       return r.svgs && r.run > 70 && r.fast > 90 && r.sel < 50 ? true : JSON.stringify(r);
     });
   }
-  await cdp('Emulation.clearDeviceMetricsOverride');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
   await cdp('Emulation.setTouchEmulationEnabled', { enabled: false });
   return results;
 }
