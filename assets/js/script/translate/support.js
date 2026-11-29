@@ -499,6 +499,32 @@ export function subsasgnOwned(A, subs, V, token) {
 }
 
 
+// ---- tamanho fixo no laço (docs/SCRIPT-STUDIO.md seção 6.3, fase 5) ------------------------------------------------
+// Antes de um laço em que a variável A só aparece como A(i) ou A(i,j) (leitura, ou escrita com índices e valor
+// number), o código gerado chama rt.hoistReal(A, escreve, "A"): se A é uma matriz real (não lógica, não complexa),
+// devolve a própria matriz (ou, se o laço escreve e a posse não é da variável, uma cópia só dela, igual ao que a
+// primeira escrita indexada faria); senão null. O código lê então o Float64Array e as dimensões UMA vez
+// (rt.matRe, rt.matRows, rt.matCols) e, dentro do laço, lê/escreve direto com a verificação de limites
+// `1 <= i <= n` e rt.isInt(i); qualquer outro caso (fora dos limites, não inteiro, não matriz real) cai no
+// caminho genérico, que dá o mesmo resultado ou o mesmo erro (mesmo código, mesma linha) da depuração.
+
+/** Matriz real não lógica de A (ou null); com `own`, garante que a posse é da variável `token` (copia se preciso). */
+export function hoistReal(A, own, token) {
+  if (A === null || typeof A !== 'object' || A.type !== 'matrix' || A.im !== null || A.logical) return null;
+  if (own && A.owner !== token) {
+    const c = makeMatrix(A.rows, A.cols, A.re.slice(), null, false);
+    c.owner = token;
+    return c;
+  }
+  return A;
+}
+export const matRe = (A) => A.re;
+export const matRows = (A) => A.rows;
+export const matCols = (A) => A.cols;
+/** Number.isInteger: índices do caminho direto (um número inteiro entre 1 e o tamanho da dimensão). */
+export const isInt = Number.isInteger;
+
+
 // ---- laço for sobre um intervalo (fase 5) ------------------------------------------------------------------
 // `for k = a:s:b` não aloca o vetor (como no MATLAB, o laço não tem o limite de elementos de uma matriz):
 // os dois modos usam a mesma descrição [n, base, inc, last] de rangeSpec, e o elemento i vale

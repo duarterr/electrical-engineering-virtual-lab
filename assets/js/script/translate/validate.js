@@ -3,7 +3,7 @@
 //
 // É uma rede contra bugs do gerador, não a defesa principal (a defesa é a geração controlada). Um
 // tokenizador mínimo de JavaScript verifica que o texto só usa:
-//   - identificadores permitidos: rt, env, io, main, args, nargout, ln, e, uf_*, t<número>, v_*;
+//   - identificadores permitidos: rt, env, io, main, args, nargout, ln, e, uf_*, t<número>, a<número> (só modo rápido), v_*;
 //   - palavras do JavaScript necessárias (let const if else for of while break continue return try catch
 //     throw yield function export true false null undefined);
 //   - propriedades SÓ depois de `rt.` e `io.` (`io.decls` e os demais nomes de io permitidos);
@@ -162,6 +162,20 @@ export function validateGenerated(code, { allowedRt = null, mode = 'debug' } = {
         // `[` depois de qualquer valor é acesso por colchetes (inclusive depois de `}`, número ou texto:
         // `function(){}["constructor"]`, `{}["__proto__"]`, `"env"["x"]`); só depois de pontuação de
         // expressão ou de palavra-chave é um array literal.
+        const arrayAccess = fast && prev.type === 'word' && /^a\d+$/.test(prev.value) && !isPunct(T(k - 2), '.');
+        if (arrayAccess) {
+          // Float64Array do caminho direto: a<n>[ ... ] com só t<n>, números, ( ) - * + dentro (valor numérico).
+          let j = k + 1;
+          let okIdx = true;
+          for (; j < tokens.length && !isPunct(T(j), ']'); j++) {
+            const x = T(j);
+            const good = (x.type === 'word' && /^t\d+$/.test(x.value)) || x.type === 'num'
+              || (x.type === 'punct' && ['(', ')', '-', '*', '+'].includes(x.value));
+            if (!good) okIdx = false;
+          }
+          if (!okIdx || j >= tokens.length || j === k + 1) bad('índice do array direto não permitido', t);
+          continue;
+        }
         const memberAccess = (prev.type === 'word' && !KEYWORDS.has(prev.value)) || isPunct(prev, ')') || isPunct(prev, ']')
           || isPunct(prev, '}') || prev.type === 'str' || prev.type === 'num';
         if (memberAccess) {
@@ -188,10 +202,17 @@ export function validateGenerated(code, { allowedRt = null, mode = 'debug' } = {
       if (t.value === '=') {
         // Alvos de atribuição permitidos: env["x"], io.decls["x"], v_*, t<n>, ln (opcionalmente depois de let).
         const p1 = T(k - 1);
-        const okWord = p1.type === 'word' && (/^v_[A-Za-z0-9_]+$/.test(p1.value) || /^t\d+$/.test(p1.value) || p1.value === 'ln');
+        const okWord = p1.type === 'word' && (/^v_[A-Za-z0-9_]+$/.test(p1.value) || /^t\d+$/.test(p1.value) || p1.value === 'ln'
+          || (fast && /^a\d+$/.test(p1.value)));
+        let okArray = false;
+        if (fast && isPunct(p1, ']')) {
+          let j = k - 2;
+          while (j >= 0 && !isPunct(T(j), '[')) j--;
+          okArray = j > 0 && T(j - 1).type === 'word' && /^a\d+$/.test(T(j - 1).value);
+        }
         const okIndex = isPunct(p1, ']') && T(k - 2).type === 'str' && isPunct(T(k - 3), '[') && T(k - 4).type === 'word'
           && (T(k - 4).value === 'env' ? !isPunct(T(k - 5), '.') : T(k - 4).value === 'decls' && isPunct(T(k - 5), '.') && T(k - 6).value === 'io');
-        if (!okWord && !okIndex) bad('alvo de atribuição não permitido', t);
+        if (!okWord && !okIndex && !okArray) bad('alvo de atribuição não permitido', t);
       }
       continue;
     }
@@ -221,7 +242,7 @@ export function validateGenerated(code, { allowedRt = null, mode = 'debug' } = {
         if (v === 'throw' && !(next.value === 'rt' && isPunct(T(k + 2), '.') && T(k + 3).value === 'atLine')) bad("'throw' só com rt.atLine(...)", t);
         continue;
       }
-      if (BARE.has(v) || /^uf_[A-Za-z0-9_]+$/.test(v) || /^t\d+$/.test(v) || /^v_[A-Za-z0-9_]+$/.test(v)) {
+      if (BARE.has(v) || /^uf_[A-Za-z0-9_]+$/.test(v) || /^t\d+$/.test(v) || /^v_[A-Za-z0-9_]+$/.test(v) || (fast && /^a\d+$/.test(v))) {
         if (v === 'env' && !(isPunct(next, '[') || isPunct(next, ',') || isPunct(next, ')'))) bad("'env' só pode ser indexado com texto", t);
         continue;
       }

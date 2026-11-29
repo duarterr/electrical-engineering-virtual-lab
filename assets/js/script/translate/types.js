@@ -6,6 +6,10 @@
 // as atribuições a ela, até um ponto fixo:
 //   'num'     double real escalar: o valor é sempre um `number` do JavaScript (forma canônica de value.js);
 //   'bool'    lógico escalar: sempre um `boolean`;
+//   'rd'      double real (number ou matriz real não lógica, de qualquer tamanho; nunca complexo, lógico nem texto):
+//             resultado de zeros/ones/eye/rand/randn/linspace e de a:b com argumentos 'num', de um literal [...] só
+//             com 'num'/'rd', e variável que só recebe isso ou A(i)=v com v 'num'. Permite tipar A(i) e A(i,j) com
+//             índices 'num' como 'num' (leitura de elemento) e hoistar a leitura/escrita direta no Float64Array;
 //   'unknown' qualquer outro caso (matriz, complexo, texto, função, ou tipo que a análise não prova).
 // Se uma variável tem tipo 'num', TODO valor que ela recebe no escopo é um number; uma leitura dela antes da
 // primeira atribuição continua dando o erro de variável não definida (o gerador mantém a verificação `??`).
@@ -29,16 +33,23 @@ export const NUM_FUNCTIONS = new Map([
   ...['mod', 'rem', 'atan2', 'hypot'].map((n) => [n, 2]),
 ]);
 
+/**
+ * Funções do registro que, com todos os argumentos 'num', devolvem sempre um double real (number ou matriz real,
+ * nunca lógico nem complexo) ou dão erro. Lista verificada em tests/script-types-analysis.test.mjs.
+ */
+export const RD_FUNCTIONS = new Set(['zeros', 'ones', 'eye', 'rand', 'randn', 'linspace']);
+
 const ARITH = new Set(['+', '-', '.*', '*', './', '/', '.\\', '\\', '.^', '^']);
 const COMPARE = new Set(['==', '~=', '<', '<=', '>', '>=']);
 const LOGICAL = new Set(['&', '|']);
 
-const RANK = { bottom: 0, num: 1, bool: 1, unknown: 2 };
+// Ordem: bottom < num < rd < unknown; bool só junta com ele mesmo (bool com num ou rd dá unknown).
 export function join(a, b) {
   if (a === b) return a;
   if (a === 'bottom') return b;
   if (b === 'bottom') return a;
-  return RANK[a] === RANK[b] && a !== b ? 'unknown' : (RANK[a] > RANK[b] ? a : b);
+  if ((a === 'num' && b === 'rd') || (a === 'rd' && b === 'num')) return 'rd';
+  return 'unknown';
 }
 
 const scalarLike = (t) => t === 'num' || t === 'bool';
@@ -79,7 +90,11 @@ export function inferScope(body, info, seedUnknown = []) {
       switch (s.type) {
         case 'Assign':
           if (s.targets.length === 1 && s.targets[0].type === 'Ident') set(s.targets[0].name, typeOf(s.value));
-          else for (const t of s.targets) { if (t.type === 'Ident') set(t.name, 'unknown'); else if (t.type !== 'Ignore') set(t.callee.name, 'unknown'); }
+          else if (s.targets.length === 1 && s.targets[0].type === 'CallOrIndex' && s.targets[0].callee.type === 'Ident') {
+            // A(idx) = v com v number: a variável passa a ser (ou continua) um double real; qualquer outro valor
+            // (complexo, lógico, texto, [] que remove elementos...) pode mudar a classe: 'unknown'.
+            set(s.targets[0].callee.name, typeOf(s.value) === 'num' ? 'rd' : 'unknown');
+          } else for (const t of s.targets) { if (t.type === 'Ident') set(t.name, 'unknown'); else if (t.type !== 'Ignore') set(t.callee.name, 'unknown'); }
           break;
         case 'ExprStmt': set('ans', 'unknown'); break;
         case 'Decl': for (const d of s.declarators) if (d.init) set(d.name, typeOf(d.init)); break;
@@ -104,6 +119,15 @@ export function exprType(n, info, vars) {
   switch (n.type) {
     case 'Number': return n.imaginary ? 'unknown' : 'num';
     case 'Paren': return exprType(n.expression, info, vars);
+    case 'Range': {
+      const parts = [n.start, n.stop];
+      if (n.step) parts.push(n.step);
+      return parts.every((p) => exprType(p, info, vars) === 'num') ? 'rd' : 'unknown';
+    }
+    case 'Matrix': {
+      for (const row of n.rows) for (const e of row) { const t = exprType(e, info, vars); if (t !== 'num' && t !== 'rd') return 'unknown'; }
+      return 'rd';
+    }
     case 'Ident': {
       const k = info.ident.get(n);
       if (k === 'var') return (vars && vars.get(n.name)) || 'unknown';
@@ -135,7 +159,16 @@ export function exprType(n, info, vars) {
       return t === 'num' ? 'num' : 'unknown';
     }
     case 'CallOrIndex': {
+      if (n.callee.type === 'Ident' && info.call.get(n) === 'index') {
+        // Elemento de um double real com índices number: um number (ou erro de índice).
+        const base = (vars && vars.get(n.callee.name)) || 'unknown';
+        return base === 'rd' && (n.args.length === 1 || n.args.length === 2)
+          && n.args.every((a) => exprType(a, info, vars) === 'num') ? 'num' : 'unknown';
+      }
       if (n.callee.type !== 'Ident' || info.call.get(n) !== 'builtin') return 'unknown';
+      if (RD_FUNCTIONS.has(n.callee.name)) {
+        return n.args.every((a) => exprType(a, info, vars) === 'num') ? 'rd' : 'unknown';
+      }
       const arity = NUM_FUNCTIONS.get(n.callee.name);
       if (arity === undefined || n.args.length !== arity) return 'unknown';
       return n.args.every((a) => exprType(a, info, vars) === 'num') ? 'num' : 'unknown';

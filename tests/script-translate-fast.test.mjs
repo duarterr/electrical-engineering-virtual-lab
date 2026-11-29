@@ -40,7 +40,9 @@ function normalize(env) {
   for (const k of Object.keys(env).sort()) {
     if (k.startsWith('tm_')) continue;
     const v = env[k];
-    o[k] = v && typeof v === 'object' && v.type === 'function' ? { type: 'function', kind: v.kind, name: v.name, text: v.text, nargin: v.nargin } : v;
+    // `owner` é contabilidade interna da escrita sem cópia (quem pode escrever no array), não faz parte do valor.
+    if (v && typeof v === 'object' && v.type === 'function') o[k] = { type: 'function', kind: v.kind, name: v.name, text: v.text, nargin: v.nargin };
+    else o[k] = v && typeof v === 'object' && v.type === 'matrix' ? { ...v, owner: null } : v;
   }
   return o;
 }

@@ -35,6 +35,7 @@ export const EMITTED_RT_FAST = Object.freeze(new Set([
   ...[...EMITTED_RT].filter((n) => !['indexOrCall', 'makeAnon', 'userHandle', 'registryHandle', 'displayLocal'].includes(n)),
   'indexOrCallSync', 'makeAnonSync', 'userHandleSync', 'registryHandleSync',
   'callNum1', 'callNum2',
+  'hoistReal', 'matRe', 'matRows', 'matCols', 'isInt',
 ]));
 
 // Funções do registro que olham ou alteram o workspace (via sessão): precisam de `env` sincronizado.
@@ -79,6 +80,88 @@ function mentionsEnvFunction(ast) {
   return false;
 }
 
+
+// ---- tamanho fixo no laço (fase 5, docs/SCRIPT-STUDIO.md seção 6.3) -----------------------------------------------
+// Para cada laço, as variáveis A que só aparecem como A(i) / A(i,j) (leitura, ou escrita com índices e valor 'num')
+// têm o Float64Array e as dimensões lidos UMA vez antes do laço (rt.hoistReal); dentro dele, o acesso é direto
+// com verificação de limites; qualquer outro caso cai no caminho genérico (mesmo resultado, mesmo erro).
+
+function visitKeys(n, visit) {
+  for (const k in n) {
+    if (k === 'loc') continue;
+    visit(n[k]);
+  }
+}
+
+/**
+ * Usos de variáveis num trecho: Map nome -> {bad, writes}. `bad`: a variável aparece de qualquer forma que não
+ * seja A(i)/A(i,j) com 1 ou 2 índices sem `end` (nome sozinho, A(), A(end), argumento, captura, alvo de laço
+ * ou de atribuição múltipla, declaração); `writes`: atribuições A(i...) = v de alvo único.
+ */
+export function scanUses(roots, info) {
+  const uses = new Map();
+  const get = (name) => { let u = uses.get(name); if (!u) { u = { bad: false, writes: [] }; uses.set(name, u); } return u; };
+  const okArity = (t) => (t.args.length === 1 || t.args.length === 2) && !info.endOwners.has(t);
+  const visit = (n) => {
+    if (n === null || typeof n !== 'object') return;
+    if (Array.isArray(n)) { for (const c of n) visit(c); return; }
+    switch (n.type) {
+      case 'Ident': if (info.ident.get(n) === 'var') get(n.name).bad = true; return;
+      case 'CallOrIndex':
+        if (n.callee.type === 'Ident' && info.call.get(n) === 'index') {
+          if (!okArity(n)) get(n.callee.name).bad = true; else get(n.callee.name);
+          visit(n.args);
+          return;
+        }
+        break;
+      case 'Assign': {
+        const one = n.targets.length === 1 ? n.targets[0] : null;
+        if (one && one.type === 'CallOrIndex' && one.callee.type === 'Ident') {
+          const u = get(one.callee.name);
+          if (okArity(one)) u.writes.push({ target: one, value: n.value }); else u.bad = true;
+          visit(one.args); visit(n.value);
+          return;
+        }
+        for (const t of n.targets) {
+          if (t.type === 'Ident') get(t.name).bad = true;
+          else if (t.type === 'CallOrIndex') { if (t.callee.type === 'Ident') get(t.callee.name).bad = true; visit(t.args); }
+        }
+        visit(n.value);
+        return;
+      }
+      case 'For':
+        if (n.variable.type === 'Ident') get(n.variable.name).bad = true;
+        else if (n.variable.type === 'CallOrIndex') { if (n.variable.callee.type === 'Ident') get(n.variable.callee.name).bad = true; visit(n.variable.args); }
+        visit(n.iterable); visit(n.body);
+        return;
+      case 'Decl':
+        for (const d of n.declarators) { get(d.name).bad = true; visit(d.init); }
+        return;
+      case 'AnonFn': // a captura lê a variável por valor (rt.share): qualquer variável capturada é uso geral
+        for (const c of info.anon.get(n).captures) get(c).bad = true;
+        return;
+      default: break;
+    }
+    visitKeys(n, visit);
+  };
+  visit(roots);
+  return uses;
+}
+
+/** Tipos declarados por nome (Map nome -> Set de typeName) em todas as instruções de um escopo. */
+function declaredTypes(body) {
+  const out = new Map();
+  const visit = (n) => {
+    if (n === null || typeof n !== 'object') return;
+    if (Array.isArray(n)) { for (const c of n) visit(c); return; }
+    if (n.type === 'Decl') for (const d of n.declarators) { if (!out.has(d.name)) out.set(d.name, new Set()); out.get(d.name).add(n.typeName); }
+    if (n.type === 'AnonFn') return;
+    visitKeys(n, visit);
+  };
+  visit(body);
+  return out;
+}
+
 class FastGen extends Gen {
   constructor(info, source, known, envMode = false) {
     super(info, source);
@@ -88,7 +171,92 @@ class FastGen extends Gen {
     this.envMode = envMode; // variáveis do script em env["x"] (programa usa clear/who)
     this.scopeTypes = null; // tipos do escopo atual (types.js); null nas funções anônimas
     this.defined = new Set(); // variáveis certamente atribuídas neste ponto (dispensam a verificação `??`)
+    this.hoists = new Map(); // nome -> {a, r, c, n}: temporários do Float64Array e das dimensões, laços em curso
+    this.argOverride = null; // Map nó-de-índice -> temporário (escrita genérica com índices já avaliados)
+    this.declTypes = new Map();
   }
+
+  arg(a) { return this.argOverride && this.argOverride.has(a) ? this.argOverride.get(a) : super.arg(a); }
+
+  arrayTemp() { const t = `a${++this.counter}`; this.frame.temps.push(t); return t; }
+
+  /** A variável pode ser lida/escrita direto no array? (declaração só `real`; nada vindo de execuções anteriores) */
+  hoistable(name) {
+    const d = this.declTypes.get(name);
+    if (d && [...d].some((t) => t !== 'real')) return false;
+    return !(this.frame.kind === 'script' && this.known.has(name));
+  }
+
+  fastWriteOk(t, value) {
+    return t.args.every((a) => this.typeOf(a) === 'num') && this.typeOf(value) === 'num';
+  }
+
+  /** Antes de um laço: emite a leitura única do array e das dimensões das variáveis elegíveis. Devolve os nomes. */
+  hoistLoop(roots, extraBad = []) {
+    if (this.envMode || this.frame.kind === 'anon' || !this.scopeTypes) return [];
+    const uses = scanUses(roots, this.info);
+    for (const nm of extraBad) { const u = uses.get(nm); if (u) u.bad = true; }
+    const made = [];
+    for (const [name, u] of uses) {
+      if (u.bad || this.hoists.has(name) || !this.defined.has(name) || !this.hoistable(name)) continue;
+      if (!u.writes.every((w) => this.fastWriteOk(w.target, w.value))) continue;
+      const h = { a: this.arrayTemp(), r: this.permanentTemp(), c: this.permanentTemp(), n: this.permanentTemp() };
+      const m = this.temp();
+      const ref = this.varRef(name);
+      this.emit(`${m} = rt.hoistReal(${ref}, ${u.writes.length > 0}, ${str(name)});`);
+      this.emit(`if (${m} === null) { ${h.a} = null; ${h.r} = 0; ${h.c} = 0; ${h.n} = 0; } else { ${ref} = ${m}; ${h.a} = rt.matRe(${m}); ${h.r} = rt.matRows(${m}); ${h.c} = rt.matCols(${m}); ${h.n} = ${h.r} * ${h.c}; }`);
+      this.hoists.set(name, h);
+      made.push(name);
+    }
+    return made;
+  }
+
+  unhoist(made) { for (const nm of made) this.hoists.delete(nm); }
+
+  /** Condição de limites e índice linear (0-base) de A(i) / A(i,j) com os temporários dos índices. */
+  fastIndex(h, ts) {
+    if (ts.length === 1) return { cond: `${ts[0]} >= 1 && ${ts[0]} <= ${h.n} && rt.isInt(${ts[0]})`, at: `${ts[0]} - 1` };
+    return {
+      cond: `${ts[0]} >= 1 && ${ts[0]} <= ${h.r} && ${ts[1]} >= 1 && ${ts[1]} <= ${h.c} && rt.isInt(${ts[0]}) && rt.isInt(${ts[1]})`,
+      at: `(${ts[1]} - 1) * ${h.r} + (${ts[0]} - 1)`,
+    };
+  }
+
+  fastRead(n, h) {
+    const name = n.callee.name;
+    const ts = n.args.map(() => this.temp());
+    const sets = n.args.map((a, i) => `${ts[i]} = ${this.expr(a)}`);
+    const f = this.fastIndex(h, ts);
+    const generic = `rt.one(${this.indexCallJs(this.varReadBase(name), ts.join(', '), '1')}, ${str(name)})`;
+    return `(${sets.join(', ')}, (${f.cond}) ? ${h.a}[${f.at}] : ${generic})`;
+  }
+
+  assign(s) {
+    const t = s.targets.length === 1 ? s.targets[0] : null;
+    const h = t && t.type === 'CallOrIndex' && t.callee.type === 'Ident' ? this.hoists.get(t.callee.name) : null;
+    if (!h || !this.fastWriteOk(t, s.value) || (t.args.length !== 1 && t.args.length !== 2) || this.info.endOwners.has(t)) {
+      super.assign(s);
+      return;
+    }
+    this.at(s);
+    const ts = t.args.map(() => this.temp());
+    t.args.forEach((a, i) => this.emit(`${ts[i]} = ${this.expr(a)};`)); // índices antes do valor, como no caminho genérico
+    const tv = this.temp();
+    this.emit(`${tv} = ${this.expr(s.value)};`);
+    const f = this.fastIndex(h, ts);
+    this.emit(`if (${f.cond}) {`);
+    this.ind++;
+    this.emit(`${h.a}[${f.at}] = ${tv};`);
+    this.ind--;
+    this.emit('} else {');
+    this.ind++;
+    this.argOverride = new Map(t.args.map((a, i) => [a, ts[i]]));
+    try { super.assignTo(t, tv); } finally { this.argOverride = null; }
+    this.emit(`${h.r} = 0; ${h.c} = 0; ${h.n} = 0;`); // o genérico pode ter criado outro array: o acesso direto acaba aqui
+    this.ind--;
+    this.emit('}');
+  }
+
 
   // Atribuição certa (fase 5): depois de `x = ...` no mesmo bloco (ou dentro de um bloco aninhado que vem depois),
   // x já tem valor; o modo rápido lê `v_x` direto, sem `?? rt.undefinedName`. Atribuições dentro de if/laços não
@@ -131,6 +299,11 @@ class FastGen extends Gen {
       return `rt.power(${this.expr(n.left)}, ${this.expr(n.right)})`; // mpower(number, number) é power
     }
     if (n.type === 'Unary' && n.operator === '-' && this.typeOf(n.operand) === 'num') return `(-${this.expr(n.operand)})`;
+    if (n.type === 'CallOrIndex' && n.callee.type === 'Ident' && this.info.call.get(n) === 'index'
+      && (n.args.length === 1 || n.args.length === 2) && !this.info.endOwners.has(n)) {
+      const h = this.hoists.get(n.callee.name);
+      if (h && n.args.every((a) => this.typeOf(a) === 'num')) return this.fastRead(n, h);
+    }
     if (n.type === 'CallOrIndex' && this.typeOf(n) === 'num' && n.callee.type === 'Ident' && this.info.call.get(n) === 'builtin') {
       const fn = n.args.length === 1 ? 'callNum1' : 'callNum2'; // NUM_FUNCTIONS: aridade 1 ou 2
       return `rt.${fn}(${str(n.callee.name)}, ${n.args.map((a) => this.expr(a)).join(', ')})`;
@@ -147,6 +320,8 @@ class FastGen extends Gen {
     const spec = this.temp(), n = this.temp(), i = this.temp(), base = this.temp(), inc = this.temp(), last = this.temp();
     this.emit(`${spec} = rt.forRange(${this.rangeArgs(s.iterable)});`);
     this.emit(`${n} = ${spec}[0]; ${base} = ${spec}[1]; ${inc} = ${spec}[2]; ${last} = ${spec}[3];`);
+    const bad = [s.variable.type === 'Ident' ? s.variable.name : s.variable.callee.name];
+    const made = this.hoistLoop([s.body], bad); // depois do intervalo: ele pode ler A e tirar a posse
     this.emit(`for (${i} = 0; ${i} < ${n}; ${i} = ${i} + 1) {`);
     this.ind++;
     this.assignTo(s.variable, `(${i} === ${n} - 1 ? ${last} : ${base} + ${i} * ${inc})`);
@@ -154,11 +329,20 @@ class FastGen extends Gen {
     this.block(s.body);
     this.ind--;
     this.emit('}');
+    this.unhoist(made);
+  }
+
+  whileStmt(s) {
+    const made = this.hoistLoop([s.condition, s.body]);
+    super.whileStmt(s);
+    this.unhoist(made);
   }
 
   genFunction(fn) {
     const seed = fn.params.filter((p) => !p.ignored).map((p) => p.name);
     this.scopeTypes = inferScope(fn.body, this.info, seed);
+    this.declTypes = declaredTypes(fn.body);
+    this.hoists = new Map();
     this.defined = new Set(); // parâmetros podem faltar (nargin menor): sempre verificados
     return super.genFunction(fn);
   }
@@ -207,6 +391,7 @@ class FastGen extends Gen {
     const frame = new Frame('script');
     this.frame = frame;
     this.scopeTypes = inferScope(ast.body, this.info, [...this.known]);
+    this.declTypes = declaredTypes(ast.body);
     this.defined = new Set();
     this.lines = [];
     this.ind = 2;
