@@ -1,6 +1,6 @@
 // Núcleo da ajuda do Script Studio, sem DOM (usado por help.js e pela Command Window de app.js).
 // Junta o Function Registry (doc, example, aliases) com as formas de uso de help-forms.js.
-import { lookup, functionNames } from '../../assets/js/script/runtime/runtime.js';
+import { lookup, names as functionNames } from '../../assets/js/script/runtime/registry.js';
 import { HELP_FORMS, HELP_PRELUDE, CATEGORIES } from '../../assets/js/script/runtime/help-forms.js';
 
 export { HELP_PRELUDE, CATEGORIES };

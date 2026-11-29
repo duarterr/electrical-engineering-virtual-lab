@@ -23,6 +23,9 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
 .s-stop:not(:disabled){border-color:var(--s-hot);color:var(--s-hot)}
 .s-stop.hot{background:var(--s-hot);color:var(--paper);animation:s-pulse 1.2s ease-in-out infinite}
 @keyframes s-pulse{50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--s-hot) 35%,transparent)}}
+.s-help-btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;font-size:16px;padding:2px 12px;line-height:1}
+.s-help-btn:hover{color:var(--blue)}
+.s-link{color:var(--blue);text-decoration:underline;font-weight:600}
 .s-greek-btn{font-size:18px;font-weight:500;padding:2px 10px;line-height:1}
 .studio button:focus-visible,.studio select:focus-visible,.studio input:focus-visible,.studio textarea:focus-visible,.studio [tabindex]:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 
@@ -112,7 +115,7 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
   .s-letter{width:44px;height:44px}
   .s-pal-row{max-width:20rem}
   .s-field select,.s-cmd-input,.s-prefs select{min-height:44px}
-  .s-greek-btn{min-width:44px}
+  .s-greek-btn,.s-help-btn{min-width:44px}
 }
 @media (min-width:821px){.s-dot{display:none}}
 @media (forced-colors:active){.s-ln.cur,.s-ln.err{outline:1px solid CanvasText}.s-sug-item.active{outline:2px solid Highlight}}
