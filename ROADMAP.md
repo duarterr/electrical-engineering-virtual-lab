@@ -54,7 +54,10 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
    modo de depuração e a execução num Worker de sessão (fase 3,
    [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md), com página experimental fora do
    catálogo em `experiments/script-studio/`), o modo rápido básico (fase 4, mesma tradução
-   sem instrumentação, verificada pelo corpus diferencial) e a prova de conceito da fase 0.
+   sem instrumentação, verificada pelo corpus diferencial), a ajuda do Studio (página
+   `help.html` e comando `help` na Command Window, gerados do registro de funções,
+   com tutoriais e a seção sobre a linguagem; só o conteúdo em pt-BR) e a prova de
+   conceito da fase 0.
    O desempenho com análise de tipos (fase 5) está parcialmente implementado: escalares nativos,
    laços nativos, escrita sem cópia e acesso direto de `A(i)`/`A(i,j)` em laços (meta de 20×
    atingida); faltam crescimento com capacidade reservada, avisos de desempenho e a especialização

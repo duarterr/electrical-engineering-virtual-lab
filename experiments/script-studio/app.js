@@ -3,6 +3,7 @@
 import { createSession } from '../../assets/js/script/exec/host.js';
 import { tokenize } from '../../assets/js/script/lexer.js';
 import { formatDisp } from '../../assets/js/script/runtime/format.js';
+import { parseHelpCommand, helpEntry, formatHelpText, formatNotFound, helpUrl } from './help-core.js';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const MAX_CONSOLE_LINES = 10000;
@@ -490,6 +491,25 @@ function appendRaw(text, cls) {
   consoleChars += text.length;
   endsNewline = text.endsWith('\n');
 }
+// Link para a ajuda no console (nova aba). Conta como um pedaço do console, como o texto.
+function consoleAppendLink(href, label) {
+  const stick = consoleEl.scrollHeight - consoleEl.scrollTop - consoleEl.clientHeight < 40;
+  if (!endsNewline) appendRaw('\n');
+  const a = document.createElement('a');
+  a.className = 's-link';
+  a.href = href;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  a.textContent = label;
+  consoleEl.appendChild(a);
+  consoleEl.appendChild(document.createTextNode('\n'));
+  chunks.push({ node: a, nl: 1, len: label.length + 1 });
+  consoleLines += 1;
+  consoleChars += label.length + 1;
+  endsNewline = true;
+  if (stick) consoleEl.scrollTop = consoleEl.scrollHeight;
+  markChanged('console');
+}
 function consoleClear() {
   consoleEl.replaceChildren();
   chunks.length = 0;
@@ -744,8 +764,28 @@ $('cmd-form').addEventListener('submit', (e) => {
   draft = '';
   consoleAppend(`>> ${line}\n`, 's-echo');
   cmd.value = '';
+  // `help` é comando só da Command Window (o Script Studio não tem sintaxe de comando): não passa pelo tradutor
+  // nem altera o workspace; uma variável chamada `help` continua tendo precedência quando se digita só `help`.
+  const help = parseHelpCommand(line);
+  if (help && !(help.name === null && wsVars.has('help'))) { runHelpCommand(help); return; }
   startRun('command', line);
 });
+const helpLabels = () => ({ forms: tr('helpConsoleForms'), see: tr('helpConsoleSee'), alias: tr('helpConsoleAlias'), others: tr('helpConsoleOthers'), notFound: tr('helpNotFound'), didYouMean: tr('helpDidYouMean') });
+function runHelpCommand({ name, invalid }) {
+  if (name === null) {
+    window.open(helpUrl(null), '_blank', 'noopener');
+    consoleAppend(`${tr('helpOpening')}\n`);
+    consoleAppendLink(helpUrl(null), tr('helpOpenLink'));
+    return;
+  }
+  if (invalid) { consoleAppend(`${tr('helpInvalidName', { name })}\n`, 's-err'); return; }
+  const entry = helpEntry(name);
+  if (!entry) { consoleAppend(formatNotFound(name, helpLabels()), 's-err'); return; }
+  consoleAppend(formatHelpText(entry, helpLabels()));
+  if (lang !== 'pt-BR') consoleAppend(`${tr('helpPtOnly')}\n`, 's-dropped');
+  consoleAppend(`${tr('helpConsoleFull')}\n`);
+  consoleAppendLink(helpUrl(entry.name), `help.html#${entry.name}`);
+}
 cmd.addEventListener('keydown', (e) => {
   if (handleSuggestKey(e, cmd)) return;
   if (e.key === 'ArrowUp') {
