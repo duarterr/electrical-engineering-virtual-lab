@@ -539,6 +539,8 @@ const FUNCTION_SPECS = {
   reshape: { variants: [{ args: [ANY, DIM, DIM], shapeFree: true }] },
   diag: { variants: [{ args: [ANY], shapeFree: false }, { args: [ANY, DIM], shapeFree: true }] },
   sort: { variants: [{ args: [ANY], nargouts: [1, 2] }, { args: [ANY, DIM], nargouts: [1, 2] }] },
+  // unique: the number of unique values (hence scalar vs row vs column of C, and the length of ia/ic) follows the VALUES; class and complexity are checked.
+  unique: { variants: [{ args: [ANY], nargouts: [1, 2, 3], shapeFree: true }] },
   circshift: { variants: [{ args: [ANY, DIM] }, { args: [ANY, DIM, DIM] }] },
   // ---- argument roles that need a spec ------------------------------------------------------------
   // Window length n: the shape follows the VALUE of n (the n-point window is a column of length n).

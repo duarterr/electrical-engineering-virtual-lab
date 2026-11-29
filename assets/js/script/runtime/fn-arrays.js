@@ -1,4 +1,4 @@
-// Function Registry do Script Studio: forma e reduções de matrizes (concatenação, flips, circshift, tril/triu, find, any/all, sort, cumsum/cumprod, dot, cross).
+// Function Registry do Script Studio: forma e reduções de matrizes (concatenação, flips, circshift, tril/triu, find, any/all, sort, unique, cumsum/cumprod, dot, cross).
 // Módulo ESM puro. Formato das entradas e utilitários em fnlib.js; ver o comentário inicial de registry.js.
 //
 // Divergências deliberadas / decisões (seguimos o MATLAB onde o Octave difere):
@@ -20,6 +20,15 @@
 //  8. tril/triu e circshift preservam lógico e texto (o preenchimento de tril/triu em texto é o caractere de código 0).
 //     circshift(A, [kr kc]) ignora deslocamentos além da 2ª posição (dimensões singleton); circshift(A, k, dim) exige k escalar.
 //  9. Texto com várias linhas não existe: resultados de texto com mais de uma linha dão `charRows`.
+// 10. unique(A[, 'first' | 'last' | 'stable' | 'sorted']) com [C, ia, ic] (semântica do MATLAB): C é o conjunto dos valores
+//     de A sem repetição, em ordem crescente ('stable': na ordem da primeira ocorrência); ia indexa A(:) de modo que
+//     C = A(ia) (primeira ocorrência por padrão e com 'first'; última com 'last') e ic reconstrói A(:) = C(ic).
+//     ia e ic são SEMPRE colunas (no MATLAB desde R2013a; o Octave 8 também por padrão). C é linha só se A é um vetor linha;
+//     matriz e coluna dão coluna (A(:) em ordem de coluna). Vazio: 0×0 dá 0×0, 1×0 dá 1×0, os demais 0×1; ia e ic vazios são 0×1.
+//     Cada NaN é distinto (unique([NaN NaN]) = [NaN NaN]) e fica no fim; -0 e 0 são iguais (vale o da ocorrência escolhida).
+//     Complexos: ordem por módulo e depois ângulo em (-π, π] (como sort), iguais se parte real e imaginária forem iguais.
+//     Texto devolve texto; lógico devolve lógico. NÃO suportados: 'rows', 'legacy', 'R2012a', saídas de células e a tolerância
+//     de `uniquetol`; 'stable' com 'last' é `badArgument` (como no MATLAB). Os formatos dos casos vazios não foram conferidos no Octave.
 
 import { fail } from './errors.js';
 import { makeMatrix, canon, toRealScalar, classOf, sizeOf, complexScalar } from './value.js';
@@ -275,6 +284,83 @@ function sort(args, nargout) {
   return nargout > 1 ? [B, finish(idx, 'double')] : [B];
 }
 
+// ---- unique --------------------------------------------------------------------------------------
+
+function unique(args, nargout) {
+  const M = numeric(args[0], 'unique');
+  const cls = classOf(args[0]);
+  let occ = null;
+  let stable = false;
+  for (const a of args.slice(1)) {
+    if (typeof a !== 'string') return bad('unique', "as opções devem ser texto: 'first', 'last', 'stable' ou 'sorted'.");
+    const m = a.toLowerCase();
+    if (m === 'first' || m === 'last') {
+      if (occ !== null && occ !== m) return bad('unique', "'first' e 'last' não podem ser usados juntos.");
+      occ = m;
+    } else if (m === 'stable') stable = true;
+    else if (m === 'sorted') stable = false;
+    else return bad('unique', `a opção '${a}' não é suportada (use 'first', 'last', 'stable' ou 'sorted'; 'rows' e 'legacy' não existem nesta versão).`);
+  }
+  if (stable && occ === 'last') return bad('unique', "'stable' não pode ser combinado com 'last'.");
+  const last = occ === 'last';
+  const n = M.rows * M.cols;
+  const key = new Float64Array(n);
+  const ang = new Float64Array(n);
+  const nan = new Uint8Array(n);
+  for (let k = 0; k < n; k++) {
+    if (M.im) {
+      nan[k] = Number.isNaN(M.re[k]) || Number.isNaN(M.im[k]) ? 1 : 0;
+      key[k] = Math.hypot(M.re[k], M.im[k]);
+      ang[k] = Math.atan2(M.im[k] + 0, M.re[k] + 0); // + 0: -0 vira +0 (valores iguais têm o mesmo ângulo)
+    } else {
+      nan[k] = Number.isNaN(M.re[k]) ? 1 : 0;
+      key[k] = M.re[k] + 0;
+    }
+  }
+  const ord = Array.from({ length: n }, (_, k) => k);
+  ord.sort((a, b) => { // estável (Array.prototype.sort): empates ficam na ordem original
+    if (nan[a] || nan[b]) return nan[a] && nan[b] ? 0 : nan[a] ? 1 : -1;
+    if (key[a] !== key[b]) return key[a] < key[b] ? -1 : 1;
+    if (M.im && ang[a] !== ang[b]) return ang[a] < ang[b] ? -1 : 1;
+    return 0;
+  });
+  const same = (a, b) => !nan[a] && !nan[b] && key[a] === key[b] && (!M.im || ang[a] === ang[b]);
+  // grupos de iguais consecutivos em ord: cada NaN é um grupo
+  const groups = []; // {first, last} (índices 0-based de A(:)); como o sort é estável, first/last = extremos do grupo
+  const groupOf = new Int32Array(n);
+  for (let p = 0; p < n; p++) {
+    if (p > 0 && same(ord[p - 1], ord[p])) {
+      const g = groups[groups.length - 1];
+      g.last = ord[p];
+      groupOf[ord[p]] = groups.length - 1;
+    } else {
+      groups.push({ first: ord[p], last: ord[p] });
+      groupOf[ord[p]] = groups.length - 1;
+    }
+  }
+  let order = groups.map((_, g) => g);
+  if (stable) order = order.sort((a, b) => groups[a].first - groups[b].first); // pela primeira ocorrência
+  const rank = new Int32Array(groups.length);
+  order.forEach((g, r) => { rank[g] = r; });
+  const m = groups.length;
+  let r;
+  let c;
+  if (n === 0) { [r, c] = M.rows === 0 && M.cols === 0 ? [0, 0] : M.rows === 1 ? [1, 0] : [0, 1]; } else if (M.rows === 1) { [r, c] = [1, m]; } else { [r, c] = [m, 1]; }
+  const out = alloc(r, c, !!M.im);
+  const ia = alloc(m, 1);
+  const ic = alloc(n, 1);
+  order.forEach((g, rk) => {
+    const src = last ? groups[g].last : groups[g].first;
+    out.re[rk] = M.re[src];
+    if (M.im) out.im[rk] = M.im[src];
+    ia.re[rk] = src + 1;
+  });
+  for (let k = 0; k < n; k++) ic.re[k] = rank[groupOf[k]] + 1;
+  const C = finish(out, cls);
+  if (nargout <= 1) return [C];
+  return [C, finish(ia, 'double'), finish(ic, 'double')];
+}
+
 // ---- cumsum, cumprod -----------------------------------------------------------------------------
 
 const cumulative = (isSum) => (args) => {
@@ -433,6 +519,11 @@ export const ENTRIES = [
     name: 'sort', fn: sort, maxIn: 3, maxOut: 2, retKind: 'sameAsInput',
     doc: 'Ordena (estável): sort(A), sort(A, dim), sort(A, \'descend\'), [B, I] = sort(A). NaN fica por último (primeiro em descend).',
     example: '[b, i] = sort([3 1 2], \'descend\')',
+  }),
+  entry({
+    name: 'unique', fn: unique, minIn: 1, maxIn: 3, maxOut: 3, retClass: 'realToReal', retKind: 'sameAsInput',
+    doc: "Valores sem repetição, ordenados: C = unique(A), [C, ia, ic] = unique(A) com C = A(ia) e A(:) = C(ic); opções 'first' (padrão), 'last', 'stable'. Cada NaN é distinto. Sem 'rows'.",
+    example: '[c, ia, ic] = unique([3 1 3 2 1])',
   }),
   entry({
     name: 'cumsum', fn: cumulative(true), maxIn: 2,

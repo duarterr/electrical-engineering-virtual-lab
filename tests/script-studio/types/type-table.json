@@ -1849,6 +1849,24 @@
       "logical real (shape depends on values)": ["rs","ls","rr2","e00","rs,rs","rs,ls","ls,rs","ls,ls","rs,rs,rs","rs,rs,ls","rs,ls,rs","rs,ls,ls","ls,rs,rs","ls,rs,ls","ls,ls,rs","ls,ls,ls"],
       "logical real scalar": ["()"]
     },
+    "unique": {
+      "char real (shape depends on values)": ["chs","ch","ch0"],
+      "double complex (shape depends on values)": ["cs","cr","cc","cm","ce"],
+      "double real (shape depends on values)": ["rs","rr","rc","rm","e00","e10"],
+      "logical real (shape depends on values)": ["ls","lr","lm"]
+    },
+    "unique/n2": {
+      "char real | double real (shape depends on values)": ["chs","ch","ch0"],
+      "double complex | double real (shape depends on values)": ["cs","cr","cc","cm","ce"],
+      "double real | double real (shape depends on values)": ["rs","rr","rc","rm","e00","e10"],
+      "logical real | double real (shape depends on values)": ["ls","lr","lm"]
+    },
+    "unique/n3": {
+      "char real | double real | double real (shape depends on values)": ["chs","ch","ch0"],
+      "double complex | double real | double real (shape depends on values)": ["cs","cr","cc","cm","ce"],
+      "double real | double real | double real (shape depends on values)": ["rs","rr","rc","rm","e00","e10"],
+      "logical real | double real | double real (shape depends on values)": ["ls","lr","lm"]
+    },
     "unwrap": {
       "double real column": ["rc","rc,rs","rc,e00","rc,ls","rc,e00,ls"],
       "double real empty": ["e00","e10","ch0","e00,rs","e00,e00","e00,ls","e10,rs","e10,e00","e10,ls","ch0,rs","ch0,e00","ch0,ls","e00,ls,rs","e10,ls,rs"],
