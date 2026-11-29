@@ -46,8 +46,9 @@ for (const c of cases) {
     });
     continue;
   }
-  test(`Octave ${expected.octave}: ${c.id} — ${c.octave}`, () => {
-    const ref = expected.results[c.id];
+  // Cada resultado pode gravar a própria versão do Octave (campo `octave`); sem o campo vale a do arquivo (P1: 8.4.0).
+  const ref = expected.results[c.id];
+  test(`Octave ${ref.octave ?? expected.octave}: ${c.id} — ${c.octave}`, () => {
     const got = c.run(rt);
     const cls = rt.classOf(got);
     assert.equal(cls, ref.class, 'classe');

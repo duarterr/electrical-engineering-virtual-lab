@@ -196,9 +196,14 @@ export const cases = [
   { id: 'p2-nyquist-im', tier: 'P2', pkg: ['control'], tol: 1e-11, setup: 'G = tf(1, [1 2 0]); [re, im] = nyquist(G, [0.5 1 2]); re = squeeze(re); im = squeeze(im);', octave: 'im', run: (rt) => rt.callFunction('nyquist', [G1(rt), M(rt, [[0.5, 1, 2]])], 3)[1] },
   { id: 'p2-nichols-mag', tier: 'P2', pkg: ['control'], tol: 1e-11, setup: 'G = tf(1, [1 2 0]); [mag, ph] = nichols(G, [0.5 1 2]); mag = squeeze(mag); ph = squeeze(ph);', octave: 'mag', run: (rt) => rt.callFunction('nichols', [G1(rt), M(rt, [[0.5, 1, 2]])], 3)[0] },
   { id: 'p2-nichols-phase', tier: 'P2', pkg: ['control'], tol: 1e-11, setup: 'G = tf(1, [1 2 0]); [mag, ph] = nichols(G, [0.5 1 2]); mag = squeeze(mag); ph = squeeze(ph);', octave: 'ph', run: (rt) => rt.callFunction('nichols', [G1(rt), M(rt, [[0.5, 1, 2]])], 3)[1] },
-  { id: 'p2-pzmap-poles', tier: 'P2', pkg: ['control'], tol: 1e-9, setup: '[p, z] = pzmap(tf([1 2], [1 4 3]));', octave: 'sort(p)', run: (rt) => rt.callFunction('sort', [rt.callFunction('pzmap', [rt.callFunction('tf', [M(rt, [[1, 2]]), M(rt, [[1, 4, 3]])])[0]], 2)[0]])[0] },
-  { id: 'p2-pzmap-zeros', tier: 'P2', pkg: ['control'], tol: 1e-9, setup: '[p, z] = pzmap(tf([1 2], [1 4 3]));', octave: 'sort(z)', run: (rt) => rt.callFunction('sort', [rt.callFunction('pzmap', [rt.callFunction('tf', [M(rt, [[1, 2]]), M(rt, [[1, 4, 3]])])[0]], 2)[1]])[0] },
-  // rlocus: a ordem dos ramos não é comparável; ordena-se as raízes do ganho k = 5 (3ª coluna) por módulo e ângulo.
-  { id: 'p2-rlocus-roots-k5', tier: 'P2', pkg: ['control'], tol: 1e-9, setup: '[rr, kk] = rlocus(tf(1, [1 2 0]), [0 1 5]);', octave: 'sort(rr(:, 3))',
-    run: (rt) => rt.callFunction('sort', [rt.subsref(rt.callFunction('rlocus', [G1(rt), M(rt, [[0, 1, 5]])], 2)[0], [rt.COLON, 3])])[0] },
+  // pzmap devolve p e z complexos (como pole/zero: o tipo não pode depender dos valores); o Octave devolve reais quando todos são reais.
+  // Compara-se sort(real(.)), que é o mesmo em ambos (ordenar complexo em módulo trocaria -1 e -3).
+  { id: 'p2-pzmap-poles', tier: 'P2', pkg: ['control'], tol: 1e-9, setup: '[p, z] = pzmap(tf([1 2], [1 4 3]));', octave: 'sort(real(p))', run: (rt) => rt.callFunction('sort', [rt.callFunction('real', [rt.callFunction('pzmap', [rt.callFunction('tf', [M(rt, [[1, 2]]), M(rt, [[1, 4, 3]])])[0]], 2)[0]])[0]])[0] },
+  { id: 'p2-pzmap-zeros', tier: 'P2', pkg: ['control'], tol: 1e-9, setup: '[p, z] = pzmap(tf([1 2], [1 4 3]));', octave: 'sort(real(z))', run: (rt) => rt.callFunction('sort', [rt.callFunction('real', [rt.callFunction('pzmap', [rt.callFunction('tf', [M(rt, [[1, 2]]), M(rt, [[1, 4, 3]])])[0]], 2)[1]])[0]])[0] },
+  // rlocus: a ordem dos ramos não é comparável; ordena-se as raízes do último ganho (k = 5). O Octave 10.2 (control) não gerou o caso
+  // original `rlocus(sys, [0 1 5])` (a forma com vetor de ganhos não é aceita); a forma documentada é rlocus(sys, increment, min_k, max_k),
+  // que gera k = 0:1:5. O assert garante que a última coluna é mesmo k = 5; se o Octave divergir, o gerador ignora o caso (pkg) e ele fica
+  // `todo`. Sem referência gerada ainda: rode node scripts/build-octave-refs.mjs --only-missing (README).
+  { id: 'p2-rlocus-roots-k5', tier: 'P2', pkg: ['control'], tol: 1e-9, setup: '[rr, kk] = rlocus(tf(1, [1 2 0]), 1, 0, 5); assert(kk(end) == 5);', octave: 'sort(rr(:, end))',
+    run: (rt) => rt.callFunction('sort', [rt.subsref(rt.callFunction('rlocus', [G1(rt), M(rt, [[0, 1, 2, 3, 4, 5]])], 2)[0], [rt.COLON, 6])])[0] },
 ];
