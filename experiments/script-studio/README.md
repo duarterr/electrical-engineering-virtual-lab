@@ -52,5 +52,6 @@ Tudo é operável pelo teclado, com foco visível (contorno de 3 px, também no 
 ## Pendências e limites
 
 - Depende de `assets/js/script/exec/host.js` e `runtime-worker.js` (e do tradutor, que o Worker importa) para executar de verdade.
-- Sem Pause/Step/Continue, breakpoints, figuras, abas de arquivos, painel Problemas, nem Run Selection (fases seguintes). O script do editor não é guardado entre visitas (nem era antes).
+- Figuras: painel Figuras (Plotly, SVG) com zoom, datatips por hover e clique (Esc remove) e exportação PNG, em `figures.js`, `figures-plot.js`, `figures.css` e `figures-locales.json`; ver docs/SCRIPT-EXECUTION.md. Não está no inventário offline enquanto o Studio não entrar no catálogo (Plotly, `figures*` e `plotly-LICENSE` precisarão constar em `offlineDependencies`).
+- Sem Pause/Step/Continue, breakpoints, abas de arquivos, painel Problemas, nem Run Selection (fases seguintes). O script do editor não é guardado entre visitas (nem era antes).
 - Verificado em Chrome sem interface (`node scripts/check-script-studio-browser.mjs`); não testado em Firefox/Safari, com leitor de tela nem com toque real. A mensagem de erro do lint e do console está só em pt-BR.

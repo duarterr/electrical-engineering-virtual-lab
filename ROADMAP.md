@@ -67,8 +67,9 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
    laços nativos, escrita sem cópia e acesso direto de `A(i)`/`A(i,j)` em laços (meta de 20×
    atingida); faltam crescimento com capacidade reservada, avisos de desempenho e a especialização
    por tipo (ver "Pendente" em [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md)). Ainda não
-   existem os gráficos, as abas de arquivos, o painel Problemas e a depuração completa (fase 8). A fase 7 está
-   parcial: o editor da página experimental já é o CodeMirror 6 (realce, autocompletar, ajuda sob o cursor e lint
+   existem as abas de arquivos, o painel Problemas e a depuração completa (fase 8). A fase 7 está
+   parcial: os gráficos estão feitos (painel Figuras com Plotly, `plot` e família, gráficos de controle e sinais,
+   datatips, zoom e PNG; faltam 3-D, handles, eixos duplos, acesso por teclado aos pontos e Firefox/Safari) e o editor da página experimental já é o CodeMirror 6 (realce, autocompletar, ajuda sob o cursor e lint
    de sintaxe ao vivo; ver [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md)).
 10. **Motor e editor:** somente após contratos e consumidores comprovados; não prometer
     DAE universal a partir de solvers específicos.
