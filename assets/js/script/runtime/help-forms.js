@@ -287,6 +287,12 @@ def('reductions', 'sort', [
   ["s = sort(A, dim, 'descend')", 'ordem decrescente ao longo da dimensão dim'],
   ['[s, idx] = sort(x)', 'valores ordenados e os índices originais'],
 ]);
+def('reductions', 'unique', [
+  ['c = unique(x)', 'valores sem repetição, em ordem crescente (cada NaN conta como distinto)'],
+  ['[c, ia, ic] = unique(x)', 'também os índices: c = x(ia) e x(:) = c(ic); ia e ic são colunas'],
+  ["[c, ia] = unique(x, 'last')", "ia aponta para a última ocorrência ('first', a primeira, é o padrão)"],
+  ["c = unique(x, 'stable')", 'na ordem em que os valores aparecem, sem ordenar (não combina com "last")'],
+]);
 def('reductions', 'dot', [
   ['d = dot(x, y)', 'produto escalar (conjuga o primeiro argumento)'],
   ['d = dot(A, A, dim)', 'produto escalar ao longo da dimensão dim'],
@@ -465,6 +471,19 @@ def('signals', 'ifftshift', [
   ['S = ifftshift(X)', 'inversa de fftshift'],
   ['S = ifftshift(A, dim)', 'só ao longo da dimensão dim'],
 ]);
+def('signals', 'xcorr', [
+  ['r = xcorr(x)', 'autocorrelação de um vetor, com atrasos de -(N-1) a N-1'],
+  ['[r, lags] = xcorr(x, y)', 'correlação cruzada r(m) = soma de x(n+m)·conj(y(n)) e os atrasos (linha)'],
+  ['r = xcorr(x, 2)', 'só os atrasos de -2 a 2 (um segundo argumento escalar é maxlag)'],
+  ['r = xcorr(x, y, 2)', 'correlação cruzada com maxlag = 2'],
+  ["r = xcorr(x, 'coeff')", "escala no fim: 'none' (padrão), 'biased', 'unbiased' ou 'coeff' (r(0) = 1)"],
+]);
+def('signals', 'freqz', [
+  ['[h, wf] = freqz(num, den, 8)', 'resposta H(e^{jw}) = B/A de um filtro digital em 8 pontos de [0, π); colunas, h complexo'],
+  ['h = freqz(num, den)', '512 pontos por padrão'],
+  ['h = freqz(num)', 'filtro FIR: denominador 1'],
+  ['h = freqz(num, den, [0 0.5 1 2])', 'em frequências dadas (rad/amostra, pelo menos 2). Sem saída seria um gráfico, que chega na fase 7: use sempre a atribuição'],
+]);
 def('signals', 'filter', [
   ['y = filter(num, den, x)', 'filtro digital (forma direta II transposta) com estado inicial nulo'],
   ['[y, zf] = filter(num, den, x, zi)', 'usa o estado inicial zi e devolve o estado final'],
@@ -539,6 +558,12 @@ def('solvers', 'fminsearch', [
   ['x = fminsearch(@(x) (x-3)^2, 0, "TolX", 1e-10, "MaxIter", 500)', 'opções em pares: "TolX", "TolFun", "MaxIter", "MaxFunEvals"'],
 ]);
 
+def('solvers', 'fminbnd', [
+  ['x = fminbnd(@(x) (x - 2).^2, 0, 5)', 'mínimo local num intervalo [x1, x2] (Brent: seção áurea e parábola); nunca avalia nos extremos'],
+  ['[x, fval, exitflag] = fminbnd(@(x) (x - 2).^2, 0, 5)', 'também devolve o valor mínimo e o indicador de saída (1 convergiu, 0 limite)'],
+  ['x = fminbnd(@(x) cos(x), 3, 4, "TolX", 1e-8, "MaxIter", 100)', 'opções em pares: "TolX" (padrão 1e-4), "MaxIter", "MaxFunEvals"'],
+]);
+
 // ---- sistemas de controle -----------------------------------------------------------------------
 def('control', 'tf', [
   ['G = tf(num, den)', 'função de transferência contínua; coeficientes em ordem decrescente'],
@@ -598,6 +623,22 @@ one('control', 'freqresp', 'H = freqresp(G, w)', 'resposta em frequência nas fr
 def('control', 'bode', [
   ['[mag, fase, wv] = bode(G)', 'módulo absoluto, fase em graus e frequências (sem gráfico)'],
   ['[mag, fase, wv] = bode(G, w)', 'nas frequências w (rad/s)'],
+]);
+def('control', 'nyquist', [
+  ['[re, im, wn] = nyquist(G)', 'parte real e imaginária de G(jw) para w > 0 (colunas); gráficos chegam na fase 7, então use sempre a atribuição'],
+  ['[re, im, wn] = nyquist(G, w)', 'nas frequências w (rad/s)'],
+]);
+def('control', 'nichols', [
+  ['[mag, fase, wn] = nichols(G)', 'módulo absoluto e fase em graus (os dados de bode); gráficos chegam na fase 7, então use sempre a atribuição'],
+  ['[mag, fase, wn] = nichols(G, w)', 'nas frequências w (rad/s)'],
+]);
+def('control', 'pzmap', [
+  ['[pp, zz] = pzmap(G)', 'polos e zeros de um sistema SISO (colunas complexas); gráficos chegam na fase 7, então use sempre a atribuição'],
+  ['pp = pzmap(G)', 'só os polos'],
+]);
+def('control', 'rlocus', [
+  ['[rr, kk] = rlocus(G)', 'polos de malha fechada 1 + K·G = 0: rr(:, j) para o ganho kk(j), um ramo por linha; grade de ganhos automática; gráficos chegam na fase 7, então use sempre a atribuição'],
+  ['[rr, kk] = rlocus(G, [0 1 5 20])', 'nos ganhos dados (qualquer vetor real finito)'],
 ]);
 one('control', 'margin', '[Gm, Pm, Wcg, Wcp] = margin(L)', 'margem de ganho (absoluta), de fase (graus) e frequências de cruzamento (rad/s)');
 def('control', 'step', [
@@ -756,10 +797,10 @@ const RELATED_GROUPS = [
   ['sprintf', 'fprintf', 'num2str', 'mat2str'], ['disp', 'print'], ['tic', 'toc'], ['error', 'warning', 'assert'],
   ['det', 'inv', 'pinv', 'rank'], ['lu', 'qr', 'chol', 'svd', 'eig'], ['expm', 'logm', 'sqrtm'], ['null', 'orth'],
   ['roots', 'poly', 'polyval', 'polyfit'], ['polyder', 'polyint'], ['conv', 'deconv'], ['deconv', 'residue'],
-  ['fft', 'ifft'], ['fftshift', 'ifftshift'], ['hamming', 'hann', 'blackman'], ['trapz', 'cumtrapz', 'diff'],
-  ['ode45', 'ode23'], ['fzero', 'fminsearch', 'integral'], ['tf', 'zpk', 'ss'], ['tfdata', 'zpkdata', 'ssdata'],
+  ['fft', 'ifft'], ['xcorr', 'freqz', 'filter'], ['unique', 'sort'], ['fftshift', 'ifftshift'], ['hamming', 'hann', 'blackman'], ['trapz', 'cumtrapz', 'diff'],
+  ['ode45', 'ode23'], ['fzero', 'fminsearch', 'fminbnd', 'integral'], ['tf', 'zpk', 'ss'], ['tfdata', 'zpkdata', 'ssdata'],
   ['series', 'parallel', 'feedback'], ['pole', 'zero', 'damp'], ['isct', 'isdt'], ['step', 'impulse', 'lsim', 'initial'],
-  ['step', 'stepinfo'], ['bode', 'freqresp', 'evalfr', 'margin'], ['c2d', 'd2c'], ['ctrb', 'obsv'], ['place', 'acker'],
+  ['step', 'stepinfo'], ['bode', 'freqresp', 'evalfr', 'margin'], ['bode', 'nyquist', 'nichols'], ['pole', 'zero', 'pzmap'], ['rlocus', 'pzmap'], ['c2d', 'd2c'], ['ctrb', 'obsv'], ['place', 'acker'],
   ['lyap', 'dlyap'], ['care', 'dare'], ['lqr', 'dlqr'], ['lqe', 'dlqe'], ['pi', 'π'], ['i', 'j'], ['isstable', 'order'],
 ];
 for (const group of RELATED_GROUPS) {
