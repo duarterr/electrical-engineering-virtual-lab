@@ -20,6 +20,7 @@ const CASES = [
   { name: 'laços aninhados com A(i,j) (500×500)', src: 'n = 500; A = zeros(n,n);\nfor j = 1:n\n  for i = 1:n\n    A(i,j) = i + 2*j;\n  end\nend\ndisp(sum(sum(A)))' },
   { name: 'preencher e ler 500×500 em laço duplo', src: 'n = 500; A = zeros(n,n);\nfor j = 1:n\n  for i = 1:n\n    A(i,j) = i + 2*j;\n  end\nend\ns = 0;\nfor j = 1:n\n  for i = 1:n\n    s = s + A(i,j);\n  end\nend\ndisp(s)' },
   { name: 'declarada real 100×100 (preencher e ler)', src: 'n = 100; real A = zeros(n,n);\nfor j = 1:n\n  for i = 1:n\n    A(i,j) = i + 2*j;\n  end\nend\ns = 0;\nfor j = 1:n\n  for i = 1:n\n    s = s + A(i,j);\n  end\nend\ndisp(s)' },
+  { name: 'crescimento y(end+1) = k em laço (3e4; O(n²), sem capacidade reservada)', src: 'y = [];\nfor k = 1:3e4\n  y(end+1) = k;\nend\ndisp(sum(y))' },
   { name: 'leitura A(i) em laço (1e6)', src: 'v = linspace(0, 1, 1e6); s = 0;\nfor i = 1:1e6\n  s = s + v(i);\nend\ndisp(s)' },
   { name: 'função do usuário em laço (1e6)', src: 's = 0;\nfor k = 1:1e6\n  s = s + f(k);\nend\ndisp(s)\nfunction y = f(x)\n  y = 2*x + 1;\nend' },
   { name: 'sin/exp escalares (1e6)', src: 's = 0;\nfor k = 1:1e6\n  s = s + sin(k)*exp(-k/1e6);\nend\ndisp(s)' },
