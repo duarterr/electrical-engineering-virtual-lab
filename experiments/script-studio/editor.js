@@ -7,7 +7,7 @@
 // ao <textarea> e avisa no console.
 import {
   EditorView, EditorState, Compartment, StateField, StateEffect, Transaction, Prec, RangeSet, Decoration, GutterMarker,
-  keymap, lineNumbers, lineNumberMarkers, highlightActiveLineGutter, highlightSpecialChars, drawSelection, dropCursor,
+  keymap, ViewPlugin, lineNumbers, lineNumberMarkers, gutter, highlightActiveLineGutter, highlightSpecialChars, drawSelection, dropCursor,
   rectangularSelection, crosshairCursor, highlightActiveLine, showTooltip, indentUnit,
   history, historyKeymap, defaultKeymap, indentMore, indentLess,
   StreamLanguage, syntaxHighlighting, HighlightStyle, indentOnInput, bracketMatching,
@@ -18,7 +18,7 @@ import {
 } from '../../assets/vendor/codemirror/index.js';
 import { lookup } from '../../assets/js/script/runtime/registry.js';
 import { createStudioParser } from './editor-language.js';
-import { staticCompletions, wordAt, lintDiagnostics, helpEntry, helpUrl } from './editor-core.js';
+import { staticCompletions, wordAt, lintDiagnostics, helpEntry, helpUrl, sectionRanges, sectionAtLine, mapBreakpointPositions } from './editor-core.js';
 import { greekQuery, inStringOrComment } from './greek.js';
 import { CM_PHRASES } from './editor-phrases.js';
 
@@ -47,6 +47,23 @@ const themeSpec = {
   '.cm-err-line': { backgroundColor: V('--s-err-bg', '#fdeceb') },
   '.cm-gutterElement.cm-cur-ln': { backgroundColor: V('--s-cur', '#fff3c4'), color: V('--ink', '#172f43'), fontWeight: '700', borderLeft: `3px solid ${V('--blue', '#1264a2')}` },
   '.cm-gutterElement.cm-err-ln': { backgroundColor: V('--s-err-bg', '#fdeceb'), color: V('--s-err', '#b3261e'), fontWeight: '700', borderLeft: `3px solid ${V('--s-err', '#b3261e')}` },
+  '.cm-gutterElement.cm-cur-ln.cm-call-ln': { borderLeftStyle: 'dashed' },
+  '.cm-call-line': { backgroundColor: 'color-mix(in srgb, var(--s-cur, #fff3c4) 45%, transparent)', outline: `1px dashed ${V('--blue', '#1264a2')}`, outlineOffset: '-1px' },
+  // margem dos breakpoints (clique alterna) e seta da linha atual
+  '.cm-bp-gutter': { width: '26px', cursor: 'pointer' },
+  '.cm-bp-gutter .cm-gutterElement': { padding: '0', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '1px' },
+  '.cm-bp': { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '12px', height: '12px', flex: 'none' },
+  '.cm-bp-dot': { display: 'inline-block', boxSizing: 'border-box', width: '11px', height: '11px', borderRadius: '50%', background: V('--s-hot', '#b3261e'), border: `1px solid ${V('--s-hot', '#b3261e')}` },
+  '.cm-bp-moved': { background: 'transparent', borderStyle: 'dashed' },
+  '.cm-bp-none': { background: 'transparent', opacity: '.55', borderStyle: 'dotted', position: 'relative' },
+  '.cm-bp-none::after': { content: '""', position: 'absolute', left: '-1px', right: '-1px', top: '50%', borderTop: `1px solid ${V('--s-hot', '#b3261e')}`, transform: 'rotate(-45deg)' },
+  '.cm-bp-target': { boxShadow: `0 0 0 2px color-mix(in srgb, ${V('--s-hot', '#b3261e')} 35%, transparent)` },
+  '.cm-bp-arrow': { color: V('--blue', '#1264a2'), fontSize: '12px', lineHeight: '1', width: '12px', textAlign: 'center' },
+  '.cm-bp-arrow-call': { opacity: '.7' },
+  // seções (%%): linha divisória, título e fundo sutil da seção do cursor
+  '.cm-sec-head': { borderTop: `1px solid ${V('--blue', '#1264a2')}`, fontWeight: '700' },
+  '.cm-sec-cur': { backgroundColor: 'color-mix(in srgb, var(--blue, #1264a2) 5%, transparent)' },
+  '.cm-sec-cur.cm-sec-head': { backgroundColor: 'color-mix(in srgb, var(--blue, #1264a2) 12%, transparent)' },
   // dicas, sugestões, busca, diagnósticos
   '.cm-tooltip': { border: `1px solid ${V('--line', '#dce4e7')}`, backgroundColor: V('--paper', '#fff'), color: V('--ink', '#172f43'), borderRadius: '6px', boxShadow: '0 6px 20px #0004' },
   '.cm-tooltip-autocomplete > ul': { fontFamily: V('--s-mono', 'monospace'), maxHeight: '16em' },
@@ -105,13 +122,16 @@ class LineMark extends GutterMarker {
   eq(other) { return other.elementClass === this.elementClass; }
 }
 const curGutter = new LineMark('cm-cur-ln');
+const callGutter = new LineMark('cm-cur-ln cm-call-ln');
 const errGutter = new LineMark('cm-err-ln');
 const curDeco = Decoration.line({ class: 'cm-cur-line' });
+const callDeco = Decoration.line({ class: 'cm-call-line' });
 const errDeco = Decoration.line({ class: 'cm-err-line' });
+// `caller`: a linha atual é a de uma chamada (quadro escolhido que não é o mais interno), com outro estilo.
 const marksField = StateField.define({
-  create: () => ({ cur: null, err: null }),
+  create: () => ({ cur: null, err: null, caller: false }),
   update(value, tr) {
-    let { cur, err } = value;
+    let { cur, err, caller } = value;
     if (tr.docChanged) {
       if (cur !== null) cur = tr.changes.mapPos(cur, -1);
       if (err !== null) err = tr.changes.mapPos(err, -1);
@@ -122,28 +142,145 @@ const marksField = StateField.define({
         const at = (n) => (n >= 1 && n <= doc.lines ? doc.line(n).from : null);
         cur = at(e.value.cur);
         err = at(e.value.err);
+        caller = !!e.value.caller;
       }
     }
-    return cur === value.cur && err === value.err ? value : { cur, err };
+    return cur === value.cur && err === value.err && caller === value.caller ? value : { cur, err, caller };
   },
   provide: (f) => [
     EditorView.decorations.compute([f], (state) => {
-      const { cur, err } = state.field(f);
+      const { cur, err, caller } = state.field(f);
       const ranges = [];
-      if (cur !== null) ranges.push([cur, curDeco]);
+      if (cur !== null) ranges.push([cur, caller ? callDeco : curDeco]);
       if (err !== null) ranges.push([err, errDeco]);
       ranges.sort((a, b) => a[0] - b[0]);
       return Decoration.set(ranges.map(([pos, d]) => d.range(pos)));
     }),
     lineNumberMarkers.compute([f], (state) => {
-      const { cur, err } = state.field(f);
+      const { cur, err, caller } = state.field(f);
       const ranges = [];
-      if (cur !== null) ranges.push([cur, curGutter]);
+      if (cur !== null) ranges.push([cur, caller ? callGutter : curGutter]);
       if (err !== null) ranges.push([err, errGutter]);
       ranges.sort((a, b) => a[0] - b[0]);
       return RangeSet.of(ranges.map(([pos, m]) => m.range(pos)), true);
     }),
   ],
+});
+
+// ---- Breakpoints (margem própria, antes dos números de linha) ---------------------------
+// O estado guarda o início de cada linha com breakpoint (mapeado pelas edições, ver mapBreakpointPositions) e, quando o
+// Worker responde `breakpoints {resolved}`, a linha efetiva: `resolved` indefinido = ainda sem resposta, igual à linha =
+// vale ali, outra linha = "movido" (vale na próxima linha executável, que ganha o marcador "resolvido") e null = sem
+// efeito (depois da última instrução).
+const setBps = StateEffect.define(); // lista de linhas (substitui o conjunto)
+const setBpInfo = StateEffect.define(); // [{line, resolved}]
+const bpField = StateField.define({
+  create: () => [],
+  update(items, tr) {
+    let cur = items;
+    if (tr.docChanged && cur.length) {
+      const oldText = tr.startState.doc.toString();
+      const newText = tr.state.doc.toString();
+      const ranges = [];
+      tr.changes.iterChangedRanges((fa, ta) => ranges.push([fa, ta]));
+      const mapped = new Map();
+      for (const it of cur) {
+        const np = mapBreakpointPositions([it.pos], oldText, newText, ranges, (p) => tr.changes.mapPos(p, 1))[0];
+        if (np !== undefined && !mapped.has(np)) mapped.set(np, it.resolved);
+      }
+      cur = [...mapped.entries()].sort((x, y) => x[0] - y[0]).map(([pos, resolved]) => ({ pos, resolved }));
+    }
+    for (const e of tr.effects) {
+      if (e.is(setBps)) {
+        const doc = tr.state.doc;
+        const seen = new Set();
+        cur = [];
+        for (const n of e.value) {
+          const line = Math.trunc(Number(typeof n === 'object' && n ? n.line : n));
+          if (!(line >= 1 && line <= doc.lines) || seen.has(line)) continue;
+          seen.add(line);
+          cur.push({ pos: doc.line(line).from, resolved: typeof n === 'object' && n ? n.resolved : undefined });
+        }
+        cur.sort((a, b) => a.pos - b.pos);
+      } else if (e.is(setBpInfo)) {
+        const doc = tr.state.doc;
+        const byLine = new Map(e.value.map((r) => [r.line, r.resolved]));
+        cur = cur.map((it) => {
+          const line = doc.lineAt(it.pos).number;
+          return byLine.has(line) ? { pos: it.pos, resolved: byLine.get(line) } : it;
+        });
+      }
+    }
+    return cur;
+  },
+});
+const bpLinesOf = (state) => [...new Set(state.field(bpField).map((it) => state.doc.lineAt(it.pos).number))];
+const bpListOf = (state) => state.field(bpField).map((it) => ({ line: state.doc.lineAt(it.pos).number, resolved: it.resolved }));
+
+class BpMarker extends GutterMarker {
+  constructor(kind, cur, label) { super(); this.kind = kind; this.cur = cur; this.label = label; }
+  eq(o) { return o.kind === this.kind && o.cur === this.cur && o.label === this.label; }
+  toDOM() {
+    const wrap = document.createElement('span');
+    wrap.className = 'cm-bp-wrap';
+    wrap.setAttribute('role', 'img');
+    wrap.setAttribute('aria-label', this.label);
+    wrap.title = this.label;
+    if (this.kind) {
+      const dot = document.createElement('span');
+      dot.className = `cm-bp cm-bp-dot${this.kind === 'moved' ? ' cm-bp-moved' : this.kind === 'none' ? ' cm-bp-none' : this.kind === 'target' ? ' cm-bp-target' : ''}`;
+      dot.dataset.bp = this.kind;
+      wrap.append(dot);
+    }
+    if (this.cur) {
+      const arrow = document.createElement('span');
+      arrow.className = `cm-bp-arrow${this.cur === 'caller' ? ' cm-bp-arrow-call' : ''}`;
+      arrow.dataset.cur = this.cur;
+      arrow.textContent = '▶';
+      wrap.append(arrow);
+    }
+    return wrap;
+  }
+}
+
+// ---- Seções (%%) ---------------------------------------------------------------------------
+const setSections = StateEffect.define();
+const sectionsOf = (text) => { try { return sectionRanges(text); } catch { return []; } };
+const sectionField = StateField.define({
+  create: (state) => sectionsOf(state.doc.toString()),
+  update(value, tr) {
+    for (const e of tr.effects) if (e.is(setSections)) return e.value;
+    return value;
+  },
+});
+const secHead = Decoration.line({ class: 'cm-sec-head' });
+const secCur = Decoration.line({ class: 'cm-sec-cur' });
+const secBoth = Decoration.line({ class: 'cm-sec-cur cm-sec-head' });
+const sectionDecos = EditorView.decorations.compute([sectionField, 'selection', 'doc'], (state) => {
+  const secs = state.field(sectionField);
+  if (!secs.some((r) => r.marker)) return Decoration.none;
+  const total = state.doc.lines;
+  const curLine = state.doc.lineAt(state.selection.main.head).number;
+  const cur = sectionAtLine(secs, curLine);
+  const lineDecos = new Map();
+  for (const r of secs) if (r.marker && r.startLine <= total) lineDecos.set(r.startLine, secHead);
+  if (secs.length > 1 && cur) {
+    for (let n = cur.startLine; n <= Math.min(cur.endLine, total); n++) lineDecos.set(n, lineDecos.get(n) ? secBoth : secCur);
+  }
+  return Decoration.set([...lineDecos.entries()].sort((a, b) => a[0] - b[0]).map(([n, d]) => d.range(state.doc.line(n).from)));
+});
+const sectionPlugin = ViewPlugin.fromClass(class {
+  constructor(view) { this.view = view; this.timer = 0; }
+  update(u) {
+    if (!u.docChanged) return;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      const next = sectionsOf(this.view.state.doc.toString());
+      const prev = this.view.state.field(sectionField);
+      if (JSON.stringify(next) !== JSON.stringify(prev)) this.view.dispatch({ effects: setSections.of(next) });
+    }, 150);
+  }
+  destroy() { clearTimeout(this.timer); }
 });
 
 // ---- Ajuda sob o cursor ---------------------------------------------------------------
@@ -362,6 +499,42 @@ export function createEditor(o) {
     return { line: line.number, col: head - line.from + 1 };
   };
 
+  // -- breakpoints: marcadores da margem e alternância
+  const bpText = (key, params) => ctx.tr(key, params);
+  function bpGutterMarkers(st) {
+    const doc = st.doc;
+    const lines = new Map(); // linha -> {kind, text, cur}
+    const put = (line, kind, text) => { if (line >= 1 && line <= doc.lines && !(lines.get(line) && lines.get(line).own)) lines.set(line, { kind, text, cur: lines.get(line)?.cur || null, own: kind !== 'target' }); };
+    for (const it of bpListOf(st)) {
+      const r = it.resolved;
+      if (r === undefined || r === it.line) put(it.line, 'ok', bpText('bpOk', { line: it.line }));
+      else if (r === null) put(it.line, 'none', bpText('bpNone', { line: it.line }));
+      else { put(it.line, 'moved', bpText('bpMoved', { line: it.line, to: r })); put(r, 'target', bpText('bpTarget', { line: r, from: it.line })); }
+    }
+    const m = st.field(marksField);
+    if (m.cur !== null) {
+      const n = doc.lineAt(m.cur).number;
+      const prev = lines.get(n) || { kind: null, text: '', own: false };
+      lines.set(n, { ...prev, cur: m.caller ? 'caller' : 'top' });
+    }
+    const out = [];
+    for (const [n, v] of [...lines.entries()].sort((a, b) => a[0] - b[0])) {
+      const curText = v.cur ? bpText(v.cur === 'caller' ? 'curCaller' : 'curTop', { line: n }) : '';
+      out.push(new BpMarker(v.kind, v.cur, [v.text, curText].filter(Boolean).join('. ')).range(doc.line(n).from));
+    }
+    return RangeSet.of(out, true);
+  }
+  function toggleLine(line) {
+    const items = bpListOf(view.state);
+    let next;
+    if (items.some((i) => i.line === line)) next = items.filter((i) => i.line !== line);
+    else {
+      const viaTarget = items.filter((i) => i.resolved === line && i.line !== line);
+      next = viaTarget.length ? items.filter((i) => !viaTarget.includes(i)) : [...items, { line, resolved: undefined }];
+    }
+    view.dispatch({ effects: setBps.of(next) });
+  }
+
   const state = EditorState.create({
     doc: o.doc || '',
     extensions: [
@@ -374,7 +547,6 @@ export function createEditor(o) {
       darkComp.of(EditorView.darkTheme.of(isDark())),
       EditorView.theme(themeSpec),
       syntaxHighlighting(tokenStyle),
-      lineNumbers(),
       highlightActiveLineGutter(),
       highlightSpecialChars(),
       history(),
@@ -388,7 +560,25 @@ export function createEditor(o) {
       crosshairCursor(),
       highlightActiveLine(),
       highlightSelectionMatches(),
+      gutter({
+        class: 'cm-bp-gutter',
+        markers: (v) => bpGutterMarkers(v.state),
+        initialSpacer: () => new BpMarker('ok', 'top', ''),
+        domEventHandlers: {
+          mousedown(v, block, event) {
+            if (event.button !== 0) return false;
+            event.preventDefault();
+            toggleLine(v.state.doc.lineAt(block.from).number);
+            return true;
+          },
+        },
+      }),
+      lineNumbers(),
       marksField,
+      bpField,
+      sectionField,
+      sectionDecos,
+      sectionPlugin,
       helpField,
       helpTooltip,
       lintExt,
@@ -421,6 +611,7 @@ export function createEditor(o) {
       }),
       EditorView.updateListener.of((u) => {
         if (u.docChanged && on.onChange) on.onChange();
+        if (u.state.field(bpField) !== u.startState.field(bpField) && on.onBreakpoints) on.onBreakpoints(bpListOf(u.state));
         if ((u.selectionSet || u.docChanged) && on.onCursor) on.onCursor(cursorOf(u.state));
       }),
     ],
@@ -446,7 +637,22 @@ export function createEditor(o) {
     focus: () => view.focus(),
     hasFocus: () => view.hasFocus,
     getCursor: () => cursorOf(view.state),
-    setMarks(cur, err) { view.dispatch({ effects: setMarks.of({ cur, err }) }); },
+    setMarks(cur, err, caller = false) { view.dispatch({ effects: setMarks.of({ cur, err, caller }) }); },
+    /** Breakpoints: linhas pedidas, lista {line, resolved}, alternância (padrão: linha do cursor), limpeza e resposta do Worker. */
+    getBreakpoints: () => bpLinesOf(view.state).sort((a, b) => a - b),
+    getBreakpointList: () => bpListOf(view.state).sort((a, b) => a.line - b.line),
+    setBreakpoints(lines) { view.dispatch({ effects: setBps.of(lines) }); },
+    toggleBreakpoint(line) { toggleLine(line || cursorOf(view.state).line); },
+    clearBreakpoints() { view.dispatch({ effects: setBps.of([]) }); },
+    setBreakpointInfo(list) { view.dispatch({ effects: setBpInfo.of(list) }); },
+    /** Seleção principal em deslocamentos UTF-16 (`to` exclusivo), como o Run Selection pede ao Worker. */
+    getSelection() { const r = view.state.selection.main; return { from: r.from, to: r.to }; },
+    gotoLine(n) {
+      const doc = view.state.doc;
+      const line = doc.line(Math.min(Math.max(1, Math.trunc(n) || 1), doc.lines));
+      view.dispatch({ selection: { anchor: line.from }, effects: EditorView.scrollIntoView(line.from, { y: 'center' }) });
+      view.focus();
+    },
     revealLine(n) {
       if (n < 1 || n > view.state.doc.lines) return;
       view.dispatch({ effects: EditorView.scrollIntoView(view.state.doc.line(n).from, { y: 'nearest', yMargin: 24 }) });
@@ -454,7 +660,7 @@ export function createEditor(o) {
     setLanguage(lang, tr) {
       ctx.lang = lang;
       ctx.tr = tr;
-      view.dispatch({ effects: [phraseComp.reconfigure(EditorState.phrases.of(CM_PHRASES[lang] || {})), attrComp.reconfigure(contentAttrs())] });
+      view.dispatch({ effects: [phraseComp.reconfigure(EditorState.phrases.of(CM_PHRASES[lang] || {})), attrComp.reconfigure(contentAttrs())] }); // as legendas dos marcadores são refeitas a cada atualização
       forceLinting(view);
     },
     showHelp: () => showHelpAt(view, view.state.selection.main.head),
