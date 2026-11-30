@@ -553,7 +553,7 @@ test('todas as entradas funcionam via callFunction com valores básicos', () => 
     real: [1], imag: [1], conj: [1], angle: [1], mod: [5, 3], round: [1.4], sum: [Z], prod: [Z], max: [Z], min: [Z], mean: [Z],
     power: [2, 3], complexpower: [-8, 1 / 3],
     // pacotes fn-*.js: só as que não aceitam o argumento padrão [2]
-    asin: [0.5], acos: [0.5], atanh: [0.5], atan2: [1, 2], rem: [5, 3], hypot: [3, 4], nthroot: [27, 3],
+    asin: [0.5], acos: [0.5], atanh: [0.5], atan2: [1, 2], rem: [5, 3], idivide: [7, 2], hypot: [3, 4], nthroot: [27, 3],
     circshift: [Z, 1], dot: [Z, Z], cross: [fromRows([[1, 0, 0]]), fromRows([[0, 1, 0]])],
     isequal: [Z, Z], ismember: [2, Z], xor: [true, false],
     fminbnd: [HF, 0, 1], ode45: [HF, fromRows([[0, 1]]), 1], ode23: [HF, fromRows([[0, 1]]), 1], fzero: [HF, 0.5], integral: [HF, 0, 1], fminsearch: [HF, 0],
