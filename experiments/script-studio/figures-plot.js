@@ -51,6 +51,8 @@ const themed = (c, theme) => (theme.dark && c === '#000000' ? theme.ink : theme.
 const rightId = (i) => `y${17 + i}`; // eixo y direito do conjunto de eixos i (até 16 eixos usam y1..y16)
 const hoverFmt = (ax) => `${ax.xscale === 'log' ? '%{x:.4g}' : '%{x:.6g}'}`;
 
+// legendOn: true/false, ou 'named' (legenda ligada pela interface sem o script ter pedido: só as séries com nome aparecem)
+const showFor = (legendOn, t) => (legendOn === 'named' ? !!t.name : legendOn);
 function toTraces(ax, i, theme, legendOn, tr) {
   const out = [];
   const xa = i === 0 ? 'x' : `x${i + 1}`;
@@ -61,7 +63,7 @@ function toTraces(ax, i, theme, legendOn, tr) {
     if (t.kind === 'polar') {
       out.push({
         type: 'scatterpolar', mode: t.lineStyle !== 'none' && t.marker !== 'none' ? 'lines+markers' : t.marker !== 'none' ? 'markers' : 'lines', subplot: `polar${i === 0 ? '' : i + 1}`,
-        theta: t.x.map((v) => finite(v) === null ? null : (v * 180) / Math.PI), r: clean(t.y), name, showlegend: legendOn, legendgroup: `${i}-${k}`, meta: { axes: i, trace: k, polar: true },
+        theta: t.x.map((v) => finite(v) === null ? null : (v * 180) / Math.PI), r: clean(t.y), name, showlegend: showFor(legendOn, t), legendgroup: `${i}-${k}`, meta: { axes: i, trace: k, polar: true },
         line: t.lineStyle !== 'none' ? { color, width: t.lineWidth * 1.5, dash: DASH[t.lineStyle] || 'solid' } : undefined,
         marker: t.marker !== 'none' ? { symbol: (SYMBOL[t.marker] || 'circle') + (OPEN_ONLY.has(t.marker) ? '' : '-open'), size: t.markerSize, color } : undefined,
         connectgaps: false, hovertemplate: `r: %{r:.6g}<br>\u03b8: %{theta:.6g}\u00b0<extra>${name}</extra>`,
@@ -81,7 +83,7 @@ function toTraces(ax, i, theme, legendOn, tr) {
       }
       return;
     }
-    const base = { xaxis: xa, yaxis: ya, name, showlegend: legendOn, legendgroup: `${i}-${k}`, meta: { axes: i, trace: k, side: t.yside === 'right' ? 'right' : 'left' }, hovertemplate: `${tr.x}: ${hoverFmt(ax)}<br>${tr.y}: %{y:.6g}<extra>${name}</extra>` };
+    const base = { xaxis: xa, yaxis: ya, name, showlegend: showFor(legendOn, t), legendgroup: `${i}-${k}`, meta: { axes: i, trace: k, side: t.yside === 'right' ? 'right' : 'left' }, hovertemplate: `${tr.x}: ${hoverFmt(ax)}<br>${tr.y}: %{y:.6g}<extra>${name}</extra>` };
     const x = clean(t.x); const y = clean(t.y);
     const face = t.markerFace && t.markerFace !== 'none' ? (t.markerFace === 'auto' ? color : t.markerFace) : null;
     const edge = t.markerEdge && t.markerEdge !== 'none' ? (t.markerEdge === 'auto' ? color : t.markerEdge) : color;
@@ -141,18 +143,35 @@ export function gridState(spec, override = null) {
   return spec.axes.some((a) => a.grid.x || a.grid.y);
 }
 
+/** Legenda efetiva da figura (para o item Legenda do menu): `override` 'on'/'off' vence; sem ele vale a especificação (algum eixo com legend.show e séries). */
+export function legendState(spec, override = null) {
+  if (override === 'on') return true;
+  if (override === 'off') return false;
+  return spec.axes.some((a) => a.legend.show && a.traces.length > 0);
+}
+/** A legenda pode ser alternada quando algum eixo tem série com nome (ou a legenda já está ligada pelo script, para poder desligá-la). */
+export function legendAvailable(spec) {
+  return spec.axes.some((a) => a.traces.some((t) => t.name)) || legendState(spec, null);
+}
+/** Legenda de um eixo: false, true (script) ou 'named' (só as séries com nome, quando a interface liga a legenda). */
+function axisLegend(ax, legendOverride) {
+  if (legendOverride === 'off') return false;
+  if (legendOverride === 'on') return ax.legend.show && ax.traces.length ? true : ax.traces.some((t) => t.name) ? 'named' : false;
+  return !!(ax.legend.show && ax.traces.length);
+}
+
 /**
- * Dados e layout do Plotly para a especificação `spec`. `pins` são datatips fixos [{axes, x, y}] (valores dos dados); `gridOverride` ('on'|'off'|null) liga/desliga a grade de todos os eixos só na visualização;
+ * Dados e layout do Plotly para a especificação `spec`. `pins` são datatips fixos [{axes, x, y}] (valores dos dados); `gridOverride` e `legendOverride` ('on'|'off'|null) ligam/desligam a grade e a legenda só na visualização;
  * `tr` traz os textos {x, y}; `rev` mantém o zoom do usuário entre redesenhos (uirevision).
  */
-export function buildPlot(spec, { theme = DEFAULT_THEME, tr = { x: 'x', y: 'y' }, pins = [], rev = '', fmt = (v) => String(Number(v.toPrecision(6))), gridOverride = null } = {}) {
+export function buildPlot(spec, { theme = DEFAULT_THEME, tr = { x: 'x', y: 'y' }, pins = [], rev = '', fmt = (v) => String(Number(v.toPrecision(6))), gridOverride = null, legendOverride = null } = {}) {
   const data = []; const layout = {
     paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: theme.paper, font: { color: theme.ink, size: 12 },
     margin: { l: 56, r: 18, t: spec.sgtitle ? 56 : 30, b: 44 }, hovermode: 'closest', dragmode: 'zoom', uirevision: `${spec.id}:${rev}`,
     showlegend: false, annotations: [], barmode: 'group',
   };
   const axes = spec.axes;
-  const anyLegend = axes.find((a) => a.legend.show && a.traces.length);
+  const anyLegend = axes.find((a) => axisLegend(a, legendOverride));
   axes.forEach((ax, i) => {
     const c = ax.cell; const n = i === 0 ? '' : String(i + 1);
     const padX = c.n > 1 ? 0.08 : 0; const padY = c.m > 1 ? 0.12 : 0;
@@ -163,7 +182,7 @@ export function buildPlot(spec, { theme = DEFAULT_THEME, tr = { x: 'x', y: 'y' }
       const axis = { gridcolor: theme.line, linecolor: theme.muted, tickcolor: theme.muted, showgrid: gp };
       layout[`polar${n}`] = { domain: { x: [x0, x1], y: [y0, y1] }, bgcolor: theme.paper, angularaxis: { ...axis, direction: 'counterclockwise', rotation: 0, dtick: 30 }, radialaxis: { ...axis, angle: 0, showline: true } };
       if (ax.title) layout.annotations.push({ text: ax.title, xref: 'paper', yref: 'paper', x: (x0 + x1) / 2, y: y1, xanchor: 'center', yanchor: 'bottom', showarrow: false, font: { size: 14 }, name: 'title' });
-      data.push(...toTraces(ax, i, theme, !!(ax.legend.show && ax.traces.length), tr));
+      data.push(...toTraces(ax, i, theme, axisLegend(ax, legendOverride), tr));
       return;
     }
     const common = (label, scale, grid, range, minor) => ({
@@ -184,7 +203,7 @@ export function buildPlot(spec, { theme = DEFAULT_THEME, tr = { x: 'x', y: 'y' }
     if (ax.traces.some((t) => t.kind === 'bar')) layout.barmode = ax.barmode;
     if (ax.title) layout.annotations.push({ text: ax.title, xref: 'paper', yref: 'paper', x: (x0 + x1) / 2, y: y1, xanchor: 'center', yanchor: 'bottom', showarrow: false, font: { size: 14 }, name: 'title' });
     for (const t of ax.texts) layout.annotations.push({ text: t.text, x: ax.xscale === 'log' ? Math.log10(t.x) : t.x, y: ax.yscale === 'log' ? Math.log10(t.y) : t.y, xref: `x${n}`, yref: `y${n}`, showarrow: false, name: 'text' });
-    data.push(...toTraces(ax, i, theme, !!(ax.legend.show && ax.traces.length), tr));
+    data.push(...toTraces(ax, i, theme, axisLegend(ax, legendOverride), tr));
   });
   if (spec.sgtitle) layout.annotations.push({ text: spec.sgtitle, xref: 'paper', yref: 'paper', x: 0.5, y: 1, yshift: 38, xanchor: 'center', yanchor: 'bottom', showarrow: false, font: { size: 16 }, name: 'sgtitle' });
   if (anyLegend) {

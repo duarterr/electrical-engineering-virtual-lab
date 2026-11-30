@@ -29,12 +29,13 @@ test('context-menu.js: checked vira menuitemcheckbox com aria-checked e ✓; ati
 test('figures.js: menu da figura com a ordem pedida e ligado ao gráfico sem toque longo', async () => {
   const src = await read('figures.js');
   const body = src.slice(src.indexOf('function tabMenuItems'), src.indexOf('function closeByUser'));
-  const ids = [...body.matchAll(/id: '([\w-]+)'|\{ separator: true \}/g)].map((m) => m[1] || '|');
-  assert.deepEqual(ids, ['grid', 'tipmode', 'clear-tips', '|', 'expand', 'window', 'edit', '|', 'png', 'svg', '|', 'close', 'close-others', 'close-all']);
+  const ids = [...src.slice(src.indexOf('function tabMenuItems'), src.indexOf('bindContextMenu(tabs')).matchAll(/id: '([\w-]+)'|\{ separator: true \}/g)].map((m) => m[1] || '|');
+  assert.deepEqual(ids, ['grid', 'legend', 'tipmode', 'clear-tips', '|', 'expand', 'window', 'edit', '|', 'png', 'svg', '|', 'close', 'close-others', 'close-all']);
   assert.match(body, /id: 'grid'[^\n]*checked:/);
+  assert.match(body, /id: 'legend'[^\n]*checked:[^\n]*disabled: !\(f && f\.legendAvailable\(\)\)/);
   assert.match(body, /id: 'tipmode'[^\n]*checked: tipMode/);
   assert.match(body, /id: 'edit'[^\n]*disabled: true/);
-  assert.match(body, /bindContextMenu\(body, '\.s-fig-plot'/);
+  assert.match(body, /bindContextMenu\(body, '\.s-fig-plot', plotMenu/);
   assert.match(body, /touch: false/);
   assert.doesNotMatch(src, /\b10000\b/);
 });
@@ -48,5 +49,5 @@ test('figures.css: barra do cabeçalho some no computador (> 820 px) e fica com 
 
 test('figures-locales.json: rótulos do menu existem nos três idiomas', async () => {
   const L = JSON.parse(await read('figures-locales.json'));
-  for (const lang of ['pt-BR', 'en', 'es']) for (const k of ['grid', 'tipMode', 'clearTips', 'expand', 'newWindow', 'figMenuEdit', 'figSoon', 'exportPng', 'figMenuSvg', 'figMenuClose', 'figMenuCloseOthers', 'figMenuCloseAll', 'figMenuLabel']) assert.ok(L[lang][k], `${lang}.${k}`);
+  for (const lang of ['pt-BR', 'en', 'es']) for (const k of ['grid', 'tipMode', 'clearTips', 'expand', 'newWindow', 'figMenuEdit', 'figSoon', 'exportPng', 'figMenuSvg', 'figMenuClose', 'figMenuCloseOthers', 'figMenuCloseAll', 'figMenuLabel', 'legend', 'legendNone', 'legendOnMsg', 'legendOffMsg', 'pinInsert', 'pinMenuTitle', 'pinDelete', 'pinDeleteAll']) assert.ok(L[lang][k], `${lang}.${k}`);
 });

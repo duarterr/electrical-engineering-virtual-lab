@@ -69,7 +69,17 @@
   "figUndoTaken": "Não foi possível desfazer: o número da figura já está em uso.",
   "figUndoSome": "Algumas figuras não voltaram porque o número já está em uso.",
   "figRestored": "Figura {n} restaurada.",
-  "figRestoredMany": "{count} figuras restauradas."
+  "figRestoredMany": "{count} figuras restauradas.",
+  "legend": "Legenda",
+  "legendTip": "Liga ou desliga a legenda desta figura (só visualização; vale até o script desenhar a figura de novo)",
+  "legendNone": "Nenhuma série com nome nesta figura",
+  "legendOnMsg": "Legenda ligada",
+  "legendOffMsg": "Legenda desligada",
+  "pinInsert": "Inserir datatip aqui",
+  "pinMenuTitle": "Datatip",
+  "pinMenuLabel": "Menu do datatip",
+  "pinDelete": "Excluir datatip",
+  "pinDeleteAll": "Excluir todos os datatips"
  },
  "en": {
   "figsTitle": "Figures",
@@ -141,7 +151,17 @@
   "figUndoTaken": "Could not undo: the figure number is already in use.",
   "figUndoSome": "Some figures did not come back because their number is already in use.",
   "figRestored": "Figure {n} restored.",
-  "figRestoredMany": "{count} figures restored."
+  "figRestoredMany": "{count} figures restored.",
+  "legend": "Legend",
+  "legendTip": "Turns the legend of this figure on or off (view only; lasts until the script draws the figure again)",
+  "legendNone": "No named series in this figure",
+  "legendOnMsg": "Legend on",
+  "legendOffMsg": "Legend off",
+  "pinInsert": "Insert datatip here",
+  "pinMenuTitle": "Datatip",
+  "pinMenuLabel": "Datatip menu",
+  "pinDelete": "Delete datatip",
+  "pinDeleteAll": "Delete all datatips"
  },
  "es": {
   "figsTitle": "Figuras",
@@ -213,6 +233,16 @@
   "figUndoTaken": "No se pudo deshacer: el número de la figura ya está en uso.",
   "figUndoSome": "Algunas figuras no volvieron porque su número ya está en uso.",
   "figRestored": "Figura {n} restaurada.",
-  "figRestoredMany": "{count} figuras restauradas."
+  "figRestoredMany": "{count} figuras restauradas.",
+  "legend": "Leyenda",
+  "legendTip": "Activa o desactiva la leyenda de esta figura (solo visualización; dura hasta que el script dibuje la figura de nuevo)",
+  "legendNone": "Ninguna serie con nombre en esta figura",
+  "legendOnMsg": "Leyenda activada",
+  "legendOffMsg": "Leyenda desactivada",
+  "pinInsert": "Insertar datatip aquí",
+  "pinMenuTitle": "Datatip",
+  "pinMenuLabel": "Menú del datatip",
+  "pinDelete": "Eliminar datatip",
+  "pinDeleteAll": "Eliminar todos los datatips"
  }
 }
