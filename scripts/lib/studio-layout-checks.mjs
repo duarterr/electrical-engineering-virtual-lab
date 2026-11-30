@@ -1,7 +1,7 @@
 // Verificações do layout de computador do Script Studio (pasta, divisórias, fonte, botões de breakpoint) em Chrome real, usadas
 // por scripts/check-script-studio-browser.mjs (--only-layout). Ferramenta de desenvolvimento; fora de `npm test`.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const KEYS = { ArrowRight: [39], ArrowLeft: [37], ArrowUp: [38], ArrowDown: [40], Home: [36], End: [35], F12: [123] };
+const KEYS = { ArrowRight: [39], ArrowLeft: [37], ArrowUp: [38], ArrowDown: [40], Home: [36], End: [35], F12: [123], Escape: [27] };
 
 // Pasta do computador simulada (o seletor real não existe em headless): a.evls, b.m e um .pdf (só listado).
 const FAKE_DIR = `window.showDirectoryPicker = async () => {
@@ -36,6 +36,7 @@ export async function runLayoutChecks({ cdp, events, base }) {
     await sleep(60);
   };
   const SH = "document.getElementById('cm-host').shadowRoot";
+  const fileCmd = (id) => ev(`(() => { document.getElementById('files-menu-btn').click(); document.querySelector('.s-ctx [data-id="${id}"]').click(); return true; })()`); // comando do menu ⋯ Arquivo
   const rect = (sel) => ev(`(() => { const r = document.querySelector('${sel}').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
   const num = (id) => ev(`Number(document.getElementById('${id}').getAttribute('aria-valuenow'))`);
   let scriptId = null;
@@ -74,7 +75,7 @@ export async function runLayoutChecks({ cdp, events, base }) {
       const gone = await ev("!document.getElementById('bp-toggle') && !document.getElementById('bp-clear')");
       const bar = await ev("[...document.querySelectorAll('.s-editor-bar button')].filter((b) => b.getBoundingClientRect().width > 0).map((b) => b.id)");
       const good = f.x < e.x && e.x < w.x && e.y < c.y && Math.abs(e.x - c.x) < 2 && w.y < g.y && Math.abs(w.x - g.x) < 2 && s.y > c.y + c.h - 1;
-      return good && gone && bar.join() === 'greek-editor,fmt-indent' ? true : JSON.stringify({ f, e, c, w, g, s, gone, bar });
+      return good && gone && bar.join() === 'files-menu-btn,file-save,greek-editor,fmt-indent' ? true : JSON.stringify({ f, e, c, w, g, s, gone, bar });
     });
     await test('barra superior: marca à esquerda, Fonte, Ajuda e Configurações à direita, sem botões de execução; #app-strip vazio, oculto e semântico', async () => {
       const r = await ev(`(() => { const x = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return b.x + b.width / 2; };
@@ -86,47 +87,59 @@ export async function runLayoutChecks({ cdp, events, base }) {
       return r.font > r.w * 0.7 && r.help > r.font && r.set > r.help && r.brand < r.font && r.inTop.length === 0 && r.sw
         && r.strip.join() === 'NAV,true,0,,Aplicativos,none' ? true : JSON.stringify(r);
     });
-    await test('barra do editor: π e Indentar à esquerda; Run, Fast Run, Run Section, Run Selection e Stop centralizados; "?" à direita; sem dica de teclas visível', async () => {
+    await test('barra do editor: ⋯ Arquivo, Salvar, π e Indentar à esquerda; Run, Fast Run, Run Section, Run Selection e Stop centralizados; "?" à direita; sem dica de teclas visível', async () => {
       const r = await ev(`(() => { const head = document.querySelector('.s-editor-head'); const h = head.getBoundingClientRect();
         const bx = (id) => { const b = document.getElementById(id); const q = b.getBoundingClientRect(); return { x: q.x, r: q.right, w: q.width, h: q.height, in: head.contains(b) }; };
-        const ids = ['greek-editor', 'fmt-indent', 'run', 'fast-run', 'run-section', 'run-selection', 'stop', 'help-cursor'];
+        const ids = ['files-menu-btn', 'file-save', 'greek-editor', 'fmt-indent', 'run', 'fast-run', 'run-section', 'run-selection', 'stop', 'help-cursor'];
         const o = Object.fromEntries(ids.map((i) => [i, bx(i)]));
         const hint = document.getElementById('tab-hint').getBoundingClientRect();
         return { h: { x: h.x, r: h.right, y: h.y, b: h.bottom }, o, hint: [hint.width, hint.height], tip: document.getElementById('help-cursor').dataset.tip, greek: document.getElementById('greek-editor').textContent,
           lbl: [document.getElementById('run').textContent.trim(), document.getElementById('fast-run').textContent.trim()] }; })()`);
       const o = r.o; const ids = Object.keys(o);
-      const order = o['greek-editor'].x < o['fmt-indent'].x && o['fmt-indent'].r < o.run.x && o.run.r <= o['fast-run'].x + 1 && o['fast-run'].r <= o['run-section'].x + 1 && o['run-section'].r <= o['run-selection'].x + 1 && o['run-selection'].r <= o.stop.x + 1 && o.stop.r < o['help-cursor'].x;
+      const order = o['files-menu-btn'].r <= o['file-save'].x + 1 && o['file-save'].r <= o['greek-editor'].x + 1 && o['greek-editor'].x < o['fmt-indent'].x && o['fmt-indent'].r < o.run.x && o.run.r <= o['fast-run'].x + 1 && o['fast-run'].r <= o['run-section'].x + 1 && o['run-section'].r <= o['run-selection'].x + 1 && o['run-selection'].r <= o.stop.x + 1 && o.stop.r < o['help-cursor'].x;
       const mid = (o.run.x + o.stop.r) / 2; const hmid = (r.h.x + r.h.r) / 2;
       const sized = ids.every((i) => o[i].in && o[i].w >= 36 && o[i].h >= 36);
       return order && Math.abs(mid - hmid) < 30 && sized && r.hint[0] <= 1 && /F1/.test(r.tip) && /Tab recua/.test(r.tip) && r.greek === 'π' && r.lbl.join() === 'Run,Fast Run' ? true : JSON.stringify(r);
     });
-    await test('pasta recolhida: o ">" e, abaixo, Novo, Abrir, Salvar, Salvar como, Renomear e Fechar na vertical (alvos >= 36 px, dicas); Novo cria aba e π abre a paleta', async () => {
-      await ev("(() => { const t = document.getElementById('folder-toggle'); if (t.getAttribute('aria-expanded') === 'true') t.click(); return true; })()");
-      await sleep(250);
-      const r = await ev(`(() => { const ids = ['file-new', 'file-open', 'file-save', 'file-saveas', 'file-rename', 'file-close'];
-        const t = document.getElementById('folder-toggle').getBoundingClientRect(); const p = document.getElementById('panel-folder').getBoundingClientRect();
-        const bs = ids.map((i) => { const b = document.getElementById(i); const q = b.getBoundingClientRect(); return { id: i, x: q.x, y: q.y, w: q.width, h: q.height, tip: !!b.dataset.tip, name: b.textContent.trim(), ico: !!b.querySelector('use') }; });
-        return { t: { y: t.bottom }, p: { x: p.x, r: p.right, w: p.width }, bs, orient: document.getElementById('folder-bar').getAttribute('aria-orientation'), body: getComputedStyle(document.getElementById('folder-body')).display }; })()`);
-      const vertical = r.bs.every((b, i) => b.w >= 36 && b.h >= 36 && b.x >= r.p.x && b.x + b.w <= r.p.r && b.tip && b.name && b.ico && b.y >= r.t.y && (i === 0 || b.y >= r.bs[i - 1].y + r.bs[i - 1].h - 1) && (i === 0 || Math.abs(b.x - r.bs[0].x) < 1));
-      if (!(vertical && r.orient === 'vertical' && r.body === 'none')) return JSON.stringify(r);
+    await test('menu ⋯ Arquivo: aria-haspopup/expanded, itens com texto e atalho, Esc devolve o foco, Novo age; a pasta não tem mais a barra de arquivos', async () => {
+      const gone = await ev("!document.getElementById('folder-bar') && !document.getElementById('files-pop') && !document.getElementById('file-new')");
+      const attrs = await ev("(() => { const b = document.getElementById('files-menu-btn'); return [b.getAttribute('aria-haspopup'), b.getAttribute('aria-expanded'), b.dataset.tip.length > 0]; })()");
+      await ev("document.getElementById('files-menu-btn').focus(), true");
+      await ev("document.getElementById('files-menu-btn').click(), true");
+      const m = await ev(`(() => { const el = document.querySelector('.s-ctx'); if (!el) return null; const b = document.getElementById('files-menu-btn').getBoundingClientRect(); const r = el.getBoundingClientRect();
+        return { exp: document.getElementById('files-menu-btn').getAttribute('aria-expanded'), role: el.getAttribute('role'), rows: [...el.querySelectorAll('[role=menuitem]')].map((x) => [x.dataset.id, x.querySelector('.s-ctx-label').textContent, (x.querySelector('.s-ctx-hint') || {}).textContent || '']), under: Math.abs(r.left - b.left) < 2 && r.top >= b.bottom - 1, focus: document.activeElement.dataset.id }; })()`);
+      if (!m) return 'menu não abriu';
+      const want = 'new:Novo:Alt+N,open:Abrir…:Ctrl+O,save:Salvar:Ctrl+S,saveas:Salvar como…:Ctrl+Shift+S,rename:Renomear…:,duplicate:Duplicar:,close:Fechar:Alt+W';
+      if (m.rows.map((r) => r.join(':')).join() !== want || m.exp !== 'true' || m.role !== 'menu' || !m.under || m.focus !== 'new') return JSON.stringify(m);
+      await key('Escape');
+      const back = await ev("document.activeElement.id === 'files-menu-btn' && document.getElementById('files-menu-btn').getAttribute('aria-expanded') === 'false' && !document.querySelector('.s-ctx')");
       const n0 = await ev("document.querySelectorAll('.s-ftab').length");
-      await ev("document.getElementById('file-new').focus(), true");
-      const focusOk = await ev("(() => { const b = document.getElementById('file-new'); return b.matches(':focus-visible') || document.activeElement === b; })()");
-      await ev("document.getElementById('file-new').click(), true");
+      await fileCmd('new');
       await waitFor(`document.querySelectorAll('.s-ftab').length === ${n0 + 1}`);
-      const n1 = await ev("document.querySelectorAll('.s-ftab').length");
       await ev("document.getElementById('greek-editor').click(), true");
       const pal = await waitFor("!document.getElementById('greek-palette').hidden");
       await ev("document.getElementById('greek-editor').click(), true");
-      await ev("document.getElementById('file-close').click(), true");
+      await fileCmd('close');
       await sleep(250);
-      await ev("(() => { const t = document.getElementById('folder-toggle'); if (t.getAttribute('aria-expanded') === 'false') t.click(); return true; })()");
+      return gone && attrs.join() === 'menu,false,true' && back && pal ? true : JSON.stringify({ gone, attrs, back, pal });
+    });
+    await test('Salvar: ● aparece ao digitar (aria-label "alterações não salvas") e some ao trocar para aba limpa', async () => {
+      const st = () => ev("(() => { const b = document.getElementById('file-save'); return [!document.getElementById('save-dot').hidden, b.getAttribute('aria-label')]; })()");
+      await ev(`(async () => { const { EditorView } = await import('/assets/vendor/codemirror/index.js'); EditorView.findFromDOM(${SH}.querySelector('.cm-editor')).focus(); return true; })()`);
       await sleep(200);
-      return n1 === n0 + 1 && pal && focusOk ? true : JSON.stringify({ n0, n1, pal, focusOk });
+      await cdp('Input.insertText', { text: 'q = 1;' }); // digitação de verdade
+      await waitFor("!document.getElementById('save-dot').hidden");
+      const dirty = await st();
+      await fileCmd('new');
+      await waitFor("document.getElementById('save-dot').hidden");
+      const clean = await st();
+      await fileCmd('close');
+      await sleep(250);
+      return dirty[0] && /não salvas/.test(dirty[1]) && !clean[0] && clean[1] === 'Salvar' ? true : JSON.stringify({ dirty, clean });
     });
     await test('pasta: lista os scripts da sessão, destaca o aberto e acompanha Novo e a marca de modificado', async () => {
       const a = await ev("[...document.querySelectorAll('#folder-session .s-fitem')].map((b) => [b.dataset.name, b.getAttribute('aria-current')])");
-      await ev("document.getElementById('file-new').click(), true");
+      await fileCmd('new');
       await waitFor("document.querySelectorAll('#folder-session .s-fitem').length === 2");
       const b = await ev("[...document.querySelectorAll('#folder-session .s-fitem')].map((x) => [x.dataset.name, x.getAttribute('aria-current')])");
       await ev("document.querySelector('#folder-session .s-fitem').click(), true");

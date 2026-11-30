@@ -27,6 +27,7 @@
 <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 3.5h14.5v14H6.5a2 2 0 0 0 0 4h13M5 3.5v15.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="i-new" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11.5v6M9 14.5h6"/></g></symbol>
 <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></g></symbol>
 <symbol id="i-save" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l4 4v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/></g></symbol>
 <symbol id="i-saveas" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l4 4v4.5"/><path d="M7 3v5h8V3M18 15v6M15 18h6"/></g></symbol>
 <symbol id="i-rename" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4L16 5a2.1 2.1 0 0 1 3 3L8 19z"/><path d="M14 7l3 3"/></g></symbol>
@@ -89,7 +90,6 @@
       <h2 id="folder-title" data-m="folderTitle">Pasta</h2>
       <button type="button" class="s-btn s-folder-toggle" id="folder-toggle" aria-expanded="true" aria-controls="folder-body" data-m-tip="folderCollapseTip" data-m-aria="folderCollapse" aria-label="Recolher a pasta"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-chev-l"/></svg></button>
     </div>
-    <div class="s-bar s-folder-bar" id="folder-bar" role="toolbar" aria-orientation="horizontal" data-m-aria="filesBar" aria-label="Arquivos"></div>
     <div class="s-folder-body" id="folder-body">
       <div class="s-folder-sec">
         <h3 data-m="folderSession">Scripts da sessão</h3>
@@ -112,23 +112,14 @@
     <div class="s-panel-head s-editor-head">
       <h2 data-m="editorTitle">Editor de script</h2>
       <div class="s-bar s-editor-bar s-ed-left" role="toolbar" data-m-aria="editorBar" aria-label="Barra do editor">
+        <button type="button" class="s-btn s-files-btn" id="files-menu-btn" aria-haspopup="menu" aria-expanded="false" data-m-tip="fileMenuTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-more"/></svg><span class="sr-only" data-m="fileMenu"></span></button>
+        <button type="button" class="s-btn s-save-btn" id="file-save" data-m-tip="fileSaveTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-save"/></svg><i class="s-save-dot" id="save-dot" aria-hidden="true" hidden></i></button>
         <button type="button" class="s-btn s-greek-btn" id="greek-editor" aria-haspopup="true" aria-expanded="false" aria-controls="greek-palette" data-greek-for="editor" data-m-aria="greekButton" data-m-tip="greekButtonTip" aria-label="Letras gregas">π</button>
         <button type="button" id="fmt-indent" class="s-btn" disabled data-m-tip="fmtIndentTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-indent"/></svg><span class="s-lbl" data-m="fmtIndent"></span></button>
       </div>
       <div class="s-ed-center" id="ed-center"></div>
       <div class="s-ed-right" id="ed-right">
         <button type="button" id="help-cursor" class="s-btn" hidden data-m-tip="helpCursorTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-help"/></svg><span class="s-lbl" data-m="helpCursorBtn"></span></button>
-      </div>
-      <div class="s-menu s-files-menu">
-        <button type="button" class="s-btn s-menu-btn" id="files-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="files-pop" data-m-tip="fileMenuTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-open"/></svg><span class="sr-only" data-m="fileMenu"></span></button>
-        <div class="s-menu-pop s-bar" id="files-pop" data-menu-for="files-menu-btn" data-m-aria="filesBar" aria-label="Arquivos">
-          <button type="button" id="file-new" class="s-btn" data-m-tip="fileNewTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-new"/></svg><span class="s-lbl" data-m="fileNew"></span></button>
-          <button type="button" id="file-open" class="s-btn" data-m-tip="fileOpenTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-open"/></svg><span class="s-lbl" data-m="fileOpen"></span></button>
-          <button type="button" id="file-save" class="s-btn" data-m-tip="fileSaveTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-save"/></svg><span class="s-lbl" data-m="fileSave"></span></button>
-          <button type="button" id="file-saveas" class="s-btn" data-m-tip="fileSaveAsTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-saveas"/></svg><span class="s-lbl" data-m="fileSaveAs"></span></button>
-          <button type="button" id="file-rename" class="s-btn" data-m-tip="fileRenameTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-rename"/></svg><span class="s-lbl" data-m="fileRename"></span></button>
-          <button type="button" id="file-close" class="s-btn" data-m-tip="fileCloseTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-close"/></svg><span class="s-lbl" data-m="fileClose"></span></button>
-        </div>
       </div>
       <span class="s-hint" id="tab-hint" data-m="tabHint"></span>
     </div>

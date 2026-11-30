@@ -11,7 +11,7 @@ import { FONT_SIZES, FONT_KEY, parseFont } from './layout-core.js';
 import { createTabs, validateName, uniqueName, extensionOf, decodeFileBytes, FilesError, LIMITS, DEFAULT_EXTENSION } from './files-core.js';
 import { createFilesStore } from './files-store.js';
 import { showUndo } from './undo-toast.js';
-import { openContextMenu, bindContextMenu } from './context-menu.js';
+import { openContextMenu, closeContextMenu, bindContextMenu } from './context-menu.js';
 import { keepExtension, baseName, pastThreshold, insertionSlot, targetIndex, autoScrollStep, scrollToReveal } from './tabs-core.js';
 import { validateTarget, renameStrategy, folderNameOf, shouldRefresh, copyName } from './folder-core.js';
 import { menuPlan, valueLiteral, validateVarName, plotKind, cmdDisplay, cmdClear, cmdClearAll, cmdPlot, cmdRename } from './ws-core.js';
@@ -128,31 +128,24 @@ function openMenu(m) {
   const first = menuItems(m)[0];
   if (first) first.focus();
 }
-// Celular: uma única linha de botões. π, "?" e o menu da pasta sobem para a barra principal (entre Stop e configurações) e
-// "Indentar" vai para o menu da pasta; na tela larga tudo volta à ordem original da barra do editor.
-const FILE_BTNS = ['file-new', 'file-open', 'file-save', 'file-saveas', 'file-rename', 'file-close'].map((id) => $(id));
+// Celular: uma única linha de botões. ⋯ Arquivo, Salvar e π sobem para a barra principal (entre Stop e configurações); Indentar e a
+// ajuda sob o cursor ("?") ficam no menu Arquivo (nove botões de 44 px não cabem em 390 px). Na tela larga tudo volta à barra do editor.
 function placeLiteControls() {
   const lite = narrowMq.matches;
   const top = document.querySelector('.s-top'), bar = document.querySelector('.s-editor-bar');
-  const greek = $('greek-editor'), help = $('help-cursor'), indent = $('fmt-indent'), files = document.querySelector('.s-files-menu'), pop = $('files-pop');
+  const greek = $('greek-editor'), help = $('help-cursor'), indent = $('fmt-indent'), filesBtn = $('files-menu-btn'), saveBtn = $('file-save');
   const font = $('font-field'), helpTop = $('help-top'), mainBar = $('main-bar'), dbgBar = $('dbg-bar'), topCenter = $('top-center');
   if (lite) {
     const prefs = top.querySelector('.s-prefs');
-    for (const el of [greek, help, files]) if (el.parentNode !== prefs.parentNode) prefs.parentNode.insertBefore(el, prefs);
-    pop.prepend(...FILE_BTNS); // comandos de arquivo no menu da pasta (ordem: Novo ... Fechar, Indentar)
-    if (indent.parentNode !== pop) pop.insertBefore(indent, $('file-close').nextSibling);
+    for (const el of [filesBtn, saveBtn, greek]) if (el.parentNode !== prefs.parentNode) prefs.parentNode.insertBefore(el, prefs); // ⋯ Arquivo, Salvar, π
     if (font.parentNode !== $('settings-pop')) $('settings-pop').insertBefore(font, $('help-menu')); // a fonte vai ao menu de configurações
     if (mainBar.parentNode !== topCenter) topCenter.append(mainBar, dbgBar); // execução e passos na barra superior
   } else {
-    if (greek.parentNode !== bar) bar.insertBefore(greek, bar.firstChild);
-    if (indent.parentNode !== bar) { indent.removeAttribute('role'); bar.append(indent); }
+    // Computador: barra do editor, à esquerda: ⋯ Arquivo, Salvar, π, Indentar.
+    if ([filesBtn, saveBtn, greek].some((el) => el.parentNode !== bar)) bar.append(filesBtn, saveBtn, greek, indent);
     if (help.parentNode !== $('ed-right')) $('ed-right').append(help); // "?" à direita da barra do editor
-    if (files.parentNode !== document.querySelector('.s-editor-head')) document.querySelector('.s-editor-head').append(files);
     // Computador: a execução (Run ... Stop e a depuração) fica no meio da barra do editor.
     if (mainBar.parentNode !== $('ed-center')) $('ed-center').append(mainBar, dbgBar);
-    // Computador: Novo, Abrir, Salvar, Salvar como, Renomear e Fechar ficam na barra da pasta (vertical com a pasta recolhida).
-    const fb = $('folder-bar');
-    for (const b of FILE_BTNS) { b.removeAttribute('role'); if (b.parentNode !== fb) fb.append(b); }
     if (font.parentNode !== helpTop.parentNode) helpTop.parentNode.insertBefore(font, helpTop);
   }
 }
@@ -1513,6 +1506,7 @@ function renderTabs() {
   list.scrollLeft = scrollLeft;
   if (focusId) $(`ftab-${focusId}`)?.focus();
   syncTabButtons();
+  renderSaveBtn();
   layoutTabs(true); // a aba ativa fica sempre inteira à vista (o ● de modificado e o × alargam a aba depois da última rolagem)
   renderFolder();
 }
@@ -2133,12 +2127,42 @@ async function openFiles() {
   $('file-input').click();
 }
 $('file-input').addEventListener('change', () => readFiles([...$('file-input').files].map((file) => ({ file, handle: null }))));
-$('file-new').addEventListener('click', newFile);
-$('file-open').addEventListener('click', openFiles);
+// Menu Arquivo (⋯): lista com texto e atalho (context-menu.js), presa ao botão; os atalhos mostrados são os de verdade (ver abaixo).
+const filesBtn = $('files-menu-btn');
+function fileMenuItems() {
+  const items = [
+    { id: 'new', label: tr('fileNew'), hint: 'Alt+N', onSelect: newFile },
+    { id: 'open', label: tr('fileMenuOpen'), hint: 'Ctrl+O', onSelect: openFiles },
+    { separator: true },
+    { id: 'save', label: tr('fileSave'), hint: 'Ctrl+S', onSelect: () => saveFile(false) },
+    { id: 'saveas', label: tr('fileSaveAs'), hint: 'Ctrl+Shift+S', onSelect: () => saveFile(true) },
+    { separator: true },
+    { id: 'rename', label: tr('fileMenuRename'), onSelect: renameTab },
+    { id: 'duplicate', label: tr('folderMenuDuplicate'), onSelect: () => duplicateTab(model.activeId) },
+  ];
+  if (liteUi()) items.push({ id: 'help', label: tr('helpCursorBtn'), disabled: !cm, onSelect: () => { if (cm) { cm.showHelp(); cm.focus(); } } });
+  if (liteUi()) items.push({ id: 'indent', label: tr('fmtIndent'), hint: 'Ctrl+I', disabled: !cm, onSelect: () => { if (cm) { cm.format(); cm.focus(); } } });
+  items.push({ separator: true }, { id: 'close', label: tr('fileClose'), hint: 'Alt+W', onSelect: () => closeTab() });
+  return items;
+}
+function openFileMenu({ focusFirst = true } = {}) {
+  syncActive();
+  filesBtn.setAttribute('aria-expanded', 'true');
+  openContextMenu({ title: model.active ? model.active.name : '', label: tr('fileMenu'), items: fileMenuItems(), anchor: filesBtn, returnFocus: filesBtn, focusFirst, onClose: () => filesBtn.setAttribute('aria-expanded', 'false') });
+}
+let filesWasOpen = false; // o pointerdown fora do menu (inclusive neste botão) já o fechou: o clique seguinte só alterna
+document.addEventListener('pointerdown', (e) => { filesWasOpen = !!e.target.closest?.('#files-menu-btn') && filesBtn.getAttribute('aria-expanded') === 'true'; }, true);
+filesBtn.addEventListener('click', () => { const was = filesWasOpen; filesWasOpen = false; if (!was) openFileMenu(); });
+filesBtn.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (filesBtn.getAttribute('aria-expanded') !== 'true') openFileMenu(); } });
 $('file-save').addEventListener('click', () => saveFile(false));
-$('file-saveas').addEventListener('click', () => saveFile(true));
-$('file-rename').addEventListener('click', renameTab);
-$('file-close').addEventListener('click', () => closeTab());
+// ● sobre o Salvar quando a aba ativa tem alterações não salvas (renderTabs chama isto: ao digitar, trocar de aba e salvar).
+function renderSaveBtn() {
+  const dirty = !!model.active && model.isModified(model.activeId);
+  const b = $('file-save');
+  $('save-dot').hidden = !dirty;
+  b.classList.toggle('is-dirty', dirty);
+  b.setAttribute('aria-label', tr(dirty ? 'fileSaveDirty' : 'fileSave'));
+}
 $('fmt-indent').addEventListener('click', () => { if (cm) { cm.format(); cm.focus(); } });
 
 function formatDone(r) {

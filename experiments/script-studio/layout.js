@@ -118,7 +118,6 @@ export function initLayout({ layout, store, onResize = () => {}, onToggle = () =
   function applyCollapsed() {
     layout.classList.toggle('folder-collapsed', state.collapsed);
     toggle.setAttribute('aria-expanded', String(!state.collapsed));
-    $('folder-bar').setAttribute('aria-orientation', state.collapsed ? 'vertical' : 'horizontal');
     toggle.querySelector('use').setAttribute('href', state.collapsed ? '#i-chev-r' : '#i-chev-l');
     paintAll();
     onToggle();

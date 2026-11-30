@@ -63,8 +63,8 @@ export async function runMobileChecks({ cdp, events, base }) {
       if (errs.length) return `erros: ${errs.map((e) => e.params.entry?.text || e.params.exceptionDetails?.text).join('; ')}`;
       return w[0] <= w[1] ? true : `rolagem horizontal ${w}`;
     });
-    await test('celular: uma única linha de botões (Run, Fast Run, Run Section, Stop | π, ?, pasta, configurações), sem logo, sem rolagem horizontal em 390 e 360 px', async () => {
-      const order = ['run', 'fast-run', 'run-section', 'stop', 'greek-editor', 'help-cursor', 'files-menu-btn', 'settings-btn'];
+    await test('celular: uma única linha de botões (Run, Fast Run, Run Section, Stop | ⋯ Arquivo, Salvar, π, configurações), sem logo, sem rolagem horizontal em 390 e 360 px', async () => {
+      const order = ['run', 'fast-run', 'run-section', 'stop', 'files-menu-btn', 'file-save', 'greek-editor', 'settings-btn'];
       for (const w of [390, 360]) {
         await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: 844, deviceScaleFactor: 3, mobile: true });
         await sleep(250);
@@ -84,14 +84,14 @@ export async function runMobileChecks({ cdp, events, base }) {
       await sleep(250);
       return true;
     });
-    await test('celular: barra de status e barra do editor ocultas; estado continua em Run/Stop; "Indentar" acessível pelo menu da pasta', async () => {
-      const r = await ev(`(() => { const z = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return b.width * b.height; }; return { status: z('#status'), head: z('.s-editor-head'), indentInPop: document.getElementById('files-pop').contains(document.getElementById('fmt-indent')), tabH: Math.round(document.querySelector('.s-ftab').getBoundingClientRect().height) }; })()`);
-      if (r.status !== 0 || r.head !== 0 || !r.indentInPop || r.tabH < 44 || r.tabH > 48) return JSON.stringify(r);
+    await test('celular: barra de status e barra do editor ocultas; estado continua em Run/Stop; "Indentar" acessível pelo menu Arquivo', async () => {
+      const r = await ev(`(() => { const z = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return b.width * b.height; }; return { status: z('#status'), head: z('.s-editor-head'), tabH: Math.round(document.querySelector('.s-ftab').getBoundingClientRect().height) }; })()`);
+      if (r.status !== 0 || r.head !== 0 || r.tabH < 44 || r.tabH > 48) return JSON.stringify(r);
       await setDoc('if x\n  y = 1;\nend\n');
       await sleep(300);
       await ev("document.getElementById('files-menu-btn').click(), true");
-      const vis = await ev("(() => { const b = document.getElementById('fmt-indent').getBoundingClientRect(); return b.width > 0 && b.height >= 43.5 && !document.getElementById('fmt-indent').disabled; })()");
-      await ev("document.getElementById('fmt-indent').click(), true");
+      const vis = await ev("(() => { const b = document.querySelector('.s-ctx [data-id=indent]'); if (!b) return false; const r = b.getBoundingClientRect(); return r.width > 0 && r.height >= 43.5 && b.getAttribute('aria-disabled') !== 'true'; })()");
+      await ev("document.querySelector('.s-ctx [data-id=indent]').click(), true");
       const closed = await ev("document.getElementById('files-menu-btn').getAttribute('aria-expanded') === 'false'");
       const ran = await ev(`${SH}.querySelector('.cm-content').textContent`);
       if (!vis || !closed || !/\n?\s*y = 1/.test(ran)) return JSON.stringify({ vis, closed });
@@ -124,7 +124,7 @@ export async function runMobileChecks({ cdp, events, base }) {
       const gone = ['run-selection', 'debug-toggle', 'dbg-bar', 'tab-debug', 'panel-debug', 'pause', 'continue', 'step-over', 'step-into', 'step-out'];
       const r = await ev(`(() => { const out = { shown: [], focusable: [] };
         for (const id of ${JSON.stringify(gone)}) { const e = document.getElementById(id); const b = e.getBoundingClientRect(); if (getComputedStyle(e).display !== 'none' && e.getClientRects().length || b.width > 0) out.shown.push(id); if (e.focus) { e.focus(); if (document.activeElement === e) out.focusable.push(id); } }
-        out.gutter = !!${SH}.querySelector('.cm-bp-gutter'); out.kept = ['run', 'fast-run', 'run-section', 'stop', 'greek-editor', 'help-cursor', 'files-menu-btn', 'settings-btn'].filter((id) => document.getElementById(id).getBoundingClientRect().width === 0);
+        out.gutter = !!${SH}.querySelector('.cm-bp-gutter'); out.kept = ['run', 'fast-run', 'run-section', 'stop', 'files-menu-btn', 'file-save', 'greek-editor', 'settings-btn'].filter((id) => document.getElementById(id).getBoundingClientRect().width === 0);
         return out; })()`);
       return !r.shown.length && !r.focusable.length && !r.gutter && !r.kept.length ? true : JSON.stringify(r);
     });
@@ -169,14 +169,16 @@ export async function runMobileChecks({ cdp, events, base }) {
     await test('celular: menu de arquivos (setas, Esc, comando fecha o menu e age)', async () => {
       await ev("document.getElementById('files-menu-btn').focus(), true");
       await key('Space');
-      if (!(await ev("document.getElementById('files-menu-btn').getAttribute('aria-expanded') === 'true' && document.activeElement.id === 'file-new' && document.getElementById('files-pop').getAttribute('role') === 'menu'"))) return 'não abriu com o foco no primeiro item';
+      if (!(await ev("document.getElementById('files-menu-btn').getAttribute('aria-expanded') === 'true' && document.activeElement.dataset.id === 'new' && document.querySelector('.s-ctx').getAttribute('role') === 'menu'"))) return 'não abriu com o foco no primeiro item';
       await key('ArrowDown');
-      if ((await focusId()) !== 'file-open') return `seta para baixo foi para ${await focusId()}`;
+      if ((await ev('document.activeElement.dataset.id')) !== 'open') return `seta para baixo foi para ${await ev('document.activeElement.dataset.id')}`;
+      const tall = await ev("[...document.querySelectorAll('.s-ctx [role=menuitem]')].every((b) => b.getBoundingClientRect().height >= 43.5)");
+      if (!tall) return 'itens do menu com menos de 44 px';
       await key('Escape');
       if (!(await ev("document.getElementById('files-menu-btn').getAttribute('aria-expanded') === 'false' && document.activeElement.id === 'files-menu-btn'"))) return 'Esc não devolveu o foco';
       const before = await ev("document.querySelectorAll('#filetabs .s-ftab').length");
       await ev("document.getElementById('files-menu-btn').click(), true");
-      await ev("document.getElementById('file-new').click(), true");
+      await ev("document.querySelector('.s-ctx [data-id=new]').click(), true");
       const after = await waitFor(`document.querySelectorAll('#filetabs .s-ftab').length === ${before + 1}`, 3000);
       return after && (await ev("document.getElementById('files-menu-btn').getAttribute('aria-expanded') === 'false'")) ? true : 'Novo não criou a aba ou o menu ficou aberto';
     });
@@ -271,15 +273,15 @@ export async function runMobileChecks({ cdp, events, base }) {
   let deskOk = true;
   try { await open({ mobile: false }); } catch (e) { record('desktop: a página monta', false, e.message); deskOk = false; }
   if (deskOk) {
-    await test('desktop: barra superior numa linha, Configurações abre o idioma, Novo/Abrir/Salvar na pasta, menu de arquivos do celular oculto', async () => {
+    await test('desktop: barra superior numa linha, Configurações abre o idioma, ⋯ Arquivo e Salvar na barra do editor', async () => {
       const bs = await visibleButtons('.s-top');
       const rows = new Set(bs.map((b) => b.top)).size;
-      const info = await ev("({ lang: document.getElementById('language').getBoundingClientRect().width > 0, menu: document.getElementById('settings-btn').getBoundingClientRect().width > 0, files: document.getElementById('files-menu-btn').getBoundingClientRect().width > 0, fileNew: document.getElementById('file-new').getBoundingClientRect().width > 0, dbg: document.getElementById('dbg-bar').hidden })");
+      const info = await ev("({ lang: document.getElementById('language').getBoundingClientRect().width > 0, menu: document.getElementById('settings-btn').getBoundingClientRect().width > 0, files: document.getElementById('files-menu-btn').getBoundingClientRect().width > 0, dbg: document.getElementById('dbg-bar').hidden })");
       await ev("document.getElementById('settings-btn').click(), true");
       const lang = await ev("document.getElementById('language').getBoundingClientRect().width > 0 && document.getElementById('settings-btn').getAttribute('aria-expanded') === 'true'");
       await ev("document.getElementById('settings-btn').click(), true");
-      const inFolder = await ev("['file-new','file-open','file-save','file-saveas','file-rename','file-close'].every((id) => !!document.getElementById(id).closest('#panel-folder') && !document.getElementById(id).hasAttribute('role'))");
-      return rows === 1 && !info.lang && lang && info.menu && !info.files && info.fileNew && inFolder && info.dbg ? true : JSON.stringify({ rows, ...info });
+      const inBar = await ev("['files-menu-btn','file-save','greek-editor','fmt-indent'].every((id) => !!document.getElementById(id).closest('.s-editor-bar') && document.getElementById(id).getBoundingClientRect().width > 0)");
+      return rows === 1 && !info.lang && lang && info.menu && inBar && info.dbg ? true : JSON.stringify({ rows, ...info });
     });
     await test('desktop: Run e Fast Run com ícone e texto; ícone nos demais', async () => {
       const r = await ev("(() => { const w = (id) => document.getElementById(id).getBoundingClientRect().width; const svg = (id) => !!document.querySelector('#' + id + ' svg use'); return { run: w('run'), fast: w('fast-run'), sel: w('run-selection'), svgs: ['run','fast-run','run-section','run-selection','stop','file-save','fmt-indent'].every(svg) }; })()");
