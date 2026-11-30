@@ -1350,6 +1350,7 @@ let persist = 'off'; // 'off' (sem IndexedDB) | 'error' | 'pending' | 'saved'
 let persistFail = '';
 let persistTimer = 0;
 let fileMsg = null; // {key, params, error}
+let flashedMsg = null; // última mensagem de arquivo já mostrada como aviso temporário (ver renderFileMsg)
 let shown = null; // aba cujo conteúdo está no editor
 const problemsCache = new Map(); // id da aba -> {text, items}
 const problemsOpenKey = 'eevl-studio-problems-open';
@@ -1375,10 +1376,13 @@ function renderFileMsg() {
   const el = $('files-status');
   el.textContent = fileMsg ? tr(fileMsg.key, fileMsg.params) : '';
   el.classList.toggle('is-error', !!(fileMsg && fileMsg.error));
+  if (fileMsg === flashedMsg) return; // renderFiles() chama isto a cada redesenho: só mostrar de novo uma mensagem NOVA (senão a antiga ressurge ao lado do Desfazer)
+  flashedMsg = fileMsg;
   flashToast(el, fileMsg && fileMsg.error ? 8000 : 3500);
 }
 // Mensagem com "Desfazer" por 10 s (undo-toast.js): uma pendente por vez. Menu de contexto: ver context-menu.js (partes 2-5).
 function sayUndo(key, params, onUndo) {
+  if (fileMsg) { fileMsg = null; renderFileMsg(); } // uma mensagem por vez: a barra de status some enquanto o Desfazer está na tela
   showUndo({ text: tr(key, params), onUndo, undoLabel: tr('undo'), announce: (x) => { $('announce').textContent = x; } });
 }
 const errorKey = (e) => (e instanceof FilesError ? `fileErr_${e.code}` : 'fileErr_generic');
@@ -1459,7 +1463,6 @@ function tabLabel(tab) {
   return tab.name + (model.isModified(tab.id) ? ` (${tr('fileModified')})` : '') + (n ? `, ${tr('problemsN', { n })}` : '');
 }
 const tabRunning = (id) => running && id === runTabId;
-let tabsScrollSeen = null; // aba ativa na última vez em que a faixa foi posicionada (só reposiciona quando muda)
 function renderTabs() {
   const list = $('filetabs');
   const focusId = document.activeElement?.dataset?.fileId;
@@ -1509,8 +1512,7 @@ function renderTabs() {
   list.scrollLeft = scrollLeft;
   if (focusId) $(`ftab-${focusId}`)?.focus();
   syncTabButtons();
-  layoutTabs(tabsScrollSeen !== model.activeId);
-  tabsScrollSeen = model.activeId;
+  layoutTabs(true); // a aba ativa fica sempre inteira à vista (o ● de modificado e o × alargam a aba depois da última rolagem)
   renderFolder();
 }
 // × da aba ativa (desativado na aba em execução) e botão +.
