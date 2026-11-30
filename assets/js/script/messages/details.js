@@ -6,6 +6,9 @@
 
 /** [pt-BR, en, es] */
 export const DETAILS = [
+  ["os dois argumentos devem ser números inteiros (sem NaN, Inf nem frações).","both arguments must be integers (no NaN, Inf or fractions).","los dos argumentos deben ser números enteros (sin NaN, Inf ni fracciones)."],
+  ["divisão por zero (o quociente inteiro não existe; não há saturação como nos tipos inteiros do MATLAB).","division by zero (the integer quotient does not exist; there is no saturation as in MATLAB integer types).","división por cero (el cociente entero no existe; no hay saturación como en los tipos enteros de MATLAB)."],
+  ["a opção deve ser 'fix', 'floor', 'ceil' ou 'round'.","the option must be 'fix', 'floor', 'ceil' or 'round'.","la opción debe ser 'fix', 'floor', 'ceil' o 'round'."],
   ["tradutor sem resultado","translator returned no result","el traductor no devolvió resultado"],
   ["tradutor não devolveu código","translator did not return code","el traductor no devolvió código"],
   ["o número da figura deve ser um inteiro positivo.","the figure number must be a positive integer.","el número de la figura debe ser un entero positivo."],
@@ -244,6 +247,7 @@ export const PHRASES = {
   "valor de extrapolação": ["extrapolation value","valor de extrapolación"],
   "dimensão": ["dimension","dimensión"],
   "p (coeficientes)": ["p (coefficients)","p (coeficientes)"],
+  "um valor fora da faixa exata de inteiros (±2^53); o limite aceito é 2^53 - 1": ["a value outside the exact integer range (±2^53); the accepted limit is 2^53 - 1","un valor fuera del rango exacto de enteros (±2^53); el límite aceptado es 2^53 - 1"],
   "um valor real": ["a real value","un valor real"],
   "um valor complexo": ["a complex value","un valor complejo"],
   "um valor lógico": ["a logical value","un valor lógico"],

@@ -71,6 +71,7 @@ export const LANGUAGE_ES = {
         'Toda variable es real por defecto. El tipo viene de tres componentes: clase (`double`, `logical`, `char`, `sys`, función), complejidad (real o complejo) y forma (escalar, vector, matriz). Lo complejo solo aparece cuando algo lo introduce: un literal imaginario (`3i`), la declaración `complex` o una función que devuelve complejo.',
         'Las declaraciones son opcionales y valen al inicio de la instrucción, antes del primer uso: `int`, `real`, `complex`, `bool`, `char` y `sys`. Una variable declarada tiene tamaño fijo (el de la inicialización); `varsize` permite que el tamaño cambie. Violar la declaración (clase o tamaño) es un error, con la línea.',
         null, null, null,
+        '`int` es una restricción sobre un `double`, no una clase: `class(x)` de una variable `int` sigue siendo `\'double\'` (como en MATLAB y Octave, que no tienen un tipo `int`). La variable acepta solo valores enteros con módulo hasta 2^53 - 1 (9007199254740991); NaN, Inf, fracciones y valores mayores dan error, en los dos modos. 2^53 también se rechaza: en él 2^53 + 1 es igual a 2^53, y un contador se detendría sin aviso. Las variables `int` se muestran como enteros (sin notación científica) en `x`, en `disp(x)`/`print(x)` y en el Workspace, que muestra `int` en la columna de tipo. Para dividir enteros, use `idivide(a, b, opt)`.',
         'Las palabras `int`, `real`, `complex`, `bool`, `char` y `sys` solo son declaración cuando van seguidas de un nombre; `real(z)` y `char(65)` siguen siendo llamadas de función.',
       ],
     },

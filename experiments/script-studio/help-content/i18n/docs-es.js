@@ -57,6 +57,7 @@ export const DOCS = {
  "ceil": "Redondea hacia +Inf (complejo: parte real e imaginaria por separado).",
  "fix": "Redondea hacia cero (complejo: parte real e imaginaria por separado).",
  "sign": "Signo: -1, 0 o 1; para complejos, z./abs(z) (0 en 0).",
+ "idivide": "División entera de enteros: idivide(a, b, opt), opt = 'fix' (por defecto, hacia cero), 'floor', 'ceil' o 'round' (las mitades se alejan de cero), con broadcasting. a y b deben ser enteros; b = 0 es un error.",
  "rem": "Resto de la división con el signo del dividendo; rem(x, 0) = NaN. Compare mod (signo del divisor).",
  "hypot": "Hipotenusa sqrt(a^2 + b^2) sin desbordamiento intermedio; los complejos entran por su módulo. Siempre real.",
  "nthroot": "Raíz n-ésima real. x negativo exige n entero impar (nthroot(-8, 3) = -2); de lo contrario es un error.",
@@ -388,6 +389,10 @@ export const FORMS = {
  ],
  "round": [
   "redondea al entero más cercano; las mitades se alejan de cero"
+ ],
+ "idivide": [
+  "cociente entero de a entre b, truncado hacia cero (opción por defecto 'fix'); a y b son enteros",
+  "opt (aquí 'floor'): 'fix' (hacia cero), 'floor' (-Inf), 'ceil' (+Inf) o 'round' (el más cercano, las mitades se alejan de cero); b = 0 es un error"
  ],
  "mod": [
   "resto de la división con el signo del divisor; mod(x, 0) = x"

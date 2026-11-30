@@ -57,6 +57,7 @@ export const DOCS = {
  "ceil": "Rounds toward +Inf (complex: real and imaginary parts separately).",
  "fix": "Rounds toward zero (complex: real and imaginary parts separately).",
  "sign": "Sign: -1, 0 or 1; for complex, z./abs(z) (0 at 0).",
+ "idivide": "Integer division of integers: idivide(a, b, opt), opt = 'fix' (default, toward zero), 'floor', 'ceil' or 'round' (halves move away from zero), with broadcasting. a and b must be integers; b = 0 is an error.",
  "rem": "Remainder after division with the sign of the dividend; rem(x, 0) = NaN. Compare mod (sign of the divisor).",
  "hypot": "Hypotenuse sqrt(a^2 + b^2) without intermediate overflow; complex inputs enter through their magnitude. Always real.",
  "nthroot": "Real n-th root. A negative x requires an odd integer n (nthroot(-8, 3) = -2); otherwise it is an error.",
@@ -388,6 +389,10 @@ export const FORMS = {
  ],
  "round": [
   "rounds to the nearest integer; halves move away from zero"
+ ],
+ "idivide": [
+  "integer quotient of a by b, truncated toward zero (default option 'fix'); a and b are integers",
+  "opt (here 'floor'): 'fix' (toward zero), 'floor' (-Inf), 'ceil' (+Inf) or 'round' (nearest, halves move away from zero); b = 0 is an error"
  ],
  "mod": [
   "remainder after division with the sign of the divisor; mod(x, 0) = x"
