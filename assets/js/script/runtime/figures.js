@@ -53,7 +53,29 @@ export function takeFigureOps() {
 /** Cópia (clonável) da figura: {id, sgtitle, current, axes:[...]}. */
 export function figureSpec(fig) {
   if (!fig) return null;
-  return structuredClone({ id: fig.id, sgtitle: fig.sgtitle, current: fig.cur, axes: fig.axes });
+  const spec = structuredClone({ id: fig.id, sgtitle: fig.sgtitle, current: fig.cur, axes: fig.axes });
+  for (const a of spec.axes) autoLabels(a);
+  return spec;
+}
+
+/**
+ * Rótulos automáticos, só na ESPECIFICAÇÃO (o estado guarda apenas o que o script definiu): aplicados aos eixos da cópia, desde que o
+ * script não tenha definido o item (`explicit`, antes ou depois do plot) e sem eixos y duplos nem polares.
+ *  - xlabel: todas as séries com o mesmo x simples (`xName`, nome da variável que o tradutor informa); plot(y) não gera;
+ *  - ylabel: UMA série com y simples (`yName`);
+ *  - legenda: MAIS de uma série e todas com nome (DisplayName ou `yName`); os nomes entram nas séries (`nameAuto`).
+ * Itens automáticos recebem `xlabelAuto`/`ylabelAuto`/`legend.auto`; fora isso são iguais aos explícitos.
+ */
+function autoLabels(a) {
+  const ex = a.explicit || {};
+  const trs = a.traces;
+  if (a.polar || a.yright || trs.length === 0) return;
+  if (!ex.x && !a.xlabel && trs[0].xName && trs.every((t) => t.xName === trs[0].xName)) { a.xlabel = trs[0].xName; a.xlabelAuto = true; }
+  if (!ex.y && !a.ylabel && trs.length === 1 && trs[0].yName) { a.ylabel = trs[0].yName; a.ylabelAuto = true; }
+  if (!ex.legend && trs.length > 1 && trs.every((t) => t.name || t.yName)) {
+    for (const t of trs) if (!t.name) { t.name = t.yName; t.nameAuto = true; }
+    a.legend.show = true; a.legend.auto = true;
+  }
 }
 
 /** Especificações de todas as figuras abertas, em ordem de número (testes e depuração). */
@@ -66,6 +88,14 @@ export const currentFigureId = () => current;
 function adopt(spec) {
   if (!spec || !Number.isInteger(spec.id) || spec.id < 1 || !Array.isArray(spec.axes)) return null;
   const c = structuredClone(spec);
+  for (const a of c.axes) { // desfaz os rótulos automáticos da especificação (são recalculados a cada envio)
+    if (a.xlabelAuto) a.xlabel = '';
+    if (a.ylabelAuto) a.ylabel = '';
+    if (a.legend && a.legend.auto) { a.legend.show = false; a.legend.auto = false; }
+    delete a.xlabelAuto; delete a.ylabelAuto;
+    for (const t of a.traces || []) if (t.nameAuto) { t.name = ''; delete t.nameAuto; }
+    if (!a.explicit) a.explicit = { x: !!a.xlabel, y: !!a.ylabel, legend: !!(a.legend && (a.legend.show || a.legend.labels)) };
+  }
   const cur = Number.isInteger(c.current) && c.axes[c.current] ? c.current : c.axes.length ? c.axes.length - 1 : -1;
   return { id: c.id, sgtitle: typeof c.sgtitle === 'string' ? c.sgtitle : '', cur, axes: c.axes };
 }
@@ -161,11 +191,13 @@ export function clf() {
 function defaultAxes(cell) {
   return {
     cell, title: '', xlabel: '', ylabel: '', xscale: 'linear', yscale: 'linear', xlim: null, ylim: null,
-    grid: { x: false, y: false, minor: false }, equal: false, tight: false, barmode: 'group', hold: false,
+    grid: { x: true, y: true, minor: false }, equal: false, tight: false, barmode: 'group', hold: false,
     legend: { show: false, labels: null, location: 'best' }, traces: [], texts: [], nextColor: 0,
     // eixos y duplos (yyaxis): `yside` é o lado ativo; `yright` guarda as propriedades do lado direito (null = sem eixo direito).
     // `polar`: eixos polares (polarplot); xlabel/ylabel/limites/escalas não se aplicam.
     yside: 'left', yright: null, polar: false,
+    // o script definiu explicitamente xlabel/ylabel/legend (desliga o rótulo automático daquele item; ver autoLabels)
+    explicit: { x: false, y: false, legend: false },
   };
 }
 const FULL = { m: 1, n: 1, r0: 0, c0: 0, r1: 0, c1: 0 };
@@ -205,8 +237,8 @@ export function subplot(m, n, p) {
 function mutate(fn) { const a = curAxes(); fn(a); touch(curFig()); return a; }
 
 export const setTitle = (s) => mutate((a) => { a.title = s; });
-export const setXLabel = (s) => mutate((a) => { a.xlabel = s; });
-export const setYLabel = (s) => mutate((a) => { if (a.yside === 'right' && a.yright) a.yright.ylabel = s; else a.ylabel = s; });
+export const setXLabel = (s) => mutate((a) => { a.xlabel = s; a.explicit.x = true; });
+export const setYLabel = (s) => mutate((a) => { if (a.yside === 'right' && a.yright) a.yright.ylabel = s; else { a.ylabel = s; a.explicit.y = true; } });
 export const setSgtitle = (s) => { const f = curFig(); f.sgtitle = s; touch(f); };
 export const setScale = (xs, ys) => mutate((a) => { if (xs) a.xscale = xs; if (ys) { if (a.yside === 'right' && a.yright) a.yright.yscale = ys; else a.yscale = ys; } });
 export const setXLim = (v) => mutate((a) => { a.xlim = v; if (v) a.tight = false; });
@@ -238,6 +270,7 @@ export const LEGEND_LOCATIONS = ['best', 'north', 'south', 'east', 'west', 'nort
 /** legend: labels (array de textos) opcional; show true/false; location opcional. */
 export function setLegend({ labels, show, location }) {
   mutate((a) => {
+    if (labels || show !== undefined) a.explicit.legend = true;
     if (labels) { labels.forEach((s, i) => { if (a.traces[i]) a.traces[i].name = s; }); a.legend.labels = labels.slice(); a.legend.show = true; }
     if (show !== undefined) a.legend.show = show;
     if (location) a.legend.location = location;
@@ -323,6 +356,7 @@ export function addSeries(t) {
     // novos tipos: errorbar (errNeg/errPos), contour (z em linhas, levels, filled), fill/histogram (faceAlpha, edge), yyaxis (yside)
     errNeg: t.errNeg ?? null, errPos: t.errPos ?? null, z: t.z ?? null, levels: t.levels ?? null, faceAlpha: t.faceAlpha ?? null, edge: t.edge ?? null,
     yside: ax.yside === 'right' ? 'right' : 'left',
+    xName: t.xName ?? null, yName: t.yName ?? null, // nomes simples dos argumentos (rótulos automáticos; ver autoLabels)
   };
   if (!explicit && t.kind !== 'contour') ax.nextColor += 1; // contour usa a escala de cores, não a ordem de cores
   ax.traces.push(tr);

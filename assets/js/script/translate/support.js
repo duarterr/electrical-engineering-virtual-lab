@@ -325,12 +325,13 @@ export const elapsedText = (seconds) => `Elapsed time is ${Number(seconds).toFix
  * Chamada de função do registro como INSTRUÇÃO (sem atribuição; docs/SCRIPT-RUNTIME.md "Funções chamadas
  * como instrução"). Devolve o array de saídas: vazio quando nada deve ir para `ans`.
  *   plotsWithoutOutput         -> desenha o gráfico (figures-auto.js) e devolve [];
- *   maxOut 0 (disp, clc, ...)  -> chama sem saída e devolve [];
+ *   maxOut 0 (disp, clc, ...)  -> chama sem saída e devolve []; `decls` (disp/print) e `argNames` (plot e afins: nome simples
+ *                                 de cada argumento ou null, para os rótulos automáticos) são opcionais;
  *   toc                        -> imprime "Elapsed time is X seconds." por writeOutput e devolve [];
  *   tic, rng, fprintf          -> valor descartado, devolve [];
  *   demais                     -> as saídas (o código gerado atribui a primeira a `ans`).
  */
-export function callStmt(name, args, io, decls) {
+export function callStmt(name, args, io, decls, argNames) {
   const e = lookup(name);
   if (!e) return fail('undefinedFunction', { name });
   // Funções que desenham quando chamadas sem saída (bode, step, nyquist, hist...).
@@ -338,7 +339,7 @@ export function callStmt(name, args, io, decls) {
   if (e.maxOut === 0) {
     if (args.length < e.minIn) rtFail('tooFewInputs', { name: e.name, min: e.minIn });
     if (args.length > e.maxIn) rtFail('tooManyInputs', { name: e.name, max: e.maxIn });
-    e.fn(args, 0, io, decls);
+    e.fn(args, 0, io, decls, argNames);
     return [];
   }
   const outs = callFunction(name, args, 1);

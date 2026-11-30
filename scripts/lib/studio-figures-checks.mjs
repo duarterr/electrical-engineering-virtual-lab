@@ -12,7 +12,7 @@ plot(t, cos(2*pi*t), '--r');
 title('Seno e cosseno'); xlabel('t'); ylabel('v'); grid('on');
 legend('seno', 'cosseno');
 subplot(2, 1, 2);
-stem(0:4, [1 3 2 5 4]);
+stem(0:4, [1 3 2 5 4]); grid('off');
 `;
 
 export async function runFigureChecks({ cdp, events, base, debugPort = 0, lang = 'en', theme = 'light' }) {

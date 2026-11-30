@@ -133,7 +133,7 @@ function histogramFn(args) {
 
 // ---- errorbar ---------------------------------------------------------------------------------------
 
-function errorbarFn(args) {
+function errorbarFn(args, _nargout, _io, _decls, names) {
   let end = args.findIndex((v) => isProp(v));
   if (end < 0) end = args.length;
   const props = parseProps(args.slice(end), 'errorbar');
@@ -161,7 +161,7 @@ function errorbarFn(args) {
   const neg = errOf(tail[0], 'err');
   const pos = tail.length > 1 ? errOf(tail[1], 'err') : neg;
   F.beginPlot();
-  F.addSeries({ kind: 'errorbar', x, y, errNeg: neg, errPos: pos, ...merge(spec, props) });
+  F.addSeries({ kind: 'errorbar', x, y, xName: hasX ? names?.[0] ?? null : null, yName: names?.[hasX ? 1 : 0] ?? null, errNeg: neg, errPos: pos, ...merge(spec, props) });
 }
 
 // ---- polarplot / polar -----------------------------------------------------------------------------
@@ -327,7 +327,7 @@ function contourFn(filled) {
 
 // ---- tabela -------------------------------------------------------------------------------------------
 
-const G = (name, fn, o) => add({ name, fn: (a) => { fn(a); return []; }, ...o });
+const G = (name, fn, o) => add({ name, fn: (a, _n, _io, _d, names) => { fn(a, _n, _io, _d, names); return []; }, ...o });
 G('histogram', histogramFn, { minIn: 1, maxIn: Infinity, doc: 'Histograma: histogram(x), histogram(x, nbins), histogram(x, edges), com "Normalization" (count, probability, pdf...) e "BinWidth".', example: 'histogram([1 2 2 3 3 3 4 4 5], 5)' });
 G('errorbar', errorbarFn, { minIn: 2, maxIn: Infinity, doc: 'Linha com barras de erro: errorbar(y, err), errorbar(x, y, err), errorbar(x, y, neg, pos), com especificação de linha.', example: 'errorbar(1:4, [2 3 5 4], [0.2 0.3 0.4 0.2])' });
 G('yyaxis', yyaxisFn, { minIn: 1, maxIn: 1, doc: 'Eixos y duplos: yyaxis("right") ou yyaxis("left") escolhe o lado em que os próximos plot, ylabel e ylim atuam. Não há sintaxe de comando.', example: 'yyaxis("right")' });
