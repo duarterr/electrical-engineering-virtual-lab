@@ -3,13 +3,13 @@
 import { MATLAB_KEYWORDS, UNSUPPORTED_V1, DECL_TYPES, DECL_MODIFIER, isIdentChar } from '../../assets/js/script/lexer.js';
 import { parse } from '../../assets/js/script/parser.js';
 import { names as functionNames, lookup } from '../../assets/js/script/runtime/registry.js';
-import { helpEntry, helpUrl } from './help-core.js';
+import { helpEntry, helpUrl, loadHelpLang, isHelpLangLoaded } from './help-core.js';
 import { sectionRanges, sectionAtLine } from '../../assets/js/script/exec/debug.js';
 import { formatIndentation } from '../../assets/js/script/format.js';
 import { localizeError, localizeDiagnostic } from '../../assets/js/script/messages/index.js';
 import { analyze } from '../../assets/js/script/translate/diagnostics.js';
 
-export { helpEntry, helpUrl, sectionRanges, sectionAtLine };
+export { helpEntry, helpUrl, loadHelpLang, isHelpLangLoaded, sectionRanges, sectionAtLine };
 
 /** Palavras-chave oferecidas (as do lexer, sem as que o Studio recusa ou reserva). */
 export const KEYWORD_COMPLETIONS = [...MATLAB_KEYWORDS].filter((w) => !UNSUPPORTED_V1.has(w) && w !== 'classdef').sort();
