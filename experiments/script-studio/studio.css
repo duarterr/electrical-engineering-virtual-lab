@@ -435,3 +435,9 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
 @media (max-width:820px),(pointer:coarse){.s-ctx-item{min-height:44px}.s-undo-btn{min-height:44px;min-width:44px}}
 @media (forced-colors:active){.s-ctx{border:2px solid CanvasText}.s-ctx-item:focus-visible{outline:2px solid Highlight}.s-ctx-item.is-disabled{opacity:1;color:GrayText}.s-ctx-item.is-danger{color:CanvasText}.s-undo-btn{border-color:ButtonText}}
 @media print{.s-ctx{display:none}}
+/* Workspace: linhas focáveis com menu de contexto (ws-core.js, bloco "Workspace: menu" de app.js) */
+.s-ws tbody tr[data-name]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;cursor:default}
+.s-ws tbody tr[data-name]:hover{background:var(--soft)}
+.s-ws tbody tr[data-name]:focus-visible{outline:3px solid var(--blue);outline-offset:-3px;background:var(--soft)}
+@media (max-width:820px),(pointer:coarse){.s-ws tbody tr[data-name] th,.s-ws tbody tr[data-name] td{height:44px;padding-top:10px;padding-bottom:10px}}
+@media (forced-colors:active){.s-ws tbody tr[data-name]:focus-visible{outline:2px solid Highlight}}

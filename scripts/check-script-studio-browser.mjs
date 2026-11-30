@@ -3,7 +3,7 @@
 // Sobe um servidor estático do repositório, abre tests/browser/script-exec.html num Chrome headless
 // (Chrome DevTools Protocol, sem dependências) e imprime PASS/FAIL/SKIP de cada teste.
 // Depois da página de execução, abre a página real do Script Studio e verifica o editor CodeMirror
-// (scripts/lib/studio-editor-checks.mjs). Uso: node scripts/check-script-studio-browser.mjs [--only-editor | --only-figures | --only-debug | --only-files | --only-mobile | --only-layout | --only-i18n | --only-ctxmenu]
+// (scripts/lib/studio-editor-checks.mjs). Uso: node scripts/check-script-studio-browser.mjs [--only-editor | --only-figures | --only-debug | --only-files | --only-mobile | --only-layout | --only-i18n | --only-ctxmenu | --only-ws]
 // (CHROME=/caminho/do/chrome para escolher o binário)
 import http from 'node:http';
 import net from 'node:net';
@@ -112,7 +112,8 @@ try {
   const onlyMobile = process.argv.includes('--only-mobile');
   const onlyLayout = process.argv.includes('--only-layout');
   const onlyI18n = process.argv.includes('--only-i18n');
-  const onlyCtx = process.argv.includes('--only-ctxmenu');
+  const onlyWs = process.argv.includes('--only-ws');
+  const onlyCtx = process.argv.includes('--only-ctxmenu') || onlyWs; // --only-ws também pula os demais blocos
   const onlyEditor = process.argv.includes('--only-editor') || onlyCtx || onlyFigures || onlyDebug || onlyFiles || onlyMobile || onlyLayout || onlyI18n;
   const fresh = () => cdp('Storage.clearDataForOrigin', { origin: `http://127.0.0.1:${port}`, storageTypes: 'indexeddb,local_storage' }); // a sessão de arquivos persiste entre as páginas
   if (!onlyEditor) await cdp('Page.navigate', { url });
@@ -220,7 +221,7 @@ try {
     if (i18nFails) exitCode = 1;
   }
   // ---- menu de contexto compartilhado e mensagem com Desfazer ----
-  if (onlyCtx || !(onlyFigures || onlyDebug || onlyFiles || onlyMobile || onlyLayout || onlyI18n || process.argv.includes('--only-editor'))) {
+  if ((onlyCtx && !onlyWs) || !(onlyFigures || onlyDebug || onlyFiles || onlyMobile || onlyLayout || onlyI18n || onlyCtx || process.argv.includes('--only-editor'))) {
     await fresh();
     console.log('\nMenu de contexto e mensagem Desfazer do Script Studio (teclado, Esc, foco, toque longo):');
     const { runContextMenuChecks } = await import('./lib/studio-contextmenu-checks.mjs');
@@ -229,6 +230,17 @@ try {
     const ctxFails = ctxResults.filter((r) => r.status === 'FAIL').length;
     console.log(`\n${ctxResults.length - ctxFails} PASS, ${ctxFails} FAIL (menu de contexto)`);
     if (ctxFails) exitCode = 1;
+  }
+  // ---- menu por variável do Workspace ----
+  if (onlyWs || !(onlyFigures || onlyDebug || onlyFiles || onlyMobile || onlyLayout || onlyI18n || onlyCtx || process.argv.includes('--only-editor'))) {
+    await fresh();
+    console.log('\nMenu do Workspace do Script Studio (linhas focáveis, comandos na Command Window, copiar, renomear, apagar, desativação, toque longo):');
+    const { runWorkspaceChecks } = await import('./lib/studio-ws-checks.mjs');
+    const wsResults = await runWorkspaceChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
+    for (const r of wsResults) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
+    const wsFails = wsResults.filter((r) => r.status === 'FAIL').length;
+    console.log(`\n${wsResults.length - wsFails} PASS, ${wsFails} FAIL (Workspace)`);
+    if (wsFails) exitCode = 1;
   }
   ws.close();
 } catch (e) {

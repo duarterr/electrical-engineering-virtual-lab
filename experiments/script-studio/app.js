@@ -11,6 +11,8 @@ import { FONT_SIZES, FONT_KEY, parseFont } from './layout-core.js';
 import { createTabs, validateName, uniqueName, extensionOf, decodeFileBytes, FilesError, LIMITS, DEFAULT_EXTENSION } from './files-core.js';
 import { createFilesStore } from './files-store.js';
 import { showUndo } from './undo-toast.js';
+import { bindContextMenu, openContextMenu } from './context-menu.js';
+import { menuPlan, valueLiteral, validateVarName, plotKind, cmdDisplay, cmdClear, cmdClearAll, cmdPlot, cmdRename } from './ws-core.js';
 import { allDiagnostics } from './editor-core.js';
 import { saveProject } from '../../assets/js/project-files.js';
 const figures = createFigurePanel(); // painel Figuras (figures.js): recebe as mensagens `fig` do Worker
@@ -678,18 +680,27 @@ function describeBase({ value, summary }, nf) {
 }
 // Linhas de variáveis (nome, valor, tamanho, classe); usado pelo Workspace e pelas variáveis do quadro na depuração.
 function fillVarRows(body, vars) {
+  const hadFocus = body.contains(document.activeElement) && document.activeElement.closest('tr[data-name]');
+  const focusName = hadFocus ? hadFocus.dataset.name : null;
+  const keepSel = body.dataset.sel;
   body.replaceChildren();
   const names = [...vars.keys()].sort((a, b) => a.localeCompare(b, lang));
+  const sel = names.includes(keepSel) ? keepSel : names[0];
   for (const name of names) {
     const d = describe(vars.get(name));
     const tr_ = document.createElement('tr');
+    tr_.dataset.name = name; // linha focável (um só tabindex=0, setas navegam) e com menu de contexto (bloco "Workspace: menu")
+    tr_.tabIndex = name === sel ? 0 : -1;
+    tr_.setAttribute('aria-haspopup', 'menu');
     const th = document.createElement('th'); th.scope = 'row'; th.textContent = name;
     const v = document.createElement('td'); v.className = 's-ws-val'; v.textContent = d.text;
     const s = document.createElement('td'); s.textContent = d.size;
     const c = document.createElement('td'); c.textContent = d.cls;
     tr_.append(th, v, s, c);
     body.appendChild(tr_);
+    if (name === focusName) tr_.focus({ preventScroll: true });
   }
+  body.dataset.sel = sel || '';
   return names.length;
 }
 function renderWorkspace() {
@@ -809,6 +820,11 @@ function finishRun(next) {
   currentIsCaller = false;
   markLines();
   renderDebug();
+  if (pendingRename) { // renomear pelo menu do Workspace: `novo = x;` não publica (só o que é exibido), então a linha nova vem do valor já conhecido
+    const p = pendingRename;
+    pendingRename = null;
+    if (next.key === 'stateDone' && !wsVars.has(p.to)) { wsVars.set(p.to, p.entry); renderWorkspace(); }
+  }
   if (!debugPinned) setDebugPanel(false);
   const a = document.activeElement;
   if (a === document.body || a === stopBtn || Object.values(dbgButtons).includes(a)) (runKind === 'command' ? cmd : runBtn).focus();
@@ -1135,17 +1151,22 @@ $('cmd-form').addEventListener('submit', (e) => {
   const line = cmd.value;
   if (!line.trim() || running) return;
   closeSuggest();
+  cmd.value = '';
+  runCommandLine(line);
+});
+// Executa uma linha como se tivesse sido digitada na Command Window (eco, histórico, `help`); usado também pelo menu do Workspace.
+function runCommandLine(line) {
+  if (!line.trim() || running) return;
   if (history[history.length - 1] !== line) history.push(line);
   histIndex = history.length;
   draft = '';
   consoleAppend(`>> ${line}\n`, 's-echo');
-  cmd.value = '';
   // `help` é comando só da Command Window (o Script Studio não tem sintaxe de comando): não passa pelo tradutor
   // nem altera o workspace; uma variável chamada `help` continua tendo precedência quando se digita só `help`.
   const help = parseHelpCommand(line);
   if (help && !(help.name === null && wsVars.has('help'))) { runHelpCommand(help); return; }
   startRun('command', line);
-});
+}
 const helpLabels = () => ({ forms: tr('helpConsoleForms'), see: tr('helpConsoleSee'), alias: tr('helpConsoleAlias'), others: tr('helpConsoleOthers'), notFound: tr('helpNotFound'), didYouMean: tr('helpDidYouMean') });
 function runHelpCommand({ name, invalid }) {
   if (name === null) {
@@ -1162,6 +1183,108 @@ function runHelpCommand({ name, invalid }) {
   consoleAppend(`${tr('helpConsoleFull')}\n`);
   consoleAppendLink(helpUrl(entry.name), `help.html#${entry.name}`);
 }
+// ---- Workspace: menu por variável ---------------------------------------------------------------------------------
+// Linhas das tabelas do Workspace e das variáveis do quadro (depuração) abrem o menu de contexto (context-menu.js);
+// regras de ativação e literais em ws-core.js. Os comandos passam pelo mesmo caminho da Command Window (runCommandLine).
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* sem permissão: tenta o método antigo */ }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.cssText = 'position:fixed;left:-9999px;top:0';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { ok = false; }
+  ta.remove();
+  return ok;
+}
+const WS_TIPS = { busy: 'wsTipBusy', fast: 'wsTipFast', frame: 'wsTipFrame', noPlot: 'wsTipNoPlot', tooLarge: 'wsTipTooLarge', noLiteral: 'wsTipNoLiteral', soon: 'wsSoonTip' };
+function varMenuTitle(name, entry) {
+  const d = describe(entry);
+  const cls = entry.value && entry.value.type === 'sys' ? entry.value.kind : d.cls;
+  return `${name} — ${d.size} ${cls}`;
+}
+function wsCommand(line, panel) {
+  if (running) return;
+  if (panel && narrowMq.matches && document.querySelector(`.s-tab[data-target="${panel}"]`)) showPanel(panel);
+  runCommandLine(line);
+}
+let pendingRename = null; // {to, entry}: ver finishRun
+function renameVar(name) {
+  const entry = wsVars.get(name);
+  if (!entry || running) return;
+  const next = window.prompt(tr('wsRenamePrompt', { name }), name);
+  if (next === null) return;
+  const v = validateVarName(next, { existing: [...wsVars.keys()], current: name });
+  if (!v.ok) { say(`wsRename_${v.code}`, { name: v.name || next }, true); return; }
+  pendingRename = { to: v.name, entry };
+  wsCommand(cmdRename(name, v.name, entry.decl));
+  if (!running) pendingRename = null; // a execução não começou
+}
+function clearAllVars() {
+  if (running || !wsVars.size) return;
+  if (!window.confirm(tr('wsClearAllConfirm', { n: wsVars.size }))) return;
+  wsCommand(cmdClearAll());
+}
+function varMenu(name, frame) {
+  const vars = frame ? new Map((pauseInfo ? pauseInfo.vars : []).map((v) => [v.name, v])) : wsVars;
+  const entry = vars.get(name);
+  if (!entry) return null;
+  const plan = menuPlan(entry, { running, paused, fastPanel, frame });
+  const it = (id, label, p, onSelect, extra = {}) => ({ id, label, disabled: !p.enabled, disabledTip: p.enabled ? undefined : tr(WS_TIPS[p.reason]), onSelect, ...extra });
+  const kind = plotKind(plan.info);
+  const items = [
+    it('ws-display', tr('wsMenuDisplay'), plan.display, () => wsCommand(cmdDisplay(name), 'console')),
+    it('ws-plot', tr('wsMenuPlot'), plan.plot, () => wsCommand(cmdPlot(name, kind), 'figures')),
+    { separator: true },
+    it('ws-copy-name', tr('wsMenuCopyName'), plan.copyName, async () => { say(await copyText(name) ? 'wsCopiedName' : 'copyFailed', { name }); }),
+    it('ws-copy-value', tr('wsMenuCopyValue'), plan.copyValue, async () => {
+      const lit = valueLiteral(entry.value);
+      say(lit.ok && await copyText(lit.text) ? 'wsCopiedValue' : 'copyFailed', { name });
+    }),
+    { separator: true },
+    it('ws-rename', tr('wsMenuRename'), plan.rename, () => renameVar(name)),
+    it('ws-clear', tr('wsMenuClear'), plan.clear, () => wsCommand(cmdClear(name)), { danger: true }),
+    it('ws-clear-all', tr('wsMenuClearAll'), plan.clearAll, clearAllVars, { danger: true }),
+    { separator: true },
+    it('ws-editor', tr('wsMenuEditor'), plan.editor, () => {}, { hint: tr('wsSoon') }),
+  ];
+  return { title: varMenuTitle(name, entry), items };
+}
+for (const [id, frame] of [['ws-body', false], ['dbg-vars-body', true]]) {
+  const body = $(id);
+  bindContextMenu(body, 'tr[data-name]', (row) => { const m = varMenu(row.dataset.name, frame); return m && { ...m, returnFocus: row }; });
+  body.addEventListener('keydown', (e) => {
+    const row = e.target.closest && e.target.closest('tr[data-name]');
+    if (!row || e.target !== row || e.altKey || e.ctrlKey || e.metaKey) return;
+    const rows = [...body.querySelectorAll('tr[data-name]')];
+    const i = rows.indexOf(row);
+    let to = null;
+    if (e.key === 'ArrowDown') to = rows[Math.min(i + 1, rows.length - 1)];
+    else if (e.key === 'ArrowUp') to = rows[Math.max(i - 1, 0)];
+    else if (e.key === 'Home') to = rows[0];
+    else if (e.key === 'End') to = rows[rows.length - 1];
+    else if ((e.key === 'Enter' || e.key === ' ') && !e.shiftKey) {
+      e.preventDefault();
+      const m = varMenu(row.dataset.name, frame);
+      if (m) openContextMenu({ ...m, anchor: row, returnFocus: row });
+      return;
+    }
+    if (!to) return;
+    e.preventDefault();
+    for (const r of rows) r.tabIndex = r === to ? 0 : -1;
+    body.dataset.sel = to.dataset.name;
+    to.focus();
+  });
+  body.addEventListener('focusin', (e) => { // o último foco vira a linha com tabindex=0 (sobrevive a novos desenhos da tabela)
+    const row = e.target.closest && e.target.closest('tr[data-name]');
+    if (!row) return;
+    for (const r of body.querySelectorAll('tr[data-name]')) r.tabIndex = r === row ? 0 : -1;
+    body.dataset.sel = row.dataset.name;
+  });
+}
+
 cmd.addEventListener('keydown', (e) => {
   if (handleSuggestKey(e, cmd)) return;
   if (e.key === 'ArrowUp') {
