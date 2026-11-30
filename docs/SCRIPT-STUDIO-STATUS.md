@@ -38,7 +38,7 @@ Registro de passagem de trabalho. As regras continuam em [AGENTS.md](../AGENTS.m
 **Técnicas (não bloqueiam o uso)**
 - Fase 5: crescimento com capacidade reservada (muda o contrato do tipo matriz), painel de desempenho, especialização de funções por tipo (§6.2).
 - Diagnóstico `intDivision` (a análise de tipos não sabe se um quociente é inteiro).
-- Linguagem: tipo `string`, arrays N-D, tipos inteiros do MATLAB (`int8`…`uint64`), sintaxe de comando (`hold on`; hoje `hold('on')`).
+- Linguagem: tipo `string`, arrays N-D, tipos inteiros do MATLAB (`int8`…`uint64`), (a sintaxe de comando `hold on` foi implementada em 30/11/2026).
 - Gráficos: sem 3-D (Plotly 3-D usa WebGL/regl e exigiria `unsafe-eval`), sem handles de figura, `histogram` usa a regra de Scott em vez do 'auto' do MATLAB, `contourf` só com níveis equidistantes, `errorbar` só vetores. Janela nova e PNG não foram testados com os tipos de #67.
 - `p2-rlocus-roots-k5`: o `rlocus` do pacote control do Octave 10.2 falha; sem referência.
 - Casos `stat-histcounts-*` e `stat-norminv-broadcast` sem referência (`histcounts` não existe no Octave 10.2; o `norminv` do Octave não faz broadcasting).

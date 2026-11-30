@@ -3,7 +3,7 @@
 // Módulo ESM puro. Formato das entradas e utilitários em fnlib.js; o estado e a decimação estão em figures.js.
 //
 // Todas têm efeitos (pure: false) e, exceto `figure` e `gcf`, maxOut 0: `h = plot(...)` é `noOutput` (sem handles de gráficos).
-// A sintaxe de comando NÃO existe: `hold on`, `grid on` e `close all` são `commandSyntax`; use hold('on'), grid('on'), close('all').
+// A sintaxe de comando existe (regra do MATLAB, ver docs/SCRIPT-GRAMMAR.md, regra 7): `hold on` chama hold('on'), `grid on` grid('on') etc.; os argumentos chegam como texto.
 //
 // Divergências em relação ao MATLAB:
 //  1. Sem handles, propriedades por set/get, eixos duplos, 3-D, imagens, cores por mapa e `subplot` com 'position'.
@@ -399,7 +399,7 @@ G('gcf', () => [F.gcf()], { minIn: 0, maxIn: 0, maxOut: 1, retKind: 'double', re
 G('clf', () => { F.clf(); return []; }, { minIn: 0, maxIn: 0, doc: 'Limpa a figura atual (todos os eixos).', example: 'clf()' });
 G('cla', () => { F.cla(); return []; }, { minIn: 0, maxIn: 0, doc: 'Limpa os eixos atuais.', example: 'cla()' });
 G('close', closeFn, { minIn: 0, maxIn: 1, doc: 'Fecha a figura atual, a figura n ou todas: close(), close(n), close("all").', example: 'close("all")' });
-G('hold', holdFn, { minIn: 0, maxIn: 1, doc: 'Mantém (hold("on")) ou não (hold("off")) o conteúdo dos eixos nos próximos gráficos; sem argumento alterna. Não há sintaxe de comando: escreva hold("on").', example: 'hold("on")' });
+G('hold', holdFn, { minIn: 0, maxIn: 1, doc: 'Mantém (hold("on")) ou não (hold("off")) o conteúdo dos eixos nos próximos gráficos; sem argumento alterna. Também vale a sintaxe de comando: hold on, hold off.', example: 'hold("on")' });
 G('subplot', subplotFn, { minIn: 1, maxIn: 3, doc: 'Divide a figura em m×n eixos e torna o p-ésimo (contado por linhas) o atual: subplot(m, n, p); p pode ser um vetor.', example: 'subplot(2, 1, 1)' });
 G('plot', (a, _n, _io, _d, names) => { drawLines('plot', a, undefined, names); return []; }, { minIn: 1, maxIn: Infinity, doc: 'Gráfico de linhas: plot(y), plot(x, y), plot(x, y, "-r"), vários pares, e pares LineWidth, DisplayName, Color, LineStyle, Marker, MarkerSize.', example: 'plot(0:5, (0:5).^2, "o--r")' });
 G('semilogx', (a, _n, _io, _d, names) => { drawLines('semilogx', a, ['log', null], names); return []; }, { minIn: 1, maxIn: Infinity, doc: 'Como plot com eixo x logarítmico.', example: 'semilogx([1 10 100], [1 2 3])' });

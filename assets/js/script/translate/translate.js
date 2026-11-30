@@ -72,7 +72,7 @@ export function translate(source, options = {}) {
   let parsed, resolved, code;
   const execLines = new Set();
   try {
-    parsed = parse(String(source));
+    parsed = parse(String(source), { knownVariables });
     if (!parsed.ok || parsed.errors.length) return fail(parsed.errors);
     const depth = astDepth(parsed.ast);
     if (depth > MAX_DEPTH) return tooDeep(depth);

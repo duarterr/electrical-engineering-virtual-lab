@@ -387,11 +387,8 @@ const err1 = (src, opts) => {
 
 const errorCases = [
   // [fonte, código, linha, coluna]
-  ['hold on', 'commandSyntax', 1, 1],
-  ['x = 1\nformat long', 'commandSyntax', 2, 1],
-  ['clear all;', 'commandSyntax', 1, 1],
-  ["hold 'on'", 'expectedStatementEnd', 1, 7],
-  ['real 3', 'commandSyntax', 1, 1],
+  ["disp 'abc", 'unterminatedString', 1, 6],
+  ['varsize x = 1', 'expectedStatementEnd', 1, 9],
   ['model = 3', 'reservedWord', 1, 1],
   ['classdef = 1', 'reservedWord', 1, 1],
   ['classdef Foo', 'reservedWord', 1, 1],
@@ -480,13 +477,9 @@ test('transposta com espaço fora de colchetes; string dentro de colchetes', () 
 });
 
 test('mensagens em pt-BR geradas a partir do código; params estáveis', () => {
-  const e = parse('hold on').errors[0];
-  assert.deepEqual(e.params, { name: 'hold', args: ['on'], suggestion: 'hold("on")' });
-  assert.match(e.message, /hold\("on"\)/);
   assert.match(parse('a != b').errors[0].message, /~=/);
   assert.match(parse('x = 1 +\n').errors[0].message, /fim da linha/);
   assert.match(parse('x = (1\n').errors[0].message, /'\)'/);
-  assert.deepEqual(parse('format long g').errors[0].params.args, ['long', 'g']);
 });
 
 test('a regra Octave pode ser desligada sem afetar o resto', () => {
@@ -563,4 +556,95 @@ test('π é constante: lido em expressões, nunca redefinido', () => {
   const r = parse('π = 3');
   assert.equal(r.errors[0].params.name, 'π');
   assert.match(r.errors[0].message, /constante/);
+});
+
+// ---- sintaxe de comando (regra do MATLAB; docs/SCRIPT-GRAMMAR.md, regra 7) ---------------------------------------
+// Resume cada instrução: [nome, argumentos] se é comando (ambígua marcada com '?'), senão o tipo do nó.
+const cmdOf = (src, opts) => {
+  const r = parse(src, opts);
+  assert.equal(r.ok, true, `${JSON.stringify(src)}: ${r.errors.map((e) => e.code)}`);
+  return r.ast.body.map((s) => (s.command
+    ? [s.expression.callee.name, s.expression.args.map((a) => a.value), s.expression.ambiguous ? '?' : '', s.display]
+    : s.type));
+};
+
+test('comando: aceitos (nome desconhecido, espaço, texto) viram chamada com argumentos de texto', () => {
+  const cases = [
+    ['format long', ['format', ['long'], '', true]],
+    ['format long g', ['format', ['long', 'g'], '', true]],
+    ['hold on', ['hold', ['on'], '', true]],
+    ['hold off;', ['hold', ['off'], '', false]],
+    ['grid on', ['grid', ['on'], '', true]],
+    ['close all', ['close', ['all'], '', true]],
+    ['clear a b', ['clear', ['a', 'b'], '', true]],
+    ['axis equal', ['axis', ['equal'], '', true]],
+    ['help sin', ['help', ['sin'], '', true]],
+    ['disp hello', ['disp', ['hello'], '', true]],
+    ["hold 'on'", ['hold', ['on'], '', true]],
+    ['disp "a b" c', ['disp', ['a b', 'c'], '', true]],
+    ["title 'it''s here'", ['title', ["it's here"], '', true]],
+    ['disp [1 2]', ['disp', ['[1', '2]'], '', true]],
+    ['hold on % comentário', ['hold', ['on'], '', true]],
+    ['cd /tmp', ['cd', ['/tmp'], '?', true]],
+    ['a -1', ['a', ['-1'], '?', true]],
+    ['a +b', ['a', ['+b'], '?', true]],
+    ['real 3', ['real', ['3'], '', true]],
+  ];
+  for (const [src, want] of cases) assert.deepEqual(cmdOf(src), [want], src);
+  assert.deepEqual(cmdOf('hold on, grid on; disp hi'), [['hold', ['on'], '', true], ['grid', ['on'], '', false], ['disp', ['hi'], '', true]]);
+  assert.deepEqual(cmdOf('if 1, hold on, end'), ['If']);
+  assert.deepEqual(cmdOf('hold on ...\n grid'), [['hold', ['on', 'grid'], '', true]]);
+  assert.equal(cmdOf('x = 1; hold on\ny = 2').length, 3);
+});
+
+test('comando: o que NÃO é comando continua expressão, atribuição ou erro como antes', () => {
+  assert.deepEqual(cmdOf('clc'), ['ExprStmt']); // sem argumento: chamada sem argumentos
+  assert.deepEqual(cmdOf('a = b'), ['Assign']);
+  assert.deepEqual(cmdOf('a =b'), ['Assign']);
+  assert.deepEqual(cmdOf('a ==b'), ['ExprStmt']);
+  assert.deepEqual(cmdOf('f (1)'), ['ExprStmt']); // espaço antes de ( : chamada
+  assert.deepEqual(cmdOf('[a b] = size(1)'), ['Assign']);
+  assert.deepEqual(cmdOf('a - 1'), ['ExprStmt']); // operador seguido de espaço: expressão
+  assert.deepEqual(cmdOf('a * b'), ['ExprStmt']);
+  assert.deepEqual(cmdOf('a.b -1'), ['ExprStmt']);
+  assert.deepEqual(cmdOf('a(1) -1'), ['ExprStmt']);
+  assert.deepEqual(cmdOf('1 -1'), ['ExprStmt']);
+  assert.equal(err1('a )')[0], 'expectedStatementEnd');
+  assert.equal(err1('varsize x = 1')[0], 'expectedStatementEnd');
+  assert.deepEqual(cmdOf('real x = 1;'), ['Decl']); // declaração tem precedência
+  assert.equal(err1("disp 'abc")[0], 'unterminatedString');
+  assert.equal(err1('a != b')[0], 'octaveNotEqual');
+});
+
+test('comando: variável conhecida no ponto (atribuída antes, laço, parâmetro, declarada, workspace) nunca é comando', () => {
+  assert.deepEqual(cmdOf('x = 1;\nx -1'), ['Assign', 'ExprStmt']);
+  assert.deepEqual(cmdOf('x = 1;\nx - 1\nx'), ['Assign', 'ExprStmt', 'ExprStmt']);
+  assert.deepEqual(cmdOf('x(2) = 1;\nx -1'), ['Assign', 'ExprStmt']);
+  assert.deepEqual(cmdOf('[a, b] = size(1);\nb -1'), ['Assign', 'ExprStmt']);
+  assert.deepEqual(cmdOf('for k = 1:3\n k -1\nend'), ['For']);
+  assert.deepEqual(cmdOf('real y = 2;\ny -1'), ['Decl', 'ExprStmt']);
+  assert.deepEqual(cmdOf('x -1', { knownVariables: ['x'] }), ['ExprStmt']);
+  assert.deepEqual(cmdOf('x -1'), [['x', ['-1'], '?', true]]);
+  assert.deepEqual(cmdOf("v = [1 2];\nv '"), ['Assign', 'ExprStmt']);
+  const r = parse('x = 1;\nfunction f(a)\n a -1\n x -1\nend');
+  const f = r.ast.functions[0].body;
+  assert.deepEqual(f.map((s) => !!s.command), [false, true], 'parâmetro é variável; o x do script não vale dentro da função');
+  const g = parse('function y = f()\n y -1\nend').ast.functions[0].body;
+  assert.equal(g[0].command, undefined, 'saída da função é variável');
+  assert.deepEqual(cmdOf('3 + 4\nans -1'), ['ExprStmt', 'ExprStmt'], 'ans existe depois de uma expressão');
+  assert.deepEqual(cmdOf('x = 3; x\nans -1'), ['Assign', 'ExprStmt', [ 'ans', ['-1'], '?', true]], 'uma variável sozinha não cria ans');
+});
+
+test('comando: argumentos são texto e não desorganizam o resto (colchetes, end, aspas, erros do lexer)', () => {
+  assert.deepEqual(cmdOf('title [a\nx = (1);'), [['title', ['[a'], '', true], 'Assign']);
+  assert.deepEqual(cmdOf('disp end\nx = 1'), [['disp', ['end'], '', true], 'Assign']);
+  assert.deepEqual(cmdOf('disp $ # ~ @\nx = 1').length, 2);
+  // erro depois do comando continua sendo achado, na linha certa
+  const r = parse('hold on\nx = (1');
+  assert.deepEqual(r.errors.map((e) => [e.code, e.loc.line]), [['unexpectedToken', 2]]);
+  assert.deepEqual(parse('hold on').commandRanges, [{ start: 4, end: 7 }]);
+  // posições dos argumentos
+  const call = parse('legend a "b c"').ast.body[0].expression;
+  assert.deepEqual(call.args.map((a) => [a.loc.col, a.loc.endCol]), [[8, 9], [10, 15]]);
+  assert.equal(call.text, 'legend a "b c"');
 });

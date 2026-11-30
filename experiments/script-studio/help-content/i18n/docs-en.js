@@ -279,7 +279,7 @@ export const DOCS = {
  "clf": "Clears the current figure (all axes).",
  "cla": "Clears the current axes.",
  "close": "Closes the current figure, figure n or all: close(), close(n), close(\"all\").",
- "hold": "Keeps (hold(\"on\")) or not (hold(\"off\")) the axes content in the next plots; with no argument it toggles. There is no command syntax: write hold(\"on\").",
+ "hold": "Keeps (hold(\"on\")) or not (hold(\"off\")) the axes content in the next plots; with no argument it toggles. Command syntax also works: hold on, hold off.",
  "subplot": "Divides the figure into m×n axes and makes the p-th (counted by rows) the current one: subplot(m, n, p); p can be a vector.",
  "plot": "Line plot: plot(y), plot(x, y), plot(x, y, \"-r\"), several pairs, and LineWidth, DisplayName, Color, LineStyle, Marker, MarkerSize pairs.",
  "semilogx": "Like plot with a logarithmic x axis.",
@@ -294,7 +294,7 @@ export const DOCS = {
  "errorbar": "Line with error bars: errorbar(y, err), errorbar(x, y, err), errorbar(x, y, neg, pos), with a line specification.",
  "polarplot": "Plot in polar coordinates: polarplot(theta, rho[, \"-r\"]) with theta in radians; polarplot(rho) uses angles from 0 to 2π.",
  "polar": "Legacy name of polarplot (MATLAB has not recommended it since R2016a): polar(theta, rho[, \"-r\"]).",
- "yyaxis": "Dual y axes: yyaxis(\"right\") or yyaxis(\"left\") chooses the side where the next plot, ylabel and ylim act. There is no command syntax.",
+ "yyaxis": "Dual y axes: yyaxis(\"right\") or yyaxis(\"left\") chooses the side where the next plot, ylabel and ylim act. Command syntax also works: yyaxis right.",
  "fill": "Filled polygon: fill(x, y, color), with \"FaceAlpha\" and \"EdgeColor\"; matrices: one polygon per column.",
  "contour": "Contour lines: contour(Z), contour(X, Y, Z), with a number n or a vector of levels (contour(X, Y, Z, n)).",
  "contourf": "Filled contours: contourf(Z), contourf(X, Y, Z[, n]); equally spaced levels.",
@@ -1426,7 +1426,7 @@ export const FORMS = {
   "closes all figures"
  ],
  "hold": [
-  "the next plots add to the current axes (the command form \"hold on\" does not exist)",
+  "the next plots add to the current axes (equivalent to the command syntax \"hold on\")",
   "the next plot replaces the axes content",
   "toggles",
   "the automatic plots (bode, step, nyquist...) also add up, like plot"

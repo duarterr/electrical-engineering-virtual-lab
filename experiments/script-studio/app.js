@@ -1168,7 +1168,7 @@ function runCommandLine(line) {
   histIndex = history.length;
   draft = '';
   consoleAppend(`>> ${line}\n`, 's-echo');
-  // `help` é comando só da Command Window (o Script Studio não tem sintaxe de comando): não passa pelo tradutor
+  // `help` é comando só da Command Window (`help` não existe dentro de um script): não passa pelo tradutor
   // nem altera o workspace; uma variável chamada `help` continua tendo precedência quando se digita só `help`.
   const help = parseHelpCommand(line);
   if (help && !(help.name === null && wsVars.has('help'))) { runHelpCommand(help); return; }
