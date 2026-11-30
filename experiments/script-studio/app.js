@@ -13,7 +13,7 @@ import { createFilesStore } from './files-store.js';
 import { showUndo } from './undo-toast.js';
 import { openContextMenu, bindContextMenu } from './context-menu.js';
 import { keepExtension, baseName, pastThreshold, insertionSlot, targetIndex, autoScrollStep, scrollToReveal } from './tabs-core.js';
-import { validateTarget, renameStrategy, folderNameOf, shouldRefresh } from './folder-core.js';
+import { validateTarget, renameStrategy, folderNameOf, shouldRefresh, copyName } from './folder-core.js';
 import { menuPlan, valueLiteral, validateVarName, plotKind, cmdDisplay, cmdClear, cmdClearAll, cmdPlot, cmdRename } from './ws-core.js';
 import { allDiagnostics } from './editor-core.js';
 import { saveProject } from '../../assets/js/project-files.js';
@@ -757,6 +757,7 @@ function setRunningUi() {
   stopBtn.disabled = !running;
   stopBtn.classList.toggle('hot', running && longRun);
   cmd.disabled = running;
+  $('cmd-run').disabled = running;
   cmd.title = running ? tr('cmdBusy') : '';
   layout.setAttribute('aria-busy', String(running));
   figures.refreshBusy();
@@ -1380,7 +1381,7 @@ function renderFileMsg() {
   flashedMsg = fileMsg;
   flashToast(el, fileMsg && fileMsg.error ? 8000 : 3500);
 }
-// Mensagem com "Desfazer" por 10 s (undo-toast.js): uma pendente por vez. Menu de contexto: ver context-menu.js (partes 2-5).
+// Mensagem com "Desfazer" por 5 s (undo-toast.js): uma pendente por vez. Menu de contexto: ver context-menu.js (partes 2-5).
 function sayUndo(key, params, onUndo) {
   if (fileMsg) { fileMsg = null; renderFileMsg(); } // uma mensagem por vez: a barra de status some enquanto o Desfazer está na tela
   showUndo({ text: tr(key, params), onUndo, undoLabel: tr('undo'), announce: (x) => { $('announce').textContent = x; } });
@@ -1695,6 +1696,7 @@ function scriptTabMenuItems(tabId) {
     { id: 'tab-save', label: tr('tabMenuSave'), onSelect: act(() => saveFile(false)) },
     { id: 'tab-saveas', label: tr('tabMenuSaveAs'), onSelect: act(() => saveFile(true)) },
     { id: 'tab-rename', label: tr('tabMenuRename'), onSelect: act(renameTab) },
+    { id: 'tab-duplicate', label: tr('tabMenuDuplicate'), onSelect: () => duplicateTab(tabId) },
     { separator: true },
     { id: 'tab-close', label: tr('tabMenuClose'), hint: tr('tabMiddleClick'), disabled: busy, disabledTip: tr('fileCloseRunning'), onSelect: () => closeTab(tabId) },
     { id: 'tab-close-others', label: tr('tabMenuCloseOthers'), disabled: n < 2 || (running && runTabId !== tabId), disabledTip: n < 2 ? '' : tr('fileCloseRunning'), onSelect: () => closeOtherTabs(tabId) },
@@ -1736,8 +1738,31 @@ function renderFolderToggle() {
   t.setAttribute('aria-label', tr(c ? 'folderExpand' : 'folderCollapse'));
   t.dataset.tip = tr(c ? 'folderExpandTip' : 'folderCollapseTip');
 }
-function folderItem(name, { tab, mod, current, onClick }) {
+// Cada linha: <li class="s-frow"> com o botão do item (.s-fitem) e, como irmão (botão dentro de botão é inválido), o grupo de ações
+// (.s-fact: lápis, copiar, lixeira ou ×), que aparece ao passar o mouse, no item atual e quando o item tem foco. As ações ficam com
+// tabindex=-1 (não multiplicam as paradas de Tab: o teclado usa Shift+F10/tecla Menu no item, que abre o mesmo menu de contexto).
+function folderActions(actions) {
+  const g = document.createElement('span');
+  g.className = 's-fact';
+  g.setAttribute('role', 'group');
+  for (const a of actions) {
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.className = 's-fact-btn';
+    x.tabIndex = -1;
+    x.setAttribute('aria-label', tr(a.label, { name: a.name }));
+    x.dataset.tip = a.disabled ? (a.disabledTip || tr(a.tip)) : tr(a.tip);
+    if (a.disabled) x.disabled = true;
+    if (a.danger) x.classList.add('is-danger');
+    x.innerHTML = `<svg class="s-ico" aria-hidden="true" focusable="false"><use href="#${a.icon}"/></svg>`;
+    x.addEventListener('click', (e) => { e.stopPropagation(); a.onClick(); });
+    g.append(x);
+  }
+  return g;
+}
+function folderItem(name, { tab, mod, current, onClick, actions }) {
   const li = document.createElement('li');
+  li.className = 's-frow';
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 's-fitem';
@@ -1752,13 +1777,18 @@ function folderItem(name, { tab, mod, current, onClick }) {
   if (mod) { const m = document.createElement('i'); m.className = 's-fitem-mod'; m.setAttribute('aria-hidden', 'true'); m.textContent = '●'; b.append(m); }
   b.addEventListener('click', onClick);
   li.append(b);
+  if (actions && actions.length) li.append(folderActions(actions));
   return li;
 }
 const folderTab = (name) => model.tabs.find((t) => t.rt.handle && t.rt.folderOf === dirHandle && t.rt.folderName === name);
 function renderFolder() {
-  const focused = document.activeElement?.closest?.('.s-flist') ? document.activeElement.dataset : null;
+  const focused = document.activeElement?.closest?.('.s-flist') ? (document.activeElement.closest('.s-frow')?.querySelector('.s-fitem') || document.activeElement).dataset : null;
   const session = $('folder-session');
-  session.replaceChildren(...model.tabs.map((tab) => folderItem(tab.name, { tab, mod: model.isModified(tab.id), current: tab.id === model.activeId, onClick: () => activateTab(tab.id, true) })));
+  session.replaceChildren(...model.tabs.map((tab) => folderItem(tab.name, { tab, mod: model.isModified(tab.id), current: tab.id === model.activeId, onClick: () => activateTab(tab.id, true), actions: [
+    { icon: 'i-rename', label: 'folderActRename', tip: 'folderActRenameTip', name: tab.name, onClick: () => { activateTab(tab.id); renameTab(); } },
+    { icon: 'i-copy', label: 'folderActDuplicate', tip: 'folderActDuplicateTip', name: tab.name, onClick: () => duplicateTab(tab.id) },
+    { icon: 'i-close', label: 'folderActClose', tip: 'folderActCloseTip', name: tab.name, disabled: tabRunning(tab.id), disabledTip: tr('fileCloseRunning'), onClick: () => closeTabAsk(tab.id) },
+  ] })));
   $('folder-pick').hidden = !canPickDir;
   $('folder-refresh').hidden = !dirHandle;
   $('folder-disk-title').textContent = dirHandle ? tr('folderDiskNamed', { name: dirHandle.name }) : tr('folderDisk');
@@ -1777,7 +1807,11 @@ function renderFolder() {
       return li;
     }
     const tab = folderTab(en.name);
-    return folderItem(en.name, { tab: null, mod: !!tab && model.isModified(tab.id), current: !!tab && tab.id === model.activeId, onClick: () => openFolderEntry(en) });
+    return folderItem(en.name, { tab: null, mod: !!tab && model.isModified(tab.id), current: !!tab && tab.id === model.activeId, onClick: () => openFolderEntry(en), actions: [
+      { icon: 'i-rename', label: 'folderActRename', tip: 'folderActRenameTip', name: en.name, onClick: () => folderRename(en) },
+      { icon: 'i-copy', label: 'folderActDuplicate', tip: 'folderActDuplicateTip', name: en.name, onClick: () => folderDuplicate(en) },
+      { icon: 'i-trash', label: 'folderActDelete', tip: 'folderActDeleteTip', name: en.name, danger: true, onClick: () => folderDelete(en) },
+    ] });
   }));
   if (focused && (focused.folderId || focused.name)) {
     const sel = focused.folderId ? `#folder-session [data-folder-id="${focused.folderId}"]` : `#folder-disk [data-name="${CSS.escape(focused.name)}"]`;
@@ -1879,6 +1913,26 @@ async function folderRename(en) {
   persistSoon();
   say('folderRenamed', { name: en.name, to: r.name });
 }
+// Duplicar no disco: grava "<nome> - cópia.<ext>" (número se já existir; nunca sobrescreve: confere com getFileHandle sem create)
+// com o conteúdo que está no disco, abre a cópia numa aba e atualiza a lista.
+async function folderDuplicate(en) {
+  let newName = '';
+  try {
+    const file = await en.handle.getFile();
+    const taken = dirEntries.map((e) => e.name);
+    for (let guard = 0; guard < 200; guard++) {
+      newName = copyName(en.name, taken, tr('folderCopyWord'));
+      try { await dirHandle.getFileHandle(newName); taken.push(newName); } catch (e) { if (e && e.name === 'NotFoundError') break; throw e; }
+    }
+    const handle = await dirHandle.getFileHandle(newName, { create: true });
+    const w = await handle.createWritable();
+    try { await w.write(file); await w.close(); } catch (e) { await w.abort().catch(() => {}); await dirHandle.removeEntry(newName).catch(() => {}); throw e; }
+  } catch { say('folderDuplicateErr', { name: en.name }, true); await listFolder(); return; }
+  await listFolder();
+  say('folderDuplicated', { name: newName });
+  const made = dirEntries.find((e) => e.name === newName);
+  if (made) await openFolderEntry(made);
+}
 // Excluir do disco (permanente, com confirmação). A aba aberta desse arquivo deixa de apontar para o disco e fica
 // marcada como modificada, para o texto não se perder sem aviso.
 async function folderDelete(en) {
@@ -1906,6 +1960,7 @@ bindContextMenu($('folder-disk'), 'button.s-fitem[data-name]', (t) => {
   return { title: en.name, returnFocus: t, items: [
     { id: 'open', label: tr('fileOpen'), onSelect: () => openFolderEntry(en) },
     { id: 'rename', label: tr('folderMenuRename'), onSelect: () => folderRename(en) },
+    { id: 'duplicate', label: tr('folderMenuDuplicate'), onSelect: () => folderDuplicate(en) },
     { separator: true },
     { id: 'delete', label: tr('folderMenuDelete'), danger: true, onSelect: () => folderDelete(en) },
   ] };
@@ -1918,6 +1973,29 @@ function renderFiles() {
   renderPersist();
 }
 
+// Duplicar a aba: nova aba com o texto atual, nome "<nome> - cópia.<ext>" único, sem vínculo com o disco e marcada como não salva.
+function duplicateTab(id) {
+  const src = model.get(id);
+  if (!src) return;
+  syncActive();
+  try {
+    model.add({ name: copyName(src.name, model.tabs.map((t) => t.name), tr('folderCopyWord')), text: src.text, saved: false });
+  } catch (e) { say(errorKey(e), e.params || {}, true); return; }
+  loadActive();
+  persistSoon();
+  edFocus();
+  say('tabDuplicated', { name: model.active.name });
+}
+// × da lista da sessão: sempre pergunta (e, havendo alterações não salvas, repete o aviso de perda); o Desfazer continua depois.
+function closeTabAsk(id) {
+  const tab = model.get(id);
+  if (!tab) return;
+  if (running && id === runTabId) { say('fileCloseRunning', {}, true); return; }
+  if (id === model.activeId) syncActive();
+  const msg = model.isModified(id) ? `${tr('folderCloseConfirm', { name: tab.name })}\n\n${tr('fileCloseConfirm', { name: tab.name })}` : tr('folderCloseConfirm', { name: tab.name });
+  if (!window.confirm(msg)) return;
+  closeTab(id, { confirmed: true });
+}
 // ---- Operações ---------------------------------------------------------------------------
 function newFile() {
   syncActive();
@@ -1926,7 +2004,7 @@ function newFile() {
   persistSoon();
   edFocus();
 }
-// Fechar com "Desfazer" (10 s): guarda texto, nome, texto salvo (estado modificado), cursor, vínculo com o arquivo e a posição.
+// Fechar com "Desfazer" (5 s): guarda texto, nome, texto salvo (estado modificado), cursor, vínculo com o arquivo e a posição.
 // Não restaura histórico do editor nem breakpoints.
 function tabSnapshot(tab) {
   return { index: model.tabs.indexOf(tab), data: { id: tab.id, name: tab.name, text: tab.text, savedText: tab.savedText, cursor: tab.cursor, rt: { handle: tab.rt.handle, folderOf: tab.rt.folderOf, folderName: tab.rt.folderName } } };
@@ -1945,12 +2023,12 @@ function undoClose(snaps, { placeholder = null, restoreActive = null } = {}) {
   loadActive();
   persistSoon();
 }
-function closeTab(id = model.activeId) {
+function closeTab(id = model.activeId, { confirmed = false } = {}) {
   const tab = model.get(id);
   if (!tab) return;
   if (running && id === runTabId) { say('fileCloseRunning', {}, true); return; }
   if (id === model.activeId) syncActive();
-  if (model.isModified(id) && !window.confirm(tr('fileCloseConfirm', { name: tab.name }))) return;
+  if (!confirmed && model.isModified(id) && !window.confirm(tr('fileCloseConfirm', { name: tab.name }))) return;
   const wasActive = id === model.activeId;
   const snap = tabSnapshot(tab);
   model.close(id);

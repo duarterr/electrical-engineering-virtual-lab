@@ -62,12 +62,12 @@ export async function runFolderChecks({ cdp, events, base, shot }) {
     return pdf[0] === false && pdf[1] === false ? true : JSON.stringify(pdf);
   });
 
-  await test('botão direito num arquivo: título = nome; Abrir, Renomear…, separador, Excluir do disco…', async () => {
+  await test('botão direito num arquivo: título = nome; Abrir, Renomear…, Duplicar, separador, Excluir do disco…', async () => {
     const prevented = await ctx(rowSel('a.evls'));
     const m = await menu();
     const sep = await ev("!!document.querySelector('.s-ctx [role=separator]')");
     if (shot) await shot('menu-pasta-disco');
-    const ok = prevented === true && m && m.title === 'a.evls' && m.items.map((i) => i.label).join('|') === 'Abrir|Renomear…|Excluir do disco…' && sep;
+    const ok = prevented === true && m && m.title === 'a.evls' && m.items.map((i) => i.label).join('|') === 'Abrir|Renomear…|Duplicar|Excluir do disco…' && sep;
     return ok ? true : JSON.stringify({ prevented, m, sep });
   });
 
@@ -161,11 +161,105 @@ export async function runFolderChecks({ cdp, events, base, shot }) {
     return first && !early && later ? true : JSON.stringify({ first, early, later });
   });
 
-  await test('lista da sessão: mesmo menu da aba (setas de mover, Salvar, Salvar como…, Renomear…, Fechar, Fechar outras; título = nome completo)', async () => {
+  const mouseTo = async (sel) => { const r = await ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.left + 20, r.top + r.height / 2]; })()`); await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r[0], y: r[1] }); await sleep(120); };
+  const actVisible = (sel) => ev(`(() => { const g = document.querySelector(${JSON.stringify(sel)}).closest('li').querySelector('.s-fact'); return !!g && getComputedStyle(g).display !== 'none'; })()`);
+
+  await test('botões de ação por item: irmãos do botão do item (não dentro dele), só nos arquivos que o Studio abre, aria-label com o nome', async () => {
+    const info = await ev(`(() => [...document.querySelectorAll('#folder-disk li')].map((li) => ({ n: li.querySelector('.s-fitem').textContent.replace('●', '').trim(), inside: li.querySelectorAll('.s-fitem button').length, labels: [...li.querySelectorAll('.s-fact-btn')].map((b) => b.getAttribute('aria-label')), tabs: [...li.querySelectorAll('.s-fact-btn')].map((b) => b.tabIndex), tips: [...li.querySelectorAll('.s-fact-btn')].map((b) => b.dataset.tip) })))()`);
+    const b = info.find((x) => x.n === 'b.m');
+    const pdf = info.find((x) => x.n === 'notas.pdf');
+    const ok = b && b.inside === 0 && b.labels.join('|') === 'Renomear b.m|Duplicar b.m|Excluir b.m do disco' && b.tabs.every((t) => t === -1) && b.tips.join('|') === 'Renomear|Duplicar|Excluir do disco' && pdf && pdf.labels.length === 0;
+    return ok ? true : JSON.stringify(info);
+  });
+
+  await test('botões aparecem ao passar o mouse, no item atual e com foco no item; somem nos demais', async () => {
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 900, y: 400 }); await sleep(120);
+    await ev('document.activeElement && document.activeElement.blur(), true');
+    const hidden = !(await actVisible(rowSel('b.m')));
+    await mouseTo(rowSel('b.m'));
+    const hover = await actVisible(rowSel('b.m'));
+    if (shot) await shot('pasta-botoes-hover');
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 900, y: 400 }); await sleep(120);
+    const current = await actVisible('#folder-session [aria-current=true]');
+    await ev(`document.querySelector(${JSON.stringify(rowSel('b.m'))}).focus(), true`); await sleep(100);
+    const focus = await actVisible(rowSel('b.m'));
+    await ev('document.activeElement.blur(), true');
+    return hidden && hover && current && focus ? true : JSON.stringify({ hidden, hover, current, focus });
+  });
+
+  await test('Duplicar (botão): grava "b - cópia.m" com o conteúdo do disco, nunca sobrescreve ("b - cópia 2.m"), abre a cópia e atualiza a lista', async () => {
+    const click = (n) => ev(`document.querySelector('#folder-disk [aria-label="Duplicar ${n}"]').click(), true`);
+    await click('b.m');
+    if (!(await waitFor("window.__files().includes('b - cópia.m')"))) return JSON.stringify(await ev('window.__files()'));
+    await waitFor("[...document.querySelectorAll('#filetabs .s-ftab-name')].some((n) => n.textContent === 'b - cópia.m')");
+    await click('b.m');
+    if (!(await waitFor("window.__files().includes('b - cópia 2.m')"))) return JSON.stringify(await ev('window.__files()'));
+    const data = await ev("window.__dir.map.get('b - cópia.m').data + '|' + window.__dir.map.get('b - cópia 2.m').data + '|' + window.__dir.map.get('b.m').data");
+    const listed = await waitFor("[...document.querySelectorAll('#folder-disk li')].some((l) => l.textContent.includes('b - cópia 2.m'))");
+    const t = await tabs();
+    return data === 'b = 2;\n|b = 2;\n|b = 2;\n' && listed && t.some((x) => x.name === 'b - cópia 2.m' && x.sel && !x.mod) ? true : JSON.stringify({ data, listed, t });
+  });
+
+  await test('Duplicar pelo menu de contexto do arquivo faz o mesmo (terceira cópia)', async () => {
+    await ctx(rowSel('b.m')); await pick('duplicate');
+    return (await waitFor("window.__files().includes('b - cópia 3.m')")) ? true : JSON.stringify(await ev('window.__files()'));
+  });
+
+  await test('lixeira (botão) usa a mesma confirmação do menu; cancelar não apaga, confirmar apaga', async () => {
+    await ev("window.__confirm = false, window.__asked = [], true");
+    await ev(`document.querySelector('#folder-disk [aria-label="Excluir b - cópia 3.m do disco"]').click(), true`);
+    await sleep(250);
+    const kept = (await ev('window.__files()')).includes('b - cópia 3.m');
+    await ev('window.__confirm = true, true');
+    await ev(`document.querySelector('#folder-disk [aria-label="Excluir b - cópia 3.m do disco"]').click(), true`);
+    const gone = await waitFor("!window.__files().includes('b - cópia 3.m')");
+    const asked = await ev('window.__asked.join("|")');
+    return kept && gone && /Excluir permanentemente b - cópia 3\.m do disco\?/.test(asked) ? true : JSON.stringify({ kept, gone, asked });
+  });
+
+  await test('lápis (botão) renomeia no disco', async () => {
+    await ev("window.__prompt = 'bb', true");
+    await ev(`document.querySelector('#folder-disk [aria-label="Renomear b - cópia 2.m"]').click(), true`);
+    const ok = await waitFor("window.__files().includes('bb.m')");
+    await ev('window.__prompt = null, true');
+    return ok ? true : JSON.stringify(await ev('window.__files()'));
+  });
+
+  await test('lista da sessão: lápis, copiar e × (sem botão dentro de botão); copiar cria aba "<nome> - cópia.<ext>" modificada e sem vínculo', async () => {
+    const info = await ev(`(() => [...document.querySelectorAll('#folder-session li')].map((li) => ({ inside: li.querySelectorAll('.s-fitem button').length, labels: [...li.querySelectorAll('.s-fact-btn')].map((b) => b.getAttribute('aria-label').split(' ')[0]) })))()`);
+    if (!info.length || !info.every((x) => x.inside === 0 && x.labels.join('|') === 'Renomear|Duplicar|Fechar')) return JSON.stringify(info);
+    const before = (await tabs()).length;
+    const name = await ev("document.querySelector('#folder-session .s-fitem').dataset.name");
+    await ev(`document.querySelector('#folder-session [aria-label="Duplicar ${name}"]').click(), true`);
+    await waitFor(`document.querySelectorAll('#filetabs .s-ftab').length === ${before + 1}`);
+    const t = await tabs();
+    const ext = name.slice(name.lastIndexOf('.'));
+    const expected = name.slice(0, -ext.length) + ' - cópia' + ext;
+    const last = t[t.length - 1];
+    const linked = await ev(`document.querySelector('#folder-session [data-name="${expected}"]') ? 1 : 0`);
+    return t.length === before + 1 && last.name === expected && last.sel && last.mod && linked ? true : JSON.stringify({ t, expected });
+  });
+
+  await test('× da lista da sessão pergunta sempre ("Fechar “x”?"; com alterações repete o aviso de perda), Cancelar mantém, OK fecha com Desfazer', async () => {
+    const before = (await tabs()).length;
+    const name = (await tabs()).slice(-1)[0].name; // a cópia criada acima: modificada
+    await ev("window.__confirm = false, window.__asked = [], true");
+    await ev(`document.querySelector('#folder-session [aria-label="Fechar ${name}"]').click(), true`);
+    await sleep(200);
+    const kept = (await tabs()).length === before;
+    await ev('window.__confirm = true, true');
+    await ev(`document.querySelector('#folder-session [aria-label="Fechar ${name}"]').click(), true`);
+    const closed = await waitFor(`document.querySelectorAll('#filetabs .s-ftab').length === ${before - 1}`);
+    const asked = await ev('window.__asked');
+    const undo = await waitFor("!!document.querySelector('.s-undo, [data-undo]') || /fechad/.test(document.getElementById('files-status').textContent + document.body.innerText)");
+    return kept && closed && asked.length === 2 && asked[0].startsWith(`Fechar “${name}”?`) && /alterações não salvas/.test(asked[0]) && undo ? true : JSON.stringify({ kept, closed, asked, undo });
+  });
+
+  await test('lista da sessão: mesmo menu da aba (setas de mover, Salvar, Salvar como…, Renomear…, Duplicar, Fechar, Fechar outras; título = nome completo)', async () => {
     const prevented = await ctx('#folder-session button.s-fitem');
     const m = await menu();
     if (shot) await shot('menu-pasta-sessao');
-    const ok = prevented === true && m && m.title === 'exemplo.evls' && m.items.map((i) => i.label || i.id).join('|') === 'tab-move-left|tab-move-right|Salvar|Salvar como…|Renomear…|Fechar|Fechar outras';
+    const ok = prevented === true && m && m.title === 'exemplo.evls' && m.items.map((i) => i.label || i.id).join('|') === 'tab-move-left|tab-move-right|Salvar|Salvar como…|Renomear…|Duplicar|Fechar|Fechar outras';
     if (!ok) return JSON.stringify({ prevented, m });
     await pick('tab-close-others');
     await waitFor("document.querySelectorAll('#filetabs .s-ftab').length === 1");
