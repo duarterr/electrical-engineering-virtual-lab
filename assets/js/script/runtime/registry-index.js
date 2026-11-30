@@ -2881,7 +2881,7 @@ export const REGISTRY_INDEX = Object.freeze({
     "scatter": {
       "name": "scatter",
       "aliases": [],
-      "doc": "Dispersão: scatter(x, y), com tamanho s (área), cor c e \"filled\".",
+      "doc": "Dispersão: scatter(x, y), com tamanho s (área), cor c (texto, [r g b], vetor de valores por ponto ou matriz n×3 de RGB) e \"filled\".",
       "example": "scatter([1 2 3], [2 1 3], 50, \"r\", \"filled\")",
       "minIn": 2,
       "maxIn": Infinity,

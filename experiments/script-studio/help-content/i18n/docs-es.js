@@ -288,7 +288,7 @@ export const DOCS = {
  "stem": "Tallo y marcador por muestra (señales discretas): stem(y), stem(x, y), \"filled\".",
  "stairs": "Gráfico en escalones (el valor se mantiene hasta la siguiente muestra).",
  "bar": "Gráfico de barras: bar(y), bar(x, y), bar(x, y, ancho), \"stacked\"; una matriz pasa a ser una serie por columna.",
- "scatter": "Dispersión: scatter(x, y), con tamaño s (área), color c y \"filled\".",
+ "scatter": "Dispersión: scatter(x, y), con tamaño s (área), color c (texto, [r g b], un vector de valores por punto o una matriz n×3 de RGB) y \"filled\".",
  "area": "Curva con el área hasta el eje x rellena: area(y), area(x, y).",
  "histogram": "Histograma: histogram(x), histogram(x, nbins), histogram(x, edges), con \"Normalization\" (count, probability, pdf...) y \"BinWidth\".",
  "errorbar": "Línea con barras de error: errorbar(y, err), errorbar(x, y, err), errorbar(x, y, neg, pos), con especificación de línea.",
@@ -1227,22 +1227,27 @@ export const FORMS = {
  "bode": [
   "módulo absoluto, fase en grados y frecuencias (con salidas, no dibuja)",
   "sin salida, dibuja módulo (dB) y fase en dos subplots, con frecuencia logarítmica",
-  "en las frecuencias w (rad/s)"
+  "en las frecuencias w (rad/s)",
+  "varios sistemas en el mismo gráfico (un color por sistema; la leyenda usa los nombres de las variables, o G1, G2... si el argumento no es una variable)",
+  "con especificación de línea (color, estilo) por sistema y las frecuencias w (rad/s) de todos"
  ],
  "nyquist": [
   "parte real e imaginaria de G(jw) para w > 0 (columnas)",
   "sin salida, dibuja la curva (con la rama w < 0 reflejada) y el punto -1",
-  "en las frecuencias w (rad/s)"
+  "en las frecuencias w (rad/s)",
+  "varios sistemas en el mismo gráfico (una curva y una entrada de leyenda por sistema)"
  ],
  "nichols": [
   "módulo absoluto y fase en grados (los datos de bode)",
   "sin salida, dibuja el gráfico de Nichols (ganancia en dB × fase)",
-  "en las frecuencias w (rad/s)"
+  "en las frecuencias w (rad/s)",
+  "varios sistemas en el mismo gráfico"
  ],
  "pzmap": [
   "polos y ceros de un sistema SISO (columnas complejas)",
   "sin salida, dibuja el mapa de polos (x) y ceros (o)",
-  "solo los polos"
+  "solo los polos",
+  "varios sistemas en el mismo mapa (un color por sistema)"
  ],
  "rlocus": [
   "polos de lazo cerrado 1 + K·G = 0: rr(:, j) para la ganancia kk(j), una rama por fila; malla de ganancias automática",
@@ -1258,13 +1263,16 @@ export const FORMS = {
   "sin salida, dibuja la respuesta al escalón",
   "hasta el instante final 5 s",
   "en los instantes de un vector t",
-  "también la trayectoria de los estados"
+  "también la trayectoria de los estados",
+  "varios sistemas en el mismo gráfico (leyenda automática con los nombres); sistema discreto: escalones, horizonte según la dinámica (5τ)",
+  "instante final 5 s (o un vector t) para todos"
  ],
  "impulse": [
   "respuesta al impulso unitario (con salidas, no dibuja)",
   "sin salida, dibuja la respuesta al impulso",
   "hasta el instante final 5 s",
-  "en los instantes de un vector t"
+  "en los instantes de un vector t",
+  "varios sistemas en el mismo gráfico (leyenda automática con los nombres)"
  ],
  "lsim": [
   "simulación con entrada arbitraria u en los instantes t (uniformes)",
@@ -1420,7 +1428,8 @@ export const FORMS = {
  "hold": [
   "los siguientes gráficos se suman a los ejes actuales (no existe la forma de comando \"hold on\")",
   "el siguiente plot reemplaza el contenido de los ejes",
-  "alterna"
+  "alterna",
+  "los gráficos automáticos (bode, step, nyquist...) también se suman, como plot"
  ],
  "subplot": [
   "cuadrícula 2×1: hace actual el primer eje (posiciones contadas por filas)",
@@ -1459,7 +1468,9 @@ export const FORMS = {
  ],
  "scatter": [
   "puntos de dispersión",
-  "con área 50, color rojo y marcadores rellenos"
+  "con área 50, color rojo y marcadores rellenos",
+  "con color por valor: el cuarto argumento (un valor por punto) elige el color en un mapa de colores (aproxima parula), de su mínimo a su máximo",
+  "con un color RGB por punto: matriz n×3 (o [r g b] para todos), valores de 0 a 1"
  ],
  "area": [
   "curva con el área hasta el eje x rellena"

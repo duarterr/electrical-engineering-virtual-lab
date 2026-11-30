@@ -52,7 +52,9 @@ const rightId = (i) => `y${17 + i}`; // eixo y direito do conjunto de eixos i (a
 const hoverFmt = (ax) => `${ax.xscale === 'log' ? '%{x:.4g}' : '%{x:.6g}'}`;
 
 // legendOn: true/false, ou 'named' (legenda ligada pela interface sem o script ter pedido: só as séries com nome aparecem)
-const showFor = (legendOn, t) => (legendOn === 'named' ? !!t.name : legendOn);
+const showFor = (legendOn, t) => (t.noLegend ? false : legendOn === 'named' ? !!t.name : legendOn);
+// scatter com cor por valor: aproximação do mapa parula do MATLAB (9 pontos; não é a tabela exata de 64 cores)
+export const PARULA_SCALE = Object.freeze(['#352a87', '#0f5cdd', '#1481d6', '#06a4ca', '#2eb7a4', '#87bf77', '#d1bb59', '#fec832', '#f9fb0e']);
 function toTraces(ax, i, theme, legendOn, tr) {
   const out = [];
   const xa = i === 0 ? 'x' : `x${i + 1}`;
@@ -111,7 +113,11 @@ function toTraces(ax, i, theme, legendOn, tr) {
       out.push({ ...base, type: 'scatter', mode: 'lines', x: sx, y: sy, line, hoverinfo: 'skip', hovertemplate: undefined, showlegend: false, meta: base.meta });
       out.push({ ...base, type: 'scatter', mode: 'markers', x, y, marker, legendgroup: base.legendgroup });
     } else if (t.kind === 'scatter') {
-      out.push({ ...base, type: 'scatter', mode: 'markers', x, y, marker: marker || { color, size: 6 } });
+      const mk = marker || { color, size: 6 };
+      if (t.pointColors) mk.color = t.pointColors;
+      else if (t.cvalues) Object.assign(mk, { color: t.cvalues, colorscale: PARULA_SCALE.map((c, j) => [j / (PARULA_SCALE.length - 1), c]), cmin: t.cmin, cmax: t.cmax, showscale: false });
+      if (t.pointColors || t.cvalues) mk.line = { width: filled ? 0 : 1.2, ...(t.pointColors ? { color: t.pointColors } : {}) };
+      out.push({ ...base, type: 'scatter', mode: 'markers', x, y, marker: mk });
     } else {
       const lines = t.lineStyle !== 'none';
       out.push({

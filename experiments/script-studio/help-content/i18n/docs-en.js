@@ -288,7 +288,7 @@ export const DOCS = {
  "stem": "Stem and marker per sample (discrete signals): stem(y), stem(x, y), \"filled\".",
  "stairs": "Stairs plot (the value is held until the next sample).",
  "bar": "Bar chart: bar(y), bar(x, y), bar(x, y, width), \"stacked\"; a matrix becomes one series per column.",
- "scatter": "Scatter plot: scatter(x, y), with size s (area), color c and \"filled\".",
+ "scatter": "Scatter plot: scatter(x, y), with size s (area), color c (text, [r g b], a vector of values per point or an n-by-3 RGB matrix) and \"filled\".",
  "area": "Curve with the area down to the x axis filled: area(y), area(x, y).",
  "histogram": "Histogram: histogram(x), histogram(x, nbins), histogram(x, edges), with \"Normalization\" (count, probability, pdf...) and \"BinWidth\".",
  "errorbar": "Line with error bars: errorbar(y, err), errorbar(x, y, err), errorbar(x, y, neg, pos), with a line specification.",
@@ -1227,22 +1227,27 @@ export const FORMS = {
  "bode": [
   "absolute magnitude, phase in degrees and frequencies (with outputs, it does not plot)",
   "without outputs, draws magnitude (dB) and phase in two subplots, with a logarithmic frequency axis",
-  "at the frequencies w (rad/s)"
+  "at the frequencies w (rad/s)",
+  "several systems in the same plot (one color per system; the legend uses the variable names, or G1, G2... when the argument is not a variable)",
+  "with a line specification (color, style) per system and the frequencies w (rad/s) of all"
  ],
  "nyquist": [
   "real and imaginary parts of G(jw) for w > 0 (columns)",
   "without outputs, draws the curve (with the w < 0 branch mirrored) and the point -1",
-  "at the frequencies w (rad/s)"
+  "at the frequencies w (rad/s)",
+  "several systems in the same plot (one curve and one legend entry per system)"
  ],
  "nichols": [
   "absolute magnitude and phase in degrees (the bode data)",
   "without outputs, draws the Nichols chart (gain in dB × phase)",
-  "at the frequencies w (rad/s)"
+  "at the frequencies w (rad/s)",
+  "several systems in the same plot"
  ],
  "pzmap": [
   "poles and zeros of a SISO system (complex columns)",
   "without outputs, draws the pole (x) and zero (o) map",
-  "only the poles"
+  "only the poles",
+  "several systems in the same map (one color per system)"
  ],
  "rlocus": [
   "closed-loop poles of 1 + K·G = 0: rr(:, j) for the gain kk(j), one branch per row; automatic gain grid",
@@ -1258,13 +1263,16 @@ export const FORMS = {
   "without outputs, draws the step response",
   "up to the final time 5 s",
   "at the instants of a vector t",
-  "also the state trajectory"
+  "also the state trajectory",
+  "several systems in the same plot (automatic legend with the names); discrete system: stairs, horizon from the dynamics (5τ)",
+  "final time 5 s (or a vector t) for all"
  ],
  "impulse": [
   "unit impulse response (with outputs, it does not plot)",
   "without outputs, draws the impulse response",
   "up to the final time 5 s",
-  "at the instants of a vector t"
+  "at the instants of a vector t",
+  "several systems in the same plot (automatic legend with the names)"
  ],
  "lsim": [
   "simulation with an arbitrary input u at the instants t (uniform)",
@@ -1420,7 +1428,8 @@ export const FORMS = {
  "hold": [
   "the next plots add to the current axes (the command form \"hold on\" does not exist)",
   "the next plot replaces the axes content",
-  "toggles"
+  "toggles",
+  "the automatic plots (bode, step, nyquist...) also add up, like plot"
  ],
  "subplot": [
   "2×1 grid: makes the first axes current (positions counted by rows)",
@@ -1459,7 +1468,9 @@ export const FORMS = {
  ],
  "scatter": [
   "scatter points",
-  "with area 50, red color and filled markers"
+  "with area 50, red color and filled markers",
+  "with color by value: the fourth argument (one value per point) picks the color from a colormap (approximates parula), from its minimum to its maximum",
+  "with one RGB color per point: n-by-3 matrix (or [r g b] for all), values from 0 to 1"
  ],
  "area": [
   "curve with the area down to the x axis filled"

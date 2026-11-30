@@ -263,6 +263,10 @@ export function setGrid(mode) { // 'on' | 'off' | 'minor' | 'toggle'
 export function setHold(mode) { mutate((a) => { a.hold = mode === 'toggle' ? !a.hold : mode === 'on'; }); }
 /** hold off em todos os eixos da figura atual (fim de um gráfico automático). */
 export function releaseHold() { const f = curFig(); for (const a of f.axes) a.hold = false; touch(f); }
+/** hold ligado nos eixos atuais? (gráficos automáticos acumulam em vez de substituir; ver figures-auto.js) */
+export function isHold() { const f = current !== 0 ? figs.get(current) : null; const a = f && f.cur >= 0 ? f.axes[f.cur] : null; return !!(a && a.hold); }
+/** Liga ou desliga hold em todos os eixos da figura atual (fim de um gráfico automático sob hold('on')). */
+export function setHoldAll(on) { const f = current !== 0 ? figs.get(current) : null; if (!f) return; for (const a of f.axes) a.hold = !!on; touch(f); }
 export function cla() { mutate((a) => { Object.assign(a, defaultAxes(a.cell)); }); }
 export function addText(x, y, text) { mutate((a) => { if (a.texts.length >= 200) fail('figureLimit', { what: 'textos por eixos', limit: 200 }); a.texts.push({ x, y, text }); }); }
 
@@ -342,6 +346,8 @@ export function addSeries(t) {
     } else if (t.kind === 'scatter') {
       const step = Math.ceil(y.length / FIGURE_LIMITS.maxTracePoints);
       x = x.filter((_, i) => i % step === 0); y = y.filter((_, i) => i % step === 0);
+      if (t.cvalues) t = { ...t, cvalues: t.cvalues.filter((_, i) => i % step === 0) };
+      if (t.pointColors) t = { ...t, pointColors: t.pointColors.filter((_, i) => i % step === 0) };
       decimated = t.y.length;
     } else ({ x, y, decimated } = decimate(x, y));
   } else if (!DECIMABLE.has(t.kind) && y.length > FIGURE_LIMITS.maxBarPoints) fail('figureLimit', { what: `pontos em ${t.kind}`, limit: FIGURE_LIMITS.maxBarPoints });
@@ -356,6 +362,8 @@ export function addSeries(t) {
     // novos tipos: errorbar (errNeg/errPos), contour (z em linhas, levels, filled), fill/histogram (faceAlpha, edge), yyaxis (yside)
     errNeg: t.errNeg ?? null, errPos: t.errPos ?? null, z: t.z ?? null, levels: t.levels ?? null, faceAlpha: t.faceAlpha ?? null, edge: t.edge ?? null,
     yside: ax.yside === 'right' ? 'right' : 'left',
+    // scatter com cor por valor (cvalues + cmin/cmax, mapa de cores na página) ou por ponto (pointColors, '#rrggbb'); noLegend: fora da legenda
+    cvalues: t.cvalues ?? null, cmin: t.cmin ?? null, cmax: t.cmax ?? null, pointColors: t.pointColors ?? null, noLegend: !!t.noLegend,
     xName: t.xName ?? null, yName: t.yName ?? null, // nomes simples dos argumentos (rótulos automáticos; ver autoLabels)
   };
   if (!explicit && t.kind !== 'contour') ax.nextColor += 1; // contour usa a escala de cores, não a ordem de cores
