@@ -485,6 +485,7 @@ export function createEditor(o) {
   });
 
   // -- lint
+  const lintRefresh = StateEffect.define(); // pede um novo lint sem mudar o texto (workspace ou filtro de dicas mudou)
   let lastCount = -1;
   const lintExt = linter((view) => {
     const diags = allDiagnostics(view.state.doc.toString(), {
@@ -495,7 +496,7 @@ export function createEditor(o) {
     const errors = diags.filter((d) => d.severity === 'error').length;
     if (errors !== lastCount) { lastCount = errors; if (on.onDiagnostics) on.onDiagnostics(errors); }
     return diags.map((d) => ({ from: d.from, to: d.to, severity: d.severity, message: d.message, source: `${ctx.tr(d.severity === 'error' ? 'lintSource' : 'lintSourceAnalysis')} · ${ctx.tr('statusCursor', { line: d.line, col: d.col })}` }));
-  }, { delay: 500 });
+  }, { delay: 500, needsRefresh: (u) => u.transactions.some((t) => t.effects.some((e) => e.is(lintRefresh))) });
 
   const contentAttrs = () => EditorView.contentAttributes.of({
     'aria-label': ctx.tr('editorLabel'),
@@ -714,7 +715,7 @@ export function createEditor(o) {
       view.dispatch({ effects: EditorView.scrollIntoView(view.state.doc.line(n).from, { y: 'nearest', yMargin: 24 }) });
     },
     /** Refaz o lint (a lista do workspace ou o filtro de dicas mudou). */
-    relint() { forceLinting(view); },
+    relint() { view.dispatch({ effects: lintRefresh.of(null) }); },
     setLanguage(lang, tr) {
       ctx.lang = lang;
       ctx.tr = tr;

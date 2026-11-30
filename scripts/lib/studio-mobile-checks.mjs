@@ -169,6 +169,12 @@ export async function runMobileChecks({ cdp, events, base }) {
       const after = await waitFor(`document.querySelectorAll('#filetabs .s-ftab').length === ${before + 1}`, 3000);
       return after && (await ev("document.getElementById('files-menu-btn').getAttribute('aria-expanded') === 'false'")) ? true : 'Novo não criou a aba ou o menu ficou aberto';
     });
+    await test('celular: o resumo Problemas mostra a soma (erros + avisos + dicas) num único contador, sem mudar o layout', async () => {
+      await setDoc('sum = 2;\nw = foo + 1;\nunused = 3;\ndisp(w + sum)\n');
+      const ok = await waitFor("(() => { const n = (id) => Number(document.getElementById(id).textContent); return n('problems-total') >= 3 && n('problems-total') === n('problems-count') + (document.getElementById('problems-warn').hidden ? 0 : n('problems-warn')) + (document.getElementById('problems-info').hidden ? 0 : n('problems-info')); })()", 6000);
+      const vis = await ev("(() => { const v = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.width > 0 && r.height > 0; }; return { total: v('problems-total'), err: v('problems-count'), warn: v('problems-warn'), info: v('problems-info'), head: Math.round(document.getElementById('problems-toggle').getBoundingClientRect().height), sw: document.documentElement.scrollWidth <= document.documentElement.clientWidth }; })()");
+      return ok && vis.total && !vis.err && !vis.warn && !vis.info && vis.head >= 44 && vis.sw ? true : JSON.stringify({ ok, vis, t: await ev("document.getElementById('problems-total').textContent") });
+    });
     await test('celular: aviso temporário (aria-live) para "Nada a realinhar" e some sozinho', async () => {
       await setDoc('x = 1;\n');
       await ev("document.getElementById('fmt-indent').click(), true");
