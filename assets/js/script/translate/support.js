@@ -335,7 +335,7 @@ export function callStmt(name, args, io, decls, argNames) {
   const e = lookup(name);
   if (!e) return fail('undefinedFunction', { name });
   // Funções que desenham quando chamadas sem saída (bode, step, nyquist, hist...).
-  if (e.plotsWithoutOutput) { drawAuto(e.name, args); return []; }
+  if (e.plotsWithoutOutput) { drawAuto(e.name, args, argNames); return []; }
   if (e.maxOut === 0) {
     if (args.length < e.minIn) rtFail('tooFewInputs', { name: e.name, min: e.minIn });
     if (args.length > e.maxIn) rtFail('tooManyInputs', { name: e.name, max: e.maxIn });

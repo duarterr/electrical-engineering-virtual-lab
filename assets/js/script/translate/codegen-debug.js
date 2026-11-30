@@ -58,6 +58,8 @@ export class Frame {
 
 /** Funções de gráfico que recebem os nomes dos argumentos (rótulos automáticos de eixos e legenda). */
 const LABEL_FNS = new Set(['plot', 'semilogx', 'semilogy', 'loglog', 'stem', 'stairs', 'errorbar']);
+/** Gráficos automáticos de sistemas (bode(G1, G2)...): os nomes dos argumentos viram a legenda (figures-auto.js). */
+const SYS_LABEL_FNS = new Set(['bode', 'step', 'impulse', 'lsim', 'initial', 'nyquist', 'nichols', 'pzmap']);
 
 export class Gen {
   constructor(info, source) {
@@ -152,7 +154,7 @@ export class Gen {
    * variável (senão null), como 5.º argumento de rt.callStmt (o 4.º, de disp/print, vai null). Nada é emitido para as demais funções.
    */
   nameHints(name, argNodes) {
-    if (!LABEL_FNS.has(name) || !argNodes) return '';
+    if (!(LABEL_FNS.has(name) || SYS_LABEL_FNS.has(name)) || !argNodes) return '';
     const names = argNodes.map((a) => (a.type === 'Ident' && this.info.ident.get(a) === 'var' ? str(a.name) : 'null'));
     return names.some((r) => r !== 'null') ? `, null, [${names.join(', ')}]` : '';
   }

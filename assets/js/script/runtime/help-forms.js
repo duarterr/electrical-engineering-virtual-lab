@@ -737,21 +737,26 @@ def('control', 'bode', [
   ['[mag, fase, wv] = bode(G)', 'módulo absoluto, fase em graus e frequências (com saídas, não desenha)'],
   ['bode(G)', 'sem saída, desenha módulo (dB) e fase em dois subplots, com frequência logarítmica'],
   ['[mag, fase, wv] = bode(G, w)', 'nas frequências w (rad/s)'],
+  ['bode(G, Gc)', 'vários sistemas no mesmo gráfico (uma cor por sistema; legenda com os nomes das variáveis, ou G1, G2... se o argumento não for uma variável)'],
+  ["bode(G, 'r', Gc, 'k--', w)", 'com especificação de linha (cor, estilo) por sistema e as frequências w (rad/s) de todos'],
 ]);
 def('control', 'nyquist', [
   ['[re, im, wn] = nyquist(G)', 'parte real e imaginária de G(jw) para w > 0 (colunas)'],
   ['nyquist(G)', 'sem saída, desenha a curva (com o ramo w < 0 espelhado) e o ponto -1'],
   ['[re, im, wn] = nyquist(G, w)', 'nas frequências w (rad/s)'],
+  ['nyquist(G, Gc)', 'vários sistemas no mesmo gráfico (uma curva e uma entrada de legenda por sistema)'],
 ]);
 def('control', 'nichols', [
   ['[mag, fase, wn] = nichols(G)', 'módulo absoluto e fase em graus (os dados de bode)'],
   ['nichols(G)', 'sem saída, desenha o gráfico de Nichols (ganho em dB × fase)'],
   ['[mag, fase, wn] = nichols(G, w)', 'nas frequências w (rad/s)'],
+  ['nichols(G, Gc)', 'vários sistemas no mesmo gráfico'],
 ]);
 def('control', 'pzmap', [
   ['[pp, zz] = pzmap(G)', 'polos e zeros de um sistema SISO (colunas complexas)'],
   ['pzmap(G)', 'sem saída, desenha o mapa de polos (x) e zeros (o)'],
   ['pp = pzmap(G)', 'só os polos'],
+  ['pzmap(G, Gc)', 'vários sistemas no mesmo mapa (uma cor por sistema)'],
 ]);
 def('control', 'rlocus', [
   ['[rr, kk] = rlocus(G)', 'polos de malha fechada 1 + K·G = 0: rr(:, j) para o ganho kk(j), um ramo por linha; grade de ganhos automática'],
@@ -768,12 +773,15 @@ def('control', 'step', [
   ['[y, ty] = step(G, 5)', 'até o instante final 5 s'],
   ['[y, ty] = step(G, t)', 'nos instantes de um vetor t'],
   ['[y, ty, xs] = step(Gss)', 'também a trajetória dos estados'],
+  ['step(G, Gc)', 'vários sistemas no mesmo gráfico (legenda automática com os nomes); sistema discreto: degraus, horizonte pela dinâmica (5τ)'],
+  ['step(G, Gc, 5)', 'instante final 5 s (ou vetor t) para todos'],
 ]);
 def('control', 'impulse', [
   ['[y, ty] = impulse(G)', 'resposta ao impulso unitário (com saídas, não desenha)'],
   ['impulse(G)', 'sem saída, desenha a resposta ao impulso'],
   ['[y, ty] = impulse(G, 5)', 'até o instante final 5 s'],
   ['[y, ty] = impulse(G, t)', 'nos instantes de um vetor t'],
+  ['impulse(G, Gc)', 'vários sistemas no mesmo gráfico (legenda automática com os nomes)'],
 ]);
 def('control', 'lsim', [
   ['[y, ty] = lsim(G, u, t)', 'simulação com entrada arbitrária u nos instantes t (uniformes)'],
@@ -937,6 +945,8 @@ def('graphics', 'bar', [
 def('graphics', 'scatter', [
   ['scatter(x, y)', 'pontos de dispersão'],
   ["scatter(x, y, 50, 'r', 'filled')", 'com área 50, cor vermelha e marcadores preenchidos'],
+  ["scatter(x, y, 36, x, 'filled')", 'com cor por valor: o quarto argumento (um valor por ponto) escolhe a cor num mapa de cores (aproxima o parula), do mínimo ao máximo'],
+  ["scatter(x, y, 36, [0 0.5 1], 'filled')", 'com uma cor RGB por ponto: matriz n×3 (ou [r g b] para todos), valores de 0 a 1'],
 ]);
 def('graphics', 'area', [['area(t, abs(u))', 'curva com a área até o eixo x preenchida']]);
 def('graphics', 'histogram', [
@@ -995,6 +1005,7 @@ def('graphics', 'hold', [
   ["hold('on')", 'os próximos gráficos se somam aos eixos atuais (não existe a forma de comando "hold on")'],
   ["hold('off')", 'o próximo plot substitui o conteúdo dos eixos'],
   ['hold()', 'alterna'],
+  ["hold('on'); bode(Gc)", 'os gráficos automáticos (bode, step, nyquist...) também se somam, como o plot'],
 ]);
 def('graphics', 'subplot', [
   ['subplot(2, 1, 1)', 'grade 2×1: torna atual o primeiro eixo (posições contadas por linhas)'],
