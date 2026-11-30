@@ -1,7 +1,7 @@
 // EEVL Script Studio · fase 3 · API da thread principal para o Worker de execução.
 //
 //   const s = createSession({ workerUrl?, onMessage, onLongRun?, onNotice? });
-//   s.run(source, { format, lang }); s.run(source, { mode: 'fast', format, lang }); s.stop(); s.pause(); s.step(); s.cont(); s.setFormat(f); s.dispose();
+//   s.run(source, { format, lang, folder?, files?, fileProblems? }); s.run(source, { mode: 'fast', format, lang }); s.stop(); s.pause(); s.step(); s.cont(); s.setFormat(f); s.dispose();
 //
 // - O Worker nasce de um Blob mínimo que só importa runtime-worker.js por URL absoluta: assim ele
 //   herda a CSP da página (docs/SCRIPT-STUDIO.md, seção 3; fase 0).
@@ -10,6 +10,9 @@
 // - Fast Run (`mode: 'fast'`): um Worker NOVO por execução (mesmo Blob bootstrap), com workspace vazio; o
 //   Worker de depuração e o seu workspace não são tocados. Stop encerra o Worker rápido (sem restore) e a
 //   UI recebe `stopped`. O `snapshot`/`format` do Worker rápido não entram na sessão de depuração.
+// - Arquivos (docs/SCRIPT-EXECUTION.md, "Arquivos da pasta"): `run` aceita `folder` (nome da pasta aberta ou null), `files`
+//   ({nome: texto} lidos pela página) e `fileProblems` ({nome: {code, params}}), repassados na mensagem `run`; o Worker responde com
+//   `files-out {files: {nome: texto}}` (parciais e antes do `done`), entregue à UI sem alteração.
 // - `onLongRun(seconds)` é chamado uma vez quando a execução passa de 10 s (seção 4).
 // - Console: no máximo 10 000 linhas; as mais antigas são descartadas. Cada mensagem `out` recebe
 //   `dropped` (total de linhas descartadas desde o último clc) e, se > 0, `notice` (texto traduzido).
@@ -86,6 +89,15 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
   }
   /** `figures` para a mensagem `restore` (só quando há figuras; senão o Worker novo já nasce sem elas). */
   const figState = () => (figMirror.specs.size ? { figures: { list: [...figMirror.specs.values()], current: figMirror.current } } : {});
+
+  /** Campos de arquivo da mensagem `run` (só os informados; `folder` vai sempre que `files` ou `folder` forem dados). */
+  function fileFields(opts) {
+    const f = {};
+    if (opts.files !== undefined || opts.folder !== undefined) f.folder = typeof opts.folder === 'string' ? opts.folder : null;
+    if (opts.files !== undefined) f.files = opts.files;
+    if (opts.fileProblems !== undefined) f.fileProblems = opts.fileProblems;
+    return f;
+  }
 
   function clearLong() { if (longTimer !== null) { clearT(longTimer); longTimer = null; } }
 
@@ -246,11 +258,11 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
       clearLong();
       if (onLongRun) longTimer = setT(() => { longTimer = null; if (running) onLongRun(LONG_RUN_SECONDS); }, LONG_RUN_SECONDS * 1000);
       // kind: 'script' (Run do editor: as declarações recomeçam) ou 'command' (linha de comando: mantém).
-      if (opts.mode === 'fast') { startFast({ type: 'run', mode: 'fast', source: String(source), format, lang }); return true; }
+      if (opts.mode === 'fast') { startFast({ type: 'run', mode: 'fast', source: String(source), format, lang, ...fileFields(opts) }); return true; }
       // Depuração: `kind` 'section' ({line} ou {index}) e 'selection' ({from, to}, deslocamentos no texto) rodam o trecho
       // no workspace atual; os breakpoints do host vão junto (o Fast Run os ignora).
       const kind = ['command', 'section', 'selection'].includes(opts.kind) ? opts.kind : 'script';
-      const msg = { type: 'run', source: String(source), format, lang, kind, breakpoints: [...breakpointLines] };
+      const msg = { type: 'run', source: String(source), format, lang, kind, breakpoints: [...breakpointLines], ...fileFields(opts) };
       if (opts.name) msg.name = String(opts.name);
       for (const k of ['line', 'index', 'from', 'to']) if (opts[k] !== undefined) msg[k] = opts[k];
       post(msg);

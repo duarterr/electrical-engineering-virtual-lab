@@ -13,6 +13,7 @@
 
 import { formatValue } from '../runtime/format.js';
 import { resolveBreakpoints } from './debug.js';
+import { createFileSession } from './files-session.js';
 import { localizeError, localizeWarning } from '../messages/index.js';
 
 export const FORMATS = Object.freeze(['short', 'long', 'shortEng', 'longEng']);
@@ -30,6 +31,7 @@ const OUTPUT_TRUNCATED = {
 };
 export const FLUSH_MS = 50;
 export const SLICE_MS = 10;
+export const FILES_FLUSH_MS = 250; // intervalo mínimo entre envios parciais `files-out`
 
 // ---- valores ---------------------------------------------------------------------------------
 
@@ -190,6 +192,9 @@ export class Conductor {
     this.lastFlush = 0;
     this.timeFlush = false; // modo rápido: a saída é descarregada por tempo (a cada flushMs), não por instrução
     this.rt = o.rt || null; // runtime (módulo ou objeto congelado); sem ele o condutor não instala canais
+    this.fileCfg = o.files || null; // sessão de arquivos da execução ({files, folder, problems}); ver runtime/files.js
+    this.fileSess = null; // sessão de arquivos da execução em curso (files-session.js)
+    this.filesSentAt = -Infinity; // instante do último `files-out` (envio parcial limitado por tempo)
     this.io = this.#makeIo();
   }
 
@@ -208,8 +213,12 @@ export class Conductor {
     if (typeof rt.resetWarningState === 'function') rt.resetWarningState();
     if (typeof rt.setActiveIo === 'function') rt.setActiveIo(self.io);
     if (typeof rt.setFigureHook === 'function') rt.setFigureHook(() => { if (self.timeFlush) self.#tickFlush(); });
+    // Arquivos da execução: ganchos readTextFile/writeTextFile da sessão (as funções de dados do runtime só chamam estes).
+    self.fileSess = createFileSession(self.fileCfg || {}, { onWrite: () => self.#tickFiles() });
     if (typeof rt.setSession === 'function') {
       rt.setSession({
+        readTextFile: (name) => self.fileSess.readTextFile(name),
+        writeTextFile: (name, text) => self.fileSess.writeTextFile(name, text),
         format: () => self.format,
         setFormat: (f) => self.io.setFormat(f),
         lang: () => self.lang,
@@ -218,6 +227,22 @@ export class Conductor {
         variableNames: () => Object.keys(self.env),
       });
     }
+  }
+
+  /**
+   * Arquivos escritos pelo script (`writeTextFile`): `files-out {files: {nome: texto}}` com o que mudou desde o último envio. Sai
+   * no máximo a cada FILES_FLUSH_MS enquanto o script roda (um Stop encerra o Worker e perderia o que ficou só na memória) e
+   * sempre antes do `snapshot`/`done` (`#sendFiles`).
+   */
+  #tickFiles() {
+    const t = this.now();
+    if (t - this.filesSentAt >= FILES_FLUSH_MS) this.#sendFiles();
+  }
+
+  #sendFiles() {
+    const w = this.fileSess ? this.fileSess.take() : null;
+    this.filesSentAt = this.now();
+    if (w) this.send({ type: 'files-out', files: w });
   }
 
   // -- io do contrato --
@@ -478,6 +503,7 @@ export class Conductor {
     this.frames = [];
     this.state = 'idle';
     this.flush();
+    this.#sendFiles();
     this.send({ type: 'snapshot', ...this.snapshot() });
     this.send({ type: 'done', stats: { ms: this.now() - t0, statements: this.statements, ok: !failed } });
   }
@@ -509,6 +535,7 @@ export class Conductor {
     this.timeFlush = false;
     this.state = 'idle';
     this.flush();
+    this.#sendFiles();
     if (failed) this.send({ type: 'error', error: errorToMessage(err, null, this.lang) });
     this.send({ type: 'done', stats: { ms: this.now() - t0, statements: 0, ok: !failed } });
   }

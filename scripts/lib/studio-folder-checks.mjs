@@ -266,6 +266,56 @@ export async function runFolderChecks({ cdp, events, base, shot }) {
     return (await tabs()).length === 1 ? true : 'Fechar outras não fechou';
   });
 
+  // ---- Arquivos de dados do script (readmatrix/writematrix...): pasta simulada -> Worker -> pasta ----
+  // Válidas depois da mesclagem com a parte RT (as funções de dados): puladas se `readmatrix` não está no registro.
+  const haveDataFns = await ev("import('/assets/js/script/runtime/registry.js').then((m) => !!(m.lookup('readmatrix') && m.lookup('writematrix')), () => false)");
+  const dataTest = async (name, fn) => { if (!haveDataFns) { results.push({ name, status: 'SKIP', detail: 'readmatrix ainda não está no registro' }); return; } await test(name, fn); };
+  const cmdRun = async (line, wait = 'Concluído|Done|Listo|concluído') => {
+    await ev(`(() => { const c = document.getElementById('cmd'); c.value = ${JSON.stringify(line)}; document.getElementById('cmd-run').click(); return true; })()`);
+    await sleep(150);
+    await waitFor("!document.getElementById('cmd').disabled", 15000);
+    await sleep(150);
+  };
+  const consoleText = () => ev("document.getElementById('console').textContent");
+  await dataTest('Script lê dados.csv da pasta aberta e grava saida.csv na pasta: aviso "gravado na pasta" e lista atualizada', async () => {
+    await ev("window.__dir.put('dados.csv', '1,2,3\\n4,5,6\\n'), document.getElementById('folder-refresh').click(), true");
+    await waitFor("[...document.querySelectorAll('#folder-disk li')].some((l) => l.textContent.includes('dados.csv'))");
+    await cmdRun("A = readmatrix('dados.csv'); writematrix(A * 2, 'saida.csv'); disp(sum(A(:)))");
+    const ok = await waitFor("window.__files().includes('saida.csv')");
+    const data = await ev("window.__dir.map.get('saida.csv') && window.__dir.map.get('saida.csv').data");
+    await waitFor("/saida\\.csv gravado na pasta/.test(document.getElementById('files-status').textContent)");
+    const msg = await status();
+    const listed = await waitFor("[...document.querySelectorAll('#folder-disk li')].some((l) => l.textContent.includes('saida.csv'))");
+    const con = await consoleText();
+    return ok && /^2,4,6\r?\n8,10,12\r?\n?$/.test(data) && /saida\.csv gravado na pasta/.test(msg) && listed && /21/.test(con) ? true : JSON.stringify({ ok, data, msg, listed, con: con.slice(-200) });
+  });
+  await dataTest('Arquivo inexistente: erro "não encontrado na pasta aberta"; nome com "/" ou ".." é recusado', async () => {
+    await cmdRun("B = readmatrix('nao_existe.csv');");
+    const c1 = await consoleText();
+    await cmdRun("B = readmatrix('sub/dados.csv');");
+    const c2 = await consoleText();
+    return /Arquivo 'nao_existe\.csv' não encontrado na pasta aberta/.test(c1) && /Nome de arquivo inválido/.test(c2) ? true : JSON.stringify({ c1: c1.slice(-300), c2: c2.slice(-300) });
+  });
+  await dataTest('Nome não literal: envia os arquivos da pasta e avisa; o script lê normalmente', async () => {
+    await cmdRun("n = 'dados'; B = readmatrix([n '.csv']); disp(size(B))");
+    const con = await consoleText();
+    const msg = await status();
+    return /2\s+3/.test(con.slice(-120)) && /não literal/.test(msg) ? true : JSON.stringify({ con: con.slice(-200), msg });
+  });
+  await dataTest('Sem pasta aberta: erro "Nenhuma pasta aberta" ao ler; gravar baixa o arquivo (download) com aviso', async () => {
+    await ev("window.__dl = [], HTMLAnchorElement.prototype.click = function () { if (this.download) window.__dl.push(this.download); }, true");
+    await cdp('Page.navigate', { url });
+    if (!(await waitFor("document.body.dataset.ready === '1'", 20000))) return 'página não montou';
+    await ev("window.__dl = [], HTMLAnchorElement.prototype.click = function () { if (this.download) window.__dl.push(this.download); }, true");
+    await cmdRun("C = readmatrix('dados.csv');");
+    const c1 = await consoleText();
+    await cmdRun("writematrix([1 2; 3 4], 'baixado.csv');");
+    const dl = await waitFor("window.__dl.length > 0");
+    const names = await ev('window.__dl');
+    const msg = await waitFor("/baixado/.test(document.getElementById('files-status').textContent)");
+    return /Nenhuma pasta aberta/.test(c1) && dl && names.join() === 'baixado.csv' && msg ? true : JSON.stringify({ c1: c1.slice(-200), names, msg });
+  });
+
   const csp = await ev('window.__csp');
   record('pasta: 0 violações da CSP', !csp.length, JSON.stringify(csp));
   return results;

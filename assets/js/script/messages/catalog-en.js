@@ -101,6 +101,15 @@ const runtime = {
   noOutput: (p) => `${q(p.name)} does not return a value.`,
   figureLimit: (p, t) => `Graphics limit reached: ${t(p.what)} (maximum ${p.limit}).`,
   graphicsNotAvailable: (p) => `${q(p.name)} without output arguments draws a plot, and plots arrive in phase 7 of Script Studio; request the data with outputs, for example ${p.hint}.`,
+  // files (files.js)
+  fileNotFound: (p) => (p.noFolder
+    ? `No folder is open: the file ${q(p.name)} could not be read. Open the folder that contains the file (Folder column).`
+    : `File ${q(p.name)} not found in the open folder. Open the folder that contains the file (Folder column).`),
+  badFileName: (p) => `Invalid file name ${q(p.name)}: use only the name of a file in the open folder, without '/', '\\', '..' or ':'.`,
+  fileTooLarge: (p) => `The file ${q(p.name)} is too large (${p.mb} MB); the limit is ${p.limit} MB.`,
+  fileReadError: (p) => `Could not read the file ${q(p.name)} from the open folder.`,
+  fileNotSent: (p) => `The file ${q(p.name)} was not sent to the script: the name is not a literal string and the folder files exceed ${p.limit} MB in total. Write the name in quotes in the call.`,
+  tooManyFiles: (p) => `Too many files written by one script (limit ${p.limit}).`,
 };
 
 const support = {
