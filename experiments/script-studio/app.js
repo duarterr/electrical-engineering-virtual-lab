@@ -4,7 +4,7 @@
 import { createSession } from '../../assets/js/script/exec/host.js';
 import { GREEK_ENTRIES, cap, isConstant, greekQuery } from './greek.js';
 import { formatDisp } from '../../assets/js/script/runtime/format.js';
-import { parseHelpCommand, helpEntry, formatHelpText, formatNotFound, helpUrl } from './help-core.js';
+import { parseHelpCommand, helpEntry, loadHelpLang, formatHelpText, formatNotFound, helpUrl } from './help-core.js';
 import { createFigurePanel } from './figures.js';
 import { initLayout } from './layout.js';
 import { FONT_SIZES, FONT_KEY, parseFont } from './layout-core.js';
@@ -1179,7 +1179,7 @@ function runCommandLine(line) {
   startRun('command', line);
 }
 const helpLabels = () => ({ forms: tr('helpConsoleForms'), see: tr('helpConsoleSee'), alias: tr('helpConsoleAlias'), others: tr('helpConsoleOthers'), notFound: tr('helpNotFound'), didYouMean: tr('helpDidYouMean') });
-function runHelpCommand({ name, invalid }) {
+async function runHelpCommand({ name, invalid }) {
   if (name === null) {
     window.open(helpUrl(null), '_blank', 'noopener');
     consoleAppend(`${tr('helpOpening')}\n`);
@@ -1187,6 +1187,7 @@ function runHelpCommand({ name, invalid }) {
     return;
   }
   if (invalid) { consoleAppend(`${tr('helpInvalidName', { name })}\n`, 's-err'); return; }
+  await loadHelpLang(lang); // en/es: baixa o texto traduzido antes de formatar (primeiro uso)
   const entry = helpEntry(name, lang);
   if (!entry) { consoleAppend(formatNotFound(name, helpLabels()), 's-err'); return; }
   consoleAppend(formatHelpText(entry, helpLabels()));
@@ -2326,6 +2327,7 @@ $('language').addEventListener('change', (e) => {
   lang = e.target.value;
   store.set('eevl-language', lang);
   dict = locales[lang];
+  loadHelpLang(lang); // pré-carrega a ajuda do idioma (en/es); a Command Window e o F1 também aguardam se preciso
   replaceSample(prevSample, dict.sample);
   applyLanguage();
 });
@@ -2390,6 +2392,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyThe
     locales = await (await fetch('locales.json')).json();
   } catch { locales = { en: {} }; }
   dict = locales[lang] || locales.en || {};
+  loadHelpLang(lang);
   await initFiles();
   await mountEditor(model.active);
   panes = initLayout({ layout, store, onResize: () => { if (cm) cm.refresh(); }, onToggle: renderFolderToggle, announce: (n) => { $('announce').textContent = tr('splitReset', { name: tr(SPLIT_LABEL[n]) }); } });

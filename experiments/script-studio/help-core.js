@@ -4,9 +4,9 @@
 import { indexLookup as lookup, indexNames as functionNames } from '../../assets/js/script/runtime/registry-index.js';
 import { HELP_FORMS, HELP_PRELUDE, CATEGORIES } from '../../assets/js/script/runtime/help-forms.js';
 
-import { HELP_I18N, helpLang } from './help-content/i18n/index.js';
+import { HELP_I18N, helpLang, loadHelpLang, isHelpLangLoaded } from './help-content/i18n/index.js';
 
-export { HELP_PRELUDE, CATEGORIES };
+export { HELP_PRELUDE, CATEGORIES, loadHelpLang, isHelpLangLoaded };
 
 const NAME_RE = /^[\p{L}_][\p{L}\p{N}_]*$/u;
 

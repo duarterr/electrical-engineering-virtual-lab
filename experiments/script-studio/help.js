@@ -1,7 +1,7 @@
 // EEVL Script Studio · página de ajuda (experimental). Monta tudo no navegador a partir do Function Registry
 // (via help-core.js), de help-forms.js e de help-content/*: nenhuma lista de funções é mantida à mão aqui.
 // A página não executa código do usuário. Sem scripts nem estilos inline (CSP).
-import { allEntries, helpEntry, searchText, matchesQuery, fold, CATEGORIES, HELP_PRELUDE } from './help-core.js';
+import { allEntries, helpEntry, loadHelpLang, isHelpLangLoaded, searchText, matchesQuery, fold, CATEGORIES, HELP_PRELUDE } from './help-core.js';
 import { localizedSections } from './help-content/index.js';
 
 const LANGS = ['pt-BR', 'en', 'es'];
@@ -337,11 +337,17 @@ async function loadOutputsLang() {
   if (lang === 'pt-BR') return;
   try { outputsLang = await (await fetch(`help-content/outputs.${lang}.json`)).json(); } catch { outputsLang = {}; }
 }
+/** Baixa o texto traduzido (en/es) e as saídas do idioma; se demorar, mostra um aviso discreto de carregamento. */
+async function loadLangData() {
+  const slow = isHelpLangLoaded(lang) ? 0 : setTimeout(() => { const n = $('h-notice'); n.hidden = false; n.textContent = tr('helpLoading'); document.body.setAttribute('aria-busy', 'true'); }, 250);
+  try { await Promise.all([loadHelpLang(lang), loadOutputsLang()]); } finally { clearTimeout(slow); document.body.removeAttribute('aria-busy'); }
+}
 $('language').addEventListener('change', async (e) => {
   lang = e.target.value;
   store.set('eevl-language', lang);
   const y = window.scrollY;
-  await loadOutputsLang();
+  await loadLangData();
+  if (lang !== e.target.value) return; // trocou de novo durante o download: a outra troca refaz a página
   applyLanguage();
   build();
   applyFilter();
@@ -350,9 +356,11 @@ $('language').addEventListener('change', async (e) => {
 });
 
 (async function init() {
-  try { locales = await (await fetch('locales.json')).json(); } catch { locales = { en: {} }; }
-  try { outputsBase = await (await fetch('help-content/outputs.json')).json(); } catch { outputsBase = {}; }
-  await loadOutputsLang();
+  // Tudo em paralelo: textos da interface, saídas dos exemplos e (en/es) o conteúdo traduzido.
+  const langData = loadLangData();
+  const fetchJson = async (url, fallback) => { try { return await (await fetch(url)).json(); } catch { return fallback; } };
+  [locales, outputsBase] = await Promise.all([fetchJson('locales.json', { en: {} }), fetchJson('help-content/outputs.json', {})]);
+  await langData;
   applyLanguage();
   build();
   applyFilter();

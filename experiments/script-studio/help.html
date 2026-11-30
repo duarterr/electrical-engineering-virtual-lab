@@ -10,6 +10,16 @@
 <link rel="stylesheet" href="../../assets/css/main.css">
 <link rel="stylesheet" href="studio.css">
 <link rel="stylesheet" href="help.css">
+<!-- Dados e módulos que help.js vai pedir: começam já, em paralelo, em vez de esperar a cascata de imports (os módulos de en/es não entram: só baixam sob demanda). -->
+<link rel="preload" href="locales.json" as="fetch" crossorigin>
+<link rel="preload" href="help-content/outputs.json" as="fetch" crossorigin>
+<link rel="modulepreload" href="help-core.js">
+<link rel="modulepreload" href="help-content/index.js">
+<link rel="modulepreload" href="help-content/i18n/index.js">
+<link rel="modulepreload" href="help-content/language.js">
+<link rel="modulepreload" href="help-content/tutorials.js">
+<link rel="modulepreload" href="../../assets/js/script/runtime/registry-index.js">
+<link rel="modulepreload" href="../../assets/js/script/runtime/help-forms.js">
 </head>
 <body class="help">
 <a class="skip" href="#h-content" data-m="skip">Ir para o conteúdo</a>
