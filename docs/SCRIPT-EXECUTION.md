@@ -216,6 +216,7 @@ A ajuda é uma página à parte (`experiments/script-studio/help.html`), aberta 
 | Arquivo | Conteúdo |
 | --- | --- |
 | `assets/js/script/runtime/help-forms.js` | Formas de uso de cada função registrada (`call` e `text`, em pt-BR), categoria, funções relacionadas e `HELP_PRELUDE` (variáveis dos exemplos). Fica fora de `registry.js` de propósito |
+| `assets/js/script/runtime/registry-index.js` | Índice gerado do registro para a ajuda (nome, aliases e campos de documentação, sem imports). A página importa este arquivo, e não `registry.js`, para não carregar o runtime. Gerado por `node scripts/build-help-index.mjs` (`--check` confere se está atualizado); `tests/script-help-index.test.mjs` compara com o registro. Depois de mudar o registro, regenere |
 | `experiments/script-studio/help-core.js` | Sem DOM: junta registro e formas, `parseHelpCommand`, `formatHelpText`, `suggestNames`, busca |
 | `experiments/script-studio/help.html`, `help.js`, `help.css` | A página: barra lateral com busca e categorias (menu recolhível abaixo de 820 px), âncora por função (`help.html#sin`; nomes alternativos como `realsqrt` também funcionam), botão de copiar em cada forma (SVG inline, `aria-live`, `navigator.clipboard` com fallback por seleção de texto) |
 | `experiments/script-studio/help-content/` | `language.js` (A linguagem e as diferenças em relação ao Octave/MATLAB), `tutorials.js` e `outputs.json` (saída de cada exemplo, gerada por `node scripts/build-help-outputs.mjs`) |
