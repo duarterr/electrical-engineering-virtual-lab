@@ -120,9 +120,7 @@ test('erros: pares incompletos, LineSpec, tamanho, comando, handle, limites', as
     const r = await run(src);
     assert.equal(r.error && r.error.code, code, src);
   }
-  const t = translate('hold on', { mode: 'debug' });
-  assert.equal(t.errors[0].code, 'commandSyntax');
-  assert.equal(t.errors[0].params.suggestion, 'hold("on")');
+  assert.equal(translate('hold on', { mode: 'debug' }).ok, true, 'sintaxe de comando é aceita (docs/SCRIPT-GRAMMAR.md, regra 7)');
   const many = await run(`for k = 1:${FIGURE_LIMITS.maxFigures + 1}\n figure(k);\nend`);
   assert.equal(many.error.code, 'figureLimit');
 });

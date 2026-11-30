@@ -2780,7 +2780,7 @@ export const REGISTRY_INDEX = Object.freeze({
     "hold": {
       "name": "hold",
       "aliases": [],
-      "doc": "Mantém (hold(\"on\")) ou não (hold(\"off\")) o conteúdo dos eixos nos próximos gráficos; sem argumento alterna. Não há sintaxe de comando: escreva hold(\"on\").",
+      "doc": "Mantém (hold(\"on\")) ou não (hold(\"off\")) o conteúdo dos eixos nos próximos gráficos; sem argumento alterna. Também vale a sintaxe de comando: hold on, hold off.",
       "example": "hold(\"on\")",
       "minIn": 0,
       "maxIn": 1,
@@ -2996,7 +2996,7 @@ export const REGISTRY_INDEX = Object.freeze({
     "yyaxis": {
       "name": "yyaxis",
       "aliases": [],
-      "doc": "Eixos y duplos: yyaxis(\"right\") ou yyaxis(\"left\") escolhe o lado em que os próximos plot, ylabel e ylim atuam. Não há sintaxe de comando.",
+      "doc": "Eixos y duplos: yyaxis(\"right\") ou yyaxis(\"left\") escolhe o lado em que os próximos plot, ylabel e ylim atuam. Também vale a sintaxe de comando: yyaxis right.",
       "example": "yyaxis(\"right\")",
       "minIn": 1,
       "maxIn": 1,

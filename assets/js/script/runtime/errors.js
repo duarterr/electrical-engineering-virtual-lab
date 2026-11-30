@@ -42,7 +42,9 @@ export const RUNTIME_MESSAGES_PT = {
   declSize: (p) => `${q(p.name)} tem tamanho fixo ${dims(p.r, p.c)}, mas recebeu ${dims(p.r2, p.c2)}. Para permitir outro tamanho, declare com varsize.`,
   declRedeclared: (p) => `${q(p.name)} já foi declarada como ${p.old}; não pode ser declarada de novo como ${p.decl}.`,
   // Funções
-  undefinedFunction: (p) => `Função ou variável ${q(p.name)} não definida.`,
+  undefinedFunction: (p) => `Função ou variável ${q(p.name)} não definida.${p.command === undefined ? '' : p.ambiguous
+    ? ` ${q(p.command)} foi lido como sintaxe de comando, pois ${q(p.name)} não é variável neste ponto; se queria uma expressão, defina ${q(p.name)} antes ou ponha espaço depois do operador.`
+    : ` ${q(p.command)} foi lido como sintaxe de comando: chamada de ${q(p.name)} com argumentos de texto.`}`,
   tooManyInputs: (p) => `${q(p.name)} aceita no máximo ${p.max} argumento(s) de entrada.`,
   tooFewInputs: (p) => `${q(p.name)} exige pelo menos ${p.min} argumento(s) de entrada.`,
   tooManyOutputs: (p) => `${q(p.name)} devolve no máximo ${p.max} valor(es).`,

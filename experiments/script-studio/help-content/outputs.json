@@ -20,10 +20,14 @@
   }
  },
  "lang-diff-command": {
+  "out": "x = 3.141592653589793\nx = 3.1416\nhello world\n",
+  "error": null
+ },
+ "lang-diff-command-amb": {
   "out": "",
   "error": {
-   "code": "commandSyntax",
-   "message": "Sintaxe de comando não é suportada. Use a forma de função: format(\"long\").",
+   "code": "undefinedFunction",
+   "message": "Função ou variável 'a' não definida. 'a -1' foi lido como sintaxe de comando, pois 'a' não é variável neste ponto; se queria uma expressão, defina 'a' antes ou ponha espaço depois do operador.",
    "line": 1
   }
  },

@@ -253,7 +253,7 @@ export class Gen {
 
   callMulti(n, nargoutJs) {
     const kind = this.info.call.get(n);
-    if (kind === 'undefined') return `rt.undefinedName(${str(n.callee.name)})`;
+    if (kind === 'undefined') return n.command ? `rt.undefinedName(${str(n.callee.name)}, ${str(n.text)}, ${n.ambiguous ? 'true' : 'false'})` : `rt.undefinedName(${str(n.callee.name)})`;
     if (kind === 'index') {
       // Base sem rt.share só com índices (A() sem índice devolve o próprio A).
       const base = n.callee.type === 'Ident'

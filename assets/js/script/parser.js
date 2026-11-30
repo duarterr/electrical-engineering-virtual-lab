@@ -3,7 +3,7 @@
 // O parser NÃO decide se `f(x)` é chamada ou indexação (CallOrIndex), nem resolve nomes,
 // nem checa tipos ou número de dimensões: isso é da análise semântica.
 
-import { tokenize, FUTURE_RESERVED, UNSUPPORTED_V1, DECL_TYPES, DECL_MODIFIER, CONSTANT_NAMES } from './lexer.js';
+import { tokenize, scanCommand, FUTURE_RESERVED, UNSUPPORTED_V1, DECL_TYPES, DECL_MODIFIER, CONSTANT_NAMES } from './lexer.js';
 import { makeError } from './errors.js';
 
 class ParseError extends Error {
@@ -26,7 +26,9 @@ const isLValue = (e) => e.type === 'Ident'
   || (e.type === 'Field' && isLValue(e.object));
 
 class Parser {
-  constructor(source, tokens, locate) {
+  constructor(source, tokens, locate, options = {}, lexErrors = []) {
+    this.options = options;
+    this.lexErrors = lexErrors;
     this.src = source;
     this.toks = tokens;
     this.locate = locate;
@@ -35,6 +37,15 @@ class Parser {
     this.errors = [];
     this.indexDepth = 0;
     this.funcDepth = 0;
+    this.vars = new Set(options.knownVariables || []); // nomes que já são variáveis neste ponto do texto (mesma regra de resolve.js)
+    this.cmdRanges = []; // [início, fim) dos argumentos de comando: erros do lexer neste trecho são descartados
+  }
+
+  // Raiz de um alvo de atribuição entra no conjunto de variáveis.
+  addVar(e) {
+    let n = e;
+    while (n && (n.type === 'CallOrIndex' || n.type === 'Field')) n = n.type === 'Field' ? n.object : n.callee;
+    if (n && n.type === 'Ident') this.vars.add(n.name);
   }
 
   // ---- utilitários de token ------------------------------------------------------
@@ -256,6 +267,7 @@ class Parser {
     const v = this.expectIdent();
     this.checkBinding(v);
     const variable = this.mk('Ident', { name: v.value }, v.start, v.end);
+    this.vars.add(v.value);
     this.expectOp('=');
     const iterable = this.parseExpression();
     if (paren) this.expectOp(')');
@@ -337,6 +349,8 @@ class Parser {
   parseFunction() {
     const start = this.next();
     this.funcDepth++;
+    const outerVars = this.vars;
+    this.vars = new Set(); // cada função tem o seu escopo; parâmetros e saídas entram abaixo
     try {
       let outputs = [];
       let nameTok;
@@ -361,6 +375,7 @@ class Parser {
         } else nameTok = id;
       }
       this.checkBinding(nameTok);
+      for (const o of outputs) this.vars.add(o.name);
       const params = [];
       if (this.isOp('(')) {
         this.next();
@@ -371,6 +386,7 @@ class Parser {
           if (!this.isOp(',') && !this.isOp(')')) this.unexpected(this.peek(), ')');
         }
       }
+      for (const pr of params) if (!pr.ignored) this.vars.add(pr.name);
       this.skipHeaderSep();
       const argumentBlocks = [];
       while (this.isArgumentsStart()) argumentBlocks.push(this.parseArgumentsBlock());
@@ -380,6 +396,7 @@ class Parser {
       return this.mk('Function', { name: nameTok.value, outputs, params, argumentBlocks, body: r.body }, start.start);
     } finally {
       this.funcDepth--;
+      this.vars = outerVars;
     }
   }
 
@@ -455,6 +472,7 @@ class Parser {
       let init = null;
       if (this.isOp('=')) { this.next(); init = this.parseExpression(); anyInit = true; }
       declarators.push(this.mk('Declarator', { name: t.value, init }, t.start));
+      this.vars.add(t.value);
       if (this.isOp(',')) { this.next(); usedComma = true; continue; }
       if (this.peek().type === 'ident' && !anyInit && !usedComma) continue;
       break;
@@ -500,11 +518,16 @@ class Parser {
         if (!isLValue(e)) this.failAt('invalidAssignTarget', {}, e.loc.start, e.loc.end);
         this.checkTarget(e);
         targets.push(e);
+        this.addVar(e);
       }
       this.expectOp('=');
       const value = this.parseExpression();
       const display = this.endStatement();
       return this.mk('Assign', { targets, bracket: true, value, display }, first.start);
+    }
+    if (first.type === 'ident') {
+      const cmd = this.tryCommand(first);
+      if (cmd) return cmd;
     }
     const expr = this.parseExpression();
     if (this.isOp('=')) {
@@ -512,27 +535,49 @@ class Parser {
       this.checkTarget(expr);
       this.next();
       const value = this.parseExpression();
+      this.addVar(expr);
       const display = this.endStatement();
       return this.mk('Assign', { targets: [expr], bracket: false, value, display }, first.start);
     }
-    const nx = this.peek();
-    if (expr.type === 'Ident' && (nx.type === 'ident' || nx.type === 'num' || nx.type === 'str')) this.commandSyntaxError(expr, nx);
     const display = this.endStatement();
+    if (!(expr.type === 'Ident' && this.vars.has(expr.name))) this.vars.add('ans');
     return this.mk('ExprStmt', { expression: expr, display }, first.start);
   }
 
-  commandSyntaxError(nameNode, firstArg) {
-    const args = [];
-    let endOff = firstArg.start;
-    for (let j = this.p; j < this.toks.length; j++) {
-      const t = this.toks[j];
-      if (t.type === 'eof' || t.type === 'nl' || t.type === 'section' || (t.type === 'op' && (t.value === ';' || t.value === ','))) break;
-      if (t.virtual) continue;
-      args.push(t.type === 'str' ? t.value : this.src.slice(t.start, t.end));
-      endOff = t.end;
-    }
-    const suggestion = `${nameNode.name}(${args.map((a) => JSON.stringify(a)).join(', ')})`;
-    this.failAt('commandSyntax', { name: nameNode.name, args, suggestion }, nameNode.loc.start, endOff);
+  // ---- sintaxe de comando ---------------------------------------------------------------
+  // `nome arg1 arg2` no INÍCIO de uma instrução vira a chamada `nome('arg1', 'arg2')` (ExprStmt com
+  // CallOrIndex marcado `command: true`), como no MATLAB. Só vale quando `nome` não é variável neste ponto do
+  // texto (this.vars) e há espaço depois dele. Classificação pelo primeiro caractere depois dos espaços:
+  //  - fim de instrução (`;` `,` `%` quebra de linha) ou `=` ou `(`: expressão (`clc`, `a = b`, `f (1)`);
+  //  - operador: expressão se for seguido de espaço (`a - 1`), comando se colado ao argumento (`a -1`),
+  //    marcado `ambiguous` quando o operador é aritmético/relacional/lógico (diagnóstico próprio);
+  //  - qualquer outro caractere (letra, dígito, aspas, `[`, `{`, `@`, ...): comando.
+  // Argumentos: palavras separadas por espaço; aspas simples ou duplas no começo da palavra agrupam (aspas
+  // duplicadas são o escape); `;` `,` e `%` fora de aspas terminam o comando; `...` continua na linha seguinte.
+  tryCommand(first) {
+    if (this.vars.has(first.value) || first.value === DECL_MODIFIER || this.isOp('=', 1)) return null; // `varsize` só vale antes de um tipo
+    const src = this.src;
+    const sc = scanCommand(src, first.end);
+    if (!sc) return null;
+    if (sc.unterminated) this.failAt('unterminatedString', { quote: sc.unterminated.quote }, sc.unterminated.start, sc.unterminated.end);
+    const { words, ambiguous, end, stop } = sc;
+    // Os argumentos são texto, não expressão (`title [a` não abre colchete): descarta os tokens do trecho e relê o
+    // resto do texto a partir do terminador; os erros do lexer daí em diante são os da releitura.
+    this.cmdRanges.push([first.end, Math.max(end, stop)]);
+    const at = this.p; // `first` já foi lido? não: ainda é o token atual
+    const re = tokenize(src, { ...this.options, start: stop });
+    this.toks.length = at + 1; // mantém o nome do comando
+    for (const t of re.tokens) this.toks.push(t);
+    this.lexErrors = this.lexErrors.filter((e) => e.loc.start < first.end).concat(re.errors);
+    this.next(); // consome o nome
+    this.prevEnd = end;
+    const callee = this.mk('Ident', { name: first.value }, first.start, first.end);
+    const args = words.map((w) => ({ type: 'String', value: w.v, quote: "'", loc: this.locate(w.s, w.e) }));
+    const text = src.slice(first.start, end);
+    const call = this.mk('CallOrIndex', { callee, args, command: true, ambiguous, text }, first.start, end);
+    const display = this.endStatement();
+    this.vars.add('ans');
+    return this.mk('ExprStmt', { expression: call, display, command: true }, first.start, end);
   }
 
   // ---- expressões (precedência do MATLAB, da menor para a maior) ------------------------
@@ -781,14 +826,17 @@ class Parser {
   }
 }
 
-// parse(source, options) -> {ast, errors, ok}. `ast` sempre existe (parcial se houver erros).
+// parse(source, options) -> {ast, errors, ok, tokens, commandRanges}. `tokens` são os tokens finais do parser (sem os
+// argumentos de comandos, que são texto); `commandRanges` [{start, end}] os trechos de argumentos.
+// (formato anterior: {ast, errors, ok}). `ast` sempre existe (parcial se houver erros).
 // options.octave = false desliga a detecção de sintaxe exclusiva do Octave.
+// options.knownVariables: nomes que já são variáveis no workspace (decidem `x -1` entre comando e expressão).
 export function parse(source, options = {}) {
   const lex = tokenize(source, options);
-  const parser = new Parser(source, lex.tokens, lex.locate);
+  const parser = new Parser(source, lex.tokens, lex.locate, options, lex.errors);
   const ast = parser.parseProgram();
-  const errors = [...lex.errors, ...parser.errors].sort((a, b) => a.loc.start - b.loc.start);
-  return { ast, errors, ok: errors.length === 0 };
+  const errors = [...parser.lexErrors, ...parser.errors].sort((a, b) => a.loc.start - b.loc.start);
+  return { ast, errors, ok: errors.length === 0, tokens: parser.toks, commandRanges: parser.cmdRanges.map(([a, b]) => ({ start: a, end: b })) };
 }
 
 export { tokenize };

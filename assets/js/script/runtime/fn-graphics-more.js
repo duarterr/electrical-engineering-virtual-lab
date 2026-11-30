@@ -330,7 +330,7 @@ function contourFn(filled) {
 const G = (name, fn, o) => add({ name, fn: (a, _n, _io, _d, names) => { fn(a, _n, _io, _d, names); return []; }, ...o });
 G('histogram', histogramFn, { minIn: 1, maxIn: Infinity, doc: 'Histograma: histogram(x), histogram(x, nbins), histogram(x, edges), com "Normalization" (count, probability, pdf...) e "BinWidth".', example: 'histogram([1 2 2 3 3 3 4 4 5], 5)' });
 G('errorbar', errorbarFn, { minIn: 2, maxIn: Infinity, doc: 'Linha com barras de erro: errorbar(y, err), errorbar(x, y, err), errorbar(x, y, neg, pos), com especificação de linha.', example: 'errorbar(1:4, [2 3 5 4], [0.2 0.3 0.4 0.2])' });
-G('yyaxis', yyaxisFn, { minIn: 1, maxIn: 1, doc: 'Eixos y duplos: yyaxis("right") ou yyaxis("left") escolhe o lado em que os próximos plot, ylabel e ylim atuam. Não há sintaxe de comando.', example: 'yyaxis("right")' });
+G('yyaxis', yyaxisFn, { minIn: 1, maxIn: 1, doc: 'Eixos y duplos: yyaxis("right") ou yyaxis("left") escolhe o lado em que os próximos plot, ylabel e ylim atuam. Também vale a sintaxe de comando: yyaxis right.', example: 'yyaxis("right")' });
 G('polarplot', polarFn('polarplot'), { minIn: 1, maxIn: Infinity, doc: 'Gráfico em coordenadas polares: polarplot(theta, rho[, "-r"]) com theta em radianos; polarplot(rho) usa ângulos de 0 a 2π.', example: 'polarplot(0:0.1:2*pi, 1 + cos(0:0.1:2*pi))' });
 G('polar', polarFn('polar'), { minIn: 2, maxIn: Infinity, doc: 'Nome legado de polarplot (MATLAB não recomenda desde a R2016a): polar(theta, rho[, "-r"]).', example: 'polar(0:0.1:2*pi, 1 + cos(0:0.1:2*pi))' });
 G('fill', fillFn, { minIn: 3, maxIn: Infinity, doc: 'Polígono preenchido: fill(x, y, cor), com "FaceAlpha" e "EdgeColor"; matrizes: um polígono por coluna.', example: 'fill([0 1 1 0], [0 0 1 1], "r")' });

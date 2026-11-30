@@ -12,6 +12,7 @@
 // Códigos (cada um no máximo UMA vez por nome e por escopo, na primeira ocorrência, para não gerar uma lista longa):
 //   growInLoop         warning  variável que cresce por indexação dentro de laço, sem pré-alocação
 //   undefinedBeforeUse warning  leitura de nome que não é variável (atribuída antes no texto), função do usuário nem do registro
+//   commandAmbiguous   warning  `x -1` lido como sintaxe de comando, `x('-1')`, porque `x` não é variável neste ponto (primeiro argumento começa com operador colado)
 //   shadowsFunction    warning  atribuição a nome de função do registro (`sum = 3`); `i`/`j`: info; variável de `for i = ...`: nada
 //   unusedVariable     info     variável atribuída e nunca lida (exceto ans, exibidas sem `;`, saídas de função, variável de laço)
 // Não implementado: `intDivision` (`int x = a / b`): a análise de tipos só distingue number/boolean/double real e não
@@ -203,6 +204,16 @@ function analyzeScope(body, ctx, scope) {
         return;
       }
       case 'ExprStmt': {
+        if (s.command) {
+          // Sintaxe de comando (`x -1` com `x` que não é variável aqui): ambígua com uma expressão.
+          const call = s.expression;
+          if (call.ambiguous && !undef.has(`cmd:${call.callee.name}`)) {
+            undef.add(`cmd:${call.callee.name}`);
+            out.push(diag('warning', 'commandAmbiguous', call.loc, { name: call.callee.name, text: call.text }));
+          } else if (!call.ambiguous) read(call.callee);
+          markAssigned('ans', call.loc, true, true);
+          return;
+        }
         read(s.expression);
         if (!(s.expression.type === 'Ident' && info.ident.get(s.expression) === 'var')) markAssigned('ans', s.expression.loc, true, true);
         return;
@@ -260,7 +271,7 @@ function analyzeScope(body, ctx, scope) {
 /** Diagnósticos estáticos de `source`; ver o cabeçalho do arquivo. `knownVariables`: nomes já existentes no workspace. */
 export function analyze(source, { knownVariables = [] } = {}) {
   let parsed;
-  try { parsed = parse(String(source)); } catch { return []; }
+  try { parsed = parse(String(source), { knownVariables }); } catch { return []; }
   if (!parsed.ok || parsed.errors.length) return [];
   let resolved;
   try { resolved = resolve(parsed.ast, { knownVariables }); } catch { return []; }

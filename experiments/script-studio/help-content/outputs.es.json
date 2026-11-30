@@ -15,11 +15,11 @@
    "line": 2
   }
  },
- "lang-diff-command": {
+ "lang-diff-command-amb": {
   "out": "",
   "error": {
-   "code": "commandSyntax",
-   "message": "La sintaxis de comando no es compatible. Use la forma de función: format(\"long\").",
+   "code": "undefinedFunction",
+   "message": "Función o variable 'a' no definida. 'a -1' se leyó como sintaxis de comando porque 'a' no es una variable en este punto; si quería una expresión, defina 'a' antes o ponga un espacio después del operador.",
    "line": 1
   }
  },

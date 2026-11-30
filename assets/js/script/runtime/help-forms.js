@@ -911,7 +911,7 @@ def('env', 'assert', [
 ]);
 
 // ---- gráficos (painel Figuras) --------------------------------------------------------------------------
-// Sem sintaxe de comando: hold("on"), grid("on"), close("all"). Ver docs/SCRIPT-RUNTIME.md ("Gráficos").
+// Também vale a sintaxe de comando (hold on, grid on, close all): é a mesma chamada. Ver docs/SCRIPT-RUNTIME.md ("Gráficos").
 def('graphics', 'plot', [
   ['plot(y)', 'y contra o índice 1, 2, 3...; matriz: uma linha por coluna; complexo: parte real × imaginária'],
   ['plot(t, u)', 'u contra t'],
@@ -992,7 +992,7 @@ def('graphics', 'close', [
   ["close('all')", 'fecha todas as figuras'],
 ]);
 def('graphics', 'hold', [
-  ["hold('on')", 'os próximos gráficos se somam aos eixos atuais (não existe a forma de comando "hold on")'],
+  ["hold('on')", 'os próximos gráficos se somam aos eixos atuais (equivale à sintaxe de comando "hold on")'],
   ["hold('off')", 'o próximo plot substitui o conteúdo dos eixos'],
   ['hold()', 'alterna'],
 ]);

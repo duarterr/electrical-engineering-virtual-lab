@@ -277,7 +277,7 @@ export const DOCS = {
  "clf": "Limpia la figura actual (todos los ejes).",
  "cla": "Limpia los ejes actuales.",
  "close": "Cierra la figura actual, la figura n o todas: close(), close(n), close(\"all\").",
- "hold": "Mantiene (hold(\"on\")) o no (hold(\"off\")) el contenido de los ejes en los siguientes gráficos; sin argumento alterna. No hay sintaxis de comando: escriba hold(\"on\").",
+ "hold": "Mantiene (hold(\"on\")) o no (hold(\"off\")) el contenido de los ejes en los siguientes gráficos; sin argumento alterna. También vale la sintaxis de comando: hold on, hold off.",
  "subplot": "Divide la figura en m×n ejes y hace que el p-ésimo (contado por filas) sea el actual: subplot(m, n, p); p puede ser un vector.",
  "plot": "Gráfico de líneas: plot(y), plot(x, y), plot(x, y, \"-r\"), varios pares, y pares LineWidth, DisplayName, Color, LineStyle, Marker, MarkerSize.",
  "semilogx": "Como plot con eje x logarítmico.",
@@ -292,7 +292,7 @@ export const DOCS = {
  "errorbar": "Línea con barras de error: errorbar(y, err), errorbar(x, y, err), errorbar(x, y, neg, pos), con especificación de línea.",
  "polarplot": "Gráfico en coordenadas polares: polarplot(theta, rho[, \"-r\"]) con theta en radianes; polarplot(rho) usa ángulos de 0 a 2π.",
  "polar": "Nombre heredado de polarplot (MATLAB no lo recomienda desde R2016a): polar(theta, rho[, \"-r\"]).",
- "yyaxis": "Ejes y duales: yyaxis(\"right\") o yyaxis(\"left\") elige el lado en que actúan los próximos plot, ylabel y ylim. No hay sintaxis de comando.",
+ "yyaxis": "Ejes y duales: yyaxis(\"right\") o yyaxis(\"left\") elige el lado en que actúan los próximos plot, ylabel y ylim. También vale la sintaxis de comando: yyaxis right.",
  "fill": "Polígono relleno: fill(x, y, color), con \"FaceAlpha\" y \"EdgeColor\"; matrices: un polígono por columna.",
  "contour": "Curvas de nivel: contour(Z), contour(X, Y, Z), con un número n o un vector de niveles (contour(X, Y, Z, n)).",
  "contourf": "Curvas de nivel rellenas: contourf(Z), contourf(X, Y, Z[, n]); niveles equidistantes.",
@@ -1406,7 +1406,7 @@ export const FORMS = {
   "cierra todas las figuras"
  ],
  "hold": [
-  "los siguientes gráficos se suman a los ejes actuales (no existe la forma de comando \"hold on\")",
+  "los siguientes gráficos se suman a los ejes actuales (equivale a la sintaxis de comando \"hold on\")",
   "el siguiente plot reemplaza el contenido de los ejes",
   "alterna"
  ],
