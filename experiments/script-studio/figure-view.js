@@ -4,6 +4,8 @@
 import { buildPlot, gridState, legendState, legendAvailable } from './figures-plot.js';
 import { nearestPoint } from './figure-nearest.js';
 import { ensureFigureSprite, figureIcon } from './figure-icons.js';
+import { hasAxes3d, cellFractions, composeFigureSvg } from './figure-3d-core.js';
+import { createAxes3dView } from './figure-3d.js';
 
 export const LANGS = ['pt-BR', 'en', 'es'];
 export const LOCALES_URL = new URL('figures-locales.json', import.meta.url).href;
@@ -49,10 +51,13 @@ export function registerPlotlyLocales(P, locales) {
  * Campos públicos: id, spec, rev, div, pins, dirty, rendered, gridOverride, legendOverride, wanted (função: ainda vale desenhar?).
  */
 export function createFigureView(ctx, id, spec, div) {
-  const v = { id, spec, rev: 0, div, pins: [], dirty: true, bound: false, rendered: false, gridOverride: null, legendOverride: null, disposed: false, wanted: () => true };
+  const v = { id, spec, rev: 0, div, pins: [], dirty: true, bound: false, rendered: false, gridOverride: null, legendOverride: null, disposed: false, wanted: () => true,
+    mode: '2d', cells: [], root3: null, sig3: '', cams: new Map(), active3: -1, usedPlotly: false, keyBound: false };
+  const FULL = { m: 1, n: 1, r0: 0, c0: 0, r1: 0, c1: 0 };
 
   v.setSpec = (next) => {
     v.spec = next; v.rev += 1; v.dirty = true;
+    v.cams.clear(); // a câmera do usuário (giro e zoom 3-D) vale até a próxima especificação, como o zoom do Plotly
     v.pins = v.pins.filter((p) => next.axes[p.axes]);
     v.gridOverride = null; // regra: uma nova especificação do script vale de novo (docs/SCRIPT-EXECUTION.md)
     v.legendOverride = null; // idem para a legenda
@@ -66,20 +71,122 @@ export function createFigureView(ctx, id, spec, div) {
 
   v.draw = async () => {
     if (v.disposed || !v.wanted()) return;
+    if (hasAxes3d(v.spec)) { await draw3(); return; }
+    if (v.mode === '3d') await leave3();
     let P;
     try { P = await ctx.getPlotly(); } catch (e) { ctx.onError(e, 'load'); return; }
     if (v.disposed || !v.wanted()) return;
     const { data, layout } = buildPlot(v.spec, { theme: ctx.theme(), tr: { x: ctx.tr('tipX'), y: ctx.tr('tipY') }, pins: v.pins, rev: String(v.rev), fmt: ctx.num, gridOverride: v.gridOverride, legendOverride: v.legendOverride });
     try {
-      await P.react(v.div, data, layout, {
-        displaylogo: false, responsive: true, doubleClick: 'reset+autosize', locale: ctx.lang(), scrollZoom: true, modeBarButtonsToRemove: ['select2d', 'lasso2d', 'sendDataToCloud', 'toImage'],
-        modeBarButtonsToAdd: [{ name: 'figurePng', title: ctx.tr('mbPng'), icon: P.Icons.camera, click: () => { v.exportPng().catch((e) => ctx.onError(e, 'export')); } }],
-      });
+      await P.react(v.div, data, layout, plotConfig(P));
+      v.usedPlotly = true;
       v.dirty = false; v.rendered = true;
       bind();
       ctx.onDrawn && ctx.onDrawn(v);
     } catch (e) { ctx.onError(e, 'render'); }
   };
+
+  const plotConfig = (P) => ({
+    displaylogo: false, responsive: true, doubleClick: 'reset+autosize', locale: ctx.lang(), scrollZoom: true, modeBarButtonsToRemove: ['select2d', 'lasso2d', 'sendDataToCloud', 'toImage'],
+    modeBarButtonsToAdd: [{ name: 'figurePng', title: ctx.tr('mbPng'), icon: P.Icons.camera, click: () => { v.exportPng().catch((e) => ctx.onError(e, 'export')); } }],
+  });
+
+  // ---- eixos 3-D (renderizador próprio em SVG, figure-3d.js): figura com eixos 3-D = uma <div> com uma célula por eixos; os eixos 2-D de uma
+  // figura mista continuam no Plotly, um por célula (sem datatip fixo por clique nem menu "Inserir datatip aqui": limitação documentada).
+  const cellStyle = (wrap, f) => {
+    wrap.style.left = `${r4(f.x0 * 100)}%`; wrap.style.top = `${r4((1 - f.y1) * 100)}%`;
+    wrap.style.width = `${r4((f.x1 - f.x0) * 100)}%`; wrap.style.height = `${r4((f.y1 - f.y0) * 100)}%`;
+  };
+  const r4 = (x) => Math.round(x * 1e4) / 1e4;
+  async function enter3() {
+    if (v.usedPlotly) { try { (await ctx.getPlotly()).purge(v.div); } catch { /* nada a limpar */ } v.usedPlotly = false; }
+    v.div.textContent = '';
+    v.bound = false; v.rendered = false; v.sig3 = '';
+    v.mode = '3d';
+    v.div.classList.add('is-3d');
+    v.root3 = el('div', 's-fig3d-root');
+    v.div.appendChild(v.root3);
+    if (!v.keyBound) { v.keyBound = true; v.div.addEventListener('keydown', onKey3); }
+  }
+  function disposeCells(P) {
+    for (const c of v.cells) { if (c.view) c.view.dispose(); else if (P && c.plotDiv) { try { P.purge(c.plotDiv); } catch { /* ignora */ } } }
+    v.cells = [];
+  }
+  async function leave3() {
+    disposeCells(v.usedPlotly ? await ctx.getPlotly().catch(() => null) : null);
+    v.div.textContent = ''; v.div.classList.remove('is-3d'); v.root3 = null; v.mode = '2d'; v.sig3 = ''; v.rendered = false; v.usedPlotly = false;
+    v.div.setAttribute('aria-label', ctx.tr('figCanvas', { n: id }));
+  }
+  function onKey3(e) {
+    const c = v.cells.find((q) => q.view && q.i === v.active3) || v.cells.find((q) => q.view);
+    if (c && c.view.key(e)) { e.preventDefault(); e.stopPropagation(); }
+  }
+  function build3() {
+    disposeCells(null);
+    v.root3.textContent = '';
+    const spec = v.spec;
+    v.root3.style.top = spec.sgtitle ? '30px' : '0px';
+    if (spec.sgtitle) { const sg = el('div', 's-fig3d-sg'); sg.textContent = spec.sgtitle; v.div.insertBefore(sg, v.root3); }
+    spec.axes.forEach((ax, i) => {
+      const f = cellFractions(ax.cell);
+      const wrap = el('div', 's-fig3d-cell'); cellStyle(wrap, f);
+      v.root3.appendChild(wrap);
+      const cell = { i, f, wrap, view: null, plotDiv: null };
+      if (ax.dim3) {
+        cell.view = createAxes3dView(wrap, {
+          theme: () => ctx.theme(), fmt: (x) => ctx.num(x), tr: (k, p) => ctx.tr(k, p), announce: (t) => ctx.announce(t), tipOn: () => ctx.tipMode(),
+          gridOn: (a) => (v.gridOverride ? v.gridOverride === 'on' : !!(a.grid.x || a.grid.y)),
+          legendOn: (a) => (v.legendOverride === 'off' ? false : v.legendOverride === 'on' ? true : !!a.legend.show),
+          pins: () => v.pins.filter((p) => p.three && p.axes === i),
+          onPin: (x, y, z) => v.togglePin3(i, x, y, z),
+          getCam: () => v.cams.get(i) || null,
+          setCam: (c) => { if (c) v.cams.set(i, c); else v.cams.delete(i); },
+          onFocus: () => { v.active3 = i; if (document.activeElement !== v.div) v.div.focus({ preventScroll: true }); },
+        });
+      } else { cell.plotDiv = el('div', 's-fig3d-2d'); wrap.appendChild(cell.plotDiv); }
+      v.cells.push(cell);
+    });
+  }
+  async function draw3() {
+    if (v.mode !== '3d') await enter3();
+    if (v.disposed || !v.wanted()) return;
+    const spec = v.spec;
+    const sig = `${spec.sgtitle ? 1 : 0}|${spec.axes.map((a) => `${a.dim3 ? 3 : 2}${JSON.stringify(a.cell)}`).join(';')}`;
+    if (sig !== v.sig3) {
+      for (const sg of v.div.querySelectorAll('.s-fig3d-sg')) sg.remove();
+      build3(); v.sig3 = sig;
+    }
+    const sgEl = v.div.querySelector('.s-fig3d-sg'); if (sgEl) sgEl.textContent = spec.sgtitle;
+    v.div.setAttribute('aria-label', ctx.tr('fig3dCanvas', { n: id }));
+    let P = null;
+    for (const c of v.cells) {
+      const ax = spec.axes[c.i];
+      if (c.view) { c.view.setAxes(ax); c.view.render(); continue; }
+      try {
+        P = P || await ctx.getPlotly();
+        if (v.disposed || !v.wanted()) return;
+        const sub = { ...spec, sgtitle: '', axes: [{ ...ax, cell: FULL }] };
+        const { data, layout } = buildPlot(sub, { theme: ctx.theme(), tr: { x: ctx.tr('tipX'), y: ctx.tr('tipY') }, pins: [], rev: String(v.rev), fmt: ctx.num, gridOverride: v.gridOverride, legendOverride: v.legendOverride });
+        await P.react(c.plotDiv, data, layout, { ...plotConfig(P), modeBarButtonsToAdd: [] });
+        v.usedPlotly = true;
+      } catch (e) { ctx.onError(e, 'render'); return; }
+    }
+    v.dirty = false; v.rendered = true;
+    ctx.onDrawn && ctx.onDrawn(v);
+  }
+  /** Ajusta o tamanho depois de a <div> mudar (Plotly com `P`; os eixos 3-D se observam sozinhos). */
+  v.resize = (P) => {
+    if (v.mode === '3d') { for (const c of v.cells) { if (c.view) c.view.resize(); else if (P && c.plotDiv && c.plotDiv.data) P.Plots.resize(c.plotDiv); } return; }
+    if (P && v.rendered) P.Plots.resize(v.div);
+  };
+  /** Datatip fixo em vértice de eixos 3-D (alterna); `three` distingue dos datatips 2-D. */
+  v.togglePin3 = (axes, x, y, z) => {
+    const i = v.pins.findIndex((q) => q.three && q.axes === axes && q.x === x && q.y === y && q.z === z);
+    if (i >= 0) { v.pins.splice(i, 1); ctx.announce(ctx.tr('pinRemoved')); } else { v.pins.push({ axes, x, y, z, three: true }); ctx.announce(ctx.tr('pinned3', { x: ctx.num(x), y: ctx.num(y), z: ctx.num(z) })); }
+    return v.draw();
+  };
+  /** Vista dos eixos 3-D `i` (az, el, zoom), ou null (testes). */
+  v.camera3 = (i = v.active3 >= 0 ? v.active3 : 0) => { const c = v.cells.find((q) => q.view && q.i === i) || v.cells.find((q) => q.view); return c ? c.view.camera() : null; };
 
   function bind() {
     if (v.bound) return;
@@ -138,12 +245,35 @@ export function createFigureView(ctx, id, spec, div) {
   };
   v.clearPins = () => { if (v.pins.length) { v.pins = []; ctx.announce(ctx.tr('pinRemoved')); return v.draw(); } return undefined; };
 
-  /** PNG sem blob: o Plotly gera o SVG (data URL), desenhado num canvas (a CSP só permite img-src 'self' data:). */
+  /** SVG da figura 3-D/mista: um <svg> por célula (eixos 3-D pelo nosso renderizador, eixos 2-D pelo `toImage` do Plotly) sob o título geral. */
+  async function figureSvg3(w, h) {
+    const top = v.spec.sgtitle ? 30 : 0;
+    const cells = [];
+    for (const c of v.cells) {
+      const cw = Math.round(w * (c.f.x1 - c.f.x0)); const ch = Math.round((h - top) * (c.f.y1 - c.f.y0));
+      const rect = { x: w * c.f.x0, y: top + (h - top) * (1 - c.f.y1), w: cw, h: ch };
+      let inner;
+      if (c.view) inner = c.view.markup(cw, ch);
+      else {
+        const P = await ctx.getPlotly();
+        const raw = await P.toImage(c.plotDiv, { format: 'svg', width: cw, height: ch });
+        const comma = raw.indexOf(',');
+        const txt = /;base64/.test(raw.slice(0, comma + 1)) ? atob(raw.slice(comma + 1)) : decodeURIComponent(raw.slice(comma + 1));
+        inner = txt.replace(/^<\?xml[^>]*\?>\s*/, '');
+      }
+      cells.push({ ...rect, inner });
+    }
+    return composeFigureSvg({ width: w, height: h, theme: ctx.theme(), sgtitle: v.spec.sgtitle, cells });
+  }
+  const dataSvg = (svg) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+
+  /** PNG sem blob: o Plotly gera o SVG (data URL), desenhado num canvas (a CSP só permite img-src 'self' data:). Eixos 3-D: o SVG é o nosso. */
   v.exportPng = async () => {
-    const P = await ctx.getPlotly();
+    const is3 = v.mode === '3d';
+    const P = is3 ? null : await ctx.getPlotly();
     if (!v.rendered) await v.draw();
     const w = Math.max(320, v.div.clientWidth); const h = Math.max(240, v.div.clientHeight);
-    const svgUrl = await P.toImage(v.div, { format: 'svg', width: w, height: h });
+    const svgUrl = is3 ? dataSvg(await figureSvg3(w, h)) : await P.toImage(v.div, { format: 'svg', width: w, height: h });
     const img = new Image();
     await new Promise((ok, bad) => { img.onload = ok; img.onerror = () => bad(new Error('SVG')); img.src = svgUrl; });
     const scale = 2;
@@ -158,25 +288,29 @@ export function createFigureView(ctx, id, spec, div) {
     return url;
   };
 
-  /** SVG vetorial da figura (Plotly toImage format svg), baixado como figure-n.svg. Devolve o data URL. */
+  /** SVG vetorial da figura (Plotly toImage format svg; eixos 3-D: SVG próprio), baixado como figura-n.svg. Devolve o data URL. */
   v.exportSvg = async () => {
-    const P = await ctx.getPlotly();
     if (!v.rendered) await v.draw();
     const w = Math.max(320, v.div.clientWidth); const h = Math.max(240, v.div.clientHeight);
-    const raw = await P.toImage(v.div, { format: 'svg', width: w, height: h });
-    // O Plotly exporta com fundo transparente; as cores do texto seguem o tema, então o fundo do tema (como no PNG) entra como primeiro filho.
-    const comma = raw.indexOf(',');
-    const head = raw.slice(0, comma + 1);
-    let svg = /;base64/.test(head) ? atob(raw.slice(comma + 1)) : decodeURIComponent(raw.slice(comma + 1));
-    svg = svg.replace(/^(<svg\b[^>]*>)/, `$1<rect width="100%" height="100%" fill="${ctx.theme().paper}"/>`);
-    const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    let url;
+    if (v.mode === '3d') url = dataSvg(await figureSvg3(w, h));
+    else {
+      const P = await ctx.getPlotly();
+      const raw = await P.toImage(v.div, { format: 'svg', width: w, height: h });
+      // O Plotly exporta com fundo transparente; as cores do texto seguem o tema, então o fundo do tema (como no PNG) entra como primeiro filho.
+      const comma = raw.indexOf(',');
+      const head = raw.slice(0, comma + 1);
+      let svg = /;base64/.test(head) ? atob(raw.slice(comma + 1)) : decodeURIComponent(raw.slice(comma + 1));
+      svg = svg.replace(/^(<svg\b[^>]*>)/, `$1<rect width="100%" height="100%" fill="${ctx.theme().paper}"/>`);
+      url = dataSvg(svg);
+    }
     ctx.onExport && ctx.onExport({ id, bytes: url.length, prefix: url.slice(0, 26), format: 'svg' });
     const a = el('a', '', { href: url, download: `figura-${id}.svg` });
     document.body.appendChild(a); a.click(); a.remove();
     return url;
   };
 
-  v.dispose = () => { v.disposed = true; };
+  v.dispose = () => { v.disposed = true; disposeCells(null); };
   return v;
 }
 
