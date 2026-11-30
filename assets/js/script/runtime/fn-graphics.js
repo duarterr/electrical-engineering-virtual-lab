@@ -371,6 +371,8 @@ function scatterFn(args) {
   if (end < 0) end = a2.length;
   const props = parseProps(a2.slice(end), 'scatter');
   const body = a2.slice(0, end);
+  // scatter(x, y, 'g'): cor em texto no lugar de s vale como c (como o MATLAB); s fica no padrão
+  if (typeof body[2] === 'string' && body.length === 3) body.splice(2, 0, undefined);
   if (body.length < 2) bad('scatter', 'use scatter(x, y[, s[, c]]).');
   const [xv, yv] = body;
   const [[x, y]] = pairs(xv, yv, 'scatter');

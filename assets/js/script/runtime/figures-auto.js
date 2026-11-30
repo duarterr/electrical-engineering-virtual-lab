@@ -75,10 +75,13 @@ const baseCount = () => (held ? F.curAxes().traces.length : 0);
  */
 function commonOmega(fname, systems, extra) {
   if (systems.length < 2 || extra.length || systems.some((s) => s.sys.Ts > 0)) return [];
-  let lo = Infinity; let hi = -Infinity;
-  for (const s of systems) { const w = col(callFunction('bode', [s.sys], 3)[2]); lo = Math.min(lo, w[0]); hi = Math.max(hi, w[w.length - 1]); }
-  const a = Math.log10(lo); const b = Math.log10(hi); const n = Math.max(2, Math.round((b - a) * 20) + 1);
-  return [rowVector(Array.from({ length: n }, (_, i) => 10 ** (a + ((b - a) * i) / (n - 1))))];
+  // união das grades automáticas de cada sistema (mantém a resolução em torno de ressonâncias, onde a fase muda ~180° entre amostras
+  // vizinhas e o desenrolar da fase erraria numa grade uniforme); todas as curvas passam a cobrir a mesma faixa
+  const all = [];
+  for (const s of systems) all.push(...col(callFunction('bode', [s.sys], 3)[2]));
+  all.sort((p, q) => p - q);
+  const w = all.filter((v, i) => i === 0 || v > all[i - 1] * (1 + 1e-12));
+  return w.length >= 2 ? [rowVector(w)] : [];
 }
 
 function bodeLike(args, name, withMargin, names) {

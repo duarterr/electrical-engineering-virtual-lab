@@ -2,8 +2,6 @@
 // Cada exemplo tem o MESMO código nos três idiomas; só comentários e textos impressos (fprintf, title, legend...)
 // são traduzidos (en e es: tradução automática, não revisada). tests/script-studio-examples.test.mjs executa todas as
 // fontes pelo tradutor + runtime reais e confere que o código sem comentários e sem strings é idêntico entre idiomas.
-// Falhas conhecidas do runtime (exemplos marcados como todo no teste): filter (butter), plane-fit (scatter3/surf/zlabel),
-// classic-control (bode e step com dois sistemas; ptrim apaga coeficientes pequenos) e state-space (`format long` como comando).
 
 export const EXAMPLES = Object.freeze([
   Object.freeze({ id: "fast-run", file: "exemplo_fast_run.evls",
@@ -338,8 +336,8 @@ title('Respuesta en frecuencia del filtro'); xlabel('f (Hz)'); ylabel('|H| (dB)'
       "pt-BR": String.raw`%% Identificação de um plano por mínimos quadrados (adaptado do exemplo em Python do autor)
 % Modelo: Y = θ1*X1 + θ2*X2 + ruído. Gera-se uma nuvem de pontos ruidosos em torno de um plano
 % com parâmetros aleatórios e estimam-se θ1 e θ2 pela equação normal: θ = inv(X'*X)*X'*Y.
-% Os gráficos 2-D (figuras 1 a 3) rodam hoje; a visualização 3-D (figura 4, no final) ainda não
-% existe no Script Studio (scatter3 e surf), por isso ela fica por último.
+% Figuras 1 a 3: gráficos 2-D (contorno, medido × estimado, resíduos); figura 4 (no final): visualização 3-D
+% com scatter3 e surf, como no original em Python (arraste para girar).
 
 rng(1)                                   % semente fixa: resultado reprodutível
 % Criação de pontos com tendência de superfície:
@@ -369,11 +367,11 @@ Yest = X*θ;                              % valor estimado em cada ponto medido
 res = Y - Yest;                          % resíduos
 
 % (a) Mapa de contorno do plano estimado com os pontos medidos por cima.
-% Alternativa 2-D à visualização 3-D. scatter ainda não aceita cor por valor, então usamos plot.
+% Visão de cima do plano: scatter com cor por valor (Y) sobre o contorno.
 figure(1)
 contourf(xg, xg, Zest, 10)
 hold('on')
-plot(X(:,1), X(:,2), 'ko', 'MarkerSize', 4)
+scatter(X(:,1), X(:,2), 50, Y, 'filled')
 xlabel('x1'); ylabel('x2'); title('Plano estimado (contorno) e pontos medidos');
 
 % (b) Medido × estimado, com a reta y = x de referência
@@ -389,8 +387,7 @@ figure(3)
 hist(res, 15)
 title('Resíduos');
 
-% (d) Visualização 3-D, como no original em Python. AINDA NÃO EXISTE no Script Studio
-% (scatter3 e surf): este trecho falha com "função não definida" enquanto o 3-D não for implementado.
+% (d) Visualização 3-D, como no original em Python: pontos medidos (scatter3) e plano estimado (surf, semitransparente).
 figure(4)
 scatter3(X(:,1), X(:,2), Y, 'g')
 hold('on')
@@ -400,8 +397,8 @@ xlabel('x1'); ylabel('x2'); zlabel('Y');
       en: String.raw`%% Plane identification by least squares (adapted from the author's Python example)
 % Model: Y = θ1*X1 + θ2*X2 + noise. A cloud of noisy points around a plane is generated
 % with random parameters and θ1 and θ2 are estimated by the normal equation: θ = inv(X'*X)*X'*Y.
-% The 2-D plots (figures 1 to 3) run today; the 3-D visualization (figure 4, at the end) does not
-% exist yet in the Script Studio (scatter3 and surf), so it comes last.
+% Figures 1 to 3: 2-D plots (contour, measured × estimated, residuals); figure 4 (at the end): 3-D view
+% with scatter3 and surf, as in the original Python (drag to rotate).
 
 rng(1)                                   % fixed seed: reproducible result
 % Creation of points following a surface trend:
@@ -431,11 +428,11 @@ Yest = X*θ;                              % estimated value at each measured poi
 res = Y - Yest;                          % residuals
 
 % (a) Contour map of the estimated plane with the measured points on top.
-% 2-D alternative to the 3-D view. scatter does not accept color by value yet, so we use plot.
+% Top view of the plane: scatter colored by value (Y) over the contour.
 figure(1)
 contourf(xg, xg, Zest, 10)
 hold('on')
-plot(X(:,1), X(:,2), 'ko', 'MarkerSize', 4)
+scatter(X(:,1), X(:,2), 50, Y, 'filled')
 xlabel('x1'); ylabel('x2'); title('Estimated plane (contour) and measured points');
 
 % (b) Measured × estimated, with the y = x reference line
@@ -451,8 +448,7 @@ figure(3)
 hist(res, 15)
 title('Residuals');
 
-% (d) 3-D visualization, as in the original Python. It does NOT EXIST yet in the Script Studio
-% (scatter3 and surf): this part fails with "undefined function" until 3-D is implemented.
+% (d) 3-D visualization, as in the original Python: measured points (scatter3) and estimated plane (surf, semi-transparent).
 figure(4)
 scatter3(X(:,1), X(:,2), Y, 'g')
 hold('on')
@@ -462,8 +458,8 @@ xlabel('x1'); ylabel('x2'); zlabel('Y');
       es: String.raw`%% Identificación de un plano por mínimos cuadrados (adaptado del ejemplo en Python del autor)
 % Modelo: Y = θ1*X1 + θ2*X2 + ruido. Se genera una nube de puntos ruidosos alrededor de un plano
 % con parámetros aleatorios y se estiman θ1 y θ2 mediante la ecuación normal: θ = inv(X'*X)*X'*Y.
-% Los gráficos 2-D (figuras 1 a 3) funcionan hoy; la visualización 3-D (figura 4, al final) aún no
-% existe en el Script Studio (scatter3 y surf), por eso va al final.
+% Figuras 1 a 3: gráficos 2-D (contorno, medido × estimado, residuos); figura 4 (al final): visualización 3-D
+% con scatter3 y surf, como en el original en Python (arrastre para girar).
 
 rng(1)                                   % semilla fija: resultado reproducible
 % Creación de puntos con tendencia de superficie:
@@ -493,11 +489,11 @@ Yest = X*θ;                              % valor estimado en cada punto medido
 res = Y - Yest;                          % residuos
 
 % (a) Mapa de contorno del plano estimado con los puntos medidos encima.
-% Alternativa 2-D a la visualización 3-D. scatter aún no acepta color por valor, por eso usamos plot.
+% Vista superior del plano: scatter con color por valor (Y) sobre el contorno.
 figure(1)
 contourf(xg, xg, Zest, 10)
 hold('on')
-plot(X(:,1), X(:,2), 'ko', 'MarkerSize', 4)
+scatter(X(:,1), X(:,2), 50, Y, 'filled')
 xlabel('x1'); ylabel('x2'); title('Plano estimado (contorno) y puntos medidos');
 
 % (b) Medido × estimado, con la recta de referencia y = x
@@ -513,8 +509,7 @@ figure(3)
 hist(res, 15)
 title('Residuos');
 
-% (d) Visualización 3-D, como en el original en Python. AÚN NO EXISTE en el Script Studio
-% (scatter3 y surf): este tramo falla con "función no definida" hasta que se implemente el 3-D.
+% (d) Visualización 3-D, como en el original en Python: puntos medidos (scatter3) y plano estimado (surf, semitransparente).
 figure(4)
 scatter3(X(:,1), X(:,2), Y, 'g')
 hold('on')

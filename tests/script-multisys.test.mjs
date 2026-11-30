@@ -165,7 +165,7 @@ test('página: scatter por valor usa colorscale e min/max; RGB usa cores por pon
   const { data } = buildPlot(sp);
   const m0 = data[0].marker;
   assert.deepEqual(m0.color, [10, 20, 30, 50]); assert.equal(m0.cmin, 10); assert.equal(m0.cmax, 50);
-  assert.equal(m0.colorscale.length, 9); assert.equal(m0.showscale, false); assert.equal(m0.line.width, 0);
+  assert.equal(m0.colorscale.length, 8); assert.equal(m0.showscale, false); assert.equal(m0.line.width, 0);
   assert.deepEqual(data[1].marker.color, ['#ff0000', '#00ff00', '#0000ff', '#000000']);
   const ny = buildPlot((await both(`${PRE}nyquist(G1, G2)`)).specs[0]).data;
   assert.deepEqual(ny.map((d) => d.showlegend), [true, false, true, false, false]);

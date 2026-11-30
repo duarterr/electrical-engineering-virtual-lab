@@ -1,6 +1,8 @@
 // Script Studio · painel Figuras: especificação de figura (runtime, figures.js) -> dados e layout do Plotly. Sem DOM (testável em Node).
 // Só traços SVG (scatter e bar): nada de WebGL. Contrato da especificação: docs/SCRIPT-EXECUTION.md ("Figuras").
 
+import { VIRIDIS_COLORS, colormapScale } from './colormaps.js';
+
 /** Ordem padrão de cores (documentada em docs/SCRIPT-EXECUTION.md): azul, laranja, verde, vermelho do site, mais roxo, ocre e ciano. */
 export const PALETTES = Object.freeze({
   light: Object.freeze(['#1264a2', '#e8710a', '#25765c', '#b3261e', '#7b4fa3', '#8a5a00', '#2a8a9b']),
@@ -37,7 +39,7 @@ export function traceColor(t, theme = DEFAULT_THEME) {
 }
 
 /** Escala de cores dos contornos (viridis, 9 pontos): o mesmo desenho no traço único e nos traços por nível. */
-export const CONTOUR_SCALE = Object.freeze(['#440154', '#472d7b', '#3b528b', '#2c728e', '#21908d', '#27ad81', '#5cc863', '#aadc32', '#fde725']);
+export const CONTOUR_SCALE = VIRIDIS_COLORS;
 const hexRgb = (h) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
 /** Cor da escala em t em [0, 1] (interpolação linear entre os pontos). */
 export function scaleColor(t) {
@@ -53,8 +55,7 @@ const hoverFmt = (ax) => `${ax.xscale === 'log' ? '%{x:.4g}' : '%{x:.6g}'}`;
 
 // legendOn: true/false, ou 'named' (legenda ligada pela interface sem o script ter pedido: só as séries com nome aparecem)
 const showFor = (legendOn, t) => (t.noLegend ? false : legendOn === 'named' ? !!t.name : legendOn);
-// scatter com cor por valor: aproximação do mapa parula do MATLAB (9 pontos; não é a tabela exata de 64 cores)
-export const PARULA_SCALE = Object.freeze(['#352a87', '#0f5cdd', '#1481d6', '#06a4ca', '#2eb7a4', '#87bf77', '#d1bb59', '#fec832', '#f9fb0e']);
+// scatter com cor por valor: parula aproximado de colormaps.js (a mesma fonte do 3-D)
 function toTraces(ax, i, theme, legendOn, tr) {
   const out = [];
   const xa = i === 0 ? 'x' : `x${i + 1}`;
@@ -115,7 +116,7 @@ function toTraces(ax, i, theme, legendOn, tr) {
     } else if (t.kind === 'scatter') {
       const mk = marker || { color, size: 6 };
       if (t.pointColors) mk.color = t.pointColors;
-      else if (t.cvalues) Object.assign(mk, { color: t.cvalues, colorscale: PARULA_SCALE.map((c, j) => [j / (PARULA_SCALE.length - 1), c]), cmin: t.cmin, cmax: t.cmax, showscale: false });
+      else if (t.cvalues) Object.assign(mk, { color: t.cvalues, colorscale: colormapScale('parula'), cmin: t.cmin, cmax: t.cmax, showscale: false });
       if (t.pointColors || t.cvalues) mk.line = { width: filled ? 0 : 1.2, ...(t.pointColors ? { color: t.pointColors } : {}) };
       out.push({ ...base, type: 'scatter', mode: 'markers', x, y, marker: mk });
     } else {

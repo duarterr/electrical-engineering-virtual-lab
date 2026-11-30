@@ -295,3 +295,14 @@ test('desempenho (informativo): 50×50 e 200×200 faces; limites folgados para n
   console.log(`# buildScene 50x50: ${a.toFixed(2)} ms; 200x200: ${b.toFixed(1)} ms`);
   assert.ok(a < 100, `50x50: ${a} ms`); assert.ok(b < 1500, `200x200: ${b} ms`);
 });
+
+test('mapas de cores: fonte única compartilhada entre 2-D e 3-D (colormaps.js)', async () => {
+  const cm = await import('../experiments/script-studio/colormaps.js');
+  const core = await import('../experiments/script-studio/figure-3d-core.js');
+  assert.equal(core.colormapColor, cm.colormapColor); assert.equal(core.colormapTable, cm.colormapTable); assert.equal(core.COLORMAP_NAMES, cm.COLORMAP_NAMES);
+  const sc = cm.colormapScale('parula');
+  assert.equal(sc[0][1], cm.colormapColor('parula', 0)); assert.equal(sc.at(-1)[1], cm.colormapColor('parula', 1));
+  assert.ok(sc.every(([t, c], i) => c === cm.colormapColor('parula', t) && (i === 0 || t > sc[i - 1][0])));
+  const plot = await import('../experiments/script-studio/figures-plot.js');
+  assert.equal(plot.PARULA_SCALE, undefined); assert.deepEqual([...plot.CONTOUR_SCALE], [...cm.VIRIDIS_COLORS]);
+});

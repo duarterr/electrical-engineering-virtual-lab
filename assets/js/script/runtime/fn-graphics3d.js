@@ -101,6 +101,8 @@ function scatter3Fn(args, _nargout, _io, _decls, names) {
   if (end < 0) end = a2.length;
   const props = parseProps(a2.slice(end), 'scatter3');
   const body = a2.slice(0, end);
+  // scatter3(x, y, z, 'g'): cor em texto no lugar de S vale como C (como o MATLAB); S fica no padrão
+  if (isText(body[3]) && body.length === 4) body.splice(3, 0, undefined);
   if (body.length < 3 || body.length > 5) bad('scatter3', 'use scatter3(x, y, z[, S[, C]]).');
   const vec = (v, what) => { const M = realMatrix(v, 'scatter3', what); return Array.from(M.re); };
   const x = vec(body[0], 'x'); const y = vec(body[1], 'y'); const z = vec(body[2], 'z');

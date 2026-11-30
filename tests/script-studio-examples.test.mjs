@@ -1,7 +1,5 @@
 // Menu "Exemplos" do Script Studio: contrato de examples.js, código idêntico nos 3 idiomas (só comentários e textos
 // impressos mudam) e execução de TODAS as fontes pelo caminho real (tradutor + condutor + runtime) em Run e Fast Run.
-// Exemplos que ainda dependem de correção no runtime ficam como `todo` (o teste de execução completa falha sem derrubar a
-// suíte); testes à parte documentam o ponto exato da falha e provam que o restante do script roda.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EXAMPLES, exampleSource } from '../experiments/script-studio/examples.js';
@@ -13,13 +11,6 @@ const LANGS = ['pt-BR', 'en', 'es'];
 const FILES = { 'fast-run': 'exemplo_fast_run.evls', filter: 'exemplo_filtro.evls', 'plane-fit': 'exemplo_plano_mmq.evls', 'classic-control': 'exemplo_controle_classico.evls', 'state-space': 'exemplo_espaco_estados.evls' };
 // Figuras esperadas quando o exemplo roda inteiro.
 const FIGURES = { 'fast-run': [1], filter: [1, 2], 'plane-fit': [1, 2, 3, 4], 'classic-control': [1, 2, 3, 4], 'state-space': [3] };
-// Dependem de correção no runtime (ver docs do relatório do exemplo): marcados como todo no teste de execução completa.
-const TODO = {
-  filter: 'depende de correção no runtime: butter não existe (undefinedFunction, linha 16)',
-  'plane-fit': 'depende de correção no runtime: scatter3, surf e zlabel não existem (visualização 3-D, linha 58)',
-  'classic-control': 'depende de correção no runtime: bode(G1, G2) e step(G1, G2) com dois sistemas (linhas 21 e 56); ptrim apaga coeficientes pequenos do produto de tf',
-  'state-space': 'depende de correção no runtime: `format long` como comando (commandSyntax, linha 5)',
-};
 // Marcas de tamanho do fast-run: a fonte real usa N = 3000000 (Run leva segundos); o teste reduz N e dt (mantém a onda quadrada).
 const shrink = (src) => src.replace(/^N = [^;]+;/m, 'N = 30000;').replace(/^dt = [^;]+;/m, 'dt = 1e-6;');
 
@@ -80,9 +71,8 @@ test('exemplos do autor (controle clássico e espaço de estados) mantêm o cód
 
 // ---- execução completa: Run e Fast Run, 3 idiomas ----------------------------------------------------------------
 for (const ex of EXAMPLES) {
-  const opts = TODO[ex.id] ? { todo: TODO[ex.id] } : {};
   for (const lang of LANGS) {
-    test(`${ex.id} (${lang}): roda sem erro em Run e Fast Run e cria as figuras esperadas`, opts, async () => {
+    test(`${ex.id} (${lang}): roda sem erro em Run e Fast Run e cria as figuras esperadas`, async () => {
       const src = prepared(ex.id, lang);
       for (const mode of ['debug', 'fast']) {
         const r = await exec(src, mode);
@@ -105,73 +95,83 @@ test('fast-run: mesma saída numérica em Run e Fast Run e figura decimada (1000
   }
 });
 
-// ---- falhas conhecidas do runtime, documentadas com o ponto exato e prova de que o resto roda -----------------------
-test('filter: falha só em butter (linha 16); com o projeto de 1ª ordem do comentário, roda em Run e Fast Run e cria as figuras 1 e 2', async () => {
-  for (const lang of LANGS) {
-    const src = exampleSource('filter', lang);
-    for (const mode of ['debug', 'fast']) {
-      const r = await exec(src, mode);
-      assert.equal(r.error?.code, 'undefinedFunction'); assert.equal(r.error.line, 16); assert.match(r.error.message, /butter/);
-    }
-    const alt = src.replace(/^\[b, a\] = butter.*$/m, 'b = 1 - exp(-2*pi*20/1000); a = [1, -exp(-2*pi*20/1000)];');
-    assert.notEqual(alt, src);
-    for (const mode of ['debug', 'fast']) {
-      const r = await exec(alt, mode);
-      assert.equal(r.error, null, JSON.stringify(r.error));
-      assert.deepEqual(r.figs, [1, 2]);
-    }
+// ---- conteúdo das figuras ------------------------------------------------------------------------------------------
+const figsOf = () => runtime.snapshotFigures();
+const kinds = (ax) => ax.traces.map((t) => t.kind);
+
+test('filter: figura 1 (tempo e espectro, ruidoso × filtrado) e figura 2 (freqz)', async () => {
+  for (const lang of LANGS) for (const mode of ['debug', 'fast']) {
+    const r = await exec(exampleSource('filter', lang), mode);
+    assert.equal(r.error, null, JSON.stringify(r.error));
+    const f = figsOf();
+    assert.equal(f.length, 2, `${lang}/${mode}`);
+    assert.ok(f[0].axes.length === 2 && f[0].axes.every((ax) => ax.traces.length >= 2), 'ruidoso × filtrado no tempo e no espectro');
+    assert.ok(f[1].axes[0].traces.length >= 1, 'resposta em frequência');
   }
 });
 
-test('plane-fit: figuras 2-D 1 a 3 são criadas antes da falha do 3-D (scatter3, linha 58)', async () => {
-  for (const lang of LANGS) {
-    for (const mode of ['debug', 'fast']) {
-      const r = await exec(exampleSource('plane-fit', lang), mode);
-      assert.equal(r.error?.code, 'undefinedFunction'); assert.equal(r.error.line, 58); assert.match(r.error.message, /scatter3/);
-      assert.match(r.text, /θ/);
-      const specs = runtime.snapshotFigures();
-      assert.deepEqual(specs.slice(0, 3).map((f) => f.axes[0].traces.length > 0), [true, true, true]);
-    }
+test('plane-fit: figura 4 tem eixos 3-D com scatter3 e surf (FaceColor/FaceAlpha) e zlabel; figura 1 tem contorno e scatter com cor', async () => {
+  for (const lang of LANGS) for (const mode of ['debug', 'fast']) {
+    const r = await exec(exampleSource('plane-fit', lang), mode);
+    assert.equal(r.error, null, JSON.stringify(r.error));
+    assert.match(r.text, /θ/);
+    const f = figsOf();
+    const a4 = f.find((x) => x.id === 4).axes[0];
+    assert.equal(a4.dim3, true, `${lang}/${mode}: eixos 3-D`);
+    assert.deepEqual(kinds(a4).sort(), ['scatter3', 'surf'], `${lang}/${mode}`);
+    assert.equal(a4.zlabel, 'Y'); assert.equal(a4.xlabel, 'x1');
+    const surf = a4.traces.find((t) => t.kind === 'surf');
+    assert.equal(surf.faceAlpha, 0.3); assert.ok(surf.faceColor);
+    const a1 = f.find((x) => x.id === 1).axes[0];
+    assert.ok(kinds(a1).includes('contour') || a1.traces.length >= 2);
+    assert.ok(a1.traces.some((t) => t.cvalues), 'scatter com cor por valor');
+    assert.ok(!f.filter((x) => x.id < 4).some((x) => x.axes.some((ax) => ax.dim3)));
   }
 });
 
-test('classic-control: bode e step com dois sistemas falham (linhas 21 e 56); sem essas duas chamadas o resto roda e cria as figuras 2 a 4', async () => {
-  for (const lang of LANGS) {
-    const src = exampleSource('classic-control', lang);
-    for (const mode of ['debug', 'fast']) {
-      const r = await exec(src, mode);
-      assert.equal(r.error?.code, 'badArgument'); assert.equal(r.error.line, 21); assert.match(r.error.message, /'bode'/);
-    }
-    const rest = src.replace(/^bode\(GatrasoPWM.*$/m, '').replace(/^step\(Gcl1, Gcl2\)$/m, '');
-    for (const mode of ['debug', 'fast']) {
-      const r = await exec(rest, mode);
-      assert.equal(r.error, null, JSON.stringify(r.error));
-      assert.deepEqual(r.figs, [2, 3, 4]);
-    }
+test('classic-control: bode e step com dois sistemas (duas séries cada) e margens', async () => {
+  for (const lang of LANGS) for (const mode of ['debug', 'fast']) {
+    const r = await exec(exampleSource('classic-control', lang), mode);
+    assert.equal(r.error, null, JSON.stringify(r.error));
+    const f = figsOf();
+    const bode = f.find((x) => x.id === 1);
+    assert.ok(bode.axes.length >= 2 && bode.axes[0].traces.length >= 2, 'bode com 2 sistemas');
+    const step = f.find((x) => x.id === 4);
+    assert.ok(step.axes[0].traces.length >= 2, 'step com 2 sistemas');
   }
 });
 
-test('state-space: `format long` como comando falha (commandSyntax, linha 5); com format("long") o resto roda e cria a figura 3 com título, ylabel e sgtitle', async () => {
-  for (const lang of LANGS) {
-    const src = exampleSource('state-space', lang);
-    for (const mode of ['debug', 'fast']) {
-      const r = await exec(src, mode);
-      assert.equal(r.error?.code, 'commandSyntax'); assert.equal(r.error.line, 5);
-    }
-    const rest = src.replace(/^(\s*)format long/m, '$1format("long")');
-    assert.notEqual(rest, src);
-    for (const mode of ['debug', 'fast']) {
-      const r = await exec(rest, mode);
-      assert.equal(r.error, null, JSON.stringify(r.error));
-      assert.deepEqual(r.figs, [3]);
-      const f = runtime.snapshotFigures()[0];
-      assert.ok(f.sgtitle && f.axes[0].title && f.axes[0].ylabel === 'iL2 (A)');
-    }
+test('state-space: figura 3 com título, ylabel e sgtitle', async () => {
+  for (const lang of LANGS) for (const mode of ['debug', 'fast']) {
+    const r = await exec(exampleSource('state-space', lang), mode);
+    assert.equal(r.error, null, JSON.stringify(r.error));
+    const f = figsOf()[0];
+    assert.ok(f.sgtitle && f.axes[0].title && f.axes[0].ylabel === 'iL2 (A)');
   }
 });
 
-test('produto de tf mal escalada mantém o grau (classic-control: Gc*GatrasoPWM*Gnom)', { todo: 'depende de correção no runtime: ptrim (rel = 1e-14 do maior coeficiente) apaga os termos de maior grau do produto' }, async () => {
+test('produto de tf mal escalada mantém o grau (classic-control: Gc*GatrasoPWM*Gnom)', async () => {
   const r = await exec("Gc = tf([7.96e-11 9.547e-07 0.003794 5], [4.336e-5 1 0]); P = tf([-1 2e4], [1 2e4]); G = tf(300, [4.7e-8 2e-4 1]);\nL = Gc*P*G; [n, d] = tfdata(L, 'v'); ok = numel(n) == 5 && numel(d) == 6;", 'debug');
   assert.equal(r.error, null);
-  assert.equal(showValue(r.env.ok), 'ok = 1'.slice(5), 'num deveria ter 5 coeficientes e den 6 (perde o grau mais alto)');
+  assert.equal(showValue(r.env.ok), '1');
+});
+
+test('runtime: cor em texto no lugar de S em scatter(x, y, "g") e scatter3(x, y, z, "g") (como o MATLAB)', async () => {
+  for (const mode of ['debug', 'fast']) {
+    const r = await exec("x = 1:4; scatter(x, x, 'g'); figure(2); scatter3(x, x, x, 'r', 'filled');", mode);
+    assert.equal(r.error, null, JSON.stringify(r.error));
+    const [a, b] = figsOf();
+    assert.match(a.axes[0].traces[0].color, /^#[0-9a-f]{6}$/i); assert.notEqual(a.axes[0].traces[0].color, b.axes[0].traces[0].color);
+    assert.ok(a.axes[0].traces[0].color && b.axes[0].traces[0].color && b.axes[0].traces[0].filled);
+  }
+});
+
+test('classic-control: fase do bode com dois sistemas é contínua (sem salto de ~180° na ressonância da planta Rmax)', async () => {
+  const r = await exec(exampleSource('classic-control', 'en'), 'debug');
+  assert.equal(r.error, null);
+  const bode = figsOf().find((x) => x.id === 1);
+  for (const t of bode.axes[1].traces) {
+    const jumps = t.y.slice(1).map((v, i) => Math.abs(v - t.y[i]));
+    assert.ok(Math.max(...jumps) < 150, `maior salto de fase ${Math.max(...jumps).toFixed(1)}°`);
+  }
 });

@@ -24,7 +24,7 @@
 //      também sai separado em [rt, st, smin, smax, os, us, pk, pkt] = stepinfo(...). Sem opções de limiares
 //      (fixos em 2 % e 10 %–90 %). stepinfo(sys) usa o valor final dcgain (se finito, não nulo e o
 //      sistema for estável) ou a última amostra; stepinfo(y, t[, yfinal]) aceita uma resposta já calculada.
-//  14. bode(sys) sem frequências escolhe 20 pontos por década entre uma década abaixo do menor e uma
+//  14. bode(sys) sem frequências escolhe 20 pontos por década (mais 33 em torno de cada par de polos/zeros contínuos com ζ < 0,1, para a fase não errar o desenrolar) entre uma década abaixo do menor e uma
 //      acima do maior módulo de polo ou zero não nulo (discreto: de π/(1000·Ts) a π/Ts); a fase sai
 //      em graus, desembrulhada, e a magnitude é absoluta (não dB), como no MATLAB. O argumento de
 //      frequências é um vetor em rad/s (sem a forma {wmin, wmax}). freqresp devolve a resposta
@@ -410,7 +410,28 @@ function defaultOmega(s) {
   }
   const a = Math.log10(lo);
   const b = Math.log10(hi);
-  return logspace(a, b, Math.max(2, Math.round((b - a) * 20) + 1));
+  const grid = logspace(a, b, Math.max(2, Math.round((b - a) * 20) + 1));
+  return s.Ts > 0 ? grid : refineResonances(t, grid, lo, hi);
+}
+
+/**
+ * Pontos extras da grade automática em torno de polos e zeros contínuos pouco amortecidos (ζ < 0,1): a fase muda cerca de 180° numa
+ * faixa de ~2·ζ·ωn, mais estreita que o passo de 20 pontos por década, e sem amostras ali o desenrolar da fase (unwrap) erra por 360°
+ * (o MATLAB também refina a grade automática nas ressonâncias). 33 pontos em ωn·(1 + ζ·j/2), j = -16..16; sistemas bem amortecidos
+ * mantêm a grade de 20 pontos por década (divergência 14).
+ */
+function refineResonances(t, grid, lo, hi) {
+  const extra = [];
+  for (const r of [...pRoots(t.num), ...pRoots(t.den)]) {
+    const wn = mag(r);
+    if (!(r[1] > 0) || !(wn > 0) || !Number.isFinite(wn)) continue;
+    const z = Math.abs(r[0]) / wn;
+    if (z >= 0.1) continue;
+    for (let j = -16; j <= 16; j++) { const w = wn * (1 + (z * j) / 2); if (w >= lo && w <= hi) extra.push(w); }
+  }
+  if (!extra.length) return grid;
+  const all = [...grid, ...extra].sort((p, q) => p - q);
+  return all.filter((v, i) => i === 0 || v > all[i - 1] * (1 + 1e-12));
 }
 
 function freqVec(s, v, name) {
