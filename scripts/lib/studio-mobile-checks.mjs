@@ -175,6 +175,20 @@ export async function runMobileChecks({ cdp, events, base }) {
       const vis = await ev("(() => { const v = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.width > 0 && r.height > 0; }; return { total: v('problems-total'), err: v('problems-count'), warn: v('problems-warn'), info: v('problems-info'), head: Math.round(document.getElementById('problems-toggle').getBoundingClientRect().height), sw: document.documentElement.scrollWidth <= document.documentElement.clientWidth }; })()");
       return ok && vis.total && !vis.err && !vis.warn && !vis.info && vis.head >= 44 && vis.sw ? true : JSON.stringify({ ok, vis, t: await ev("document.getElementById('problems-total').textContent") });
     });
+    await test('celular: painel Figuras mantém a barra de ferramentas (6 botões ≥ 44 px) e dentro do gráfico não há menu (só pela aba)', async () => {
+      await setDoc('plot(1:5, (1:5).^2)\n');
+      await ev("document.getElementById('run').click(), true");
+      if (!(await waitFor("!!document.querySelector('#panel-figures .main-svg')", 15000))) return 'a figura não apareceu';
+      await ev("document.getElementById('tab-figures').click(), true"); await sleep(500);
+      const b = await visibleButtons('#panel-figures .s-fig-tools');
+      const c = await ev("(() => { const r = document.querySelector('#panel-figures .s-fig-plot:not([hidden])').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
+      for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x: c.x, y: c.y, button: 'right', buttons: type === 'mousePressed' ? 2 : 0, clickCount: 1 });
+      await sleep(300);
+      const menu = await ev("!!document.querySelector('.s-ctx')");
+      const hd = await ev("Math.round(document.querySelector('#panel-figures .s-panel-head').getBoundingClientRect().height)");
+      await ev("document.getElementById('tab-editor') && document.getElementById('tab-editor').click(), true");
+      return b.length === 6 && b.every((x) => x.h >= 44 && x.w >= 44) && !menu && hd > 20 ? true : JSON.stringify({ b, menu, hd });
+    });
     await test('celular: aviso temporário (aria-live) para "Nada a realinhar" e some sozinho', async () => {
       await setDoc('x = 1;\n');
       await ev("document.getElementById('fmt-indent').click(), true");

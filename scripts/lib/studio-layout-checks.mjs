@@ -170,6 +170,11 @@ export async function runLayoutChecks({ cdp, events, base }) {
       const ok1 = f1.w > f0.w + 60 && r1.w > r0.w + 90 && p1 > p0 + 60 && Math.abs(cmW - e1.w) < 3;
       return ok1 ? true : JSON.stringify({ f0: f0.w, f1: f1.w, r0: r0.w, r1: r1.w, e0: e0.w, e1: e1.w, p0, p1, cmW });
     });
+    await test('computador: painel Figuras sem barra no cabeçalho (título só para leitores de tela) e o gráfico começa logo abaixo das abas', async () => {
+      const r = await ev(`(() => { const p = document.getElementById('panel-figures'); const pr = p.getBoundingClientRect(); const tools = p.querySelector('.s-panel-head .s-fig-tools'); const t = p.querySelector('.s-fig-tabs').getBoundingClientRect(); const d = p.querySelector('.s-fig-plot:not([hidden])').getBoundingClientRect();
+        return { tools: getComputedStyle(tools).display, head: Math.round(p.querySelector('.s-panel-head').getBoundingClientRect().height), tabsTop: Math.round(t.top - pr.top), plotTop: Math.round(d.top - pr.top) }; })()`);
+      return r.tools === 'none' && r.head <= 1 && r.tabsTop < 6 && r.plotTop < 50 ? true : JSON.stringify(r);
+    });
     await test('arrastar editor/Command Window e Workspace/Figuras muda as alturas', async () => {
       const c0 = await rect('#panel-console'); const g0 = await rect('#panel-figures');
       const sc = await center('split-console');

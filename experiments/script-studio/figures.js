@@ -186,20 +186,28 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
       }
       tabs.appendChild(w);
     }
+    panel.classList.toggle('has-figs', figs.size > 0);
     empty.hidden = figs.size > 0;
     tabs.hidden = figs.size === 0;
     refreshTools();
   }
 
-  // ---- fechar figuras pela aba (close(n) no runtime) e desfazer por 10 s
-  /** Itens do menu de contexto da aba da figura `id` (título: "Figura n"). */
+  // ---- fechar figuras pela aba (close(n) no runtime) e desfazer (duração padrão de undo-toast.js)
+  /** Itens do menu de contexto da figura `id` (título: "Figura n"): o mesmo na aba e dentro do gráfico. */
   function tabMenuItems(id) {
     const running = busy();
     const tip = running ? tr('figBusyTip') : undefined;
     const others = [...figs.keys()].filter((i) => i !== id);
+    const f = figs.get(id);
     return [
+      { id: 'grid', label: tr('grid'), checked: !!(f && f.grid()), onSelect: () => { if (f) { select(id); f.toggleGrid(); } } },
+      { id: 'tipmode', label: tr('tipMode'), checked: tipMode, onSelect: () => toggleTipMode() },
+      { id: 'clear-tips', label: tr('clearTips'), disabled: !(f && f.pins.length), onSelect: () => clearPins(f) },
+      { separator: true },
       { id: 'expand', label: tr('expand'), onSelect: () => { select(id); openOverlay(id); } },
+      { id: 'window', label: tr('newWindow'), onSelect: () => { openWindow(id); } },
       { id: 'edit', label: tr('figMenuEdit'), hint: tr('figSoon'), disabled: true, disabledTip: tr('figSoon'), onSelect() {} },
+      { separator: true },
       { id: 'png', label: tr('exportPng'), onSelect: () => { select(id); exportPng(id).catch((e) => state.errors.push(String(e))); } },
       { id: 'svg', label: tr('figMenuSvg'), onSelect: () => { select(id); exportSvg(id).catch((e) => state.errors.push(String(e))); } },
       { separator: true },
@@ -213,6 +221,15 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
     if (!figs.has(id)) return null;
     return { title: tr('figTab', { n: id }), label: tr('figMenuLabel', { n: id }), items: tabMenuItems(id), returnFocus: target.querySelector('.s-fig-tab') };
   });
+
+  // Dentro do gráfico (só no layout de computador): botão direito e Shift+F10/tecla Menu com o foco no gráfico abrem o menu da figura.
+  // Sem toque longo (conflita com pan/zoom do Plotly) e sem menu no layout de celular (≤ 820 px), onde o menu vem pela aba.
+  const compact = () => !!window.matchMedia && matchMedia('(max-width: 820px)').matches;
+  bindContextMenu(body, '.s-fig-plot', (target) => {
+    const id = Number(target.dataset.fig);
+    if (compact() || !figs.has(id)) return null;
+    return { title: tr('figTab', { n: id }), label: tr('figMenuLabel', { n: id }), items: tabMenuItems(id), returnFocus: target };
+  }, { touch: false, keyboardAt: (t) => { const r = t.getBoundingClientRect(); return { x: r.left + 24, y: r.top + 24 }; } });
 
   function closeByUser(list) {
     if (busy()) { announce(tr('figBusyTip')); return false; }
@@ -369,7 +386,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
     f.div.remove(); figs.delete(id);
   }
   function makeView(id, spec) {
-    const div = el('div', 's-fig-plot', { role: 'img', 'aria-label': tr('figCanvas', { n: id }), 'data-fig': String(id) });
+    const div = el('div', 's-fig-plot', { tabindex: '0', role: 'img', 'aria-label': tr('figCanvas', { n: id }), 'data-fig': String(id) });
     div.hidden = true; body.appendChild(div);
     const f = createFigureView(ctx, id, spec, div);
     f.wanted = () => f.id === active || (overlay && overlay.f === f);
