@@ -80,6 +80,12 @@ export const RUNTIME_MESSAGES_PT = {
   figureLimit: (p) => `Limite de gráficos atingido: ${p.what} (máximo ${p.limit}).`,
   graphicsNotAvailable: (p) => `${q(p.name)} sem argumentos de saída desenha um gráfico, e os gráficos chegam na fase 7 do Script Studio; peça os dados com saídas, por exemplo ${p.hint}.`,
   // ---- fim fn-session / fn-handles ----
+  // ---- fn-fileio ----
+  fileNotFound: (p) => (p.noFolder
+    ? `Nenhuma pasta aberta: não é possível ler o arquivo ${q(p.name)}. Abra a pasta que contém o arquivo (coluna Pasta).`
+    : `Arquivo ${q(p.name)} não encontrado na pasta aberta. Abra a pasta que contém o arquivo (coluna Pasta).`),
+  badFileName: (p) => `Nome de arquivo inválido ${q(p.name)}: use apenas o nome de um arquivo da raiz da pasta (sem '/', '\\', '..' nem ':').`,
+  // ---- fim fn-fileio ----
 };
 
 export function formatRuntimeMessage(code, params = {}) {

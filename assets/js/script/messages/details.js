@@ -6,6 +6,22 @@
 
 /** [pt-BR, en, es] */
 export const DETAILS = [
+ ["o nome do arquivo deve ser um texto.", "the file name must be a text.", "el nombre del archivo debe ser un texto."],
+ ["o delimitador deve ser um caractere ou um dos nomes 'comma', 'semi', 'tab', 'space', 'bar'.", "the delimiter must be a character or one of the names 'comma', 'semi', 'tab', 'space', 'bar'.", "el delimitador debe ser un carácter o uno de los nombres 'comma', 'semi', 'tab', 'space', 'bar'."],
+ ["DecimalSeparator deve ser '.' ou ','.", "DecimalSeparator must be '.' or ','.", "DecimalSeparator debe ser '.' o ','."],
+ ["o delimitador e o separador decimal não podem ser o mesmo caractere.", "the delimiter and the decimal separator cannot be the same character.", "el delimitador y el separador decimal no pueden ser el mismo carácter."],
+ ["as opções devem vir em pares nome-valor.", "the options must come in name-value pairs.", "las opciones deben venir en pares nombre-valor."],
+ ["opção desconhecida ou inválida (use {1}).", "unknown or invalid option (use {1}).", "opción desconocida o no válida (use {1})."],
+ ["o intervalo deve ser um texto como 'A2:C9' ou um vetor [r c] / [r1 c1 r2 c2].", "the range must be a text such as 'A2:C9' or a vector [r c] / [r1 c1 r2 c2].", "el rango debe ser un texto como 'A2:C9' o un vector [r c] / [r1 c1 r2 c2]."],
+ ["o intervalo deve ser um texto como 'A2:C9' ou um vetor [r c] / [r1 c1 r2 c2] de inteiros positivos.", "the range must be a text such as 'A2:C9' or a vector [r c] / [r1 c1 r2 c2] of positive integers.", "el rango debe ser un texto como 'A2:C9' o un vector [r c] / [r1 c1 r2 c2] de enteros positivos."],
+ ["FileType deve ser 'text' (só arquivos de texto delimitado).", "FileType must be 'text' (only delimited text files).", "FileType debe ser 'text' (solo archivos de texto delimitado)."],
+ ["'emptyvalue' deve ser o último par: 'emptyvalue', valor.", "'emptyvalue' must be the last pair: 'emptyvalue', value.", "'emptyvalue' debe ser el último par: 'emptyvalue', valor."],
+ ["só dados numéricos ou lógicos podem ser escritos (texto não é suportado nesta versão).", "only numeric or logical data can be written (text is not supported in this version).", "solo se pueden escribir datos numéricos o lógicos (el texto no es compatible en esta versión)."],
+ ["dados complexos não são suportados na escrita; escreva real(A) e imag(A) em arquivos separados.", "complex data is not supported when writing; write real(A) and imag(A) to separate files.", "los datos complejos no son compatibles al escribir; escriba real(A) e imag(A) en archivos separados."],
+ ["WriteMode deve ser 'overwrite' ou 'append'.", "WriteMode must be 'overwrite' or 'append'.", "WriteMode debe ser 'overwrite' o 'append'."],
+ ["precision deve ser um inteiro de 1 a 17 (algarismos significativos) ou um formato '%.Ng'.", "precision must be an integer from 1 to 17 (significant digits) or a '%.Ng' format.", "precision debe ser un entero de 1 a 17 (cifras significativas) o un formato '%.Ng'."],
+ ["csvwrite sempre usa o delimitador ','; use dlmwrite para outro.", "csvwrite always uses the ',' delimiter; use dlmwrite for another one.", "csvwrite siempre usa el delimitador ','; use dlmwrite para otro."],
+ ["newline deve ser 'unix', 'pc' ou 'mac'.", "newline must be 'unix', 'pc' or 'mac'.", "newline debe ser 'unix', 'pc' o 'mac'."],
   ["eixos polares não têm eixos y duplos.", "polar axes have no dual y axes.", "los ejes polares no tienen ejes y duales."],
   ["eixos polares e cartesianos não podem ser misturados (use hold(\"off\") ou outros eixos).", "polar and Cartesian axes cannot be mixed (use hold(\"off\") or other axes).", "los ejes polares y cartesianos no se pueden mezclar (use hold(\"off\") u otros ejes)."],
   ["este gráfico não pode usar o eixo y direito (yyaxis).", "this plot cannot use the right y axis (yyaxis).", "este gráfico no puede usar el eje y derecho (yyaxis)."],

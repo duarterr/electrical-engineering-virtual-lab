@@ -305,7 +305,13 @@ export const REGISTRY_INDEX = Object.freeze({
     "polar",
     "fill",
     "contour",
-    "contourf"
+    "contourf",
+    "readmatrix",
+    "csvread",
+    "dlmread",
+    "writematrix",
+    "csvwrite",
+    "dlmwrite"
   ],
   "entries": {
     "zeros": {
@@ -3044,6 +3050,60 @@ export const REGISTRY_INDEX = Object.freeze({
       "doc": "Curvas de nível preenchidas: contourf(Z), contourf(X, Y, Z[, n]); níveis equidistantes.",
       "example": "contourf([1 2 3; 2 4 6; 3 6 9])",
       "minIn": 1,
+      "maxIn": Infinity,
+      "maxOut": 0
+    },
+    "readmatrix": {
+      "name": "readmatrix",
+      "aliases": [],
+      "doc": "Lê dados numéricos de um arquivo de texto delimitado da pasta aberta (csv, txt, dat...). Cabeçalho e delimitador automáticos; campo vazio ou texto vira NaN. Opções: 'Delimiter', 'DecimalSeparator', 'NumHeaderLines', 'Range', 'EmptyValue'.",
+      "example": "A = readmatrix('medidas.csv')",
+      "minIn": 1,
+      "maxIn": Infinity,
+      "maxOut": 1
+    },
+    "csvread": {
+      "name": "csvread",
+      "aliases": [],
+      "doc": "Lê números de um arquivo CSV (delimitador vírgula) da pasta aberta; csvread(arq, R, C) começa na linha R e coluna C (0-based). Campo vazio ou texto vira 0 e não há cabeçalho automático (como no Octave).",
+      "example": "A = csvread('medidas.csv', 1, 0)",
+      "minIn": 1,
+      "maxIn": Infinity,
+      "maxOut": 1
+    },
+    "dlmread": {
+      "name": "dlmread",
+      "aliases": [],
+      "doc": "Lê números de um arquivo delimitado da pasta aberta: dlmread(arq, delim, R, C), com R e C 0-based. Delimitador automático se omitido; campo vazio ou texto vira 0 (ou o valor de 'emptyvalue'); sem cabeçalho automático (como no Octave).",
+      "example": "A = dlmread('dados.txt', ';', 1, 0)",
+      "minIn": 1,
+      "maxIn": Infinity,
+      "maxOut": 1
+    },
+    "writematrix": {
+      "name": "writematrix",
+      "aliases": [],
+      "doc": "Grava uma matriz real ou lógica num arquivo de texto delimitado na pasta aberta, com até 15 algarismos significativos. Opções: 'Delimiter' (',' padrão, ';', tab, espaço, '|' ou 'comma', 'semi', 'tab', 'space', 'bar'), 'DecimalSeparator', 'WriteMode'.",
+      "example": "writematrix(A, 'saida.csv')",
+      "minIn": 2,
+      "maxIn": Infinity,
+      "maxOut": 0
+    },
+    "csvwrite": {
+      "name": "csvwrite",
+      "aliases": [],
+      "doc": "Grava uma matriz real em CSV na pasta aberta com 5 algarismos significativos (como o Octave; para mais precisão use writematrix ou a opção 'precision'). csvwrite(arq, A, R, C) deixa R linhas e C colunas vazias no início.",
+      "example": "csvwrite('saida.csv', A)",
+      "minIn": 2,
+      "maxIn": Infinity,
+      "maxOut": 0
+    },
+    "dlmwrite": {
+      "name": "dlmwrite",
+      "aliases": [],
+      "doc": "Grava uma matriz real num arquivo delimitado na pasta aberta: dlmwrite(arq, A, delim, R, C). Precisão padrão de 5 algarismos significativos (como o Octave); opções 'precision', 'newline', 'roffset', 'coffset', '-append'.",
+      "example": "dlmwrite('saida.txt', A, ';')",
+      "minIn": 2,
       "maxIn": Infinity,
       "maxOut": 0
     }
