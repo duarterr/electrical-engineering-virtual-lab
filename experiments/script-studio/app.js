@@ -90,6 +90,7 @@ function applyLanguage() {
   // A dica de teclas saiu da barra do editor: fica no texto acessível do editor e na dica do botão "?".
   $('help-cursor').dataset.tip = `${tr('helpCursorTip')}. ${$('tab-hint').textContent}`;
   if (cm) cm.setLanguage(lang, tr);
+  scheduleProblems(0);
   buildPalette();
   renderStatus();
   renderWorkspace();
@@ -1593,7 +1594,7 @@ function scheduleProblems(delay = 300) {
     for (const tab of model.tabs) {
       const text = tab.id === model.activeId && shown === tab ? edGet() : tab.text;
       const c = problemsCache.get(tab.id);
-      if (!c || c.text !== text) problemsCache.set(tab.id, { text, items: lintDiagnostics(text) });
+      if (!c || c.text !== text || c.lang !== lang) problemsCache.set(tab.id, { text, lang, items: lintDiagnostics(text, 50, lang) });
     }
     renderTabs();
     renderProblems();

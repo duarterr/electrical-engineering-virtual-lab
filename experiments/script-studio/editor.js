@@ -482,7 +482,7 @@ export function createEditor(o) {
   // -- lint
   let lastCount = -1;
   const lintExt = linter((view) => {
-    const diags = lintDiagnostics(view.state.doc.toString());
+    const diags = lintDiagnostics(view.state.doc.toString(), 50, ctx.lang);
     if (diags.length !== lastCount) { lastCount = diags.length; if (on.onDiagnostics) on.onDiagnostics(diags.length); }
     return diags.map((d) => ({ from: d.from, to: d.to, severity: 'error', message: d.message, source: `${ctx.tr('lintSource')} · ${ctx.tr('statusCursor', { line: d.line, col: d.col })}` }));
   }, { delay: 500 });

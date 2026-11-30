@@ -13,6 +13,7 @@
 
 import { formatValue } from '../runtime/format.js';
 import { resolveBreakpoints } from './debug.js';
+import { localizeError, localizeWarning } from '../messages/index.js';
 
 export const FORMATS = Object.freeze(['short', 'long', 'shortEng', 'longEng']);
 export const MAX_FULL_ELEMENTS = 1e6; // acima disso o workspace recebe só um resumo (seção 4)
@@ -94,7 +95,7 @@ export function wsEntry(name, value) {
 // ---- erros -----------------------------------------------------------------------------------
 
 /** Converte qualquer exceção na forma `{code, params, message, line, func}` da mensagem `error`. */
-export function errorToMessage(e, fallbackLine = null) {
+export function errorToMessage(e, fallbackLine = null, lang = 'pt-BR') {
   const known = e && typeof e === 'object' && typeof e.code === 'string';
   let line = null;
   if (e && typeof e === 'object') {
@@ -106,7 +107,7 @@ export function errorToMessage(e, fallbackLine = null) {
     return {
       code: e.code,
       params: e.params && typeof e.params === 'object' ? e.params : {},
-      message: String(e.message),
+      message: localizeError(e.code, e.params, lang, String(e.message)),
       line,
       func: e.func ?? null,
     };
@@ -115,7 +116,7 @@ export function errorToMessage(e, fallbackLine = null) {
   return {
     code: 'internalError',
     params: { detail },
-    message: `Erro interno: ${detail}`,
+    message: localizeError('internalError', { detail }, lang, `Erro interno: ${detail}`),
     line,
     func: null,
   };
@@ -200,7 +201,7 @@ export class Conductor {
     const self = this;
     if (typeof rt.setOutputSink === 'function') rt.setOutputSink((text) => self.io.write(text));
     if (typeof rt.setWarningSink === 'function') {
-      rt.setWarningSink((w) => self.io.writeWarning(`${warningPrefix(self.lang)}${w && w.message !== undefined ? w.message : ''}`));
+      rt.setWarningSink((w) => self.io.writeWarning(`${warningPrefix(self.lang)}${w && w.message !== undefined ? localizeWarning(w.identifier, w.params, w.message, self.lang) : ''}`));
     }
     if (typeof rt.resetWarningState === 'function') rt.resetWarningState();
     if (typeof rt.setActiveIo === 'function') rt.setActiveIo(self.io);
@@ -467,7 +468,7 @@ export class Conductor {
     } catch (e) {
       failed = true;
       this.flush();
-      const em = errorToMessage(e, this.line);
+      const em = errorToMessage(e, this.line, this.lang);
       if (this.errObj === e && this.errFrames.length) em.stack = this.errFrames; // pilha do erro, o quadro mais interno primeiro
       this.send({ type: 'error', error: em });
     }
@@ -505,7 +506,7 @@ export class Conductor {
     this.timeFlush = false;
     this.state = 'idle';
     this.flush();
-    if (failed) this.send({ type: 'error', error: errorToMessage(err, null) });
+    if (failed) this.send({ type: 'error', error: errorToMessage(err, null, this.lang) });
     this.send({ type: 'done', stats: { ms: this.now() - t0, statements: 0, ok: !failed } });
   }
 

@@ -13,6 +13,7 @@ import * as translator from '../translate/translate.js';
 import * as support from '../translate/support.js';
 import { Conductor, makeSender, wsEntry } from './conductor.js';
 import { prepareRun, resolveBreakpoints } from './debug.js';
+import { localizeError } from '../messages/index.js';
 
 const rt = Object.freeze({ ...runtime, ...support });
 
@@ -118,11 +119,12 @@ function normalizeTranslation(res) {
 }
 
 function errorMessageFrom(e, line = null) {
+  const lang = session.lang;
   const known = e && typeof e.code === 'string';
   const ln = Number.isFinite(e && e.line) ? e.line : e && e.loc && Number.isFinite(e.loc.line) ? e.loc.line : line;
-  if (known) return { code: e.code, params: e.params || {}, message: String(e.message ?? ''), line: ln, func: e.func ?? null };
+  if (known) return { code: e.code, params: e.params || {}, message: localizeError(e.code, e.params, lang, String(e.message ?? '')), line: ln, func: e.func ?? null };
   const detail = e && e.message !== undefined ? String(e.message) : String(e);
-  return { code: 'internalError', params: { detail }, message: `Erro interno: ${detail}`, line: ln, func: null };
+  return { code: 'internalError', params: { detail }, message: localizeError('internalError', { detail }, lang, `Erro interno: ${detail}`), line: ln, func: null };
 }
 
 function reportFailure(errors, t0, all) {

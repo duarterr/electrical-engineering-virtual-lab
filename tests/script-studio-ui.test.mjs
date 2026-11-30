@@ -263,7 +263,7 @@ test('depuração: traduções novas completas (botões, painel, marcadores, err
 
 test('depuração: os códigos de erro de seção/seleção do núcleo têm tradução e as chaves de editor.js e app.js existem', async () => {
   const loc = JSON.parse(await read('locales.json'));
-  const support = await readFile(new URL('../assets/js/script/translate/support.js', import.meta.url), 'utf8');
+  const support = await readFile(new URL('../assets/js/script/translate/support-messages.js', import.meta.url), 'utf8');
   for (const code of ['noSection', 'emptySelection', 'badSelection']) {
     assert.match(support, new RegExp(`${code}:`));
     for (const l of LANGS) assert.ok(loc[l][`err_${code}`], `${l}/err_${code}`);
