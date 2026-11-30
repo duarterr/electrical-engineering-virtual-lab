@@ -104,6 +104,17 @@ export async function runMobileChecks({ cdp, events, base }) {
       const m = await ev(`(() => { const sc = ${SH}.querySelector('.cm-scroller'); const r = sc.getBoundingClientRect(); const vis = [...${SH}.querySelectorAll('.cm-line')].filter((l) => { const b = l.getBoundingClientRect(); return b.top >= r.top - 1 && b.bottom <= r.bottom + 1; }).length; return { frac: r.height / innerHeight, vis }; })()`);
       return m.frac >= 0.4 && m.vis >= 30 ? true : JSON.stringify(m);
     });
+    await test('celular: linha de digitação da Command Window = π à esquerda do campo e botão Executar (⏎) à direita, ≥ 44 px; clicar executa como Enter', async () => {
+      await ev("document.getElementById('tab-console').click(), true");
+      await sleep(300);
+      const g = await ev(`(() => { const r = (id) => document.getElementById(id).getBoundingClientRect(); const p = r('greek-cmd'), c = r('cmd'), b = r('cmd-run'); const bt = document.getElementById('cmd-run'); return { piLeft: p.right <= c.left + 1, runRight: b.left >= c.right - 1, w: Math.min(p.width, b.width), h: Math.min(p.height, b.height), aria: bt.getAttribute('aria-label'), use: bt.querySelector('use').getAttribute('href'), type: bt.type }; })()`);
+      await ev("(() => { const c = document.getElementById('cmd'); c.value = 'zz9 = 7'; document.getElementById('cmd-run').click(); })(), true");
+      await sleep(600);
+      const out = await ev("document.getElementById('console').textContent");
+      await ev("document.getElementById('clear').click(), document.getElementById('tab-editor').click(), true");
+      const ok = g.piLeft && g.runRight && g.w >= 43.5 && g.h >= 43.5 && g.aria === 'Executar comando (Enter)' && g.use === '#i-enter' && /zz9 = 7/.test(out);
+      return ok ? true : JSON.stringify({ g, out: out.slice(-120) });
+    });
     await test('celular: botões visíveis das barras com alvo de toque ≥ 44 px', async () => {
       const bs = (await visibleButtons('.s-top')).concat(await visibleButtons('.s-editor-head'), await visibleButtons('.s-nav'), await visibleButtons('.s-menu-pop'));
       const small = bs.filter((b) => b.w < 43.5 || b.h < 43.5);

@@ -1,7 +1,7 @@
-// Mensagem temporária com botão "Desfazer" (10 s, sem atalho de teclado) do Script Studio.
+// Mensagem temporária com botão "Desfazer" (5 s, sem atalho de teclado) do Script Studio.
 //
 // API:
-//   showUndo({ text, onUndo, undoLabel = 'Desfazer', ms = 10000, announce })
+//   showUndo({ text, onUndo, undoLabel = 'Desfazer', ms = 5000, announce })
 //     text       mensagem (ex.: "a.evls fechado.")
 //     onUndo     chamado no máximo uma vez, se a pessoa acionar o botão antes de expirar
 //     undoLabel  texto do botão já traduzido (app.js passa tr('undo'))
@@ -16,7 +16,7 @@ export function createUndoSlot({ setTimer = setTimeout, clearTimer = clearTimeou
   const end = (c) => { if (cur === c) { cur = null; clearTimer(c.timer); c.onEnd && c.onEnd(); } };
   return {
     // Registra um desfazer pendente (substitui o anterior). Devolve { undo(), dismiss() }.
-    set({ onUndo, ms = 10000, onEnd }) {
+    set({ onUndo, ms = 5000, onEnd }) {
       if (cur) end(cur);
       const c = { onUndo, onEnd, timer: 0 };
       cur = c;
@@ -46,7 +46,7 @@ function host() {
 
 export function dismissUndo() { slot.clear(); }
 
-export function showUndo({ text, onUndo, undoLabel = 'Desfazer', ms = 10000, announce } = {}) {
+export function showUndo({ text, onUndo, undoLabel = 'Desfazer', ms = 5000, announce } = {}) {
   const remove = () => { if (node) { node.remove(); node = null; } };
   const h = slot.set({ onUndo, ms, onEnd: remove });
   remove();

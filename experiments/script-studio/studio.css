@@ -67,6 +67,8 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
 .s-prompt{font:700 var(--s-fs) var(--s-mono);color:var(--blue)}
 .s-cmd-input{flex:1;min-width:0;min-height:36px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);font:var(--s-fs) var(--s-mono)}
 .s-cmd-input:disabled{opacity:.6}
+.s-cmd-run{min-width:40px;padding:2px 10px}
+.s-cmd-run .s-ico{width:18px;height:18px}
 .s-live{min-height:0;font-size:11px;color:var(--muted);padding:0 10px}
 .s-live:empty{display:none}
 .s-live{padding-bottom:4px}
@@ -118,7 +120,7 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
   .s-letter{width:44px;height:44px}
   .s-pal-row{max-width:20rem}
   .s-field select,.s-cmd-input,.s-prefs select{min-height:44px}
-  .s-greek-btn,.s-help-btn{min-width:44px}
+  .s-greek-btn,.s-help-btn,.s-cmd-run{min-width:44px}
 }
 
 /* Depuração: barra, painel (pilha, variáveis do quadro, breakpoints) e links da pilha no console */
@@ -402,6 +404,16 @@ body.s-tab-dragging,body.s-tab-dragging *{cursor:grabbing!important;user-select:
   .s-fitem-mod{color:#b45c00;font-style:normal}
   :root[data-theme=dark] .s-fitem-mod{color:#f0b070}
   .s-fitem-other{color:var(--muted);cursor:default}
+  .s-frow{position:relative}
+  .s-fact{position:absolute;top:50%;right:4px;transform:translateY(-50%);display:none;align-items:center;gap:1px;padding:0 1px;border-radius:6px;background:var(--blue-soft)}
+  .s-frow:hover>.s-fact,.s-frow:focus-within>.s-fact,.s-frow:has(>.s-fitem[aria-current=true])>.s-fact{display:inline-flex}
+  .s-frow:focus-within>.s-fitem{background:var(--blue-soft)}
+  .s-fact-btn{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--muted);cursor:pointer}
+  .s-fact-btn .s-ico{width:15px;height:15px}
+  .s-fact-btn:hover{background:var(--paper);color:var(--blue)}
+  .s-fact-btn.is-danger:hover{color:var(--s-err,#b3261e)}
+  .s-fact-btn:disabled{opacity:.4;cursor:not-allowed}
+  .s-fact-btn:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
   .s-ws-head{justify-content:space-between;flex-wrap:nowrap}
   .s-ws-head .s-btn{min-height:30px;min-width:30px;padding:2px 8px}
   .s-bp-clearall{margin:6px 10px}
@@ -415,7 +427,7 @@ body.s-tab-dragging,body.s-tab-dragging *{cursor:grabbing!important;user-select:
   .s-font{display:block}
   .s-font select{min-height:44px;width:100%}
 }
-@media (forced-colors:active){.s-split::after{background:CanvasText}.s-fitem[aria-current=true]{outline:2px solid Highlight}}
+@media (forced-colors:active){.s-split::after{background:CanvasText}.s-fitem[aria-current=true]{outline:2px solid Highlight}.s-fact-btn{border:1px solid ButtonText;color:ButtonText}.s-fact-btn:disabled{color:GrayText;border-color:GrayText}}
 
 /* ---- Barra do editor (computador): esquerda = π e Indentar; meio = execução e depuração; direita = "?" ---- */
 @media (min-width:821px){

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateTarget, renameStrategy, folderNameOf, shouldRefresh, REFRESH_MIN_MS } from '../experiments/script-studio/folder-core.js';
+import { validateTarget, renameStrategy, folderNameOf, shouldRefresh, REFRESH_MIN_MS, copyName } from '../experiments/script-studio/folder-core.js';
 
 test('validateTarget: regras do files-core, extensão herdada e colisão sem diferenciar caixa', () => {
   const taken = ['a.evls', 'B.m', 'c.txt'];
@@ -41,4 +41,22 @@ test('shouldRefresh: limita a uma vez a cada 2 s e não com seletor aberto', () 
   assert.equal(shouldRefresh({ hasDir: true, busy: false, now: 5000, last: 4000 }), false);
   assert.equal(shouldRefresh({ hasDir: true, busy: false, now: 6000, last: 4000 }), true);
   assert.equal(shouldRefresh({ hasDir: true, busy: false, now: 1, last: 0 }), true);
+});
+
+test('copyName: "<nome> - cópia.<ext>", numerada se existir, sem sobrescrever e sem empilhar sufixos', () => {
+  assert.equal(copyName('a.evls', ['a.evls']), 'a - cópia.evls');
+  assert.equal(copyName('a.evls', ['a.evls', 'a - cópia.evls']), 'a - cópia 2.evls');
+  assert.equal(copyName('a.evls', ['a.evls', 'a - cópia.evls', 'a - cópia 2.evls']), 'a - cópia 3.evls');
+  assert.equal(copyName('a - cópia.evls', ['a.evls', 'a - cópia.evls']), 'a - cópia 2.evls'); // cópia de cópia
+  assert.equal(copyName('a - cópia 2.evls', ['a.evls', 'a - cópia 2.evls']), 'a - cópia.evls'); // primeiro número livre
+  assert.equal(copyName('A.M', ['a - CÓPIA.m']), 'A - cópia 2.M'); // caixa ignorada na colisão; mantém a extensão
+  assert.equal(copyName('a.m', ['a - copy.m'], 'copy'), 'a - copy 2.m');
+  assert.equal(copyName('semext', []), 'semext - cópia');
+});
+test('copyName: respeita 80 caracteres', () => {
+  const n = copyName(`${'x'.repeat(76)}.evls`, []);
+  assert.equal(n.length, 80);
+  assert.ok(n.endsWith(' - cópia.evls'));
+  const n2 = copyName(n, [n]);
+  assert.ok(n2.length <= 80 && n2.endsWith(' - cópia 2.evls') && n2 !== n);
 });

@@ -82,15 +82,15 @@ test('desfazer: uma pendente por vez, expira em ms, desfaz só uma vez', () => {
   const slot = createUndoSlot({ setTimer: (fn, ms) => { timers.push({ fn, at: now + ms }); return timers.length - 1; }, clearTimer: (i) => { if (timers[i]) timers[i].dead = true; } });
   const fire = (t) => { now = t; for (const x of timers) if (!x.dead && x.at <= t) { x.dead = true; x.fn(); } };
   const log = [];
-  const a = slot.set({ onUndo: () => log.push('a'), ms: 10000, onEnd: () => log.push('endA') });
+  const a = slot.set({ onUndo: () => log.push('a'), ms: 5000, onEnd: () => log.push('endA') });
   assert.equal(slot.pending, true);
-  const b = slot.set({ onUndo: () => log.push('b'), ms: 10000, onEnd: () => log.push('endB') });
+  const b = slot.set({ onUndo: () => log.push('b'), ms: 5000, onEnd: () => log.push('endB') });
   assert.deepEqual(log, ['endA']);
   assert.equal(a.undo(), false); // o anterior expirou
-  fire(9999); assert.equal(slot.pending, true);
+  fire(4999); assert.equal(slot.pending, true);
   assert.equal(b.undo(), true); assert.equal(b.undo(), false);
   assert.deepEqual(log, ['endA', 'endB', 'b']);
-  const c = slot.set({ onUndo: () => log.push('c'), ms: 10000 });
+  const c = slot.set({ onUndo: () => log.push('c'), ms: 5000 });
   fire(20000); assert.equal(slot.pending, false); assert.equal(c.undo(), false);
   assert.equal(log.includes('c'), false);
 });
