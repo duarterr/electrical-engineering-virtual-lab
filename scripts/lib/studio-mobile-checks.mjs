@@ -86,7 +86,7 @@ export async function runMobileChecks({ cdp, events, base }) {
     });
     await test('celular: barra de status e barra do editor ocultas; estado continua em Run/Stop; "Indentar" acessível pelo menu da pasta', async () => {
       const r = await ev(`(() => { const z = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return b.width * b.height; }; return { status: z('#status'), head: z('.s-editor-head'), indentInPop: document.getElementById('files-pop').contains(document.getElementById('fmt-indent')), tabH: Math.round(document.querySelector('.s-ftab').getBoundingClientRect().height) }; })()`);
-      if (r.status !== 0 || r.head !== 0 || !r.indentInPop || r.tabH < 36 || r.tabH > 40) return JSON.stringify(r);
+      if (r.status !== 0 || r.head !== 0 || !r.indentInPop || r.tabH < 44 || r.tabH > 48) return JSON.stringify(r);
       await setDoc('if x\n  y = 1;\nend\n');
       await sleep(300);
       await ev("document.getElementById('files-menu-btn').click(), true");

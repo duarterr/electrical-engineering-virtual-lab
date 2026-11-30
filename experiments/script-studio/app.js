@@ -11,6 +11,8 @@ import { FONT_SIZES, FONT_KEY, parseFont } from './layout-core.js';
 import { createTabs, validateName, uniqueName, extensionOf, decodeFileBytes, FilesError, LIMITS, DEFAULT_EXTENSION } from './files-core.js';
 import { createFilesStore } from './files-store.js';
 import { showUndo } from './undo-toast.js';
+import { openContextMenu, bindContextMenu } from './context-menu.js';
+import { keepExtension, baseName, pastThreshold, insertionSlot, targetIndex, autoScrollStep, scrollToReveal } from './tabs-core.js';
 import { allDiagnostics } from './editor-core.js';
 import { saveProject } from '../../assets/js/project-files.js';
 const figures = createFigurePanel(); // painel Figuras (figures.js): recebe as mensagens `fig` do Worker
@@ -730,6 +732,7 @@ function renderStatus() {
 const dbgButtons = { pause: $('pause'), cont: $('continue'), over: $('step-over'), into: $('step-into'), out: $('step-out') };
 const DBG_SHOW_MS = 250;
 function setRunningUi() {
+  if (typeof syncTabButtons === 'function') syncTabButtons();
   runBtn.disabled = running;
   fastBtn.disabled = running;
   $('run-section').disabled = running;
@@ -1325,12 +1328,20 @@ function tabLabel(tab) {
   const n = c.error + c.warning;
   return tab.name + (model.isModified(tab.id) ? ` (${tr('fileModified')})` : '') + (n ? `, ${tr('problemsN', { n })}` : '');
 }
+const tabRunning = (id) => running && id === runTabId;
+let tabsScrollSeen = null; // aba ativa na última vez em que a faixa foi posicionada (só reposiciona quando muda)
 function renderTabs() {
   const list = $('filetabs');
   const focusId = document.activeElement?.dataset?.fileId;
+  const scrollLeft = list.scrollLeft;
   list.replaceChildren();
-  for (const tab of model.tabs) {
+  const keep = keepExtension(model.tabs.map((t) => t.name));
+  model.tabs.forEach((tab, i) => {
     const on = tab.id === model.activeId;
+    const wrap = document.createElement('div');
+    wrap.className = `s-ftab-wrap${on ? ' is-active' : ''}`;
+    wrap.setAttribute('role', 'presentation');
+    wrap.dataset.wrapId = String(tab.id);
     const b = document.createElement('button');
     b.type = 'button';
     b.id = `ftab-${tab.id}`;
@@ -1341,28 +1352,113 @@ function renderTabs() {
     b.setAttribute('aria-label', tabLabel(tab));
     b.tabIndex = on ? 0 : -1;
     b.dataset.fileId = String(tab.id);
-    const name = document.createElement('span');
-    name.className = 's-ftab-name';
-    name.textContent = tab.name;
-    b.append(name);
-    if (model.isModified(tab.id)) { const m = document.createElement('i'); m.className = 's-ftab-mod'; m.setAttribute('aria-hidden', 'true'); m.textContent = '●'; b.append(m); }
+    // Selos de erro e alerta à esquerda, depois o nome (a extensão fica à parte: some quando as abas não cabem) e o ● de modificado.
     const pc = problemCounts(tab.id);
     if (pc.error) { const e = document.createElement('i'); e.className = 's-ftab-err'; e.setAttribute('aria-hidden', 'true'); e.textContent = String(pc.error); b.append(e); }
     if (pc.warning) { const e = document.createElement('i'); e.className = 's-ftab-warn'; e.setAttribute('aria-hidden', 'true'); e.textContent = String(pc.warning); b.append(e); }
-    list.append(b);
-    if (on) $('editor-box').setAttribute('aria-labelledby', b.id);
-  }
+    const name = document.createElement('span');
+    name.className = 's-ftab-name';
+    const ext = extensionOf(tab.name);
+    name.append(ext ? tab.name.slice(0, -ext.length) : tab.name);
+    if (ext) { const x = document.createElement('span'); x.className = `s-ftab-ext${keep[i] ? ' is-kept' : ''}`; x.textContent = tab.name.slice(-ext.length); name.append(x); }
+    b.append(name);
+    if (model.isModified(tab.id)) { const m = document.createElement('i'); m.className = 's-ftab-mod'; m.setAttribute('aria-hidden', 'true'); m.textContent = '●'; b.append(m); }
+    wrap.append(b);
+    if (on) {
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.className = 's-ftab-x';
+      x.tabIndex = -1;
+      x.setAttribute('aria-label', tr('tabClose', { name: tab.name }));
+      x.innerHTML = '<svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-close"/></svg>';
+      wrap.append(x);
+      $('editor-box').setAttribute('aria-labelledby', b.id);
+    }
+    list.append(wrap);
+  });
+  list.scrollLeft = scrollLeft;
   if (focusId) $(`ftab-${focusId}`)?.focus();
-  list.querySelector('[aria-selected=true]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  syncTabButtons();
+  layoutTabs(tabsScrollSeen !== model.activeId);
+  tabsScrollSeen = model.activeId;
   renderFolder();
 }
-$('filetabs').addEventListener('click', (e) => { const b = e.target.closest('.s-ftab'); if (b) activateTab(Number(b.dataset.fileId), true); });
-$('filetabs').addEventListener('auxclick', (e) => { const b = e.target.closest('.s-ftab'); if (b && e.button === 1) { e.preventDefault(); closeTab(Number(b.dataset.fileId)); } });
+// × da aba ativa (desativado na aba em execução) e botão +.
+function syncTabButtons() {
+  const x = $('filetabs')?.querySelector('.s-ftab-x');
+  if (x) {
+    const id = Number(x.parentElement.dataset.wrapId);
+    const busy = tabRunning(id);
+    x.setAttribute('aria-disabled', String(busy));
+    x.dataset.tip = busy ? tr('fileCloseRunning') : tr('tabCloseTip');
+  }
+  const add = $('tab-add');
+  if (add) {
+    const full = model.tabs.length >= LIMITS.maxTabs;
+    add.setAttribute('aria-disabled', String(full));
+    add.dataset.tip = full ? tr('tabAddMax', { max: LIMITS.maxTabs }) : tr('tabAddTip');
+  }
+}
+// Cabe tudo? Senão: oculta só a extensão (menos nas abas de nome repetido); se ainda não cabe, a faixa rola e aparece o ⌄.
+function layoutTabs(reveal = false) {
+  const list = $('filetabs');
+  const bar = $('tabbar');
+  const total = () => [...list.children].reduce((w, c) => w + c.getBoundingClientRect().width, 0);
+  const keepScroll = list.scrollLeft; // alternar is-short e o ⌄ estreita/alarga a faixa e o navegador limitaria a rolagem
+  list.classList.remove('is-short');
+  $('tab-list').hidden = true;
+  const avail = bar.clientWidth - $('tab-add').offsetWidth;
+  let overflow = false;
+  if (avail > 0 && total() > avail + 0.5) {
+    list.classList.add('is-short');
+    overflow = total() > avail + 0.5;
+  }
+  $('tab-list').hidden = !overflow;
+  list.scrollLeft = keepScroll;
+  if (reveal || overflow) ensureTabVisible(reveal);
+  updateTabShades();
+}
+function ensureTabVisible(force = true) {
+  const list = $('filetabs');
+  const w = list.querySelector('.is-active');
+  if (!w || list.scrollWidth <= list.clientWidth) { if (list.scrollLeft) list.scrollLeft = 0; return; }
+  if (!force) return;
+  const lr = list.getBoundingClientRect();
+  const r = w.getBoundingClientRect();
+  list.scrollLeft = scrollToReveal(list.scrollLeft, lr.left, lr.right, r.left, r.right, 24);
+}
+function updateTabShades() {
+  const list = $('filetabs');
+  const wrap = $('tabwrap');
+  wrap.classList.toggle('has-left', list.scrollLeft > 1);
+  wrap.classList.toggle('has-right', list.scrollLeft + list.clientWidth < list.scrollWidth - 1);
+}
+$('filetabs').addEventListener('scroll', updateTabShades, { passive: true });
+$('tabwrap').addEventListener('wheel', (e) => {
+  const list = $('filetabs');
+  if (list.scrollWidth <= list.clientWidth || Math.abs(e.deltaX) >= Math.abs(e.deltaY) || e.ctrlKey) return;
+  list.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 16 : 1);
+  e.preventDefault();
+}, { passive: false });
+if (typeof ResizeObserver === 'function') new ResizeObserver(() => layoutTabs(true)).observe($('tabbar'));
+window.addEventListener('resize', () => layoutTabs(true));
+
+let suppressTabClick = false;
+$('filetabs').addEventListener('click', (e) => {
+  if (suppressTabClick) { e.preventDefault(); return; }
+  const x = e.target.closest('.s-ftab-x');
+  if (x) { closeTab(Number(x.parentElement.dataset.wrapId)); return; }
+  const b = e.target.closest('.s-ftab');
+  if (b) activateTab(Number(b.dataset.fileId), true);
+});
+$('filetabs').addEventListener('mousedown', (e) => { if (e.button === 1 && e.target.closest('.s-ftab-wrap')) e.preventDefault(); }); // sem a rolagem automática do clique do meio
+$('filetabs').addEventListener('auxclick', (e) => { const w = e.target.closest('.s-ftab-wrap'); if (w && e.button === 1) { e.preventDefault(); closeTab(Number(w.dataset.wrapId)); } });
 $('filetabs').addEventListener('keydown', (e) => {
   const b = e.target.closest('.s-ftab');
   if (!b) return;
   const id = Number(b.dataset.fileId);
   const i = model.tabs.findIndex((t) => t.id === id);
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); moveTab(id, e.key === 'ArrowLeft' ? -1 : 1); return; }
   let j = -1;
   if (e.key === 'ArrowRight') j = (i + 1) % model.tabs.length;
   else if (e.key === 'ArrowLeft') j = (i + model.tabs.length - 1) % model.tabs.length;
@@ -1373,6 +1469,123 @@ $('filetabs').addEventListener('keydown', (e) => {
   e.preventDefault();
   activateTab(model.tabs[j].id);
   $(`ftab-${model.tabs[j].id}`)?.focus();
+});
+// Mover a aba (Ctrl+Shift+←/→, menu de contexto e arrasto): anuncia a nova posição.
+function moveTab(id, delta, to = null) {
+  const tab = model.get(id);
+  if (!tab) return;
+  const i = model.tabs.indexOf(tab);
+  if (!model.move(id, to === null ? i + delta : to)) return;
+  renderTabs();
+  persistSoon();
+  $('announce').textContent = tr('tabMoved', { name: tab.name, i: model.tabs.indexOf(tab) + 1, n: model.tabs.length });
+}
+// Arrasto com o mouse (Pointer Events, limiar de 5 px, indicador de inserção, rolagem automática nas bordas). Não há arrasto no toque.
+let tabDrag = null;
+function dragSlot(x) { return insertionSlot([...$('filetabs').children].map((c) => c.getBoundingClientRect()), x); }
+function dragIndicator() {
+  const kids = [...$('filetabs').children];
+  const ind = $('tab-drop');
+  if (!tabDrag?.active || !kids.length) { ind.hidden = true; return; }
+  tabDrag.slot = dragSlot(tabDrag.x);
+  const wr = $('tabwrap').getBoundingClientRect();
+  const lr = $('filetabs').getBoundingClientRect();
+  const edge = tabDrag.slot < kids.length ? kids[tabDrag.slot].getBoundingClientRect().left : kids[kids.length - 1].getBoundingClientRect().right;
+  ind.style.left = `${Math.min(Math.max(edge, lr.left), lr.right) - wr.left}px`;
+  ind.hidden = false;
+}
+function dragLoop() {
+  if (!tabDrag?.active) return;
+  const list = $('filetabs');
+  const r = list.getBoundingClientRect();
+  const step = autoScrollStep(tabDrag.x, r.left, r.right);
+  if (step) { list.scrollLeft += step; updateTabShades(); }
+  dragIndicator();
+  tabDrag.raf = requestAnimationFrame(dragLoop);
+}
+function endTabDrag(commit) {
+  const d = tabDrag;
+  if (!d) return;
+  tabDrag = null;
+  document.removeEventListener('pointermove', onTabDragMove, true);
+  document.removeEventListener('pointerup', onTabDragUp, true);
+  document.removeEventListener('pointercancel', onTabDragCancel, true);
+  document.removeEventListener('keydown', onTabDragKey, true);
+  cancelAnimationFrame(d.raf);
+  document.body.classList.remove('s-tab-dragging');
+  $('tab-drop').hidden = true;
+  $('filetabs').querySelectorAll('.is-dragging').forEach((el) => el.classList.remove('is-dragging'));
+  if (!d.active) return;
+  suppressTabClick = true; // o clique que vem logo depois de soltar não ativa a aba
+  setTimeout(() => { suppressTabClick = false; }, 0);
+  if (commit) moveTab(d.id, 0, targetIndex(model.tabs.findIndex((t) => t.id === d.id), d.slot ?? dragSlot(d.x)));
+}
+function onTabDragMove(e) {
+  const d = tabDrag;
+  if (!d || e.pointerId !== d.pointerId) return;
+  d.x = e.clientX;
+  if (!d.active && pastThreshold(e.clientX - d.startX, e.clientY - d.startY)) {
+    d.active = true;
+    document.body.classList.add('s-tab-dragging');
+    $('filetabs').querySelector(`[data-wrap-id="${d.id}"]`)?.classList.add('is-dragging');
+    d.raf = requestAnimationFrame(dragLoop);
+  }
+  if (d.active) { e.preventDefault(); dragIndicator(); }
+}
+function onTabDragUp(e) { if (tabDrag && e.pointerId === tabDrag.pointerId) endTabDrag(true); }
+function onTabDragCancel(e) { if (tabDrag && e.pointerId === tabDrag.pointerId) endTabDrag(false); }
+function onTabDragKey(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); endTabDrag(false); } }
+$('filetabs').addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'mouse' || e.button !== 0 || tabDrag || model.tabs.length < 2) return;
+  const w = e.target.closest('.s-ftab-wrap');
+  if (!w || e.target.closest('.s-ftab-x')) return;
+  tabDrag = { id: Number(w.dataset.wrapId), pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, x: e.clientX, active: false, slot: null, raf: 0 };
+  document.addEventListener('pointermove', onTabDragMove, true);
+  document.addEventListener('pointerup', onTabDragUp, true);
+  document.addEventListener('pointercancel', onTabDragCancel, true);
+  document.addEventListener('keydown', onTabDragKey, true);
+});
+
+// ---- Menu de contexto da aba, lista ⌄ e botão + ----------------------------------------------------------
+// scriptTabMenuItems(tabId) devolve os itens do menu de uma aba de script (também usado pela lista "abertos na sessão" da pasta).
+function scriptTabMenuItems(tabId) {
+  const tab = model.get(tabId);
+  if (!tab) return [];
+  const i = model.tabs.indexOf(tab);
+  const n = model.tabs.length;
+  const act = (fn) => () => { activateTab(tabId); fn(); };
+  const busy = tabRunning(tabId);
+  return [
+    { arrows: {
+      left: { id: 'tab-move-left', label: tr('tabMoveLeft'), disabled: i <= 0, onSelect: () => moveTab(tabId, -1) },
+      right: { id: 'tab-move-right', label: tr('tabMoveRight'), disabled: i >= n - 1, onSelect: () => moveTab(tabId, 1) },
+    } },
+    { id: 'tab-save', label: tr('tabMenuSave'), onSelect: act(() => saveFile(false)) },
+    { id: 'tab-saveas', label: tr('tabMenuSaveAs'), onSelect: act(() => saveFile(true)) },
+    { id: 'tab-rename', label: tr('tabMenuRename'), onSelect: act(renameTab) },
+    { separator: true },
+    { id: 'tab-close', label: tr('tabMenuClose'), hint: tr('tabMiddleClick'), disabled: busy, disabledTip: tr('fileCloseRunning'), onSelect: () => closeTab(tabId) },
+    { id: 'tab-close-others', label: tr('tabMenuCloseOthers'), disabled: n < 2 || (running && runTabId !== tabId), disabledTip: n < 2 ? '' : tr('fileCloseRunning'), onSelect: () => closeOtherTabs(tabId) },
+  ];
+}
+export { scriptTabMenuItems };
+bindContextMenu($('filetabs'), '.s-ftab-wrap', (wrap) => {
+  const id = Number(wrap.dataset.wrapId);
+  const tab = model.get(id);
+  return tab ? { title: tab.name, items: scriptTabMenuItems(id), returnFocus: wrap.querySelector('.s-ftab') } : null;
+});
+$('tab-add').addEventListener('click', () => { if (model.tabs.length >= LIMITS.maxTabs) { say('fileErr_tooManyTabs', { max: LIMITS.maxTabs }, true); return; } newFile(); });
+$('tab-list').addEventListener('click', () => {
+  openContextMenu({
+    title: tr('tabListTitle'),
+    anchor: $('tab-list'),
+    returnFocus: $('tab-list'),
+    items: model.tabs.map((tab) => {
+      const pc = problemCounts(tab.id);
+      const n = pc.error + pc.warning;
+      return { id: `tab-go-${tab.id}`, label: tab.name, icon: tab.id === model.activeId ? '✓' : '', hint: [model.isModified(tab.id) ? '●' : '', n ? tr('problemsN', { n }) : ''].filter(Boolean).join(' '), onSelect: () => { activateTab(tab.id); $(`ftab-${tab.id}`)?.focus(); } };
+    }),
+  });
 });
 // ---- Pasta (coluna esquerda do computador) ----------------------------------------------
 // Como o "Current Folder" do MATLAB: os scripts da sessão (as abas, guardadas no navegador) e, se o usuário abrir uma pasta
@@ -1487,6 +1700,25 @@ function newFile() {
   persistSoon();
   edFocus();
 }
+// Fechar com "Desfazer" (10 s): guarda texto, nome, texto salvo (estado modificado), cursor, vínculo com o arquivo e a posição.
+// Não restaura histórico do editor nem breakpoints.
+function tabSnapshot(tab) {
+  return { index: model.tabs.indexOf(tab), data: { id: tab.id, name: tab.name, text: tab.text, savedText: tab.savedText, cursor: tab.cursor, rt: { handle: tab.rt.handle, folderOf: tab.rt.folderOf, folderName: tab.rt.folderName } } };
+}
+function undoClose(snaps, { placeholder = null, restoreActive = null } = {}) {
+  syncActive();
+  const ph = placeholder && model.get(placeholder);
+  const room = LIMITS.maxTabs - model.tabs.length + (ph && ph.text === '' ? 1 : 0);
+  if (snaps.length > room) { say('fileErr_tooManyTabs', { max: LIMITS.maxTabs }, true); return; }
+  if (ph && ph.text === '') { model.close(ph.id); problemsCache.delete(ph.id); } // a aba vazia criada ao fechar a última
+  try {
+    for (const sn of [...snaps].sort((x, y) => x.index - y.index)) model.insert(sn.data, sn.index, { activate: sn.data.id === restoreActive });
+  } catch (e) { say(errorKey(e), e.params || {}, true); }
+  if (restoreActive && model.get(restoreActive)) model.activate(restoreActive);
+  shown = null;
+  loadActive();
+  persistSoon();
+}
 function closeTab(id = model.activeId) {
   const tab = model.get(id);
   if (!tab) return;
@@ -1494,12 +1726,34 @@ function closeTab(id = model.activeId) {
   if (id === model.activeId) syncActive();
   if (model.isModified(id) && !window.confirm(tr('fileCloseConfirm', { name: tab.name }))) return;
   const wasActive = id === model.activeId;
+  const snap = tabSnapshot(tab);
   model.close(id);
   problemsCache.delete(id);
-  if (!model.tabs.length) model.add({ name: untitledName(), text: '' });
+  let placeholder = null;
+  if (!model.tabs.length) placeholder = model.add({ name: untitledName(), text: '' }).id;
   if (wasActive) { shown = null; loadActive(); } else renderFiles();
   persistSoon();
   if (wasActive) edFocus();
+  sayUndo('tabClosed', { name: snap.data.name }, () => undoClose([snap], { placeholder, restoreActive: wasActive ? id : null }));
+}
+// Fechar outras: uma confirmação (se houver alterações não salvas) e um único "Desfazer" que restaura todas.
+function closeOtherTabs(keepId) {
+  if (!model.get(keepId)) return;
+  if (running && runTabId !== keepId) { say('fileCloseRunning', {}, true); return; }
+  syncActive();
+  const others = model.tabs.filter((t) => t.id !== keepId);
+  if (!others.length) return;
+  const mods = others.filter((t) => model.isModified(t.id));
+  if (mods.length && !window.confirm(mods.length === 1 ? tr('fileCloseConfirm', { name: mods[0].name }) : tr('tabCloseOthersConfirm', { n: mods.length }))) return;
+  const snaps = others.map(tabSnapshot);
+  const prevActive = model.activeId;
+  for (const t of others) { model.close(t.id); problemsCache.delete(t.id); }
+  model.activate(keepId);
+  shown = null;
+  loadActive();
+  persistSoon();
+  edFocus();
+  sayUndo(snaps.length === 1 ? 'tabClosed' : 'tabsClosed', { name: snaps[0].data.name, n: snaps.length }, () => undoClose(snaps, { restoreActive: prevActive }));
 }
 function renameTab() {
   const tab = model.active;

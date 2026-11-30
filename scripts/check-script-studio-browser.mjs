@@ -3,7 +3,7 @@
 // Sobe um servidor estático do repositório, abre tests/browser/script-exec.html num Chrome headless
 // (Chrome DevTools Protocol, sem dependências) e imprime PASS/FAIL/SKIP de cada teste.
 // Depois da página de execução, abre a página real do Script Studio e verifica o editor CodeMirror
-// (scripts/lib/studio-editor-checks.mjs). Uso: node scripts/check-script-studio-browser.mjs [--only-editor | --only-figures | --only-debug | --only-files | --only-mobile | --only-layout | --only-i18n | --only-ctxmenu]
+// (scripts/lib/studio-editor-checks.mjs). Uso: node scripts/check-script-studio-browser.mjs [--only-editor | --only-figures | --only-debug | --only-files | --only-mobile | --only-layout | --only-i18n | --only-ctxmenu | --only-tabs]
 // (CHROME=/caminho/do/chrome para escolher o binário)
 import http from 'node:http';
 import net from 'node:net';
@@ -113,7 +113,8 @@ try {
   const onlyLayout = process.argv.includes('--only-layout');
   const onlyI18n = process.argv.includes('--only-i18n');
   const onlyCtx = process.argv.includes('--only-ctxmenu');
-  const onlyEditor = process.argv.includes('--only-editor') || onlyCtx || onlyFigures || onlyDebug || onlyFiles || onlyMobile || onlyLayout || onlyI18n;
+  const onlyTabs = process.argv.includes('--only-tabs');
+  const onlyEditor = process.argv.includes('--only-editor') || onlyTabs || onlyCtx || onlyFigures || onlyDebug || onlyFiles || onlyMobile || onlyLayout || onlyI18n;
   const fresh = () => cdp('Storage.clearDataForOrigin', { origin: `http://127.0.0.1:${port}`, storageTypes: 'indexeddb,local_storage' }); // a sessão de arquivos persiste entre as páginas
   if (!onlyEditor) await cdp('Page.navigate', { url });
 
@@ -140,6 +141,17 @@ try {
   if (extra.length) {
     console.log('\nEventos de erro do navegador:');
     for (const e of extra) console.log(' -', e.method === 'Runtime.exceptionThrown' ? JSON.stringify(e.params.exceptionDetails.exception?.description || e.params.exceptionDetails.text) : `${e.params.entry.text} ${e.params.entry.url || ''}`);
+  }
+  // ---- abas de script (estrutura, ×, +, extensão oculta, rolagem, ⌄, arrasto, menu, Desfazer, celular) ----
+  if (onlyTabs) {
+    await fresh();
+    console.log('\nAbas de script do Script Studio (estrutura, +, ⌄, rolagem, arrasto, menu de contexto, Desfazer, celular):');
+    const { runTabsChecks } = await import('./lib/studio-tabs-checks.mjs');
+    const tabResults = await runTabsChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
+    for (const r of tabResults) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
+    const tabFails = tabResults.filter((r) => r.status === 'FAIL').length;
+    console.log(`\n${tabResults.length - tabFails} PASS, ${tabFails} FAIL (abas)`);
+    ws.close(); await cleanup(); process.exit(tabFails ? 1 : 0);
   }
   // ---- editor CodeMirror na página real do Script Studio ----
   if (!onlyFigures && !onlyDebug && !onlyFiles && !onlyMobile && !onlyLayout && !onlyI18n && !onlyCtx) {

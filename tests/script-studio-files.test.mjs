@@ -142,3 +142,52 @@ test('formatador: seleção limita as linhas; erro de sintaxe não formata; unic
   const uni = 'if 1\n  τ = 2; % ação  com   espaços\nend\n';
   assert.equal(applyChanges(uni, formatChanges(uni).changes), 'if 1\n    τ = 2; % ação  com   espaços\nend\n');
 });
+
+test('abas: move reordena, limita o destino, mantém a ativa e persiste na ordem nova', () => {
+  const t = createTabs();
+  const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((n) => t.add({ name: n, text: n }));
+  t.activate(b.id);
+  const order = () => t.tabs.map((x) => x.name.replace('.evls', '')).join('');
+  assert.equal(t.move(a.id, 2), true);
+  assert.equal(order(), 'bcad');
+  assert.equal(t.activeId, b.id);
+  assert.equal(t.move(d.id, -5), true); // limitado ao início
+  assert.equal(order(), 'dbca');
+  assert.equal(t.move(d.id, 99), true); // limitado ao fim
+  assert.equal(order(), 'bcad');
+  assert.equal(t.move(c.id, 1), false); // já está lá
+  assert.equal(t.move(999, 0), false);
+  assert.equal(t.move(a.id, NaN), false);
+  const again = createTabs(parseSession(t.serialize()));
+  assert.equal(again.tabs.map((x) => x.name.replace('.evls', '')).join(''), 'bcad');
+});
+
+test('abas: insert devolve a aba fechada na posição original (desfazer), sem breakpoints, e respeita limites', () => {
+  const t = createTabs();
+  const a = t.add({ name: 'a', text: '1' });
+  const b = t.add({ name: 'b', text: '2', breakpoints: [1] });
+  t.add({ name: 'c', text: '3' });
+  t.activate(b.id);
+  b.text = 'editado';
+  const snap = { id: b.id, name: b.name, text: b.text, savedText: b.savedText, cursor: 3, rt: { handle: { h: 1 }, folderName: 'b.evls' } };
+  t.close(b.id);
+  const back = t.insert(snap, 1, { activate: true });
+  assert.deepEqual(t.tabs.map((x) => x.id), [a.id, b.id, t.tabs[2].id]);
+  assert.equal(t.activeId, b.id);
+  assert.equal(back.text, 'editado');
+  assert.equal(t.isModified(b.id), true); // savedText preservado
+  assert.deepEqual(back.breakpoints, []);
+  assert.equal(back.rt.handle.h, 1);
+  assert.equal(back.rt.state, null);
+  assert.throws(() => t.insert(snap, 0), (e) => e.code === 'duplicateId');
+  const x = createTabs();
+  for (let i = 0; i < LIMITS.maxTabs; i++) x.add({ name: `t${i}`, text: '' });
+  assert.throws(() => x.insert({ id: 500, name: 'z', text: '' }), (e) => e.code === 'tooManyTabs');
+  // nome que colidiu enquanto a aba estava fechada ganha sufixo
+  const y = createTabs();
+  const p = y.add({ name: 'p', text: '' });
+  const snapP = { id: p.id, name: p.name, text: '', savedText: '', rt: {} };
+  y.close(p.id);
+  y.add({ name: 'p', text: '' });
+  assert.equal(y.insert(snapP, 0).name, 'p-2.evls');
+});
