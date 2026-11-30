@@ -16,6 +16,12 @@
 //     preserva mínimo e máximo, com aviso), 5 000 em stem/bar, 500 000 por figura; acima disso `figureLimit`.
 //  6. xlim/ylim/axis não devolvem os limites automáticos (a escala automática é calculada pela página).
 //  7. bar aceita bar(y), bar(x, y), bar(x, y, largura) e 'stacked'/'grouped'; matriz y vira uma série por coluna.
+//  9. Grade ligada por padrão em eixos novos (no MATLAB começa desligada); grid('off') desliga. Eixos polares já a têm.
+// 10. Rótulos automáticos (o MATLAB não tem): sem xlabel/ylabel/legend explícitos, a ESPECIFICAÇÃO (figures.js, autoLabels) usa o nome
+//     simples dos argumentos (o identificador que o tradutor informa; indexação, operador, chamada e literal não têm nome):
+//     xlabel = x comum a todas as séries; ylabel = y da série única; legenda = nomes (y ou DisplayName) quando há mais de uma série e todas
+//     têm nome. plot(y), matriz Y, y complexo, bar/scatter etc., eixos polares e yyaxis não geram rótulos. Explícitos (antes ou depois)
+//     e legend('off') prevalecem. title não é automático. Os automáticos levam xlabelAuto/ylabelAuto/legend.auto/nameAuto.
 //  8. scatter: s escalar ou vetor (área em pontos², padrão 36), c cor (letra, nome ou [r g b]); sem cor por valor; 'filled' preenche.
 
 import { fail } from './errors.js';
@@ -143,15 +149,15 @@ function parsePlotArgs(args, fname) {
   let i = 0;
   while (i < body.length) {
     if (!isNumeric(body[i]) || typeof body[i] === 'string') bad(fname, 'os dados devem ser numéricos.');
-    let x; let y;
-    if (i + 1 < body.length && isNumeric(body[i + 1]) && typeof body[i + 1] !== 'string') { x = body[i]; y = body[i + 1]; i += 2; } else { y = body[i]; i += 1; }
+    let x; let y; let xi = -1; let yi;
+    if (i + 1 < body.length && isNumeric(body[i + 1]) && typeof body[i + 1] !== 'string') { x = body[i]; y = body[i + 1]; xi = i; yi = i + 1; i += 2; } else { y = body[i]; yi = i; i += 1; }
     let spec = null;
     if (typeof body[i] === 'string') {
       spec = parseLineSpec(body[i]);
       if (!spec) bad(fname, `especificação de linha '${body[i]}' inválida (exemplos: '-r', 'o--', 'k*').`);
       i += 1;
     }
-    groups.push({ x, y, spec });
+    groups.push({ x, y, spec, xi, yi });
   }
   if (groups.length === 0) bad(fname, 'faltam os dados.');
   return { groups, props };
@@ -163,11 +169,23 @@ const merge = (spec, props) => {
   return { ...o, ...props };
 };
 
-function drawLines(fname, args, scales) {
+/**
+ * Nomes simples (rótulos automáticos) de um grupo: {xName, yName}. `names` vem do tradutor (nome da variável de cada argumento ou
+ * null), alinhado a `args`; sem ele, tudo null. yName só quando o grupo gera UMA série (matriz Y vira várias) e y não é complexo.
+ */
+function groupNames(g, names, count) {
+  const none = { xName: null, yName: null };
+  if (!names || (isMatrix(g.y) && g.y.im)) return none;
+  return { xName: g.xi >= 0 ? names[g.xi] ?? null : null, yName: count === 1 ? names[g.yi] ?? null : null };
+}
+
+function drawLines(fname, args, scales, names) {
   const { groups, props } = parsePlotArgs(args, fname);
   F.beginPlot();
   for (const g of groups) {
-    for (const [x, y] of pairs(g.x, g.y, fname)) F.addSeries({ kind: 'line', x, y, ...merge(g.spec, props) });
+    const prs = pairs(g.x, g.y, fname);
+    const nm = groupNames(g, names, prs.length);
+    for (const [x, y] of prs) F.addSeries({ kind: 'line', x, y, ...nm, ...merge(g.spec, props) });
   }
   if (scales) F.setScale(scales[0], scales[1]);
 }
@@ -263,18 +281,26 @@ function legendFn(args) {
   return [];
 }
 
-function stemFn(args) {
-  const filled = args.some((a) => typeof a === 'string' && a.toLowerCase() === 'filled');
-  const a2 = args.filter((a) => !(typeof a === 'string' && a.toLowerCase() === 'filled'));
+function stemFn(args, _nargout, _io, _decls, names) {
+  const isFilled = (a) => typeof a === 'string' && a.toLowerCase() === 'filled';
+  const filled = args.some(isFilled);
+  const a2 = args.filter((a) => !isFilled(a));
   const { groups, props } = parsePlotArgs(a2, 'stem');
+  const n2 = names ? names.filter((_, i) => !isFilled(args[i])) : null;
   F.beginPlot();
-  for (const g of groups) for (const [x, y] of pairs(g.x, g.y, 'stem')) F.addSeries({ kind: 'stem', x, y, marker: 'o', lineStyle: '-', filled, ...merge(g.spec ? { color: g.spec.color, marker: g.spec.marker, lineStyle: g.spec.lineStyle === 'none' ? null : g.spec.lineStyle } : null, props) });
+  for (const g of groups) {
+    const prs = pairs(g.x, g.y, 'stem');
+    for (const [x, y] of prs) F.addSeries({ kind: 'stem', x, y, ...groupNames(g, n2, prs.length), marker: 'o', lineStyle: '-', filled, ...merge(g.spec ? { color: g.spec.color, marker: g.spec.marker, lineStyle: g.spec.lineStyle === 'none' ? null : g.spec.lineStyle } : null, props) });
+  }
   return [];
 }
-function stairsFn(args) {
+function stairsFn(args, _nargout, _io, _decls, names) {
   const { groups, props } = parsePlotArgs(args, 'stairs');
   F.beginPlot();
-  for (const g of groups) for (const [x, y] of pairs(g.x, g.y, 'stairs')) F.addSeries({ kind: 'stairs', x, y, shape: 'hv', ...merge(g.spec, props) });
+  for (const g of groups) {
+    const prs = pairs(g.x, g.y, 'stairs');
+    for (const [x, y] of prs) F.addSeries({ kind: 'stairs', x, y, ...groupNames(g, names, prs.length), shape: 'hv', ...merge(g.spec, props) });
+  }
   return [];
 }
 function areaFn(args) {
@@ -345,10 +371,10 @@ G('cla', () => { F.cla(); return []; }, { minIn: 0, maxIn: 0, doc: 'Limpa os eix
 G('close', closeFn, { minIn: 0, maxIn: 1, doc: 'Fecha a figura atual, a figura n ou todas: close(), close(n), close("all").', example: 'close("all")' });
 G('hold', holdFn, { minIn: 0, maxIn: 1, doc: 'Mantém (hold("on")) ou não (hold("off")) o conteúdo dos eixos nos próximos gráficos; sem argumento alterna. Não há sintaxe de comando: escreva hold("on").', example: 'hold("on")' });
 G('subplot', subplotFn, { minIn: 1, maxIn: 3, doc: 'Divide a figura em m×n eixos e torna o p-ésimo (contado por linhas) o atual: subplot(m, n, p); p pode ser um vetor.', example: 'subplot(2, 1, 1)' });
-G('plot', (a) => { drawLines('plot', a); return []; }, { minIn: 1, maxIn: Infinity, doc: 'Gráfico de linhas: plot(y), plot(x, y), plot(x, y, "-r"), vários pares, e pares LineWidth, DisplayName, Color, LineStyle, Marker, MarkerSize.', example: 'plot(0:5, (0:5).^2, "o--r")' });
-G('semilogx', (a) => { drawLines('semilogx', a, ['log', null]); return []; }, { minIn: 1, maxIn: Infinity, doc: 'Como plot com eixo x logarítmico.', example: 'semilogx([1 10 100], [1 2 3])' });
-G('semilogy', (a) => { drawLines('semilogy', a, [null, 'log']); return []; }, { minIn: 1, maxIn: Infinity, doc: 'Como plot com eixo y logarítmico.', example: 'semilogy([1 2 3], [1 10 100])' });
-G('loglog', (a) => { drawLines('loglog', a, ['log', 'log']); return []; }, { minIn: 1, maxIn: Infinity, doc: 'Como plot com os dois eixos logarítmicos.', example: 'loglog([1 10 100], [1 100 10000])' });
+G('plot', (a, _n, _io, _d, names) => { drawLines('plot', a, undefined, names); return []; }, { minIn: 1, maxIn: Infinity, doc: 'Gráfico de linhas: plot(y), plot(x, y), plot(x, y, "-r"), vários pares, e pares LineWidth, DisplayName, Color, LineStyle, Marker, MarkerSize.', example: 'plot(0:5, (0:5).^2, "o--r")' });
+G('semilogx', (a, _n, _io, _d, names) => { drawLines('semilogx', a, ['log', null], names); return []; }, { minIn: 1, maxIn: Infinity, doc: 'Como plot com eixo x logarítmico.', example: 'semilogx([1 10 100], [1 2 3])' });
+G('semilogy', (a, _n, _io, _d, names) => { drawLines('semilogy', a, [null, 'log'], names); return []; }, { minIn: 1, maxIn: Infinity, doc: 'Como plot com eixo y logarítmico.', example: 'semilogy([1 2 3], [1 10 100])' });
+G('loglog', (a, _n, _io, _d, names) => { drawLines('loglog', a, ['log', 'log'], names); return []; }, { minIn: 1, maxIn: Infinity, doc: 'Como plot com os dois eixos logarítmicos.', example: 'loglog([1 10 100], [1 100 10000])' });
 G('stem', stemFn, { minIn: 1, maxIn: Infinity, doc: 'Haste e marcador por amostra (sinais discretos): stem(y), stem(x, y), "filled".', example: 'stem(0:4, [1 0 2 0 1])' });
 G('stairs', stairsFn, { minIn: 1, maxIn: Infinity, doc: 'Gráfico em degraus (o valor se mantém até a próxima amostra).', example: 'stairs(0:4, [1 3 2 4 1])' });
 G('bar', barFn, { minIn: 1, maxIn: Infinity, doc: 'Gráfico de barras: bar(y), bar(x, y), bar(x, y, largura), "stacked"; matriz vira uma série por coluna.', example: 'bar([3 1 4 1 5])' });
@@ -367,4 +393,4 @@ G('text', textFn, { minIn: 3, maxIn: 3, doc: 'Texto nas coordenadas dos dados: t
 G('drawnow', () => [], { minIn: 0, maxIn: 0, doc: 'Sem efeito (os gráficos são enviados à página em lotes); existe por compatibilidade.', example: 'drawnow()' });
 
 // Utilitários compartilhados com fn-graphics-more.js (histogram, errorbar, polarplot, fill, contour, yyaxis).
-export { bad, num, text, colorValue, columns, pairs, parsePlotArgs, parseProps, isProp, isNumeric, merge, onoff };
+export { groupNames, bad, num, text, colorValue, columns, pairs, parsePlotArgs, parseProps, isProp, isNumeric, merge, onoff };

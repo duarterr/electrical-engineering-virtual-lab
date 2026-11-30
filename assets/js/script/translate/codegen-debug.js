@@ -56,6 +56,9 @@ export class Frame {
   }
 }
 
+/** Funções de gráfico que recebem os nomes dos argumentos (rótulos automáticos de eixos e legenda). */
+const LABEL_FNS = new Set(['plot', 'semilogx', 'semilogy', 'loglog', 'stem', 'stairs', 'errorbar']);
+
 export class Gen {
   constructor(info, source) {
     this.info = info;
@@ -127,7 +130,7 @@ export class Gen {
   // ---- expressões ----------------------------------------------------------------------------------
   /** Chamada do registro: nargout 0 = instrução (callStmt); literal >= 1 = valor; dinâmico (anônima) = callAuto. */
   regCall(name, argsJs, nargoutJs, argNodes) {
-    if (nargoutJs === '0') return `rt.callStmt(${str(name)}, ${argsJs}, io${this.intHints(name, argNodes)})`;
+    if (nargoutJs === '0') return `rt.callStmt(${str(name)}, ${argsJs}, io${this.intHints(name, argNodes)}${this.nameHints(name, argNodes)})`;
     if (!/^\d+$/.test(nargoutJs)) return `rt.callAuto(${str(name)}, ${argsJs}, ${nargoutJs}, io)`;
     const e = lookup(name);
     if (e && e.maxOut === 0) return `rt.callValue(${str(name)}, ${argsJs}, ${nargoutJs})`;
@@ -142,6 +145,16 @@ export class Gen {
     if ((name !== 'disp' && name !== 'print') || !argNodes) return '';
     const refs = argNodes.map((a) => (a.type === 'Ident' && this.info.ident.get(a) === 'var' && this.declRef(a.name)) || 'null');
     return refs.some((r) => r !== 'null') ? `, [${refs.join(', ')}]` : '';
+  }
+
+  /**
+   * Funções de gráfico (rótulos automáticos): "nome simples" de cada argumento, o identificador quando o argumento é exatamente uma
+   * variável (senão null), como 5.º argumento de rt.callStmt (o 4.º, de disp/print, vai null). Nada é emitido para as demais funções.
+   */
+  nameHints(name, argNodes) {
+    if (!LABEL_FNS.has(name) || !argNodes) return '';
+    const names = argNodes.map((a) => (a.type === 'Ident' && this.info.ident.get(a) === 'var' ? str(a.name) : 'null'));
+    return names.some((r) => r !== 'null') ? `, null, [${names.join(', ')}]` : '';
   }
 
   userCall(name, argsJs, nargoutJs) { return `(yield* uf_${mangle(name)}(rt, io, ${nargoutJs}, ${argsJs}))`; }

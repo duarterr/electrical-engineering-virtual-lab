@@ -1497,10 +1497,10 @@ export const FORMS = {
   "title of the current axes"
  ],
  "xlabel": [
-  "label of the x axis"
+  "label of the x axis (if omitted, uses the name of the x variable given to plot)"
  ],
  "ylabel": [
-  "label of the y axis"
+  "label of the y axis (if omitted and there is a single series, uses the name of the y variable)"
  ],
  "sgtitle": [
   "overall figure title, above the subplots"
@@ -1508,11 +1508,11 @@ export const FORMS = {
  "legend": [
   "series names, in the order they were drawn",
   "shows the legend (uses DisplayName or data1, data2...)",
-  "hides the legend",
+  "hides the legend (without legend, more than one series named by a variable or DisplayName gets an automatic legend)",
   "position: best, north, south, east, west, northeast, northwest, southeast, southwest"
  ],
  "grid": [
-  "turns the grid on",
+  "turns the grid on (already on in new axes; in MATLAB it starts off)",
   "turns the grid off",
   "turns the grid on, with the minor grid",
   "toggles"

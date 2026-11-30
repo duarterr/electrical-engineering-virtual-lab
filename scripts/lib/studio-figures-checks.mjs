@@ -12,10 +12,10 @@ plot(t, cos(2*pi*t), '--r');
 title('Seno e cosseno'); xlabel('t'); ylabel('v'); grid('on');
 legend('seno', 'cosseno');
 subplot(2, 1, 2);
-stem(0:4, [1 3 2 5 4]);
+stem(0:4, [1 3 2 5 4]); grid('off');
 `;
 
-export async function runFigureChecks({ cdp, events, base, debugPort = 0, lang = 'en', theme = 'light' }) {
+export async function runFigureChecks({ cdp, events, base, debugPort = 0, lang = process.env.STUDIO_LANG || 'en', theme = process.env.STUDIO_THEME || 'light' }) {
   const results = [];
   const record = (name, ok, detail = '') => results.push({ name, status: ok ? 'PASS' : 'FAIL', detail: ok ? '' : String(detail) });
   const test = async (name, fn) => { try { const r = await fn(); record(name, r === undefined || r === true, r); } catch (e) { record(name, false, (e && e.message) || e); } };
@@ -202,7 +202,7 @@ export async function runFigureChecks({ cdp, events, base, debugPort = 0, lang =
     const z1 = await ev("document.querySelector('#panel-figures .s-fig-plot:not([hidden])')._fullLayout.xaxis.range.slice().join()");
     await ev('document.querySelector(".s-ctx").remove(), true');
     if (!/^(Figura|Figure) 1$/.test(m.title) || m.sep !== 3 || m.png !== 'menuitem') return JSON.stringify(m);
-    if (m.ids.replace('close-others!', 'close-others') !== 'grid,tipmode,clear-tips!,expand,window,edit!,png,svg,close,close-others,close-all') return `itens: ${m.ids}`;
+    if (m.ids.replace('close-others!', 'close-others') !== 'grid,legend,tipmode,clear-tips!,expand,window,edit!,png,svg,close,close-others,close-all') return `itens: ${m.ids}`;
     if (m.grid[0] !== 'menuitemcheckbox' || m.tip[0] !== 'menuitemcheckbox' || m.tip[1] !== 'true' || !/^(true|false)$/.test(m.grid[1])) return JSON.stringify(m);
     return z0 === z1 ? true : `o botão direito mexeu no zoom: ${z0} -> ${z1}`;
   });
@@ -221,6 +221,102 @@ export async function runFigureChecks({ cdp, events, base, debugPort = 0, lang =
     const f = await ev("document.activeElement.classList.contains('s-fig-plot')");
     await figPick('clear-tips');
     return f && (await waitFor('window.__figs.snapshot().figures[0].pins.length === 0', 3000)) ? true : `foco no gráfico=${f}; datatips=${await pinsNow()}`;
+  });
+
+  // ---- seção U: legenda pelo menu, datatip no ponto da curva (botão direito), menu do datatip, duplo clique ----
+  const shot = async (name) => { // capturas opcionais: SHOTS_DIR=/caminho (sem a variável, não faz nada)
+    if (!process.env.SHOTS_DIR) return;
+    const { mkdir, writeFile } = await import('node:fs/promises');
+    await mkdir(process.env.SHOTS_DIR, { recursive: true });
+    const r = await cdp('Page.captureScreenshot', { format: 'png' });
+    await writeFile(`${process.env.SHOTS_DIR}/${name}-${theme}-${lang}.png`, Buffer.from(r.data, 'base64'));
+  };
+  const farPoint = () => ev("(() => { const d = document.querySelector('#panel-figures .s-fig-plot:not([hidden])'); const r = d.getBoundingClientRect(); const xa = d._fullLayout.xaxis; return { x: r.left + xa._offset + xa._length * 0.25, y: r.top + d._fullLayout.yaxis._offset + d._fullLayout.yaxis._length - 8 }; })()");
+  const closeCtx = async () => { await ev('document.querySelector(".s-ctx") && document.querySelector(".s-ctx").remove(), true'); await sleep(80); };
+  const legendDom = () => ev("document.querySelectorAll('#panel-figures .s-fig-plot:not([hidden]) .legend .traces').length");
+  const menuIds = () => ev("Array.from(document.querySelectorAll('.s-ctx [role^=menuitem]')).map((x) => x.dataset.id + (x.getAttribute('aria-disabled') === 'true' ? '!' : '')).join()");
+
+  await test('Legenda no menu (logo depois de Grade): alternância ✓, por figura, preserva grade e datatips, sobrevive a redesenho e some ao rodar de novo', async () => {
+    await runWith('run'); await waitFor("window.__figs.snapshot().figures[0] && window.__figs.snapshot().figures[0].rendered", 15000); await sleep(500);
+    if (!(await openPlotMenu())) return 'menu não abriu';
+    const ids = await menuIds(); const role = await ev('document.querySelector(\'.s-ctx [data-id="legend"]\').getAttribute("role")');
+    if (!/^grid,legend,/.test(ids) || role !== 'menuitemcheckbox') return `${role} ${ids}`;
+    await shot('legenda-ligada'); await closeCtx();
+    if ((await figChecked('legend')) !== 'true' || (await legendDom()) < 1) return 'o script usa legend(...): deveria estar ligada';
+    await figPick('legend'); await sleep(600);
+    const off = { dom: await legendDom(), chk: await figChecked('legend'), sn: await ev('window.__figs.snapshot().figures[0]') };
+    if (off.dom !== 0 || off.chk !== 'false' || off.sn.legendOverride !== 'off' || off.sn.legend !== false) return JSON.stringify({ ...off, sn: off.sn.legendOverride });
+    await closeCtx(); await shot('legenda-desligada');
+    await ev('window.__figs.redraw(), true'); await sleep(500); // redesenho da mesma figura: a escolha fica
+    if ((await legendDom()) !== 0) return 'a legenda voltou no redesenho';
+    await ev("document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'; true"); await sleep(300);
+    await figPick('legend'); await sleep(600);
+    if ((await legendDom()) < 1) return 'não religou';
+    await figPick('legend'); await sleep(600);
+    await runWith('run'); await waitFor("window.__figs.snapshot().figures[0] && window.__figs.snapshot().figures[0].rendered", 15000); await sleep(600);
+    const sn = await ev('window.__figs.snapshot().figures[0]');
+    return sn.legendOverride === null && (await legendDom()) >= 1 ? true : `override=${sn.legendOverride} legenda=${await legendDom()}`;
+  });
+
+  await test('Botão direito sobre a curva: "Inserir datatip aqui" no topo, no ponto mais próximo, mesmo com o Modo datatip desligado; longe da curva não aparece', async () => {
+    await ev("window.__figs.snapshot().figures[0].pins.length === 0 || window.__figs.clearPins(), true"); await sleep(200);
+    await figPick('tipmode'); await sleep(200);
+    if ((await ev('window.__figs.snapshot().tipMode')) !== false) return 'não desligou o modo datatip';
+    const p = await point(0, 0, 10);
+    await mouse('mouseMoved', p.x - 40, p.y - 40); await mouse('mouseMoved', p.x + 3, p.y + 3);
+    await closeCtx(); await rclick(p.x + 3, p.y + 3);
+    if (!(await waitFor("!!document.querySelector('.s-ctx')", 3000))) return 'menu não abriu sobre a curva';
+    const ids = await menuIds(); const title = await ev("document.querySelector('.s-ctx .s-ctx-title').textContent");
+    if (!/^insert-tip,grid,legend,/.test(ids) || !/^(Figura|Figure) 1$/.test(title)) return `${title}: ${ids}`;
+    await shot('menu-sobre-curva');
+    await ev("document.querySelector('.s-ctx [data-id=insert-tip]').click(), true"); await sleep(500);
+    const pin = await ev('window.__figs.snapshot().figures[0].pins');
+    if (pin.length !== 1 || Math.abs(pin[0].x - p.vx) > 1e-9 || Math.abs(pin[0].y - p.vy) > 1e-9) return `datatip fora do ponto esperado: ${JSON.stringify(pin)} vs ${p.vx},${p.vy}`;
+    if (!(await ev("document.querySelectorAll('#panel-figures .s-fig-plot:not([hidden]) .infolayer .annotation').length")) ) return 'sem anotação do datatip';
+    // longe de qualquer curva (base da área de desenho, a 25% da largura): sem o item
+    const c = await ev("(() => { const d = document.querySelector('#panel-figures .s-fig-plot:not([hidden])'); const r = d.getBoundingClientRect(); const xa = d._fullLayout.xaxis; return { x: r.left + xa._offset + xa._length * 0.25, y: r.top + d._fullLayout.yaxis._offset + d._fullLayout.yaxis._length - 8 }; })()"); // embaixo, a 25%: sen = 1 e cos = 0 estão longe
+    
+    await closeCtx(); await mouse('mouseMoved', c.x + 20, c.y + 20); await mouse('mouseMoved', c.x, c.y); await rclick(c.x, c.y);
+    if (!(await waitFor("!!document.querySelector('.s-ctx')", 3000))) return 'menu não abriu fora da curva';
+    const ids2 = await menuIds(); await closeCtx();
+    return /^grid,legend,/.test(ids2) ? true : `fora da curva: ${ids2}`;
+  });
+
+  await test('Botão direito sobre um datatip: menu "Datatip" com Excluir datatip e Excluir todos; zoom e datatips dos outros intactos', async () => {
+    await figPick('tipmode'); await sleep(200); // religa o modo
+    await clickPoint(0, 0, 14);
+    if ((await pinsNow()) !== 2) return `preparo: ${await pinsNow()} datatips`;
+    const ann = () => ev(`(() => { const d = document.querySelector('#panel-figures .s-fig-plot:not([hidden])'); const gs = Array.from(d.querySelectorAll('g.annotation[data-index]')).filter((g) => /^pin:/.test((d.layout.annotations[Number(g.getAttribute('data-index'))] || {}).name || ''));
+      return gs.map((g) => { const r = g.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, name: d.layout.annotations[Number(g.getAttribute('data-index'))].name }; }); })()`);
+    const a0 = await ann();
+    if (a0.length !== 2) return `anotações de datatip: ${JSON.stringify(a0)}`;
+    await closeCtx(); await rclick(a0[0].x, a0[0].y);
+    if (!(await waitFor("!!document.querySelector('.s-ctx')", 3000))) return 'menu do datatip não abriu';
+    const t = await ev("document.querySelector('.s-ctx .s-ctx-title').textContent"); const ids = await menuIds();
+    if (t !== 'Datatip' || ids !== 'pin-del,pin-del-all') return `${t}: ${ids}`;
+    await shot('menu-sobre-datatip');
+    await ev("document.querySelector('.s-ctx [data-id=pin-del]').click(), true"); await sleep(500);
+    if ((await pinsNow()) !== 1) return `Excluir datatip: restaram ${await pinsNow()}`;
+    const left = await ev('window.__figs.snapshot().figures[0].pins[0]'); const pt14 = await point(0, 0, 14);
+    if (Math.abs(left.x - pt14.vx) > 1e-9 && Math.abs(left.x - (await point(0, 0, 10)).vx) > 1e-9) return 'sobrou um datatip inesperado';
+    const a1 = await ann(); await closeCtx(); await rclick(a1[0].x, a1[0].y);
+    if (!(await waitFor("!!document.querySelector('.s-ctx')", 3000))) return 'menu do datatip (2) não abriu';
+    await ev("document.querySelector('.s-ctx [data-id=pin-del-all]').click(), true");
+    return (await waitFor('window.__figs.snapshot().figures[0].pins.length === 0', 3000)) ? true : 'Excluir todos não limpou';
+  });
+
+  await test('Duplo clique no gráfico restaura o zoom (sem bloquear o menu nem o datatip)', async () => {
+    const rng = () => ev("(() => { const a = document.querySelector('#panel-figures .s-fig-plot:not([hidden])')._fullLayout.xaxis; return { r: a.range.slice(), auto: a.autorange }; })()");
+    const r0 = await rng();
+    await ev("window.Plotly.relayout(document.querySelector('#panel-figures .s-fig-plot:not([hidden])'), { 'xaxis.range': [0.2, 0.4] }).then(() => true)"); await sleep(300);
+    const z = await rng(); if (Math.abs(z.r[0] - 0.2) > 1e-9) return `zoom não aplicado: ${JSON.stringify(z)}`;
+    const c = await farPoint(); // longe das curvas: o clique de um ponto fixaria um datatip e redesenharia no meio do duplo clique
+    await ev("(() => { const d = document.querySelector('#panel-figures .s-fig-plot:not([hidden])'); window.__dbl = { dom: 0, plotly: 0 }; d.addEventListener('dblclick', () => { window.__dbl.dom += 1; }); d.on('plotly_doubleclick', () => { window.__dbl.plotly += 1; }); return true; })()");
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: c.x, y: c.y });
+    for (const [type, n] of [['mousePressed', 1], ['mouseReleased', 1], ['mousePressed', 2], ['mouseReleased', 2]]) await cdp('Input.dispatchMouseEvent', { type, x: c.x, y: c.y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: n });
+    await sleep(500);
+    const r1 = await rng();
+    return Math.abs(r1.r[0] - r0.r[0]) < 1e-6 && Math.abs(r1.r[1] - r0.r[1]) < 1e-6 ? true : `antes ${JSON.stringify(r0)}, zoom ${JSON.stringify(z)}, depois ${JSON.stringify(r1)}, eventos ${JSON.stringify(await ev('window.__dbl'))}`;
   });
 
   await test('Expandir: sobreposição grande com foco preso; Esc fecha e devolve o foco ao gráfico', async () => {
@@ -451,7 +547,7 @@ figure(7); contourf(X, Y, Z, 6); title('contourf');
     if (!(await waitFor('window.__figs.snapshot().figures.length === 3', 5000))) return 'preparo da figura 3';
     if (!(await openTabMenu(1))) return 'menu não abriu';
     const m = await ev(`(() => { const c = document.querySelector('.s-ctx'); return { title: (c.querySelector('.s-ctx-title') || {}).textContent, items: Array.from(c.querySelectorAll('[role^=menuitem]')).map((b) => b.dataset.id + (b.getAttribute('aria-disabled') === 'true' ? '!' : '')), sep: c.querySelectorAll('[role=separator]').length, role: c.getAttribute('role') }; })()`);
-    if (m.role !== 'menu' || !/1/.test(m.title) || m.sep !== 3 || m.items.join() !== 'grid,tipmode,clear-tips!,expand,window,edit!,png,svg,close,close-others,close-all') return JSON.stringify(m);
+    if (m.role !== 'menu' || !/1/.test(m.title) || m.sep !== 3 || m.items.join() !== 'grid,legend!,tipmode,clear-tips!,expand,window,edit!,png,svg,close,close-others,close-all') return JSON.stringify(m);
     await pickItem('close-others');
     if (JSON.stringify(await tabIds()) !== '[1]') return `depois de Fechar outras: ${await tabIds()}`;
     await cmdRun('g = gcf');
