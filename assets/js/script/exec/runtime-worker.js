@@ -69,6 +69,25 @@ function neutralize() {
   return status;
 }
 
+/**
+ * Sessão de arquivos de uma execução (mensagem `run`): `files` {nome: texto} lidos da pasta pela página, `folder` (nome da pasta ou
+ * null, sem pasta aberta) e `fileProblems` {nome: {code, params}} (arquivos que a página não entregou). Cópia com protótipo nulo
+ * e só valores de texto: o runtime grava nela o que o script escreve.
+ */
+function fileConfig(m) {
+  const files = Object.create(null);
+  if (m.files && typeof m.files === 'object') for (const k of Object.keys(m.files)) if (typeof m.files[k] === 'string') files[k] = m.files[k];
+  let problems = null;
+  if (m.fileProblems && typeof m.fileProblems === 'object') {
+    problems = Object.create(null);
+    for (const k of Object.keys(m.fileProblems)) {
+      const p = m.fileProblems[k];
+      if (p && typeof p.code === 'string') problems[k] = { code: p.code, params: p.params && typeof p.params === 'object' ? p.params : {} };
+    }
+  }
+  return { files, folder: typeof m.folder === 'string' ? m.folder : null, problems };
+}
+
 const neutralized = neutralize();
 const counter = { n: 0 };
 const send = makeSender(rawPost, counter);
@@ -190,6 +209,7 @@ async function doRun(m) {
       lang: session.lang,
       yieldFn: yielder,
       rt,
+      files: fileConfig(m),
     });
     if (Array.isArray(m.breakpoints)) breakpoints = m.breakpoints;
     lastExecLines = tr.executableLines;
@@ -250,6 +270,7 @@ async function doRunFast(m) {
       lang: session.lang,
       yieldFn: yielder,
       rt,
+      files: fileConfig(m),
     });
     conductor.runFast(() => { mod.main(rt, session.env, conductor.io); });
   } finally {

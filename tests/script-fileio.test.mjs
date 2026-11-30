@@ -8,17 +8,23 @@ import * as runtime from '../assets/js/script/runtime/runtime.js';
 import { fromRows, toRows } from '../assets/js/script/runtime/value.js';
 import { formatG, parseDelimited, parseRange, formatDelimited } from '../assets/js/script/runtime/delimited.js';
 import { localizeError } from '../assets/js/script/messages/index.js';
+import { createFileSession } from '../assets/js/script/exec/files-session.js';
 import { runScript } from './helpers/run-script.mjs';
 
 const call = (name, ...args) => runtime.callFunction(name, args)[0];
-const setFiles = (files, folder) => runtime.setFileSession({ files, folder });
+// Os testes usam o MESMO caminho do condutor: ganchos de createFileSession em setSession; `written()` é o que iria em files-out.
+let sess = null;
+const setFiles = (files, folder) => {
+  sess = createFileSession({ files, folder: folder === undefined ? 'pasta' : folder });
+  runtime.setSession({ readTextFile: (n) => sess.readTextFile(n), writeTextFile: (n, t) => sess.writeTextFile(n, t) });
+};
 const rd = (text, ...opts) => { setFiles({ 'f.txt': text }); return toRows(call('readmatrix', 'f.txt', ...opts)); };
 const dlm = (fn, text, ...args) => { setFiles({ 'f.txt': text }); return toRows(call(fn, 'f.txt', ...args)); };
-const written = () => runtime.takeWrittenFiles();
+const written = () => ({ ...(((sess) && sess.take()) || {}) });
 const errCode = (f) => { try { f(); } catch (e) { return e.code; } return null; };
 const NaNs = (rows) => rows.map((r) => r.map((x) => (Number.isNaN(x) ? 'NaN' : x)));
 
-test.beforeEach(() => runtime.resetFileSession());
+test.beforeEach(() => { runtime.resetFileSession(); setFiles({}); });
 
 // ---- readmatrix: parsing ---------------------------------------------------------------------
 
@@ -374,15 +380,13 @@ test('erros: opções e argumentos inválidos', () => {
 
 // ---- sessão de arquivos ----------------------------------------------------------------------
 
-test('sessão: o que foi escrito é lido de volta, o último vence, takeWrittenFiles esvazia', () => {
+test('sessão: o que foi escrito é lido de volta, o último vence, take() esvazia', () => {
   setFiles({ 'in.csv': '1,2\n' });
   assert.equal(runtime.readTextFile('in.csv'), '1,2\n');
   runtime.writeTextFile('out.csv', 'a');
   assert.equal(runtime.readTextFile('out.csv'), 'a');
   runtime.writeTextFile('out.csv', 'b');
-  assert.ok(runtime.hasWrittenFiles());
   assert.deepEqual(written(), { 'out.csv': 'b' });
-  assert.ok(!runtime.hasWrittenFiles());
   assert.deepEqual(written(), {});
   assert.equal(runtime.readTextFile('out.csv'), 'b', 'os arquivos da sessão continuam depois de take');
   setFiles({ 'bom.csv': '﻿9' });
@@ -446,25 +450,22 @@ test('Run = Fast Run: mesmo console, mesmo erro e mesmos arquivos escritos', asy
   assert.equal(r.text, '    1.0000    2.5000\n    3.0000    4.0000\n1\n', 'saída exata');
 });
 
-test('scripts: conteúdo escrito conferido e erros com linha', async () => {
-  setFiles({ 'in.csv': 'a,b\n1,2\n3,4\n', 'br.csv': 'x;y\n1,5;2,5\n3;4\n' });
-  await runScript(SCRIPTS['excel brasileiro']);
-  assert.deepEqual(written(), { 'saida.csv': '3;5\n6;8\n' });
-  setFiles({ 'in.csv': 'a,b\n1,2\n3,4\n' });
-  await runScript(SCRIPTS['csv legado']);
-  assert.deepEqual(written(), { 'z.csv': '0.33333,0.66667\n1,1.3333\n', 'w.txt': '1;2\n3;4\n' });
-  setFiles({}, null);
-  const r = await runScript("x = readmatrix('a.csv');");
+test('scripts: conteúdo escrito conferido (files-out do condutor) e erros com linha', async () => {
+  const cfg = (files, folder = 'pasta') => ({ files, folder });
+  let r = await runScript(SCRIPTS['excel brasileiro'], { files: cfg({ 'in.csv': 'a,b\n1,2\n3,4\n', 'br.csv': 'x;y\n1,5;2,5\n3;4\n' }) });
+  assert.deepEqual({ ...r.filesOut }, { 'saida.csv': '3;5\n6;8\n' });
+  r = await runScript(SCRIPTS['csv legado'], { files: cfg({ 'in.csv': 'a,b\n1,2\n3,4\n' }) });
+  assert.deepEqual({ ...r.filesOut }, { 'z.csv': '0.33333,0.66667\n1,1.3333\n', 'w.txt': '1;2\n3;4\n' });
+  r = await runScript("x = readmatrix('a.csv');", { files: cfg({}, null) });
   assert.equal(r.error.code, 'fileNotFound');
   assert.equal(r.error.line, 1);
   assert.match(r.error.message, /Nenhuma pasta aberta/);
-  setFiles({});
-  await runScript(SCRIPTS['lógico']);
-  assert.deepEqual(written(), { 'l.csv': '0,1,1\n' }, 'lógico escreve 0/1');
-  const w = await runScript(SCRIPTS['escreve e depois erra']);
-  assert.equal(w.error.code, 'userError');
-  assert.deepEqual(written(), { 'parcial.csv': '1,2,3\n' }, 'o que foi escrito antes do erro fica pendente para files-out');
-  const loc = await runScript("x = readmatrix('a.csv');", { lang: 'en' });
+  r = await runScript(SCRIPTS['lógico'], { files: cfg({}) });
+  assert.deepEqual({ ...r.filesOut }, { 'l.csv': '0,1,1\n' }, 'lógico escreve 0/1');
+  r = await runScript(SCRIPTS['escreve e depois erra'], { files: cfg({}) });
+  assert.equal(r.error.code, 'userError');
+  assert.deepEqual({ ...r.filesOut }, { 'parcial.csv': '1,2,3\n' }, 'o que foi escrito antes do erro vai em files-out');
+  const loc = await runScript("x = readmatrix('a.csv');", { lang: 'en', files: cfg({}) });
   assert.match(loc.error.message, /^File 'a\.csv' not found/);
 });
 

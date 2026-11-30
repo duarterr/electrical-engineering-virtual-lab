@@ -1,7 +1,7 @@
 // Function Registry do Script Studio: leitura e escrita de dados numéricos delimitados em arquivos da pasta aberta
 // (readmatrix, csvread, dlmread, writematrix, csvwrite, dlmwrite). Módulo ESM puro. O texto <-> número fica em
-// delimited.js; o acesso aos arquivos, em io.js (readTextFile/writeTextFile da sessão: o Worker entrega os arquivos
-// da pasta com setFileSession e devolve os escritos com takeWrittenFiles; ver docs/SCRIPT-RUNTIME.md).
+// delimited.js; o acesso aos arquivos, em io.js (readTextFile/writeTextFile: ganchos da sessão do condutor, que entrega os
+// arquivos da pasta e envia os escritos em `files-out`; ver docs/SCRIPT-RUNTIME.md).
 //
 // Só dados NUMÉRICOS (decisão do autor): campos de texto viram NaN (readmatrix) ou 0 (csvread/dlmread), sem tabelas,
 // sem células, sem .xlsx. Qualquer arquivo de texto serve (.csv, .txt, .dat, .tsv, sem extensão); os nomes são da raiz

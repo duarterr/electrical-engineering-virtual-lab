@@ -11,8 +11,9 @@ const rtNames = Object.keys(rt);
 const dataUrl = (code) => `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
 
 /** @returns {{text:string, error:null|{code:string,message:string,line:number|null}, env:object, ok:boolean}} */
-export async function runScript(source, { mode = 'debug', format = 'short', lang = 'pt-BR', env = Object.create(null) } = {}) {
-  const result = { text: '', error: null, env, ok: true };
+export async function runScript(source, { mode = 'debug', format = 'short', lang = 'pt-BR', env = Object.create(null), files = null } = {}) {
+  // `files`: configuração de arquivos da execução ({files, folder, problems}); `filesOut`: o que o condutor enviaria em `files-out`.
+  const result = { text: '', error: null, env, ok: true, filesOut: {} };
   const tr = translate(source, { mode, name: 'help', validate: true, validateOptions: { allowedRt: rtNames }, knownVariables: Object.keys(env), lang });
   if (!tr.ok) {
     const e = tr.errors[0];
@@ -22,6 +23,7 @@ export async function runScript(source, { mode = 'debug', format = 'short', lang
   const conductor = new Conductor({
     post: (m) => {
       if (m.type === 'out') result.text += m.text;
+      else if (m.type === 'files-out') Object.assign(result.filesOut, m.files);
       else if (m.type === 'error') result.error = { code: m.error.code, message: m.error.message, line: m.error.line ?? null };
     },
     env,
@@ -29,6 +31,7 @@ export async function runScript(source, { mode = 'debug', format = 'short', lang
     format,
     lang,
     rt,
+    files,
   });
   rt.resetRandom(0);
   if (mode === 'fast') conductor.runFast(() => { mod.main(rt, env, conductor.io); });

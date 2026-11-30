@@ -105,6 +105,10 @@ const runtime = {
     ? `No hay ninguna carpeta abierta: no se puede leer el archivo ${q(p.name)}. Abra la carpeta que contiene el archivo (columna Carpeta).`
     : `Archivo ${q(p.name)} no encontrado en la carpeta abierta. Abra la carpeta que contiene el archivo (columna Carpeta).`),
   badFileName: (p) => `Nombre de archivo no válido ${q(p.name)}: use solo el nombre de un archivo de la raíz de la carpeta (sin '/', '\\', '..' ni ':').`,
+  fileTooLarge: (p) => `El archivo ${q(p.name)} es demasiado grande (${p.mb} MB); el límite es ${p.limit} MB.`,
+  fileReadError: (p) => `No se pudo leer el archivo ${q(p.name)} de la carpeta abierta.`,
+  fileNotSent: (p) => `El archivo ${q(p.name)} no se envió al script: el nombre no es un texto literal y los archivos de la carpeta superan ${p.limit} MB en total. Escriba el nombre entre comillas en la llamada.`,
+  tooManyFiles: (p) => `Demasiados archivos escritos por un script (límite ${p.limit}).`,
 };
 
 const support = {

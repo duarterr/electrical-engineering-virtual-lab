@@ -16,6 +16,7 @@ import { keepExtension, baseName, pastThreshold, insertionSlot, targetIndex, aut
 import { validateTarget, renameStrategy, folderNameOf, shouldRefresh, copyName } from './folder-core.js';
 import { menuPlan, valueLiteral, validateVarName, plotKind, cmdDisplay, cmdClear, cmdClearAll, cmdPlot, cmdRename } from './ws-core.js';
 import { allDiagnostics } from './editor-core.js';
+import { needsFiles, prepareRunFiles, createFileWriter, downloadText } from './files-io.js';
 import { saveProject } from '../../assets/js/project-files.js';
 const figures = createFigurePanel(); // painel Figuras (figures.js): recebe as mensagens `fig` do Worker
 document.getElementById('col-right').append(figures.panel); // computador: Figuras na coluna direita, abaixo do Workspace (no celular a coluna é transparente)
@@ -811,11 +812,43 @@ function startRun(kind, source, mode = 'debug', extra = {}) {
     clearInterval(timer);
     timer = setInterval(renderStatus, 250);
     renderStatus();
-    s.run(source, { format: currentFormat, lang, kind: runKind, mode, ...extra });
+    const launch = (fx) => s.run(source, { format: currentFormat, lang, kind: runKind, mode, ...extra, ...fx });
+    // Arquivos da pasta aberta (readmatrix, writematrix...): só quando o texto usa essas funções lê a pasta antes de executar; senão
+    // a execução começa no mesmo instante, como antes. `folder` vai sempre (o runtime distingue "sem pasta" de "arquivo ausente").
+    runFiles = createFileWriter({ dirHandle, download: downloadText });
+    if (!needsFiles(source)) launch(dirHandle ? { folder: dirHandle.name } : {});
+    else {
+      const token = ++prepSeq;
+      prepareRunFiles({ source, dirHandle, knownVariables: [...wsVars.keys()] }).then((fx) => {
+        if (token !== prepSeq || !running) return; // Stop durante a leitura da pasta
+        if (fx.all && fx.sentCount) say('scriptFilesAll', { n: fx.sentCount, mb: (fx.sentBytes / 1048576).toFixed(1) });
+        launch({ folder: fx.folder, files: fx.files, ...(fx.fileProblems ? { fileProblems: fx.fileProblems } : {}) });
+      }).catch((err) => {
+        if (token !== prepSeq || !running) return;
+        launch({ folder: dirHandle ? dirHandle.name : null, files: {} });
+        consoleAppend(String(err && err.message ? err.message : err), 's-err');
+      });
+    }
   } catch (err) {
     finishRun({ key: 'stateNoHost', params: {} });
     consoleAppend(String(err && err.message ? err.message : err), 's-err');
   }
+}
+let runFiles = null; // gravador dos arquivos que o script escreve (files-io.js), um por execução
+let prepSeq = 0; // numera as leituras da pasta; Stop invalida a pendente
+// Fim da execução (done ou Stop): grava na pasta (ou baixa, sem pasta) o que o script escreveu e avisa na barra de mensagens.
+function finishFiles() {
+  const w = runFiles;
+  runFiles = null;
+  prepSeq++;
+  if (!w) return;
+  const dir = dirHandle;
+  w.finish().then((r) => {
+    const list = r.names.length > 3 ? `${r.names.slice(0, 3).join(', ')}…` : r.names.join(', ');
+    if (r.errors.length) say('scriptFileWriteErr', { name: r.errors.slice(0, 3).join(', ') }, true);
+    else if (r.names.length) say(r.mode === 'folder' ? (r.names.length === 1 ? 'scriptFileSaved' : 'scriptFilesSaved') : (r.names.length === 1 ? 'scriptFileDownloaded' : 'scriptFilesDownloaded'), { name: r.names[0], n: r.names.length, names: list });
+    if (r.mode === 'folder' && r.names.length && dir && dir === dirHandle) listFolder();
+  }).catch(() => say('scriptFileWriteErr', { name: '' }, true));
 }
 function finishRun(next) {
   const secs = ((performance.now() - t0) / 1000).toFixed(1);
@@ -888,8 +921,10 @@ function handleMessage(msg) {
       if (running) finishRun({ key: 'stateError', params: {} });
       break;
     }
+    case 'files-out': if (runFiles) runFiles.add(msg.files); break; // arquivos escritos pelo script (writematrix...): gravados no fim
     case 'stopped': break; // o botão Stop já encerrou a execução na interface
     case 'done':
+      finishFiles();
       if (running) finishRun({ key: 'stateDone', params: { ms: Math.round(msg.stats?.ms ?? performance.now() - t0) } });
       break;
     default: break; // snapshot e outros: sem efeito na interface
@@ -906,6 +941,7 @@ fastBtn.addEventListener('click', () => startRun('script', undefined, 'fast'));
 stopBtn.addEventListener('click', () => {
   if (!running) return;
   try { session?.stop(); } catch { /* o host recria o Worker */ }
+  finishFiles(); // o que o Worker já enviou em `files-out` antes do Stop é gravado
   finishRun({ key: 'stateStopped', params: {} });
 });
 // F5 executa; com a execução parada, continua (como no MATLAB). Os demais atalhos da depuração: ver debugKey.

@@ -124,17 +124,16 @@ O teste sistemático do requisito 2 (`tests/script-runtime-types.test.mjs`, [tes
 
 Leitura e escrita de **dados numéricos** em arquivos de texto da pasta aberta na coluna esquerda (`.csv`, `.txt`, `.dat`, `.tsv` ou sem extensão). Sem tabelas, células nem `.xlsx` nesta versão. As referências são a documentação do MATLAB e do GNU Octave **lembrada de memória** (o ambiente de desenvolvimento não tinha `octave-cli` nem MATLAB): os testes (`tests/script-fileio.test.mjs`) usam valores escritos à mão a partir dessas regras, não referências geradas.
 
-**Interface de sessão (contrato com o host/Worker)**, em `io.js` (reexportada por `runtime.js`):
+**Interface de sessão (contrato com o host/Worker)**, em `io.js` (reexportada por `runtime.js`). O condutor (`exec/files-session.js`, `createFileSession`) instala em `setSession` os ganchos `readTextFile(nome)` e `writeTextFile(nome, texto)`; são o **único** caminho dos arquivos: o runtime valida o nome e chama os ganchos.
 
 | Nome | Função |
 | --- | --- |
-| `setFileSession({ files, folder })` | Chamada pelo Worker antes de cada execução: `files` = `{ nome: texto }` lidos da pasta (UTF-8); `folder: null` se não há pasta aberta (o erro diz "Nenhuma pasta aberta..."). Zera os arquivos escritos |
-| `readTextFile(nome)` | Texto do arquivo (BOM removido) ou erro `fileNotFound` (`params: { name, noFolder }`) |
-| `writeTextFile(nome, texto)` | Guarda em memória (o último vence) e atualiza `files`: uma leitura posterior no mesmo script vê o escrito |
-| `takeWrittenFiles()` | `{ nome: texto }` do que foi escrito desde `setFileSession` (e esvazia a lista); o Worker envia `{ type: 'files-out', files }` no fim, mesmo após erro ou Stop |
-| `hasWrittenFiles()`, `resetFileSession()`, `checkFileName(nome)` | Auxiliares |
+| `isValidFileName(nome)` / `checkFileName(nome)` | Regra **única** de nome (também usada pelo condutor e pela página): não vazio nem só espaços, diferente de `.`, sem `/`, `\`, `..`, `:` nem caracteres de controle; senão erro `badFileName`. Só arquivos na raiz da pasta |
+| `readTextFile(nome)` | Valida o nome, chama o gancho e remove o BOM. O gancho do condutor dá `fileNotFound` (`params: { name, noFolder }`) ou os problemas de leitura (`fileTooLarge`, `fileReadError`, `fileNotSent`) |
+| `writeTextFile(nome, texto)` | Valida o nome e chama o gancho: o condutor impõe os limites, acumula (o último vence), atualiza os arquivos da sessão (leitura posterior vê o escrito) e envia `files-out` |
+| `setFileSession({ files, folder })`, `resetFileSession()` | **Só sem condutor** (testes em node): pasta em memória lida/escrita quando não há ganchos; `folder: null` = sem pasta |
 
-Se a sessão instalada por `setSession` tiver `readTextFile`/`writeTextFile`, elas têm prioridade (o runtime só valida o nome antes). Nomes: não vazios, sem `/`, `\`, `..` nem `:` (erro `badFileName`); só arquivos na raiz da pasta.
+O runtime **não** guarda lista de arquivos escritos: o que chega ao `files-out` vem só de `createFileSession().take()` (decisão da mesclagem: um único estado e uma única validação; a lógica de limites, problemas e envio parcial fica no condutor).
 
 | Função | Formas | Semântica |
 | --- | --- | --- |
