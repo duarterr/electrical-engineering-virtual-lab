@@ -215,7 +215,7 @@ export async function runEditorChecks({ cdp, events, base, lang = 'en', theme = 
     await key('Escape');
     const closed = await ev(`!${SH}.querySelector('.s-help')`);
     const stillFocused = await ev(`document.activeElement === document.getElementById('cm-host')`);
-    return shown && info && /sin/.test(info.text) && /seno|Seno/.test(info.text) && /y = sin\(x\)/.test(info.text) && info.href === 'help.html#sin' && info.target === '_blank' && closed && stillFocused ? true : JSON.stringify({ shown, info, closed, stillFocused });
+    return shown && info && /sin/.test(info.text) && /seno|Seno|Sine/.test(info.text) && /y = sin\(x\)/.test(info.text) && info.href === 'help.html#sin' && info.target === '_blank' && closed && stillFocused ? true : JSON.stringify({ shown, info, closed, stillFocused });
   });
 
   await test('Ctrl+Shift+clique abre a ajuda da palavra clicada', async () => {
