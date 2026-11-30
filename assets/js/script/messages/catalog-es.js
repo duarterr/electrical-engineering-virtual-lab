@@ -142,6 +142,19 @@ const host = {
   workerFailed: (p) => `Falla en el Worker de ejecución: ${p.detail}`,
 };
 
+const example = (p) => (p.dims >= 2 ? `${p.name} = zeros(m, n)` : `${p.name} = zeros(1, n)`);
+
+const diagnostics = {
+  growInLoop: (p) => (p.form === 'end'
+    ? `${q(p.name)} crece en cada vuelta del bucle (${p.name}(end+1) = ...): el vector se reasigna y se copia en cada paso. Si el tamaño final es conocido, preasigne antes del bucle, por ejemplo ${example(p)} o real ${example(p)}.`
+    : `${q(p.name)} se crea o se amplía por indexación dentro del bucle sin preasignación: la memoria se reasigna en cada paso. Preasigne antes del bucle, por ejemplo ${example(p)} o real ${example(p)}.`),
+  undefinedBeforeUse: (p) => `${q(p.name)} no es una variable asignada antes de este punto ni una función del script o del registro (¿nombre mal escrito?). Llegar a esta línea produce un error.`,
+  shadowsFunction: (p) => (p.name === 'i' || p.name === 'j'
+    ? `${q(p.name)} también es la unidad imaginaria; tras esta asignación ${q(p.name)} deja de ser la unidad imaginaria en este script.`
+    : `Asignar a ${q(p.name)} oculta la función del mismo nombre: ${p.name}(...) pasa a indexar la variable. Elija otro nombre.`),
+  unusedVariable: (p) => `${q(p.name)} recibe un valor pero nunca se lee. Elimínela, úsela o termine la línea sin ';' para mostrarla.`,
+};
+
 const warnings = {
   'Graphics:decimated': (p) => `la serie con ${p.decimated} puntos se redujo a ${p.kept} para el gráfico (los valores del espacio de trabajo no cambian).`,
   'Graphics:imaginaryIgnored': () => 'se ignoraron las partes imaginarias de X y/o Y complejos.',
@@ -150,4 +163,4 @@ const warnings = {
   'MATLAB:nearlySingularMatrix': (p) => `Matriz singular o mal condicionada; los resultados pueden ser imprecisos. RCOND = ${p.rcond}.`,
 };
 
-export const CATALOG_ES = { syntax, runtime, support, host, warnings };
+export const CATALOG_ES = { syntax, runtime, support, host, warnings, diagnostics };

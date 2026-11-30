@@ -10,7 +10,7 @@ import { initLayout } from './layout.js';
 import { FONT_SIZES, FONT_KEY, parseFont } from './layout-core.js';
 import { createTabs, validateName, uniqueName, extensionOf, decodeFileBytes, FilesError, LIMITS, DEFAULT_EXTENSION } from './files-core.js';
 import { createFilesStore } from './files-store.js';
-import { lintDiagnostics } from './editor-core.js';
+import { allDiagnostics } from './editor-core.js';
 import { saveProject } from '../../assets/js/project-files.js';
 const figures = createFigurePanel(); // painel Figuras (figures.js): recebe as mensagens `fig` do Worker
 document.getElementById('col-right').append(figures.panel); // computador: Figuras na coluna direita, abaixo do Workspace (no celular a coluna é transparente)
@@ -692,6 +692,7 @@ function fillVarRows(body, vars) {
   return names.length;
 }
 function renderWorkspace() {
+  if ([...wsVars.keys()].sort().join(',') !== wsSig) { scheduleProblems(300); cm?.relint(); } // o workspace entra nos diagnósticos
   const n = fillVarRows($('ws-body'), wsVars);
   $('ws-empty').hidden = n > 0;
   $('ws-table').hidden = n === 0;
@@ -1219,6 +1220,9 @@ let shown = null; // aba cujo conteúdo está no editor
 const problemsCache = new Map(); // id da aba -> {text, items}
 const problemsOpenKey = 'eevl-studio-problems-open';
 let problemsOpen = store.get(problemsOpenKey) === '1';
+const problemsInfoKey = 'eevl-studio-problems-info';
+let problemsShowInfo = store.get(problemsInfoKey) !== '0'; // dicas (info) visíveis; guardado
+let wsSig = ''; // nomes do workspace, para refazer os diagnósticos estáticos quando mudam
 
 function untitledName() { return uniqueName(`${tr('fileUntitled')}${DEFAULT_EXTENSION}`, model.tabs.map((t) => t.name)); }
 function say(key, params = {}, error = false) {
@@ -1312,8 +1316,9 @@ function replaceSample(prev, next) {
 
 // ---- Abas (DOM) ----------------------------------------------------------------------
 function tabLabel(tab) {
-  const errs = problemsCache.get(tab.id)?.items.length || 0;
-  return tab.name + (model.isModified(tab.id) ? ` (${tr('fileModified')})` : '') + (errs ? `, ${tr('problemsN', { n: errs })}` : '');
+  const c = problemCounts(tab.id);
+  const n = c.error + c.warning;
+  return tab.name + (model.isModified(tab.id) ? ` (${tr('fileModified')})` : '') + (n ? `, ${tr('problemsN', { n })}` : '');
 }
 function renderTabs() {
   const list = $('filetabs');
@@ -1336,8 +1341,9 @@ function renderTabs() {
     name.textContent = tab.name;
     b.append(name);
     if (model.isModified(tab.id)) { const m = document.createElement('i'); m.className = 's-ftab-mod'; m.setAttribute('aria-hidden', 'true'); m.textContent = '●'; b.append(m); }
-    const errs = problemsCache.get(tab.id)?.items.length || 0;
-    if (errs) { const e = document.createElement('i'); e.className = 's-ftab-err'; e.setAttribute('aria-hidden', 'true'); e.textContent = String(errs); b.append(e); }
+    const pc = problemCounts(tab.id);
+    if (pc.error) { const e = document.createElement('i'); e.className = 's-ftab-err'; e.setAttribute('aria-hidden', 'true'); e.textContent = String(pc.error); b.append(e); }
+    if (pc.warning) { const e = document.createElement('i'); e.className = 's-ftab-warn'; e.setAttribute('aria-hidden', 'true'); e.textContent = String(pc.warning); b.append(e); }
     list.append(b);
     if (on) $('editor-box').setAttribute('aria-labelledby', b.id);
   }
@@ -1589,53 +1595,93 @@ document.addEventListener('keydown', (e) => {
 }, true);
 
 // ---- Problemas -------------------------------------------------------------------------------
-// Erros de sintaxe de todos os arquivos abertos (o mesmo lintDiagnostics do lint ao vivo). A análise de tipos do tradutor não
-// produz avisos (ainda não há canal de diagnóstico; ver docs/SCRIPT-EXECUTION.md), então só há erros.
+// Erros de sintaxe e diagnósticos estáticos do tradutor (avisos e dicas; `allDiagnostics`, o mesmo do lint ao vivo) de todos os
+// arquivos abertos. Os nomes do workspace atual entram na análise: `undefinedBeforeUse` não acusa o que já existe nele.
 let problemsTimer = 0;
+const ICON = { error: '✖', warning: '▲', info: 'ℹ' };
 function scheduleProblems(delay = 300) {
   clearTimeout(problemsTimer);
   problemsTimer = setTimeout(() => {
+    const knownVariables = [...wsVars.keys()];
+    wsSig = knownVariables.sort().join(',');
     for (const tab of model.tabs) {
       const text = tab.id === model.activeId && shown === tab ? edGet() : tab.text;
       const c = problemsCache.get(tab.id);
-      if (!c || c.text !== text || c.lang !== lang) problemsCache.set(tab.id, { text, lang, items: lintDiagnostics(text, 50, lang) });
+      if (!c || c.text !== text || c.lang !== lang || c.sig !== wsSig) problemsCache.set(tab.id, { text, lang, sig: wsSig, items: allDiagnostics(text, { lang, knownVariables, limit: 50 }) });
     }
     renderTabs();
     renderProblems();
   }, delay);
 }
+const visibleItems = (tab) => (problemsCache.get(tab.id)?.items || []).filter((d) => problemsShowInfo || d.severity !== 'info');
+function problemCounts(id) {
+  const out = { error: 0, warning: 0, info: 0 };
+  for (const d of problemsCache.get(id)?.items || []) if (problemsShowInfo || d.severity !== 'info') out[d.severity] += 1;
+  return out;
+}
 function allProblems() {
   const out = [];
   const order = [model.active, ...model.tabs.filter((t) => t.id !== model.activeId)].filter(Boolean);
-  for (const tab of order) for (const d of problemsCache.get(tab.id)?.items || []) out.push({ tab, d });
+  for (const tab of order) for (const d of visibleItems(tab)) out.push({ tab, d });
   return out;
 }
 function renderProblems() {
   const items = allProblems();
-  $('problems-count').textContent = String(items.length);
+  const c = { error: 0, warning: 0, info: 0 };
+  for (const { d } of items) c[d.severity] += 1;
+  const total = items.length;
+  $('problems-count').textContent = String(c.error);
+  $('problems-count').setAttribute('aria-label', tr('problemsErrorsN', { n: c.error }));
+  $('problems-warn').textContent = String(c.warning);
+  $('problems-warn').hidden = c.warning === 0;
+  $('problems-warn').setAttribute('aria-label', tr('problemsWarningsN', { n: c.warning }));
+  $('problems-info').textContent = String(c.info);
+  $('problems-info').hidden = c.info === 0;
+  $('problems-info').setAttribute('aria-label', tr('problemsInfosN', { n: c.info }));
+  $('problems-total').textContent = String(total); // celular: um único contador, a soma
+  $('problems-total').hidden = total === 0;
   $('problems-toggle').setAttribute('aria-expanded', String(problemsOpen));
-  $('problems-toggle').classList.toggle('has-errors', items.length > 0);
-  $('problems-toggle').setAttribute('aria-label', `${tr('problemsTitle')}: ${tr('problemsN', { n: items.length })}`);
-  $('st-problems').textContent = tr('statusProblems', { n: items.length });
-  $('st-problems').classList.toggle('is-error', items.length > 0);
+  $('problems-toggle').classList.toggle('has-errors', c.error > 0);
+  $('problems-toggle').classList.toggle('has-warnings', c.error === 0 && c.warning > 0);
+  $('problems-toggle').setAttribute('aria-label', `${tr('problemsTitle')}: ${tr('problemsSummary', { e: c.error, w: c.warning, i: c.info })}`);
+  $('st-problems').textContent = c.warning ? tr('statusProblemsW', { n: c.error, w: c.warning }) : tr('statusProblems', { n: c.error });
+  $('st-problems').classList.toggle('is-error', c.error > 0);
+  $('problems-info-toggle').checked = problemsShowInfo;
   const list = $('problems-list');
   list.replaceChildren();
   list.hidden = !problemsOpen || !items.length;
+  $('problems-bar').hidden = !problemsOpen;
   $('problems-empty').hidden = !problemsOpen || items.length > 0;
   for (const { tab, d } of items) {
     const li = document.createElement('li');
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 's-problem';
+    b.className = `s-problem s-problem-${d.severity}`;
     b.dataset.fileId = String(tab.id);
     b.dataset.line = String(d.line);
     b.dataset.col = String(d.col);
-    b.textContent = tr('problemsItem', { file: tab.name, line: d.line, col: d.col, message: d.message });
+    b.dataset.severity = d.severity;
+    b.dataset.code = d.code || '';
+    const icon = document.createElement('span');
+    icon.className = 's-problem-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = ICON[d.severity] || ICON.error;
+    const sr = document.createElement('span');
+    sr.className = 's-lbl';
+    sr.textContent = `${tr(`severity_${d.severity}`)}: `;
+    b.append(icon, sr, document.createTextNode(tr('problemsItem', { file: tab.name, line: d.line, col: d.col, message: d.message })));
     b.addEventListener('click', () => goToProblem(tab.id, d.line));
     li.append(b);
     list.append(li);
   }
 }
+$('problems-info-toggle').addEventListener('change', (e) => {
+  problemsShowInfo = e.target.checked;
+  store.set(problemsInfoKey, problemsShowInfo ? '1' : '0');
+  renderTabs();
+  renderProblems();
+  cm?.relint();
+});
 function goToProblem(id, line) {
   showPanel('editor');
   activateTab(id);
@@ -1734,6 +1780,7 @@ async function mountEditor(tab) {
       tr,
       lang,
       getWorkspace: workspaceNames,
+      getShowInfo: () => problemsShowInfo,
       on: {
         onCursor: () => updateCursor(),
         onChange: () => docChanged(),

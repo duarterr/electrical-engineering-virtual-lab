@@ -136,8 +136,9 @@
       <textarea id="editor" class="s-textarea" hidden wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" data-m-aria="editorLabel" aria-label="Código do script" aria-describedby="tab-hint"></textarea>
     </div>
     <section class="s-problems" id="problems" data-m-aria="problemsRegion" aria-label="Problemas">
-      <button type="button" class="s-problems-head" id="problems-toggle" aria-expanded="false" aria-controls="problems-body" data-m-tip="problemsTip"><span data-m="problemsTitle">Problemas</span> <span class="s-count" id="problems-count">0</span></button>
+      <button type="button" class="s-problems-head" id="problems-toggle" aria-expanded="false" aria-controls="problems-body" data-m-tip="problemsTip"><span data-m="problemsTitle">Problemas</span> <span class="s-count s-count-err" id="problems-count">0</span><span class="s-count s-count-warn" id="problems-warn" hidden>0</span><span class="s-count s-count-info" id="problems-info" hidden>0</span><span class="s-count s-count-total" id="problems-total" hidden>0</span></button>
       <div class="s-problems-body" id="problems-body">
+        <div class="s-problems-bar" id="problems-bar" hidden><label><input type="checkbox" id="problems-info-toggle" checked> <span data-m="problemsShowInfo">Mostrar dicas</span></label></div>
         <ul class="s-problems-list" id="problems-list" hidden></ul>
         <p class="s-empty" id="problems-empty" hidden data-m="problemsEmpty">Nenhum problema encontrado.</p>
       </div>
