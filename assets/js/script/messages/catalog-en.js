@@ -101,6 +101,10 @@ const runtime = {
   noOutput: (p) => `${q(p.name)} does not return a value.`,
   figureLimit: (p, t) => `Graphics limit reached: ${t(p.what)} (maximum ${p.limit}).`,
   graphicsNotAvailable: (p) => `${q(p.name)} without output arguments draws a plot, and plots arrive in phase 7 of Script Studio; request the data with outputs, for example ${p.hint}.`,
+  fileNotFound: (p) => (p.noFolder
+    ? `No folder is open: the file ${q(p.name)} cannot be read. Open the folder that contains the file (Folder column).`
+    : `File ${q(p.name)} not found in the open folder. Open the folder that contains the file (Folder column).`),
+  badFileName: (p) => `Invalid file name ${q(p.name)}: use only the name of a file in the root of the folder (no '/', '\\', '..' or ':').`,
 };
 
 const support = {

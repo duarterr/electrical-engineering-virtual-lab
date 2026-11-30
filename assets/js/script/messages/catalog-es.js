@@ -101,6 +101,10 @@ const runtime = {
   noOutput: (p) => `${q(p.name)} no devuelve ningún valor.`,
   figureLimit: (p, t) => `Límite de gráficos alcanzado: ${t(p.what)} (máximo ${p.limit}).`,
   graphicsNotAvailable: (p) => `${q(p.name)} sin argumentos de salida dibuja un gráfico, y los gráficos llegan en la fase 7 de Script Studio; pida los datos con salidas, por ejemplo ${p.hint}.`,
+  fileNotFound: (p) => (p.noFolder
+    ? `No hay ninguna carpeta abierta: no se puede leer el archivo ${q(p.name)}. Abra la carpeta que contiene el archivo (columna Carpeta).`
+    : `Archivo ${q(p.name)} no encontrado en la carpeta abierta. Abra la carpeta que contiene el archivo (columna Carpeta).`),
+  badFileName: (p) => `Nombre de archivo no válido ${q(p.name)}: use solo el nombre de un archivo de la raíz de la carpeta (sin '/', '\\', '..' ni ':').`,
 };
 
 const support = {

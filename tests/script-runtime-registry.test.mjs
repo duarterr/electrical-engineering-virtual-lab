@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { lookup, callFunction, names, registry } from '../assets/js/script/runtime/registry.js';
 import { ScriptError } from '../assets/js/script/runtime/errors.js';
-import { setSession, takeOutput } from '../assets/js/script/runtime/io.js';
+import { setSession, takeOutput, setFileSession, resetFileSession } from '../assets/js/script/runtime/io.js';
 import {
   fromRows, toRows, complexScalar, makeMatrix, isMatrix, isComplex, classOf, sizeOf,
 } from '../assets/js/script/runtime/value.js';
@@ -11,6 +11,7 @@ import { SAMPLES as SIGNAL_SAMPLES } from '../assets/js/script/runtime/fn-signal
 import { SAMPLES as CONTROL_SAMPLES } from '../assets/js/script/runtime/fn-control.js';
 import { SAMPLES as STATS_SAMPLES } from '../assets/js/script/runtime/fn-stats.js';
 import { SAMPLES as SPECIAL_SAMPLES } from '../assets/js/script/runtime/fn-special.js';
+import { SAMPLES as FILEIO_SAMPLES } from '../assets/js/script/runtime/fn-fileio.js';
 
 const call = (name, ...args) => callFunction(name, args)[0];
 const err = (fn) => { try { fn(); } catch (e) { assert.ok(e instanceof ScriptError, String(e)); return e; } return assert.fail('esperava ScriptError'); };
@@ -569,7 +570,8 @@ test('todas as entradas funcionam via callFunction com valores básicos', () => 
     errorbar: [1, 0.1], yyaxis: ['left'], polar: [0, 1], fill: [fromRows([[0, 1, 1]]), fromRows([[0, 0, 1]]), 'r'],
     contour: [fromRows([[1, 2], [3, 4]])], contourf: [fromRows([[1, 2], [3, 4]])],
   });
-  Object.assign(sample, LINALG_SAMPLES, SIGNAL_SAMPLES, CONTROL_SAMPLES, STATS_SAMPLES, SPECIAL_SAMPLES);
+  Object.assign(sample, LINALG_SAMPLES, SIGNAL_SAMPLES, CONTROL_SAMPLES, STATS_SAMPLES, SPECIAL_SAMPLES, FILEIO_SAMPLES);
+  setFileSession({ files: { 't.csv': '1,2\n3,4\n' } });
   for (const n of names()) {
     if (n === 'error') continue; // sempre lança; coberto em script-runtime-fn-text.test.mjs
     const args = sample[n] || [2];
@@ -587,4 +589,5 @@ test('todas as entradas funcionam via callFunction com valores básicos', () => 
     assert.equal(outs.length, 1);
     assertCanonical(outs[0]);
   }
+  resetFileSession();
 });
