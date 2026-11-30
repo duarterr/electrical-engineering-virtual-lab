@@ -862,7 +862,7 @@ function handleMessage(msg) {
     default: break; // snapshot e outros: sem efeito na interface
   }
 }
-// Mensagem do erro: os códigos da depuração têm tradução própria (a do Worker é só pt-BR); os demais usam a do Worker.
+// Mensagem do erro: os códigos da depuração têm tradução própria (a do Worker já sai no idioma da página, via assets/js/script/messages); os demais usam a do Worker.
 function errorText(e) {
   const key = `err_${e.code}`;
   if (dict[key] || locales.en?.[key]) return tr(key, e.params || {});

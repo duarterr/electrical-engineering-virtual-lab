@@ -1,4 +1,4 @@
-// Conteúdo da seção "A linguagem" da ajuda do Script Studio (pt-BR; sem tradução revisada por enquanto).
+// Conteúdo da seção "A linguagem" da ajuda do Script Studio (pt-BR; en e es em help-content/i18n, tradução automática não revisada).
 // Dados puros, fora do HTML. Fontes: docs/SCRIPT-STUDIO.md (1, 1.1, 6.1, 8, 9, 12), SCRIPT-GRAMMAR.md, SCRIPT-EXECUTION.md.
 // Blocos: {k:'p', t}, {k:'ul', items}, {k:'table', head, rows}, {k:'code', id, code, error?}.
 //  - `t` e as células aceitam `código` entre crases (vira <code>).
