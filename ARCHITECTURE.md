@@ -144,9 +144,11 @@ Os aplicativos de busca de mínimo e curvas fotovoltaicas abrem e salvam configu
 valida aplicativo e versão e avisa sobre alterações não salvas. O navegador pode oferecer
 File System Access API ou abertura/download convencional. Cada aplicativo valida seus dados;
 não se enviam arquivos ao GitHub. Cópias locais dos parâmetros válidos são mantidas no
-IndexedDB para recuperação explícita, não substituindo arquivos. Documentação e limites em [docs/API.md](docs/API.md).
+IndexedDB para recuperação explícita, separadas por aba e sem substituir arquivos. O aplicativo
+fotovoltaico oferece arquivos recentes quando o navegador permite guardar referências.
+Documentação e limites em [docs/API.md](docs/API.md).
 
-O aplicativo fotovoltaico também oferece Novo; ainda faltam pasta opcional, recentes, permissões persistentes
+O aplicativo fotovoltaico também oferece Novo; ainda faltam pasta opcional, múltiplos arquivos
 e expansão a outros aplicativos. Sem extensões específicas por tipo; usar
 JSON, CSV, ZIP, SVG e GLB/glTF conforme o conteúdo. Um projeto poderá guardar planta/parâmetros, estados iniciais,
 controladores/memória/código, períodos, referências, perturbações, configuração de

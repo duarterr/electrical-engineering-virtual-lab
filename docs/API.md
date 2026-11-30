@@ -378,9 +378,15 @@ dados de catálogo, condições de operação e arranjo. Parâmetros derivados e
 recalculados ao abrir. `assets/js/project-controls.js` fornece os controles reutilizáveis
 para aplicativos que implementem captura, validação e restauração dos próprios dados.
 A recuperação depende do IndexedDB e pode ser apagada pelo navegador; não substitui
-exportação. Há uma única cópia por aplicativo e instalação: abas simultâneas podem
-sobrescrevê-la. Recentes, pasta, permissões persistentes e ZIP ainda não foram
-implementados. Nenhum arquivo é enviado ao GitHub.
+exportação. Cada aba grava uma cópia independente; a lista permite escolher e descartar
+cópias, inclusive as da versão anterior. Recuperar cria uma nova cópia sem apagar a
+selecionada, pois ela pode pertencer a outra aba ainda aberta. Cópias antigas devem ser
+descartadas explicitamente. No fotovoltaico, arquivos abertos ou salvos com File System
+Access API podem aparecer nos recentes; sua permissão é consultada novamente antes de
+abrir, e entradas podem ser removidas sem apagar o arquivo. Upload/download convencional
+não fornece uma referência reabrível e não entra na lista. A disponibilidade depende do
+navegador e do armazenamento local; pasta e ZIP ainda não foram implementados. Nenhum
+arquivo é enviado ao GitHub.
 
 SISO, Buck, DAB, amp-ops e Buck PID não exportam módulos numéricos públicos. Funções
 com nomes conhecidos no HTML não são imports de uma API geral. Inventário, assinatura
