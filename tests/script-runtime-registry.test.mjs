@@ -573,6 +573,11 @@ test('todas as entradas funcionam via callFunction com valores básicos', () => 
   for (const n of names()) {
     if (n === 'error') continue; // sempre lança; coberto em script-runtime-fn-text.test.mjs
     const args = sample[n] || [2];
+    if (n === 'exist') { // consulta a sessão
+      setSession({ format: () => 'short', setFormat() {}, lang: () => 'pt-BR', clc() {}, clearVars() {}, variableNames: () => ['x'] });
+      try { assert.deepEqual(callFunction(n, ['x', 'var'], 1), [1]); } finally { setSession(null); }
+      continue;
+    }
     if (lookup(n).maxOut === 0) { // sem saída (disp, clc...): precisam da sessão e devolvem []
       setSession({ format: () => 'short', setFormat() {}, lang: () => 'pt-BR', clc() {}, clearVars() {}, variableNames: () => [] });
       try { assert.deepEqual(callFunction(n, args, 1), [], n); } finally { setSession(null); takeOutput(); }

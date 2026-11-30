@@ -133,6 +133,32 @@ test('comandos: renomear e apagar funcionam no runtime, inclusive int', async ()
   assert.deepEqual(Object.keys(env), []);
 });
 
+test('renomear para nome de variável oculta (criada com ;) é recusado pelo runtime e preserva a original', async () => {
+  const env = Object.create(null);
+  await runScript('x = [1 2 3]; oculta = 99;', { env }); // `;` não publica: a página não conhece `oculta`
+  const msg = 'Já existe uma variável chamada oculta; nada foi renomeado.';
+  const cmd = cmdRename('x', 'oculta', undefined, msg);
+  assert.match(cmd, /^if exist\('oculta', 'var'\), error\(/);
+  const r = await runScript(`${cmd}\n`, { env });
+  assert.ok(r.error, 'esperava erro');
+  assert.ok(r.error.message.includes(msg), r.error.message);
+  assert.deepEqual(Object.keys(env).sort(), ['oculta', 'x']);
+  assert.equal(env.oculta, 99, 'a variável oculta não pode ser sobrescrita');
+  assert.equal(env.x.rows * env.x.cols, 3, 'x continua intacta');
+  // com nome livre, o mesmo comando renomeia normalmente (também com int)
+  const ok = await runScript(`${cmdRename('x', 'novo', undefined, msg)}\n`, { env });
+  assert.equal(ok.error, null);
+  assert.deepEqual(Object.keys(env).sort(), ['novo', 'oculta']);
+  await runScript('int k = 3;', { env });
+  const okInt = await runScript(`${cmdRename('k', 'm', 'int', msg)}\n`, { env });
+  assert.equal(okInt.error, null);
+  assert.ok('m' in env && !('k' in env));
+  // mensagem com apóstrofo e % não quebra o comando
+  const r2 = await runScript(`${cmdRename('m', 'oculta', 'int', "can't 100%")}\n`, { env });
+  assert.ok(r2.error && r2.error.message.includes("can't 100%"), JSON.stringify(r2.error));
+  assert.ok('m' in env);
+});
+
 test('comandos: plot(x) e step(G) rodam sem erro', async () => {
   const env = Object.create(null);
   await runScript('x = [1 4 9]; G = tf([1], [1 2 1]);', { env });

@@ -1229,7 +1229,7 @@ function renameVar(name) {
   const v = validateVarName(next, { existing: [...wsVars.keys()], current: name });
   if (!v.ok) { say(`wsRename_${v.code}`, { name: v.name || next }, true); return; }
   pendingRename = { to: v.name, entry };
-  wsCommand(cmdRename(name, v.name, entry.decl));
+  wsCommand(cmdRename(name, v.name, entry.decl, tr('wsRename_exists', { name: v.name }))); // o runtime também confere (variáveis ocultas)
   if (!running) pendingRename = null; // a execução não começou
 }
 function clearAllVars() {

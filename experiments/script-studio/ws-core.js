@@ -101,7 +101,12 @@ export const cmdClear = (name) => `clear('${name}')`;
 export const cmdClearAll = () => 'clear';
 export const cmdPlot = (name, kind) => (kind === 'sys' ? `step(${name})` : `figure; plot(${name})`);
 // A declaração `int` não sobrevive a `novo = x`: repete-a.
-export const cmdRename = (from, to, decl) => `${decl === 'int' ? 'int ' : ''}${to} = ${from}; clear('${from}')`;
+/** Renomear: o runtime confere `exist(novo, 'var')` (vê também as variáveis ocultas, criadas com `;`, que a página não conhece)
+ *  e interrompe com `existsMsg` ANTES de atribuir, deixando a variável original intacta. */
+export const cmdRename = (from, to, decl, existsMsg = '') => {
+  const guard = existsMsg ? `if exist('${to}', 'var'), error('${String(existsMsg).replace(/%/g, '%%').replace(/'/g, "''")}'); end; ` : '';
+  return `${guard}${decl === 'int' ? 'int ' : ''}${to} = ${from}; clear('${from}')`;
+};
 
 // ---- informação e regras de ativação -----------------------------------------------------------
 /** {cls, rows, cols, n, complex, hasValue} a partir da entrada do workspace ({value, summary}). */
