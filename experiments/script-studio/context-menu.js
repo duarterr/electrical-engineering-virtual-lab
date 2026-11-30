@@ -11,13 +11,16 @@
 //     focusFirst   true (padrão) foca o primeiro item ativo; false foca só o menu (↑/↓ entram nos itens)
 //     devolve { close() }; abrir outro menu fecha o atual (um menu por vez)
 //   closeContextMenu({ restoreFocus = true })  fecha o menu aberto, se houver
-//   bindContextMenu(element, selector, buildItems) -> unbind()
+//   bindContextMenu(element, selector, buildItems, { touch = true, keyboardAt }) -> unbind()
 //     Liga botão direito, Shift+F10, tecla ContextMenu e toque longo (~500 ms, sem mover mais de 8 px nem rolar)
 //     nos descendentes de `element` que casam com `selector`.
 //     buildItems(target, event) devolve { title, items, returnFocus?, label? } ou só a lista de itens;
 //     lista vazia ou null = sem menu (o menu nativo do navegador continua).
+//     touch:false desliga o toque longo (ex.: dentro de gráficos, onde o toque é pan/zoom); keyboardAt(target) devolve {x, y}
+//     onde abrir o menu pedido pelo teclado (padrão: embaixo do elemento, preso a ele).
 //
-//   Item:       { id, label, hint?, icon?, disabled?, disabledTip?, danger?, onSelect }
+//   Item:       { id, label, hint?, icon?, checked?, disabled?, disabledTip?, danger?, onSelect }
+//     checked (booleano) torna o item uma alternância: role="menuitemcheckbox", aria-checked e o sinal ✓ na coluna do ícone.
 //   Separador:  { separator: true }
 //   Setas:      { arrows: { left: Item, right: Item } }  (uma linha com dois botões ← e →; ←/→ alternam entre eles)
 //     icon é texto curto (ex.: "←"); no grupo de setas o padrão é ← e →. hint é texto à direita (ex.: "botão do meio").
@@ -113,12 +116,14 @@ export function closeContextMenu({ restoreFocus = true } = {}) {
 function makeButton(item, { arrow = false, defaultIcon = '' } = {}) {
   const b = document.createElement('button');
   b.type = 'button';
-  b.setAttribute('role', 'menuitem');
+  const toggle = typeof item.checked === 'boolean';
+  b.setAttribute('role', toggle ? 'menuitemcheckbox' : 'menuitem');
+  if (toggle) b.setAttribute('aria-checked', String(item.checked));
   b.tabIndex = -1;
   b.className = `s-ctx-item${arrow ? ' s-ctx-arrow' : ''}${item.danger ? ' is-danger' : ''}`;
   if (item.id) b.dataset.id = item.id;
-  const icon = item.icon ?? defaultIcon;
-  if (icon) { const i = document.createElement('span'); i.className = 's-ctx-icon'; i.setAttribute('aria-hidden', 'true'); i.textContent = icon; b.append(i); }
+  const icon = toggle ? (item.checked ? '\u2713' : '') : (item.icon ?? defaultIcon);
+  if (icon || toggle) { const i = document.createElement('span'); i.className = 's-ctx-icon'; i.setAttribute('aria-hidden', 'true'); i.textContent = icon; b.append(i); }
   if (arrow) b.setAttribute('aria-label', item.label || '');
   if (!arrow) { const l = document.createElement('span'); l.className = 's-ctx-label'; l.textContent = item.label || ''; b.append(l); }
   if (item.hint) { const h = document.createElement('span'); h.className = 's-ctx-hint'; h.textContent = item.hint; b.append(h); }
@@ -192,11 +197,11 @@ export function openContextMenu({ title = '', items = [], anchor = null, x = 0, 
     }
     if (e.key === 'Enter' || e.key === ' ') {
       const btn = document.activeElement;
-      if (btn && el.contains(btn) && btn.getAttribute('role') === 'menuitem') { e.preventDefault(); e.stopPropagation(); activate(itemOf(btn)); }
+      if (btn && el.contains(btn) && String(btn.getAttribute('role')).startsWith('menuitem')) { e.preventDefault(); e.stopPropagation(); activate(itemOf(btn)); }
     }
   };
   const onClick = (e) => {
-    const btn = e.target.closest && e.target.closest('[role=menuitem]');
+    const btn = e.target.closest && e.target.closest('[role^=menuitem]');
     if (btn && el.contains(btn)) { e.preventDefault(); activate(itemOf(btn)); }
   };
   const onFocusIn = (e) => { // o último botão focado numa linha de setas vira o lado atual
@@ -228,7 +233,7 @@ export function openContextMenu({ title = '', items = [], anchor = null, x = 0, 
 }
 
 // Liga os gatilhos do menu a `element` para os descendentes que casam com `selector`.
-export function bindContextMenu(element, selector, buildItems) {
+export function bindContextMenu(element, selector, buildItems, { touch = true, keyboardAt = null } = {}) {
   const open = (target, ev, extra) => {
     const built = buildItems(target, ev);
     const spec = Array.isArray(built) ? { items: built } : built;
@@ -242,7 +247,8 @@ export function bindContextMenu(element, selector, buildItems) {
 
   const openFromKeyboard = (t, ev) => {
     const r = t.getBoundingClientRect();
-    return open(t, ev, { anchor: t, x: r.left, y: r.bottom, focusFirst: true });
+    const at = keyboardAt && keyboardAt(t);
+    return open(t, ev, at ? { x: at.x, y: at.y, focusFirst: true } : { anchor: t, x: r.left, y: r.bottom, focusFirst: true });
   };
   const onContextMenu = (e) => {
     const t = targetOf(e); if (!inside(t)) return;
@@ -273,7 +279,7 @@ export function bindContextMenu(element, selector, buildItems) {
     }
   };
   const onDown = (e) => {
-    if (e.pointerType !== 'touch') return;
+    if (!touch || e.pointerType !== 'touch') return;
     const t = targetOf(e); if (!inside(t)) return;
     lpTarget = t; lpEvent = e;
     feed({ type: 'down', x: e.clientX, y: e.clientY, id: e.pointerId });

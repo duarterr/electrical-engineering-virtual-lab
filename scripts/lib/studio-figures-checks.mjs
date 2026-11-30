@@ -136,11 +136,18 @@ export async function runFigureChecks({ cdp, events, base, debugPort = 0, lang =
 
   // ---- ferramentas da figura: grade, modo datatip, remover datatips, expandir e nova janela ----
   const GRID = "document.querySelectorAll('#panel-figures .s-fig-plot:not([hidden]) .gridlayer path').length"; // o Plotly dá a cada traço a classe <eixo>grid (x, y2...)
-  const pressed = (id) => ev(`document.getElementById('${id}').getAttribute('aria-pressed')`);
+  const pressed = (id) => figChecked(id === 'fig-grid' ? 'grid' : 'tipmode');
   const realClick = async (selector) => {
     const r = await ev(`(() => { const b = document.querySelector(${JSON.stringify(selector)}); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     await mouse('mouseMoved', r.x, r.y); await mouse('mousePressed', r.x, r.y); await mouse('mouseReleased', r.x, r.y);
   };
+  // Computador: a barra do cabeçalho não existe; grade, modo datatip, remover datatips, ampliar e nova janela vêm do menu da figura (botão direito no gráfico).
+  const rclick = async (x, y) => { for (const type of ['mousePressed', 'mouseReleased']) { await cdp('Input.dispatchMouseEvent', { type, x, y, button: 'right', buttons: type === 'mousePressed' ? 2 : 0, clickCount: 1 }); await sleep(60); } await sleep(150); };
+  const plotCenter = () => ev("(() => { const r = document.querySelector('#panel-figures .s-fig-plot:not([hidden])').getBoundingClientRect(); return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.5 }; })()");
+  const openPlotMenu = async () => { await ev('document.querySelector(".s-ctx") && document.querySelector(".s-ctx").remove(), true'); const c = await plotCenter(); await rclick(c.x, c.y); return waitFor("!!document.querySelector('.s-ctx')", 3000); };
+  const figPick = async (id) => { if (!(await openPlotMenu())) throw new Error('menu da figura não abriu'); await ev(`document.querySelector('.s-ctx [data-id="${id}"]').click(), true`); await sleep(350); };
+  const figChecked = async (id) => { if (!(await openPlotMenu())) throw new Error('menu da figura não abriu'); const v = await ev(`document.querySelector('.s-ctx [data-id="${id}"]').getAttribute('aria-checked')`); await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await sleep(100); return v; };
+  const ctxKey = async (k, code, extra = {}) => { await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code: k, windowsVirtualKeyCode: code, ...extra }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: code, ...extra }); await sleep(80); };
   const pinsNow = () => ev('window.__figs.snapshot().figures[0].pins.length');
   const clickPoint = async (axes, k, j) => { const p = await point(axes, k, j); await mouse('mouseMoved', p.x - 30, p.y - 30); await mouse('mouseMoved', p.x, p.y); await mouse('mousePressed', p.x, p.y); await mouse('mouseReleased', p.x, p.y); await sleep(300); };
 
@@ -148,10 +155,10 @@ export async function runFigureChecks({ cdp, events, base, debugPort = 0, lang =
     await runWith('run'); await waitFor("window.__figs.snapshot().figures[0] && window.__figs.snapshot().figures[0].rendered", 15000); await sleep(400);
     if ((await pressed('fig-grid')) !== 'true') return 'o script usa grid(on): botão deveria estar pressionado';
     const g0 = await ev(GRID);
-    await ev("document.getElementById('fig-grid').click(), true"); await sleep(600);
+    await figPick('grid'); await sleep(600);
     const gOff = await ev(GRID);
     if ((await pressed('fig-grid')) !== 'false' || gOff !== 0) return `desligar: pressed=${await pressed('fig-grid')}, linhas=${gOff}`;
-    await ev("document.getElementById('fig-grid').click(), true"); await sleep(600);
+    await figPick('grid'); await sleep(600);
     const gOn = await ev(GRID);
     if ((await pressed('fig-grid')) !== 'true' || !(gOn > g0)) return `ligar: linhas ${g0} -> ${gOn} (os dois subplots deveriam ter grade)`;
     const sn = await ev('window.__figs.snapshot().figures[0]');
@@ -159,7 +166,7 @@ export async function runFigureChecks({ cdp, events, base, debugPort = 0, lang =
   });
 
   await test('Grade: nova execução do script devolve a grade ao que o script define (precedência)', async () => {
-    await ev("document.getElementById('fig-grid').click(), true"); await sleep(500); // override 'off'
+    await figPick('grid'); await sleep(500); // override 'off'
     if ((await ev(GRID)) !== 0) return 'grade deveria estar desligada antes de rodar de novo';
     await runWith('run'); await waitFor("window.__figs.snapshot().figures[0] && window.__figs.snapshot().figures[0].rendered", 15000); await sleep(500);
     const sn = await ev('window.__figs.snapshot().figures[0]');
@@ -168,19 +175,56 @@ export async function runFigureChecks({ cdp, events, base, debugPort = 0, lang =
 
   await test('Modo datatip desligado: clicar num ponto não fixa; ligado fixa; "Remover datatips" limpa', async () => {
     if ((await pressed('fig-tipmode')) !== 'true') return 'o modo datatip deveria começar ligado';
-    await ev("document.getElementById('fig-tipmode').click(), true"); await sleep(200);
+    await figPick('tipmode'); await sleep(200);
     if ((await pressed('fig-tipmode')) !== 'false' || (await ev('window.__figs.snapshot().tipMode')) !== false) return 'não desligou';
     await clickPoint(0, 0, 10);
     if ((await pinsNow()) !== 0) return 'com o modo desligado o clique fixou um datatip';
-    await ev("document.getElementById('fig-tipmode').click(), true"); await sleep(200);
+    await figPick('tipmode'); await sleep(200);
     await clickPoint(0, 0, 10);
     if ((await pinsNow()) !== 1) return `com o modo ligado esperava 1 datatip, há ${await pinsNow()}`;
-    await ev("document.getElementById('fig-clear-tips').click(), true");
+    await figPick('clear-tips');
     return (await waitFor('window.__figs.snapshot().figures[0].pins.length === 0', 3000)) ? true : 'remover datatips não limpou';
   });
 
-  await test('Expandir: sobreposição grande com foco preso; Esc fecha e devolve o foco ao botão', async () => {
-    await realClick('#fig-expand');
+  await test('Computador: sem barra no cabeçalho do painel Figuras; título só para leitores de tela; abas na primeira linha', async () => {
+    const r = await ev(`(() => { const p = document.getElementById('panel-figures'); const hd = p.querySelector('.s-panel-head'); const tl = p.querySelector('.s-fig-tools');
+      const pr = p.getBoundingClientRect(); const tb = p.querySelector('.s-fig-tabs').getBoundingClientRect(); const pl = p.querySelector('.s-fig-plot:not([hidden])').getBoundingClientRect();
+      return { tools: getComputedStyle(tl).display, headH: hd.getBoundingClientRect().height, title: p.querySelector('h2').textContent, tabsTop: tb.top - pr.top, plotTop: pl.top - pr.top, grid: !!document.getElementById('fig-grid') && getComputedStyle(document.getElementById('fig-grid')).display }; })()`);
+    return r.tools === 'none' && r.headH <= 1 && /\S/.test(r.title) && r.tabsTop < 6 && r.plotTop < 50 ? true : JSON.stringify(r);
+  });
+
+  await test('menu dentro do gráfico (botão direito): título, itens, alternâncias com aria-checked, Remover datatips desativado sem datatips', async () => {
+    const z0 = await ev("document.querySelector('#panel-figures .s-fig-plot:not([hidden])')._fullLayout.xaxis.range.slice().join()");
+    if (!(await openPlotMenu())) return 'menu não abriu';
+    const m = await ev(`(() => { const c = document.querySelector('.s-ctx'); const b = (id) => c.querySelector('[data-id="' + id + '"]'); return { title: c.querySelector('.s-ctx-title').textContent, label: c.getAttribute('aria-label'),
+      ids: Array.from(c.querySelectorAll('[role^=menuitem]')).map((x) => x.dataset.id + (x.getAttribute('aria-disabled') === 'true' ? '!' : '')).join(), sep: c.querySelectorAll('[role=separator]').length,
+      grid: [b('grid').getAttribute('role'), b('grid').getAttribute('aria-checked')], tip: [b('tipmode').getAttribute('role'), b('tipmode').getAttribute('aria-checked')], png: b('png').getAttribute('role') }; })()`);
+    const z1 = await ev("document.querySelector('#panel-figures .s-fig-plot:not([hidden])')._fullLayout.xaxis.range.slice().join()");
+    await ev('document.querySelector(".s-ctx").remove(), true');
+    if (!/^(Figura|Figure) 1$/.test(m.title) || m.sep !== 3 || m.png !== 'menuitem') return JSON.stringify(m);
+    if (m.ids.replace('close-others!', 'close-others') !== 'grid,tipmode,clear-tips!,expand,window,edit!,png,svg,close,close-others,close-all') return `itens: ${m.ids}`;
+    if (m.grid[0] !== 'menuitemcheckbox' || m.tip[0] !== 'menuitemcheckbox' || m.tip[1] !== 'true' || !/^(true|false)$/.test(m.grid[1])) return JSON.stringify(m);
+    return z0 === z1 ? true : `o botão direito mexeu no zoom: ${z0} -> ${z1}`;
+  });
+
+  await test('menu dentro do gráfico: Remover datatips fica ativo com datatip fixo; Shift+F10 com o foco no gráfico abre o menu e Esc devolve o foco', async () => {
+    await clickPoint(0, 0, 10);
+    if ((await pinsNow()) !== 1) return `preparo: ${await pinsNow()} datatips`;
+    await ev("document.querySelector('.s-ctx') && document.querySelector('.s-ctx').remove(), true");
+    await ev("document.querySelector('#panel-figures .s-fig-plot:not([hidden])').focus(), true");
+    await ctxKey('F10', 121, { modifiers: 8 });
+    if (!(await waitFor("!!document.querySelector('.s-ctx')", 3000))) return 'Shift+F10 não abriu';
+    const dis = await ev("document.querySelector('.s-ctx [data-id=clear-tips]').getAttribute('aria-disabled')");
+    const inView = await ev("(() => { const r = document.querySelector('.s-ctx').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()");
+    if (dis === 'true' || !inView) return `clear-tips desativado=${dis}, na janela=${inView}`;
+    await ctxKey('Escape', 27);
+    const f = await ev("document.activeElement.classList.contains('s-fig-plot')");
+    await figPick('clear-tips');
+    return f && (await waitFor('window.__figs.snapshot().figures[0].pins.length === 0', 3000)) ? true : `foco no gráfico=${f}; datatips=${await pinsNow()}`;
+  });
+
+  await test('Expandir: sobreposição grande com foco preso; Esc fecha e devolve o foco ao gráfico', async () => {
+    await figPick('expand');
     if (!(await waitFor("!!document.querySelector('.s-fig-overlay .s-fig-plot svg.main-svg')", 8000))) return 'sobreposição sem a figura';
     const dim = await ev("(() => { const r = document.querySelector('.s-fig-ov-box').getBoundingClientRect(); return { w: r.width / innerWidth, h: r.height / innerHeight, role: document.querySelector('.s-fig-overlay').getAttribute('role'), modal: document.querySelector('.s-fig-overlay').getAttribute('aria-modal'), focus: document.activeElement.id }; })()");
     if (!(dim.w > 0.9 && dim.h > 0.9) || dim.role !== 'dialog' || dim.modal !== 'true') return JSON.stringify(dim);
@@ -191,8 +235,8 @@ export async function runFigureChecks({ cdp, events, base, debugPort = 0, lang =
     await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     if (!(await waitFor("!document.querySelector('.s-fig-overlay')", 3000))) return 'Esc não fechou';
-    const back = await ev("({ focus: document.activeElement.id, inBody: !!document.querySelector('#panel-figures .s-fig-body > .s-fig-plot'), svg: !!document.querySelector('#panel-figures .s-fig-plot svg.main-svg') })");
-    return back.focus === 'fig-expand' && back.inBody && back.svg ? true : JSON.stringify(back);
+    const back = await ev("({ focus: document.activeElement.classList.contains('s-fig-plot') ? 'plot' : document.activeElement.id, inBody: !!document.querySelector('#panel-figures .s-fig-body > .s-fig-plot'), svg: !!document.querySelector('#panel-figures .s-fig-plot svg.main-svg') })");
+    return back.focus === 'plot' && back.inBody && back.svg ? true : JSON.stringify(back);
   });
 
   // nova janela: o alvo novo é capturado pelo DevTools (/json/list) e controlado por um segundo WebSocket
@@ -215,14 +259,14 @@ export async function runFigureChecks({ cdp, events, base, debugPort = 0, lang =
 
   await test('Nova janela: popup bloqueado avisa por toast', async () => {
     await ev('window.__origOpen = window.open; window.open = () => null; true');
-    await ev("document.getElementById('fig-window').click(), true");
+    await figPick('window');
     const t = await waitFor("(() => { const n = document.querySelector('.s-fig-toasts'); return n && !n.classList.contains('is-gone') ? n.textContent : ''; })()", 3000);
     await ev('window.open = window.__origOpen; true');
     return /pop-?ups?|blocked|bloque/i.test(t || '') ? true : `toast: ${t}`;
   });
 
   await test('Nova janela: abre a figura, mesmas ferramentas, e recebe a atualização quando o script desenha de novo', async () => {
-    await realClick('#fig-window');
+    await figPick('window');
     popup = await popupCdp();
     const ok = await popup.pwait("!!document.querySelector('svg.main-svg') && window.__figwin && window.__figwin.snapshot().rendered", 20000);
     if (!ok) return `janela sem figura: ${JSON.stringify(await popup.pev('window.__figwin ? ({ s: window.__figwin.snapshot(), e: window.__figwin.state.errors, t: document.body.textContent.slice(0, 200) }) : document.body.textContent.slice(0, 200)'))}`;
@@ -316,9 +360,9 @@ figure(7); contourf(X, Y, Z, 6); title('contourf');
     const G = "document.querySelectorAll('#panel-figures .s-fig-plot:not([hidden]) .polarlayer .angular-grid path, #panel-figures .s-fig-plot:not([hidden]) .polarlayer .radial-grid path').length";
     const g0 = await ev(G);
     if (!g0) return 'polar sem grade por padrão';
-    await ev("document.getElementById('fig-grid').click(), true"); await sleep(600);
+    await figPick('grid'); await sleep(600);
     const g1 = await ev(G);
-    await ev("document.getElementById('fig-grid').click(), true"); await sleep(600);
+    await figPick('grid'); await sleep(600);
     const g2 = await ev(G);
     if (g1 !== 0 || g2 !== g0) return `grade: ${g0} -> ${g1} -> ${g2}`;
     const hov = await ev("(() => { const d = document.querySelector('#panel-figures .s-fig-plot:not([hidden])'); window.Plotly && window.Plotly.Fx.hover(d, [{ curveNumber: 0, pointNumber: 3 }]); return true; })()");
@@ -334,14 +378,14 @@ figure(7); contourf(X, Y, Z, 6); title('contourf');
     if (!/z/.test(txt || '')) return `hover contour: ${txt}`;
     await mouse('mousePressed', p.x, p.y); await mouse('mouseReleased', p.x, p.y);
     const pinned = await waitFor('window.__figs.snapshot().figures.find((f) => f.id === 6).pins.length === 1', 4000);
-    await ev("document.getElementById('fig-clear-tips').click(), true");
-    await ev("document.getElementById('fig-grid').click(), true"); await sleep(500);
-    await ev("document.getElementById('fig-grid').click(), true"); await sleep(300);
+    await figPick('clear-tips');
+    await figPick('grid'); await sleep(500);
+    await figPick('grid'); await sleep(300);
     return pinned ? true : 'datatip do contour não fixou';
   });
   await test('novos tipos: Ampliar abre a figura polar e fecha com Esc', async () => {
     await ev('window.__figs.select(3), true'); await sleep(400);
-    await realClick('#fig-expand');
+    await figPick('expand');
     if (!(await waitFor("!!document.querySelector('.s-fig-overlay .s-fig-plot svg.main-svg')", 8000))) return 'sem figura ampliada';
     await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
@@ -356,7 +400,6 @@ figure(7); contourf(X, Y, Z, 6); title('contourf');
   const tabIds = () => ev("Array.from(document.querySelectorAll('#panel-figures .s-fig-tab')).map((b) => Number(b.dataset.fig))");
   const activeTab = () => ev("Number((document.querySelector('#panel-figures .s-fig-tab[aria-selected=true]') || {dataset: {}}).dataset.fig)");
   const cmdRun = async (text) => { await ev("document.getElementById('console').textContent = ''; true"); await ev(`(() => { const c = document.getElementById('cmd'); c.value = ${JSON.stringify(text)}; document.getElementById('cmd-form').requestSubmit(); return true; })()`); await waitFor("!document.getElementById('cmd').disabled", 10000); await sleep(250); };
-  const ctxKey = async (k, code, extra = {}) => { await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code: k, windowsVirtualKeyCode: code, ...extra }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: code, ...extra }); await sleep(80); };
   const openTabMenu = async (id) => {
     await ev(`document.querySelector('#panel-figures .s-fig-tab[data-fig="${id}"]').focus(), true`);
     await ctxKey('F10', 121, { modifiers: 8 });
@@ -407,8 +450,8 @@ figure(7); contourf(X, Y, Z, 6); title('contourf');
     await cmdRun('figure(3); plot(2:4);');
     if (!(await waitFor('window.__figs.snapshot().figures.length === 3', 5000))) return 'preparo da figura 3';
     if (!(await openTabMenu(1))) return 'menu não abriu';
-    const m = await ev(`(() => { const c = document.querySelector('.s-ctx'); return { title: (c.querySelector('.s-ctx-title') || {}).textContent, items: Array.from(c.querySelectorAll('[role=menuitem]')).map((b) => b.dataset.id + (b.getAttribute('aria-disabled') === 'true' ? '!' : '')), sep: c.querySelectorAll('[role=separator]').length, role: c.getAttribute('role') }; })()`);
-    if (m.role !== 'menu' || !/1/.test(m.title) || m.sep !== 1 || m.items.join() !== 'expand,edit!,png,svg,close,close-others,close-all') return JSON.stringify(m);
+    const m = await ev(`(() => { const c = document.querySelector('.s-ctx'); return { title: (c.querySelector('.s-ctx-title') || {}).textContent, items: Array.from(c.querySelectorAll('[role^=menuitem]')).map((b) => b.dataset.id + (b.getAttribute('aria-disabled') === 'true' ? '!' : '')), sep: c.querySelectorAll('[role=separator]').length, role: c.getAttribute('role') }; })()`);
+    if (m.role !== 'menu' || !/1/.test(m.title) || m.sep !== 3 || m.items.join() !== 'grid,tipmode,clear-tips!,expand,window,edit!,png,svg,close,close-others,close-all') return JSON.stringify(m);
     await pickItem('close-others');
     if (JSON.stringify(await tabIds()) !== '[1]') return `depois de Fechar outras: ${await tabIds()}`;
     await cmdRun('g = gcf');
@@ -503,7 +546,9 @@ figure(7); contourf(X, Y, Z, 6); title('contourf');
   await test('idioma: rótulos do painel e dicas da barra do Plotly em pt-BR', async () => {
     await ev("document.documentElement.lang = 'pt-BR'; true");
     await sleep(900);
-    const r = await ev("({ btn: document.getElementById('fig-export').textContent, tab: document.querySelector('#panel-figures .s-fig-tab').textContent, tip: document.querySelector('#panel-figures .modebar-btn').getAttribute('data-title') })");
+    await openPlotMenu();
+    const r = await ev("({ btn: document.querySelector('.s-ctx [data-id=png]').textContent.trim(), tab: document.querySelector('#panel-figures .s-fig-tab').textContent, tip: document.querySelector('#panel-figures .modebar-btn').getAttribute('data-title') })");
+    await ev("document.querySelector('.s-ctx') && document.querySelector('.s-ctx').remove(), true");
     await ev("document.documentElement.lang = '" + lang + "'; true");
     return r.btn === 'Exportar PNG' && r.tab === 'Figura 1' && /\S/.test(r.tip) ? true : JSON.stringify(r);
   });
