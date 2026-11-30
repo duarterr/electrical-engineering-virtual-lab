@@ -1,4 +1,5 @@
-/** Small signal-processing kernels: DFT/FFT and linear difference-equation filtering. */
+/** Small signal-processing kernels: DFT/FFT, difference-equation filtering (lfilter, filtfilt) and Butterworth design (butter). */
+import { msolve } from './matrix.js';
 
 const isComplex=z=>z!==null&&typeof z==='object'&&typeof z.re==='number'&&typeof z.im==='number';
 const c=z=>typeof z==='number'?{re:z,im:0}:{re:z.re,im:z.im};
@@ -255,4 +256,130 @@ export function freqz(b,a=[1],n=512){
     return div(num,den);
   });
   return {h,w};
+}
+
+/* ---- filtros: condições iniciais, filtfilt e projeto de Butterworth ---- */
+
+/**
+ * Estado inicial de regime para degrau unitário (scipy.signal.lfilter_zi): zi tal que lfilter(b, a, ones, zi) tem
+ * saída constante B(1)/A(1) desde a primeira amostra. Resolve (I - Aᵀ)·zi = b[1:] - a[1:]·b[0], com A a matriz companheira
+ * de a normalizada por a[0]. Reais apenas. Erro se sum(a) = 0 (polo em z = 1: não há regime para degrau).
+ * @param {number[]} b @param {number[]} a @returns {number[]} zi com max(length(a), length(b)) - 1 elementos
+ */
+export function lfilterZi(b,a){
+  const B=vector(b,'b'),A=vector(a,'a');
+  if(B.some(z=>z.im!==0)||A.some(z=>z.im!==0))throw new TypeError('b e a devem ser reais.');
+  if(!B.length||!A.length)throw new RangeError('b e a devem ter ao menos um coeficiente.');
+  if(A[0].re===0)throw new RangeError('a[0] não pode ser zero.');
+  const a0=A[0].re,n=Math.max(A.length,B.length),order=n-1;
+  const an=Array.from({length:n},(_,i)=>(i<A.length?A[i].re:0)/a0),bn=Array.from({length:n},(_,i)=>(i<B.length?B[i].re:0)/a0);
+  if(!order)return [];
+  if(an.reduce((s,v)=>s+v,0)===0)throw new RangeError('lfilterZi: a tem soma zero (polo em z = 1); não há estado de regime.');
+  const M=Array.from({length:order},(_,i)=>Array.from({length:order},(_,j)=>(i===j?1:0)));
+  for(let i=0;i<order;i++){M[i][0]+=an[i+1];if(i+1<order)M[i][i+1]-=1;}
+  const rhs=Array.from({length:order},(_,i)=>[bn[i+1]-an[i+1]*bn[0]]);
+  return msolve(M,rhs).map(r=>r[0]);
+}
+
+/**
+ * Filtragem de fase zero de um vetor real (scipy.signal.filtfilt, método 'pad'): estende o sinal por reflexão ímpar
+ * (2·x[0] - x[padlen..1] antes, 2·x[N-1] - x[N-2..N-1-padlen] depois), filtra para frente com condições iniciais de
+ * regime zi·x_ext[0] (lfilterZi, o método de Gustafsson simplificado do scipy), inverte, filtra de novo com
+ * zi·y[último] e inverte. padlen padrão 3·(max(length(a), length(b)) - 1) (convenção do MATLAB; o scipy usa 3·max(...)).
+ * Exige length(x) > padlen. A resposta efetiva é |H|² (ordem 2n, fase nula).
+ * @param {number[]} b @param {number[]} a @param {number[]} x @param {{padlen?:number}} [opts] @returns {number[]}
+ */
+export function filtfilt(b,a,x,opts={}){
+  if(!Array.isArray(x))throw new TypeError('x deve ser vetor.');
+  const X=vector(x,'x');
+  if(X.some(z=>z.im!==0))throw new TypeError('x deve ser real.');
+  const xr=X.map(z=>z.re),N=xr.length;
+  const order=Math.max(vector(a,'a').length,vector(b,'b').length)-1;
+  const padlen=opts.padlen===undefined?3*order:opts.padlen;
+  if(!Number.isInteger(padlen)||padlen<0)throw new RangeError('padlen deve ser inteiro ≥ 0.');
+  if(N<=padlen)throw new RangeError(`x deve ter mais de ${padlen} amostras (3 vezes a ordem do filtro); recebido ${N}.`);
+  const zi=lfilterZi(b,a);
+  let ext=xr;
+  if(padlen>0){
+    const head=[],tail=[];
+    for(let i=padlen;i>=1;i--)head.push(2*xr[0]-xr[i]);
+    for(let i=N-2;i>=N-1-padlen;i--)tail.push(2*xr[N-1]-xr[i]);
+    ext=[...head,...xr,...tail];
+  }
+  const fwd=lfilter(b,a,ext,zi.map(v=>v*ext[0])).y;
+  const rev=fwd.slice().reverse();
+  const back=lfilter(b,a,rev,zi.map(v=>v*rev[0])).y.reverse();
+  return back.slice(padlen,padlen+N);
+}
+
+const cx={
+  mul:(p,q)=>({re:p.re*q.re-p.im*q.im,im:p.re*q.im+p.im*q.re}),
+  div:(p,q)=>div(p,q),
+  sqrt:p=>{const m=Math.hypot(p.re,p.im);if(m===0)return {re:0,im:0};const r=Math.sqrt((m+Math.abs(p.re))/2);return p.re>=0?{re:r,im:p.im/(2*r)}:{re:Math.abs(p.im)/(2*r),im:(p.im>=0?1:-1)*r};},
+};
+const cprod=l=>l.reduce((s,z)=>cx.mul(s,z),{re:1,im:0});
+const polyOf=roots=>{ // coeficientes de ∏(s - r), maior potência primeiro; parte real (as raízes vêm em pares conjugados)
+  let co=[{re:1,im:0}];
+  for(const r of roots){const nx=Array.from({length:co.length+1},()=>({re:0,im:0}));for(let i=0;i<co.length;i++){nx[i]=add(nx[i],co[i]);nx[i+1]=sub(nx[i+1],cx.mul(co[i],r));}co=nx;}
+  return co.map(z=>z.re);
+};
+
+/**
+ * Filtro de Butterworth (como scipy.signal.butter / MATLAB / Octave): protótipo analógico passa-baixas de polos
+ * p_m = -exp(jπm/(2n)), m = -n+1, -n+3, ..., n-1 (sem zeros, ganho 1), transformado em zpk para passa-baixas/altas/faixa/
+ * rejeita-faixa (lp2lp, lp2hp, lp2bp, lp2bs) e, no caso digital, pela transformação bilinear com pré-distorção
+ * ω = 2·fs·tan(π·Wn/fs) com fs = 2 (Wn normalizado à frequência de Nyquist, 0 < Wn < 1). O ganho do passa-baixas vale 1 em
+ * ω = 0, o do passa-altas 1 em z = -1 e o das faixas 1 no centro, por construção do protótipo (|H| = 1/√2 em Wn).
+ * @param {number} n ordem (inteiro 1..500; faixa e rejeita-faixa têm ordem 2n)
+ * @param {number|number[]} Wn corte (rad/s se analog) ou [W1, W2] com W1 < W2
+ * @param {{type?:'low'|'high'|'bandpass'|'stop', analog?:boolean}} [opts]
+ *   type padrão: 'low' com escalar, 'bandpass' com par
+ * @returns {{b:number[], a:number[], z:number[][], p:number[][], k:number}} z e p em pares [re, im]
+ */
+export function butter(n,Wn,opts={}){
+  if(typeof n!=='number'||!Number.isInteger(n)||n<1||n>500)throw new RangeError('n deve ser um inteiro entre 1 e 500.');
+  const w=Array.isArray(Wn)?Wn:[Wn];
+  if(!w.every(v=>typeof v==='number'&&Number.isFinite(v)))throw new TypeError('Wn deve ser número finito (ou par de números).');
+  const analog=!!opts.analog,type=opts.type||(w.length===2?'bandpass':'low');
+  if(!['low','high','bandpass','stop'].includes(type))throw new RangeError("tipo deve ser 'low', 'high', 'bandpass' ou 'stop'.");
+  const band=type==='bandpass'||type==='stop';
+  if(band&&w.length!==2)throw new RangeError(`o tipo '${type}' exige Wn = [W1 W2].`);
+  if(!band&&w.length!==1)throw new RangeError(`o tipo '${type}' exige Wn escalar.`);
+  if(w.length===2&&!(w[0]<w[1]))throw new RangeError('Wn deve ser crescente: W1 < W2.');
+  for(const v of w){
+    if(analog){if(!(v>0))throw new RangeError('Wn (analógico) deve ser positivo, em rad/s.');}
+    else if(!(v>0&&v<1))throw new RangeError('Wn digital deve estar em (0, 1), normalizado pela frequência de Nyquist.');
+  }
+  const fs2=4; // 2·fs, fs = 2
+  const f=analog?w.slice():w.map(v=>fs2*Math.tan(Math.PI*v/2)); // pré-distorção: 2·fs·tan(π·Wn/fs) = 4·tan(π·Wn/2), fs = 2
+  let z=[],p=[],k=1;
+  for(let m=-n+1;m<n;m+=2){const t=Math.PI*m/(2*n);p.push({re:-Math.cos(t),im:-Math.sin(t)});}
+  const deg=p.length-z.length;
+  if(type==='low'){p=p.map(q=>({re:q.re*f[0],im:q.im*f[0]}));k*=Math.pow(f[0],deg);}
+  else if(type==='high'){
+    const wo=f[0],kk=cprod(p.map(q=>({re:-q.re,im:-q.im})));
+    p=p.map(q=>cx.div({re:wo,im:0},q));z=Array.from({length:deg},()=>({re:0,im:0}));
+    k*=cx.div({re:1,im:0},kk).re;
+  }else if(type==='bandpass'){
+    const bw=f[1]-f[0],wo=Math.sqrt(f[0]*f[1]),h=q=>({re:q.re*bw/2,im:q.im*bw/2});
+    const split=l=>{const o=[],o2=[];for(const q of l.map(h)){const r=cx.sqrt(sub(cx.mul(q,q),{re:wo*wo,im:0}));o.push(add(q,r));o2.push(sub(q,r));}return [...o,...o2];};
+    p=split(p);z=Array.from({length:deg},()=>({re:0,im:0}));k*=Math.pow(bw,deg);
+  }else{
+    const bw=f[1]-f[0],wo=Math.sqrt(f[0]*f[1]),kk=cprod(p.map(q=>({re:-q.re,im:-q.im})));
+    const hp=p.map(q=>cx.div({re:bw/2,im:0},q)),o=[],o2=[];
+    for(const q of hp){const r=cx.sqrt(sub(cx.mul(q,q),{re:wo*wo,im:0}));o.push(add(q,r));o2.push(sub(q,r));}
+    p=[...o,...o2];
+    z=[...Array.from({length:deg},()=>({re:0,im:wo})),...Array.from({length:deg},()=>({re:0,im:-wo}))];
+    k*=cx.div({re:1,im:0},kk).re;
+  }
+  if(!analog){ // transformação bilinear (s = 2·fs·(z-1)/(z+1)), zeros extras em z = -1
+    const d=p.length-z.length;
+    const kz=cx.div(cprod(z.map(q=>({re:fs2-q.re,im:-q.im}))),cprod(p.map(q=>({re:fs2-q.re,im:-q.im})))).re;
+    z=[...z.map(q=>cx.div({re:fs2+q.re,im:q.im},{re:fs2-q.re,im:-q.im})),...Array.from({length:d},()=>({re:-1,im:0}))];
+    p=p.map(q=>cx.div({re:fs2+q.re,im:q.im},{re:fs2-q.re,im:-q.im}));
+    k*=kz;
+  }
+  const clean=l=>l.map(q=>[q.re,Math.abs(q.im)<=1e-14*Math.max(1,Math.abs(q.re))?0:q.im]);
+  const b=polyOf(z).map(v=>v*k),a=polyOf(p);
+  return {b,a,z:clean(z),p:clean(p),k};
 }

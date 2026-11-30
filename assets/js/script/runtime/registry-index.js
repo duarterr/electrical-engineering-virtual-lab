@@ -166,6 +166,8 @@ export const REGISTRY_INDEX = Object.freeze({
     "fftshift",
     "ifftshift",
     "filter",
+    "butter",
+    "filtfilt",
     "unwrap",
     "hamming",
     "hann",
@@ -1786,6 +1788,24 @@ export const REGISTRY_INDEX = Object.freeze({
       "minIn": 3,
       "maxIn": 5,
       "maxOut": 2
+    },
+    "butter": {
+      "name": "butter",
+      "aliases": [],
+      "doc": "Filtro de Butterworth: [b, a] = butter(n, Wn) passa-baixas digital de ordem n, com Wn em (0, 1) normalizado pela frequência de Nyquist; butter(n, Wn, 'high'), butter(n, [W1 W2]) (passa-faixa, ordem 2n), butter(n, [W1 W2], 'stop'); butter(n, Wn, 's') é o filtro analógico (Wn em rad/s). Protótipo analógico, transformação de banda e bilinear com pré-distorção.",
+      "example": "[b, a] = butter(2, 0.2)",
+      "minIn": 2,
+      "maxIn": 4,
+      "maxOut": 2
+    },
+    "filtfilt": {
+      "name": "filtfilt",
+      "aliases": [],
+      "doc": "Filtragem de fase zero: y = filtfilt(b, a, x) filtra para frente e para trás (resposta |H|²), com reflexão ímpar de 3·(max(length(a), length(b)) - 1) amostras nas bordas e condições iniciais de regime. x precisa de mais amostras que isso; matriz: por coluna.",
+      "example": "filtfilt(1, [1 -0.5], [1 2 3 4 5 6 7])",
+      "minIn": 3,
+      "maxIn": 3,
+      "maxOut": 1
     },
     "unwrap": {
       "name": "unwrap",

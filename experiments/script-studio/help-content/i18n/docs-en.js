@@ -167,6 +167,8 @@ export const DOCS = {
  "fftshift": "Moves the zero-frequency component to the center (vector: the axis itself; matrix: both dimensions, or only dim).",
  "ifftshift": "Inverse of fftshift.",
  "filter": "Digital filter y = filter(b, a, x) (transposed direct form II) along the first non-singleton dimension; [y, zf] = filter(b, a, x, zi) uses and returns the state.",
+ "butter": "Butterworth filter: [b, a] = butter(n, Wn) digital low-pass of order n, with Wn in (0, 1) normalized by the Nyquist frequency; butter(n, Wn, 'high'), butter(n, [W1 W2]) (band-pass, order 2n), butter(n, [W1 W2], 'stop'); butter(n, Wn, 's') is the analog filter (Wn in rad/s). Analog prototype, band transformation and bilinear transform with prewarping.",
+ "filtfilt": "Zero-phase filtering: y = filtfilt(b, a, x) filters forward and backward (response |H|²), with odd reflection of 3·(max(length(a), length(b)) - 1) samples at the edges and steady-state initial conditions. x needs more samples than that; matrix: by column.",
  "unwrap": "Removes phase jumps larger than cutoff (default π) by adding multiples of 2π, per column.",
  "hamming": "N-point Hamming window (column); optional 'periodic' (default 'symmetric').",
  "hann": "N-point Hann window (column, zero endpoints in the symmetric form); optional 'periodic'.",
@@ -933,6 +935,16 @@ export const FORMS = {
   "digital filter (transposed direct form II) with zero initial state",
   "uses the initial state zi and returns the final state",
   "along dimension dim"
+ ],
+ "butter": [
+  "digital Butterworth low-pass of order 2; Wn in (0, 1), normalized by the Nyquist frequency",
+  "high-pass",
+  "band-pass (order 2·n = 4)",
+  "band-stop",
+  "analog filter: Wn in rad/s, b and a in powers of s"
+ ],
+ "filtfilt": [
+  "zero-phase filtering (forward and backward), with odd reflection at the edges; matrix: by column"
  ],
  "unwrap": [
   "removes phase jumps larger than π (adds multiples of 2π)",

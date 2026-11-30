@@ -167,6 +167,8 @@ export const DOCS = {
  "fftshift": "Mueve la componente de frecuencia cero al centro (vector: el propio eje; matriz: las dos dimensiones, o solo dim).",
  "ifftshift": "Inversa de fftshift.",
  "filter": "Filtro digital y = filter(b, a, x) (forma directa II transpuesta) en la primera dimensión no singleton; [y, zf] = filter(b, a, x, zi) usa y devuelve el estado.",
+ "butter": "Filtro de Butterworth: [b, a] = butter(n, Wn) pasa-bajas digital de orden n, con Wn en (0, 1) normalizado por la frecuencia de Nyquist; butter(n, Wn, 'high'), butter(n, [W1 W2]) (pasa-banda, orden 2n), butter(n, [W1 W2], 'stop'); butter(n, Wn, 's') es el filtro analógico (Wn en rad/s). Prototipo analógico, transformación de banda y bilineal con pre-distorsión.",
+ "filtfilt": "Filtrado de fase cero: y = filtfilt(b, a, x) filtra hacia adelante y hacia atrás (respuesta |H|²), con reflexión impar de 3·(max(length(a), length(b)) - 1) muestras en los bordes y condiciones iniciales de régimen. x necesita más muestras que eso; matriz: por columna.",
  "unwrap": "Elimina saltos de fase mayores que cutoff (por defecto π) sumando múltiplos de 2π, por columna.",
  "hamming": "Ventana de Hamming de N puntos (columna); 'periodic' opcional (por defecto 'symmetric').",
  "hann": "Ventana de Hann de N puntos (columna, extremos nulos en la forma simétrica); 'periodic' opcional.",
@@ -933,6 +935,16 @@ export const FORMS = {
   "filtro digital (forma directa II transpuesta) con estado inicial nulo",
   "usa el estado inicial zi y devuelve el estado final",
   "a lo largo de la dimensión dim"
+ ],
+ "butter": [
+  "pasa-bajas digital de Butterworth de orden 2; Wn en (0, 1), normalizado por la frecuencia de Nyquist",
+  "pasa-altas",
+  "pasa-banda (orden 2·n = 4)",
+  "rechaza-banda",
+  "filtro analógico: Wn en rad/s, b y a en potencias de s"
+ ],
+ "filtfilt": [
+  "filtrado de fase cero (hacia adelante y hacia atrás), con reflexión impar en los bordes; matriz: por columna"
  ],
  "unwrap": [
   "elimina saltos de fase mayores que π (suma múltiplos de 2π)",

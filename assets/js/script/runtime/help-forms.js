@@ -602,6 +602,16 @@ def('signals', 'filter', [
   ['[y, zf] = filter(num, den, x, zi)', 'usa o estado inicial zi e devolve o estado final'],
   ['[y, zf] = filter(num, den, x, [], dim)', 'ao longo da dimensão dim'],
 ]);
+def('signals', 'butter', [
+  ['[b, a] = butter(2, 0.2)', 'passa-baixas digital de Butterworth de ordem 2; Wn em (0, 1), normalizado pela frequência de Nyquist'],
+  ["[b, a] = butter(3, 0.4, 'high')", 'passa-altas'],
+  ['[b, a] = butter(2, [0.1 0.3])', 'passa-faixa (ordem 2·n = 4)'],
+  ["[b, a] = butter(2, [0.1 0.3], 'stop')", 'rejeita-faixa'],
+  ["[b, a] = butter(4, 1000, 's')", 'filtro analógico: Wn em rad/s, b e a em potências de s'],
+]);
+def('signals', 'filtfilt', [
+  ['y = filtfilt(num, den, x)', 'filtragem de fase zero (para frente e para trás), com reflexão ímpar nas bordas; matriz: por coluna'],
+]);
 def('signals', 'unwrap', [
   ['f = unwrap(phi)', 'remove saltos de fase maiores que π (soma múltiplos de 2π)'],
   ['f = unwrap(phi, cutoff)', 'com outro limite de salto'],
@@ -1044,7 +1054,7 @@ const RELATED_GROUPS = [
   ['sprintf', 'fprintf', 'num2str', 'mat2str'], ['disp', 'print'], ['tic', 'toc'], ['error', 'warning', 'assert'],
   ['det', 'inv', 'pinv', 'rank'], ['lu', 'qr', 'chol', 'svd', 'eig'], ['expm', 'logm', 'sqrtm'], ['null', 'orth'],
   ['roots', 'poly', 'polyval', 'polyfit'], ['polyder', 'polyint'], ['conv', 'deconv'], ['deconv', 'residue'],
-  ['fft', 'ifft'], ['xcorr', 'freqz', 'filter'], ['unique', 'sort'], ['fftshift', 'ifftshift'], ['hamming', 'hann', 'blackman'], ['trapz', 'cumtrapz', 'diff'],
+  ['fft', 'ifft'], ['xcorr', 'freqz', 'filter'], ['butter', 'filtfilt', 'filter', 'freqz'], ['unique', 'sort'], ['fftshift', 'ifftshift'], ['hamming', 'hann', 'blackman'], ['trapz', 'cumtrapz', 'diff'],
   ['ode45', 'ode23'], ['fzero', 'fminsearch', 'fminbnd', 'integral'], ['tf', 'zpk', 'ss'], ['tfdata', 'zpkdata', 'ssdata'],
   ['series', 'parallel', 'feedback'], ['pole', 'zero', 'damp'], ['isct', 'isdt'], ['step', 'impulse', 'lsim', 'initial'],
   ['step', 'stepinfo'], ['bode', 'freqresp', 'evalfr', 'margin'], ['bode', 'nyquist', 'nichols'], ['pole', 'zero', 'pzmap'], ['rlocus', 'pzmap'], ['c2d', 'd2c'], ['ctrb', 'obsv'], ['place', 'acker'],
