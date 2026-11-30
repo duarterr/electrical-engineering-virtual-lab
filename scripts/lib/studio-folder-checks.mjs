@@ -161,13 +161,13 @@ export async function runFolderChecks({ cdp, events, base, shot }) {
     return first && !early && later ? true : JSON.stringify({ first, early, later });
   });
 
-  await test('lista da sessão: mesmo menu da aba (Salvar, Salvar como…, Renomear…, Fechar, Fechar outras)', async () => {
+  await test('lista da sessão: mesmo menu da aba (setas de mover, Salvar, Salvar como…, Renomear…, Fechar, Fechar outras; título = nome completo)', async () => {
     const prevented = await ctx('#folder-session button.s-fitem');
     const m = await menu();
     if (shot) await shot('menu-pasta-sessao');
-    const ok = prevented === true && m && m.items.map((i) => i.label).join('|') === 'Salvar|Salvar como…|Renomear…|Fechar|Fechar outras';
+    const ok = prevented === true && m && m.title === 'exemplo.evls' && m.items.map((i) => i.label || i.id).join('|') === 'tab-move-left|tab-move-right|Salvar|Salvar como…|Renomear…|Fechar|Fechar outras';
     if (!ok) return JSON.stringify({ prevented, m });
-    await pick('closeothers');
+    await pick('tab-close-others');
     await waitFor("document.querySelectorAll('#filetabs .s-ftab').length === 1");
     return (await tabs()).length === 1 ? true : 'Fechar outras não fechou';
   });

@@ -179,7 +179,26 @@ export async function runWorkspaceChecks({ cdp, events, base }) {
     const after = (await names()).join(',');
     const t = await consoleText();
     const prm = await ev('__prompts[__prompts.length - 1]');
-    return !bad.length && unchanged === 'c,G,k,m,s,x' && after === 'c,G,kk,m,s,x' && /^>> kk = k; clear\('k'\)\n/.test(t) && /k/.test(prm) ? true : JSON.stringify({ bad, unchanged, after, t, prm });
+    return !bad.length && unchanged === 'c,G,k,m,s,x' && after === 'c,G,kk,m,s,x' && /^>> if exist\('kk', 'var'\), error\([^\n]*\); end; kk = k; clear\('k'\)\n/.test(t) && /k/.test(prm) ? true : JSON.stringify({ bad, unchanged, after, t, prm });
+  });
+
+  await test('Renomear para o nome de uma variável OCULTA (criada com ;): o runtime recusa com mensagem clara e as duas variáveis ficam intactas', async () => {
+    await typeCmd('oculta = 42;'); // não publica: a página não a conhece
+    await idle();
+    const before = (await names()).join(',');
+    await ev("document.getElementById('console').textContent = '', true");
+    await stubDialogs('oculta', true);
+    await openMenu('kk'); await choose('ws-rename');
+    await idle(); await sleep(250);
+    const after = (await names()).join(',');
+    const t = await consoleText();
+    await ev("document.getElementById('console').textContent = '', true");
+    await typeCmd('oculta');
+    await idle(); await sleep(150);
+    const t2 = await consoleText();
+    await typeCmd("clear('oculta')");
+    await idle();
+    return before === after && after.includes('kk') && /Já existe uma variável chamada oculta; nada foi renomeado/.test(t) && /oculta\s*=\s*42/.test(t2) ? true : JSON.stringify({ before, after, t, t2 });
   });
 
   await test('Apagar remove só a variável (`clear(\'kk\')` no histórico); Apagar todas pede confirmação (Cancelar mantém, OK apaga)', async () => {
