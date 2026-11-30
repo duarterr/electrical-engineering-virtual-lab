@@ -328,7 +328,7 @@ test('arquivos: chaves dinâmicas (erros, nomes, abertura) e as de say()/tr() ex
 test('arquivos: index.html tem as abas (tablist), a barra de arquivos, o seletor oculto e o painel Problemas, sem inline', async () => {
   const html = await read('index.html');
   assert.match(html, /id="filetabs"[^>]*role="tablist"/);
-  for (const id of ['file-new', 'file-open', 'file-save', 'file-saveas', 'file-rename', 'file-close', 'fmt-indent', 'file-input', 'problems', 'problems-toggle', 'problems-list', 'st-problems']) assert.match(html, new RegExp(`id="${id}"`), id);
+  for (const id of ['files-menu-btn', 'file-save', 'save-dot', 'fmt-indent', 'file-input', 'problems', 'problems-toggle', 'problems-list', 'st-problems']) assert.match(html, new RegExp(`id="${id}"`), id);
   assert.match(html, /<input type="file" id="file-input"[^>]*\.evls[^>]*\.m[^>]*\.txt[^>]*hidden/);
   for (const m of html.matchAll(/<button[^>]*id="file-[a-z]+"[^>]*>/g)) assert.match(m[0], /data-m-tip=/);
   assert.ok(!/\sstyle\s*=|\son[a-z]+\s*=/i.test(html));
@@ -341,4 +341,18 @@ test('arquivos: atalhos documentados no código (Ctrl+S/O, Alt+N/W, Alt+PageUp/D
   assert.match(ed, /key: 'Mod-i'/);
   assert.match(ed, /key: 'Shift-Alt-f'/);
   assert.ok(!/key: '(Mod|Ctrl)-(n|t|w)'/.test(ed + app), 'atalhos que o navegador captura');
+});
+
+test('menu Arquivo: os atalhos mostrados existem no manipulador de teclado e o menu usa o menu de contexto', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const app = await readFile(new URL('../experiments/script-studio/app.js', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../experiments/script-studio/index.html', import.meta.url), 'utf8');
+  assert.match(app, /mod && !e\.altKey && e\.code === 'KeyS'\) saveFile\(e\.shiftKey\)/); // Ctrl+S / Ctrl+Shift+S
+  assert.match(app, /e\.code === 'KeyO'\) openFiles\(\)/);                                  // Ctrl+O
+  assert.match(app, /e\.code === 'KeyN'\) newFile\(\)/);                                    // Alt+N
+  assert.match(app, /e\.code === 'KeyW'\) closeTab\(\)/);                                   // Alt+W
+  for (const h of ["'Alt+N'", "'Ctrl+O'", "'Ctrl+S'", "'Ctrl+Shift+S'", "'Alt+W'"]) assert.ok(app.includes(`hint: ${h}`), h);
+  assert.match(html, /id="files-menu-btn"[^>]*aria-haspopup="menu"[^>]*aria-expanded="false"/);
+  assert.doesNotMatch(html, /id="(folder-bar|files-pop|file-new)"/);
+  assert.match(app, /openContextMenu\(\{ title: model\.active[^\n]*anchor: filesBtn/);
 });

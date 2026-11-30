@@ -37,7 +37,8 @@ export async function runTabsChecks({ cdp, events, base }) {
   const names = () => ev("[...document.querySelectorAll('#filetabs .s-ftab-name')].map((n) => n.textContent)");
   const tabSel = (name) => `#filetabs .s-ftab-wrap:has(.s-ftab-name:is([data-n]))`;
   const wrapOf = (i) => `#filetabs .s-ftab-wrap:nth-child(${i + 1})`;
-  const rename = async (to) => { await ev(`window.prompt = () => ${JSON.stringify(to)}, document.getElementById('file-rename').click(), true`); await sleep(60); };
+  const fileCmd = (id) => ev(`(() => { document.getElementById('files-menu-btn').click(); document.querySelector('.s-ctx [data-id="${id}"]').click(); return true; })()`); // comando do menu ⋯ Arquivo
+  const rename = async (to) => { await ev(`window.prompt = () => ${JSON.stringify(to)}, true`); await fileCmd('rename'); await sleep(60); };
   const addTabs = async (n) => { for (let i = 0; i < n; i++) { await ev("document.getElementById('tab-add').click(), true"); await sleep(25); } await sleep(250); };
   const undoBtn = () => ev("!!document.querySelector('.s-undo-btn')");
   const clickUndo = async () => { await ev("document.querySelector('.s-undo-btn').click(), true"); await sleep(250); };
@@ -111,7 +112,7 @@ export async function runTabsChecks({ cdp, events, base }) {
     await sleep(200);
     const b = (await names()).length === n0 - 1 && (await undoBtn());
     await clickUndo();
-    await ev("document.getElementById('file-close').click(), true");
+    await fileCmd('close');
     await sleep(200);
     const d = (await names()).length === n0 - 1 && (await undoBtn());
     await clickUndo();

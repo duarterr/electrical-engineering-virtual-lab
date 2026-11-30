@@ -30,6 +30,7 @@ export async function runFolderChecks({ cdp, events, base, shot }) {
   const results = [];
   const record = (name, ok, detail = '') => results.push({ name, status: ok ? 'PASS' : 'FAIL', detail: ok ? '' : String(detail) });
   const test = async (name, fn) => { try { const r = await fn(); record(name, r === undefined || r === true, r); } catch (e) { record(name, false, (e && e.message) || e); } };
+  const fileCmd = (id) => ev(`(() => { document.getElementById('files-menu-btn').click(); document.querySelector('.s-ctx [data-id="${id}"]').click(); return true; })()`); // comando do menu ⋯ Arquivo
   const ev = async (expression) => {
     const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
@@ -134,11 +135,11 @@ export async function runFolderChecks({ cdp, events, base, shot }) {
 
   await test('Salvar como dentro da pasta lista o arquivo novo e liga a aba; fora da pasta não lista', async () => {
     await ev("window.__saveTo = 'dir', window.__saveName = 'gravado.evls', true");
-    await ev("document.getElementById('file-saveas').click(), true");
+    await fileCmd('saveas');
     if (!(await waitFor("[...document.querySelectorAll('#folder-disk li')].some((l) => l.textContent.includes('gravado.evls'))"))) return 'lista não atualizou: ' + JSON.stringify(await diskNames());
     const cur = await ev(`document.querySelector(${JSON.stringify(rowSel('gravado.evls'))}).getAttribute('aria-current')`);
     await ev("window.__saveTo = 'other', window.__saveName = 'longe.evls', true");
-    await ev("document.getElementById('file-saveas').click(), true");
+    await fileCmd('saveas');
     await waitFor("window.__files(window.__other).includes('longe.evls')");
     await sleep(300);
     const names = await diskNames();
