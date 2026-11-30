@@ -201,6 +201,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
     const f = figs.get(id);
     return [
       { id: 'grid', label: tr('grid'), checked: !!(f && f.grid()), onSelect: () => { if (f) { select(id); f.toggleGrid(); } } },
+      { id: 'legend', label: tr('legend'), checked: !!(f && f.legend()), disabled: !(f && f.legendAvailable()), disabledTip: tr('legendNone'), onSelect: () => { if (f) { select(id); f.toggleLegend(); } } },
       { id: 'tipmode', label: tr('tipMode'), checked: tipMode, onSelect: () => toggleTipMode() },
       { id: 'clear-tips', label: tr('clearTips'), disabled: !(f && f.pins.length), onSelect: () => clearPins(f) },
       { separator: true },
@@ -224,19 +225,37 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
 
   // Dentro do gráfico (só no layout de computador): botão direito e Shift+F10/tecla Menu com o foco no gráfico abrem o menu da figura.
   // Sem toque longo (conflita com pan/zoom do Plotly) e sem menu no layout de celular (≤ 820 px), onde o menu vem pela aba.
+  // Botão direito SOBRE UM DATATIP: menu próprio ("Datatip": Excluir datatip, Excluir todos). SOBRE UMA CURVA: o menu da figura ganha no topo
+  // "Inserir datatip aqui" (ponto mais próximo, independente do Modo datatip). O teclado não tem ponto: sem essas ações.
   const compact = () => !!window.matchMedia && matchMedia('(max-width: 820px)').matches;
-  bindContextMenu(body, '.s-fig-plot', (target) => {
+  const plotMenu = (target, ev) => {
     const id = Number(target.dataset.fig);
-    if (compact() || !figs.has(id)) return null;
-    return { title: tr('figTab', { n: id }), label: tr('figMenuLabel', { n: id }), items: tabMenuItems(id), returnFocus: target };
-  }, { touch: false, keyboardAt: (t) => { const r = t.getBoundingClientRect(); return { x: r.left + 24, y: r.top + 24 }; } });
+    const f = figs.get(id);
+    if (compact() || !f) return null;
+    const mouse = ev && ev.type === 'contextmenu' && ev.button === 2;
+    const title = tr('figTab', { n: id }); const label = tr('figMenuLabel', { n: id });
+    if (mouse) {
+      const pi = f.pinIndexAt(ev.target);
+      if (pi >= 0) {
+        return { title: tr('pinMenuTitle'), label: tr('pinMenuLabel'), returnFocus: target, items: [
+          { id: 'pin-del', label: tr('pinDelete'), onSelect: () => f.removePin(pi) },
+          { id: 'pin-del-all', label: tr('pinDeleteAll'), onSelect: () => { f.pins.length && f.clearPins(); refreshTools(); } },
+        ] };
+      }
+      const at = f.rendered ? f.curveAt(ev.clientX, ev.clientY) : null;
+      if (at) return { title, label, returnFocus: target, items: [{ id: 'insert-tip', label: tr('pinInsert'), onSelect: () => { select(id); f.addPin(at.axes, at.x, at.y, at.side); } }, { separator: true }, ...tabMenuItems(id)] };
+    }
+    return { title, label, items: tabMenuItems(id), returnFocus: target };
+  };
+  const plotKeyAt = (t) => { const r = t.getBoundingClientRect(); return { x: r.left + 24, y: r.top + 24 }; };
+  bindContextMenu(body, '.s-fig-plot', plotMenu, { touch: false, keyboardAt: plotKeyAt });
 
   function closeByUser(list) {
     if (busy()) { announce(tr('figBusyTip')); return false; }
     const ids = list.filter((i) => figs.has(i)).sort((a, b) => a - b);
     if (!ids.length) return false;
     const all = [...figs.keys()].sort((a, b) => a - b);
-    const saved = ids.map((i) => { const f = figs.get(i); return { id: i, spec: f.spec, pins: f.pins.map((p) => ({ ...p })), gridOverride: f.gridOverride }; });
+    const saved = ids.map((i) => { const f = figs.get(i); return { id: i, spec: f.spec, pins: f.pins.map((p) => ({ ...p })), gridOverride: f.gridOverride, legendOverride: f.legendOverride }; });
     const wasActive = ids.includes(active); const was = active;
     const rest = all.filter((i) => !ids.includes(i));
     for (const i of ids) drop(i);
@@ -258,7 +277,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
     for (const s of saved) {
       if (figs.has(s.id) || figs.size >= FIGURE_LIMITS.maxFigures) continue;
       if (runtime && !runtime.restoreFigure(s.spec)) continue;
-      const f = makeView(s.id, s.spec); f.pins = s.pins; f.gridOverride = s.gridOverride;
+      const f = makeView(s.id, s.spec); f.pins = s.pins; f.gridOverride = s.gridOverride; f.legendOverride = s.legendOverride;
       back.push(s.id);
     }
     if (!back.length) { toast(tr('figUndoTaken')); announce(tr('figUndoTaken')); return; }
@@ -309,7 +328,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
     const host = el('div', 's-fig-ov-host');
     box.append(hd, host); root.appendChild(box); document.body.appendChild(root);
     const opener = document.activeElement;
-    overlay = { root, host, tools: otools, title, f, opener, ro: null };
+    overlay = { root, host, tools: otools, title, f, opener, ro: null, unbindMenu: bindContextMenu(host, '.s-fig-plot', plotMenu, { touch: false, keyboardAt: plotKeyAt }) };
     host.appendChild(f.div); f.div.hidden = false;
     overlay.ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (f.rendered && plotly) plotly.Plots.resize(f.div); }) : null;
     overlay.ro && overlay.ro.observe(host);
@@ -321,7 +340,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
     announce(tr('expandedOpen', { n: f.id }));
   }
   function overlayKeys(e) {
-    if (!overlay) return;
+    if (!overlay || document.querySelector('.s-ctx')) return; // com um menu de contexto aberto, Esc/Tab são dele
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeOverlay(); return; }
     if (e.key !== 'Tab') return;
     const items = [...overlay.root.querySelectorAll('button:not(:disabled)')];
@@ -331,8 +350,9 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
   }
   function closeOverlay() {
     if (!overlay) return;
-    const { root, f, opener, ro } = overlay;
+    const { root, f, opener, ro, unbindMenu } = overlay;
     overlay = null;
+    unbindMenu && unbindMenu();
     ro && ro.disconnect();
     document.removeEventListener('keydown', overlayKeys, true);
     if (figs.get(f.id) === f) { body.appendChild(f.div); f.div.hidden = f.id !== active; }
@@ -446,7 +466,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
  clearPins, ready, state, panel, navTab, openOverlay, closeOverlay, openWindow,
     setTipMode: (on) => { if (tipMode !== !!on) toggleTipMode(); },
     /** Estado para testes e depuração: figuras, aba ativa, datatips, modo datatip, grade efetiva. */
-    snapshot: () => ({ active, tipMode, overlay: overlay ? overlay.f.id : 0, figures: [...figs.values()].map((f) => ({ id: f.id, pins: f.pins.map((p) => ({ ...p })), rendered: f.rendered, grid: f.grid(), gridOverride: f.gridOverride, spec: f.spec })) }),
+    snapshot: () => ({ active, tipMode, overlay: overlay ? overlay.f.id : 0, figures: [...figs.values()].map((f) => ({ id: f.id, pins: f.pins.map((p) => ({ ...p })), rendered: f.rendered, grid: f.grid(), gridOverride: f.gridOverride, legend: f.legend(), legendOverride: f.legendOverride, spec: f.spec })) }),
     plotDiv: (id = active) => (figs.get(id) || {}).div || null,
     pin: (id, axes, x, y) => { const f = figs.get(id); if (f) f.togglePin(axes, x, y); },
     redraw: () => draw(figs.get(active)),

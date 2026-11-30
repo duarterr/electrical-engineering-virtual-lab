@@ -1,7 +1,8 @@
 // Script Studio · figura individual e barra de ferramentas, compartilhadas pelo painel Figuras (figures.js), pela sobreposição
 // "expandir" e pela janela da figura (figure-window.html). Desenha com figures-plot.js; sem estilos nem scripts inline (CSP).
 // Regras (docs/SCRIPT-EXECUTION.md, "Figuras"): a grade do botão e o modo datatip são só visualização e não mudam o runtime.
-import { buildPlot, gridState } from './figures-plot.js';
+import { buildPlot, gridState, legendState, legendAvailable } from './figures-plot.js';
+import { nearestPoint } from './figure-nearest.js';
 import { ensureFigureSprite, figureIcon } from './figure-icons.js';
 
 export const LANGS = ['pt-BR', 'en', 'es'];
@@ -45,28 +46,33 @@ export function registerPlotlyLocales(P, locales) {
 
 /**
  * Uma figura numa <div>. `ctx`: {tr, theme(), lang(), num(v), announce(t), getPlotly(), tipMode(), defaults, onError(e), onDrawn(view), onExport(info)}.
- * Campos públicos: id, spec, rev, div, pins, dirty, rendered, gridOverride, wanted (função: ainda vale desenhar?).
+ * Campos públicos: id, spec, rev, div, pins, dirty, rendered, gridOverride, legendOverride, wanted (função: ainda vale desenhar?).
  */
 export function createFigureView(ctx, id, spec, div) {
-  const v = { id, spec, rev: 0, div, pins: [], dirty: true, bound: false, rendered: false, gridOverride: null, disposed: false, wanted: () => true };
+  const v = { id, spec, rev: 0, div, pins: [], dirty: true, bound: false, rendered: false, gridOverride: null, legendOverride: null, disposed: false, wanted: () => true };
 
   v.setSpec = (next) => {
     v.spec = next; v.rev += 1; v.dirty = true;
     v.pins = v.pins.filter((p) => next.axes[p.axes]);
     v.gridOverride = null; // regra: uma nova especificação do script vale de novo (docs/SCRIPT-EXECUTION.md)
+    v.legendOverride = null; // idem para a legenda
   };
   v.grid = () => gridState(v.spec, v.gridOverride);
   v.toggleGrid = () => { v.gridOverride = v.grid() ? 'off' : 'on'; ctx.announce(ctx.tr(v.grid() ? 'gridOnMsg' : 'gridOffMsg')); return v.draw(); };
+
+  v.legend = () => legendState(v.spec, v.legendOverride);
+  v.legendAvailable = () => legendAvailable(v.spec);
+  v.toggleLegend = () => { v.legendOverride = v.legend() ? 'off' : 'on'; ctx.announce(ctx.tr(v.legend() ? 'legendOnMsg' : 'legendOffMsg')); return v.draw(); };
 
   v.draw = async () => {
     if (v.disposed || !v.wanted()) return;
     let P;
     try { P = await ctx.getPlotly(); } catch (e) { ctx.onError(e, 'load'); return; }
     if (v.disposed || !v.wanted()) return;
-    const { data, layout } = buildPlot(v.spec, { theme: ctx.theme(), tr: { x: ctx.tr('tipX'), y: ctx.tr('tipY') }, pins: v.pins, rev: String(v.rev), fmt: ctx.num, gridOverride: v.gridOverride });
+    const { data, layout } = buildPlot(v.spec, { theme: ctx.theme(), tr: { x: ctx.tr('tipX'), y: ctx.tr('tipY') }, pins: v.pins, rev: String(v.rev), fmt: ctx.num, gridOverride: v.gridOverride, legendOverride: v.legendOverride });
     try {
       await P.react(v.div, data, layout, {
-        displaylogo: false, responsive: true, locale: ctx.lang(), scrollZoom: true, modeBarButtonsToRemove: ['select2d', 'lasso2d', 'sendDataToCloud', 'toImage'],
+        displaylogo: false, responsive: true, doubleClick: 'reset+autosize', locale: ctx.lang(), scrollZoom: true, modeBarButtonsToRemove: ['select2d', 'lasso2d', 'sendDataToCloud', 'toImage'],
         modeBarButtonsToAdd: [{ name: 'figurePng', title: ctx.tr('mbPng'), icon: P.Icons.camera, click: () => { v.exportPng().catch((e) => ctx.onError(e, 'export')); } }],
       });
       v.dirty = false; v.rendered = true;
@@ -94,6 +100,41 @@ export function createFigureView(ctx, id, spec, div) {
     const i = v.pins.findIndex((q) => q.axes === axes && q.x === x && q.y === y && (q.side || 'left') === side);
     if (i >= 0) { v.pins.splice(i, 1); ctx.announce(ctx.tr('pinRemoved')); } else { v.pins.push({ axes, x, y, side }); ctx.announce(ctx.tr('pinned', { x: ctx.num(x), y: ctx.num(y) })); }
     return v.draw();
+  };
+  /** Fixa um datatip (sem alternar: se já existe no mesmo ponto, não faz nada). Devolve true se criou. */
+  v.addPin = (axes, x, y, side = 'left') => {
+    if (v.pins.some((q) => q.axes === axes && q.x === x && q.y === y && (q.side || 'left') === side)) return false;
+    v.pins.push({ axes, x, y, side }); ctx.announce(ctx.tr('pinned', { x: ctx.num(x), y: ctx.num(y) })); v.draw();
+    return true;
+  };
+  v.removePin = (i) => { if (i < 0 || i >= v.pins.length) return false; v.pins.splice(i, 1); ctx.announce(ctx.tr('pinRemoved')); v.draw(); return true; };
+
+  /** Índice do datatip fixo sob o alvo do evento (anotação `pin:k` do Plotly), ou -1. */
+  v.pinIndexAt = (target) => {
+    const g = target && target.closest ? target.closest('g.annotation[data-index]') : null;
+    const a = g && v.div.layout && v.div.layout.annotations ? v.div.layout.annotations[Number(g.getAttribute('data-index'))] : null;
+    const m = /^pin:(\d+)$/.exec((a && a.name) || '');
+    return m ? Number(m[1]) : -1;
+  };
+  /**
+   * Ponto de série mais próximo de um clique (coordenadas de viewport), se ele está sobre uma curva (até ~14 px): { axes, x, y, side } com os valores dos dados.
+   * Usa os eixos já calculados pelo Plotly (d2p + deslocamento), não os eventos de hover; polares e contornos não têm x/y e são ignorados.
+   */
+  v.curveAt = (clientX, clientY) => {
+    const fl = v.div._fullLayout; if (!fl || !Array.isArray(v.div.data)) return null;
+    const r = v.div.getBoundingClientRect(); const px = clientX - r.left; const py = clientY - r.top;
+    const curves = []; const src = [];
+    for (const t of v.div.data) {
+      if (!t.meta || t.meta.polar || (t.type !== 'scatter' && t.type !== 'bar') || t.hoverinfo === 'skip' || t.visible === 'legendonly' || !Array.isArray(t.x)) continue;
+      const xa = fl[`xaxis${(t.xaxis || 'x').slice(1)}`]; const ya = fl[`yaxis${(t.yaxis || 'y').slice(1)}`];
+      if (!xa || !ya || typeof xa.d2p !== 'function') continue;
+      const xs = t.x.map((x) => (Number.isFinite(x) ? xa._offset + xa.d2p(x) : NaN)); const ys = t.y.map((y) => (Number.isFinite(y) ? ya._offset + ya.d2p(y) : NaN));
+      curves.push({ xs, ys, lines: t.type === 'scatter' && /lines/.test(t.mode || '') }); src.push(t);
+    }
+    const hit = nearestPoint(curves, px, py);
+    if (!hit) return null;
+    const t = src[hit.curve];
+    return { axes: t.meta.axes, x: t.x[hit.index], y: t.y[hit.index], side: t.meta.side === 'right' ? 'right' : 'left' };
   };
   v.clearPins = () => { if (v.pins.length) { v.pins = []; ctx.announce(ctx.tr('pinRemoved')); return v.draw(); } return undefined; };
 
