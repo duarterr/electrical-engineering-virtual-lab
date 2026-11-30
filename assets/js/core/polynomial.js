@@ -52,12 +52,16 @@ function assertPairs(list, name) {
 /* ------------------------- aritmética de polinômios (portado) ------------------------- */
 
 /**
- * Remove zeros à esquerda com tolerância relativa ao maior coeficiente.
+ * Remove os zeros EXATOS à esquerda (maior potência), como o tf do MATLAB/Octave.
+ * Com rel > 0, remove também coeficientes líderes com |c| ≤ rel·max|p| (uso opt-in: essa
+ * tolerância apaga termos legítimos em polinômios mal escalados, p.ex. s²·L·C ≈ 5e-8 ao lado
+ * de 3e7 em eletrônica de potência, e por isso NÃO é o padrão; era 1e-14 até a correção).
+ * Polinômio identicamente nulo → [0].
  * @param {number[]} p
- * @param {number} [rel=1e-14]
+ * @param {number} [rel=0] tolerância relativa ao maior |coeficiente|; 0 = só zeros exatos
  * @returns {number[]}
  */
-export function ptrim(p, rel = 1e-14) {
+export function ptrim(p, rel = 0) {
   assertPoly(p, 'p');
   const mx = Math.max(...p.map(Math.abs));
   if (mx === 0) return [0];
@@ -108,7 +112,7 @@ export function pscale(a, k) {
 }
 
 /**
- * Grau efetivo (após ptrim).
+ * Grau efetivo (após ptrim: zeros exatos à esquerda removidos).
  * @param {number[]} p
  * @returns {number}
  */
@@ -158,6 +162,12 @@ export function polyFromRoots(rs) {
 
 /* ------------------------- raízes (Aberth–Ehrlich, portado) ------------------------- */
 
+// Raízes: só coeficientes líderes desprezíveis em ponto flutuante (|c| ≤ 1e-30·max|p|) são tratados como
+// zero (raízes no infinito). Abaixo de ~1e-50 o método de Aberth sobre c/c[0] perde a convergência (raízes
+// ~1e50+), e o MATLAB/Octave devolveriam raízes igualmente sem sentido. Acima disso o termo é legítimo e
+// gera uma raiz grande real: roots([1e-16 1 2]) → −1e16 e −2 (antes de 1e-14·max era apagado).
+const ROOTS_LEAD_REL = 1e-30;
+
 /**
  * Raízes de um polinômio real. Graus 1 e 2 em forma fechada; graus ≥ 3 por Aberth.
  * Zeros na cauda (raízes nulas) são extraídos primeiro.
@@ -169,7 +179,7 @@ export function polyFromRoots(rs) {
 export function roots(pIn, init) {
   assertPoly(pIn, 'p');
   if (init != null) assertPairs(init, 'init');
-  let p = ptrim(pIn.slice());
+  let p = ptrim(pIn.slice(), ROOTS_LEAD_REL);
   const res = [];
   if (p.length <= 1) return res;
   while (p.length > 1 && p[p.length - 1] === 0) { res.push([0, 0]); p.pop(); }

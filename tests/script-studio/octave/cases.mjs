@@ -18,6 +18,17 @@ const handle = (rt, f) => ({ type: 'function', name: 'f', text: '@f', callSync: 
 const STATA = (rt) => M(rt, [[3, 1, 4], [1, 5, 9], [2, 6, 5], [3, 5, 8], [9, 7, 9]]);
 const G1 = (rt) => rt.callFunction('tf', [M(rt, [[1]]), M(rt, [[1, 2, 0]])])[0]; // 1/(s(s+2))
 
+// Controle clássico do autor (L·C ≈ 5e-8 ao lado de 3e7): [Pm Wcp] de margin(Gc*GatrasoPWM*Gnom) com o polo |p1| = 4612.65604014
+// escrito como literal para o setup do Octave e o run serem idênticos.
+const badScaledMargin = (rt) => {
+  const tfv = (n, d) => rt.callFunction('tf', [M(rt, [n]), M(rt, [d])])[0];
+  const L = 1000e-6, C = 47e-6, p1 = 4612.65604014, w1 = 0.8 * p1;
+  const Gc = rt.mtimes(rt.mtimes(rt.mtimes(5, tfv([1 / w1, 1], [1, 0])), tfv([1 / w1, 1], [0, 1])), tfv([1 / p1, 1], [1 / (5 * p1), 1]));
+  const G = rt.mtimes(rt.mtimes(Gc, tfv([-1, 20000], [1, 20000])), tfv([300], [L * C, L / 5, 1]));
+  const out = rt.callFunction('margin', [G], 4);
+  return M(rt, [[out[1], out[3]]]);
+};
+
 export const cases = [
   // ---- aritmética e broadcasting ----
   { id: 'plus-broadcast', octave: '[1 2; 3 4] + [10; 20]', run: (rt) => rt.plus(M(rt, [[1, 2], [3, 4]]), M(rt, [[10], [20]])) },
@@ -292,4 +303,7 @@ export const cases = [
   // PENDENTE: o norminv do Octave exige p, mu e sigma de mesmo tamanho ou escalares (sem broadcasting); o Script Studio faz broadcasting (extensão).
   // Uma forma de tamanhos iguais precisaria de referência nova (--only-missing), por isso o caso fica todo.
   { id: 'stat-norminv-broadcast', tier: 'STAT', pkg: ['statistics'], tol: 1e-12, octave: 'norminv([0.1; 0.9], [0 1 2], 1)', run: (rt) => rt.callFunction('norminv', [M(rt, [[0.1], [0.9]]), M(rt, [[0, 1, 2]]), 1])[0] },
+  // ---- ptrim exato (fix-ptrim): tf mal escalado do controle clássico do autor; valores do scipy em tests/fixtures/core-ptrim-scaling.json
+  // (PM 88.5972 em 6272.67 rad/s; Octave pendente: rode node scripts/build-octave-refs.mjs --only-missing) ----
+  { id: 'p2-margin-badscaled-pm', tier: 'P2', pkg: ['control'], tol: 1e-7, setup: "L=1000e-6; C=47e-6; p1=4612.65604014; w1=0.8*p1; Gc=5*tf([1/w1 1],[1 0])*tf([1/w1 1],[0 1])*tf([1/p1 1],[1/(5*p1) 1]); G=Gc*tf([-1 20000],[1 20000])*tf(300,[L*C L/5 1]); [gm,pm,wcg,wcp]=margin(G);", octave: '[pm wcp]', run: (rt) => badScaledMargin(rt) },
 ];

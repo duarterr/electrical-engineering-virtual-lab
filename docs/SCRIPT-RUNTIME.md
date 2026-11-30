@@ -61,6 +61,7 @@ O Script Studio segue o MATLAB nos pontos abaixo (detalhes nos comentários inic
 - `<`, `<=`, `>`, `>=` com complexos comparam a parte real; `&`, `|` e `~` com complexos dão `typeError`.
 - `sum([], 1)` dá 1×0, como o MATLAB (o Octave dá 1×1).
 - `max`/`min` de lógico ou texto devolvem double; com complexos, comparam módulo e depois ângulo.
+- `tf`, `series`, `parallel`, `feedback`, `tfdata` e a multiplicação/soma de sistemas removem só zeros **exatos** à esquerda de num/den, como o MATLAB/Octave; coeficientes pequenos porém não nulos são mantidos (antes, ≤ 1e-14 do maior eram descartados, mudando a ordem em plantas mal escaladas como L·C ≈ 5e-8 ao lado de 3e7). `roots` só despreza líderes ≤ 1e-30 do maior. Limitação: se uma soma deveria cancelar o termo líder mas deixa resíduo de arredondamento (ex.: 0.1·3 − 0.3), o resíduo é mantido (o MATLAB também); use `minreal` ou limpe o coeficiente.
 - As funções dos módulos `fn-*.js` listam as próprias divergências no comentário inicial de cada módulo. As principais: `asin(2)` e afins com argumento real dão `domainError` (use `complexasin` etc.), e nos cortes de ramo `complexasin(2)` segue o MATLAB (`1.5708 - 1.3170i`, conjugado do C99); `sprintf('%.0f', 2.5)` dá `3` (metade se afasta de zero); `sprintf` usa só a parte real de complexos; `num2str` de matriz com mais de uma linha dá `charRows`.
 
 ## Integração com o executor (fase 3)

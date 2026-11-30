@@ -210,6 +210,12 @@ disponíveis para qualquer aplicativo. Seguem as convenções acima, validam as 
 
 **polynomial.js**
 
+- `ptrim(p, rel = 0)` remove só os zeros **exatos** à esquerda (como o `tf` do MATLAB/Octave). Até a
+  correção removia coeficientes líderes ≤ `1e-14·max|p|`, o que apagava termos legítimos em tf mal
+  escalados (L·C ≈ 5e-8 ao lado de 3e7) e mudava a ordem do sistema; a tolerância virou opt-in
+  (`rel > 0`). Efeito em `tf`, `series`, `parallel`, `feedback`, `pdeg`, `plead`, `ss2tf`, `zpk2tf`.
+  `roots` é exceção documentada: só trata como zero líder ≤ `1e-30·max|p|` (raízes ≥ 1e30 não são
+  calculáveis pelo método de Aberth); `roots([1e-16 1 2])` agora dá −1e16 e −2 (antes só −2).
 - `polyfit(x, y, n, {normalize})` → `{p, S, mu}`, como `[p,S,mu] = polyfit(x,y,n)`: mínimos
   quadrados de grau `n` pela Vandermonde resolvida por QR (sem equações normais), coeficientes
   em ordem decrescente. `S = {R, df, normr, rcond, illConditioned}`; `illConditioned` é `true`
@@ -285,7 +291,7 @@ TypeError/RangeError. `det` e `cdet` não têm a opção (devolvem 0 só para pi
 |---|---|
 | polynomial.js | ptrim, pmul, padd, pscale, pdeg, plead, pprod, polyFromRoots (só parte real), roots, aberth, matchRoots; ★polyval, polyvalComplex, polyder, polyint, conv, deconv→{q,r} |
 | matrix.js | zeros, eye, ones, diag, reshape (ordem por linhas), mmul, madd, mscale, msolve(A, B, opts), expm (Padé 6), charpoly; ★transpose, trace, det, inv(A, opts), norm1, normInf, isSquare, logm, svd (real, reduzida: `{U,s,Vh}`), svdvals, rank, pinv |
-| control.js | tf2ss, c2d (ZOH), pade, makeFR, bisect, margins; ★ss2tf, series, parallel, feedback, dcgain, evalTF, d2c (`d2c(sys, 'zoh'\|'tustin')`, `sys` = `{A,B,C,D,dt}` MIMO ou `{num,den,dt}` SISO, `dt > 0`; ZOH usa Γ = ∫e^{Aτ}dτ e funciona com integrador) |
+| control.js | tf2ss, c2d (ZOH; A balanceada por similaridade diagonal antes do expm, como balance/ssbal), pade, makeFR, bisect, margins; ★ss2tf, series, parallel, feedback, dcgain, evalTF, d2c (`d2c(sys, 'zoh'\|'tustin')`, `sys` = `{A,B,C,D,dt}` MIMO ou `{num,den,dt}` SISO, `dt > 0`; ZOH usa Γ = ∫e^{Aτ}dτ e funciona com integrador) |
 | numeric.js | logspace (n≥2, como o SISO); ★linspace, trapz, cumtrapz, simpson, quad (Simpson adaptativo em intervalo finito), cumsum, sum, mean, median, std (N−1), quantile/percentile (linear/type 7), ★quantileSorted (método 5 do MATLAB/Octave ou 7), histogram (contagens e bordas), norm, diff, interp1, interp2 (saturação nas bordas) |
 | special.js | erf, erfc (aproximação de Cody), qfunc, ndtr (CDF normal padrão), ndtri (inversa), normalInterval; ★erfinv, ★erfcinv, ★gamma, ★gammaln, ★beta, ★betaln, ★factorial, ★nchoosek |
 | signal.js | fft, ifft (vetores reais/complexos; saída em `{re,im}`), filter/lfilter (DF-II transposta; `{y,zf}`); ★fftshift, ifftshift, hamming, hann, blackman, xcorr, freqz (ver acima) |
