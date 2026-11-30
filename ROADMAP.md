@@ -67,8 +67,8 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
    laços nativos, escrita sem cópia e acesso direto de `A(i)`/`A(i,j)` em laços (meta de 20×
    atingida); faltam crescimento com capacidade reservada, avisos de desempenho e a especialização
    por tipo (ver "Pendente" em [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md)). As abas de arquivos (sessão no IndexedDB, abrir/salvar `.evls`/`.m`), o painel Problemas (erros de sintaxe e diagnósticos estáticos: crescimento em laço, nome indefinido, nome que esconde função, variável não usada) e o formatador de indentação (Ctrl+I) existem na página experimental; faltam o painel de desempenho e funções entre arquivos. A fase 7 está
-   parcial: os gráficos estão feitos (painel Figuras com Plotly, `plot` e família, gráficos de controle e sinais,
-   datatips, zoom e PNG; faltam 3-D, handles, eixos duplos, acesso por teclado aos pontos e Firefox/Safari) e o editor da página experimental já é o CodeMirror 6 (realce, autocompletar, ajuda sob o cursor e lint
+   parcial: os gráficos estão feitos (painel Figuras com Plotly, `plot` e família, `histogram`, `errorbar`, `polarplot`, `yyaxis`, `fill`, `contour`/`contourf`, gráficos de controle e sinais,
+   datatips, zoom e PNG; faltam 3-D (o Plotly 3-D usa WebGL, incompatível com a CSP sem `unsafe-eval`), handles, acesso por teclado aos pontos e Firefox/Safari) e o editor da página experimental já é o CodeMirror 6 (realce, autocompletar, ajuda sob o cursor e lint
    de sintaxe ao vivo; ver [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md)). A depuração (fase 8:
    breakpoints na margem, Step Into/Over/Out, Pause/Continue, pilha de chamadas, variáveis do quadro, seções `%%`,
    Run Section/Selection) está completa na página experimental, com testes do núcleo e verificação em Chrome (ver
