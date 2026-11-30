@@ -365,3 +365,6 @@ G('xlim', limitFn('x'), { minIn: 1, maxIn: 1, doc: 'Limites do eixo x: xlim([min
 G('ylim', limitFn('y'), { minIn: 1, maxIn: 1, doc: 'Limites do eixo y: ylim([min max]) ou ylim("auto").', example: 'ylim([-1 1])' });
 G('text', textFn, { minIn: 3, maxIn: 3, doc: 'Texto nas coordenadas dos dados: text(x, y, "texto").', example: 'text(1, 2, "pico")' });
 G('drawnow', () => [], { minIn: 0, maxIn: 0, doc: 'Sem efeito (os gráficos são enviados à página em lotes); existe por compatibilidade.', example: 'drawnow()' });
+
+// Utilitários compartilhados com fn-graphics-more.js (histogram, errorbar, polarplot, fill, contour, yyaxis).
+export { bad, num, text, colorValue, columns, pairs, parsePlotArgs, parseProps, isProp, isNumeric, merge, onoff };

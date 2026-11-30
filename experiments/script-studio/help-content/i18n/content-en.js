@@ -164,6 +164,8 @@ export const TUTORIALS_EN = {
         'Plots appear in the Figures panel, one tab per figure, with a toolbar (zoom, pan, fit scale, export PNG) and *datatips*: hover to see the values and click a point to pin the value (click again or Esc removes it). Script Studio has no command syntax: write `hold(\'on\')`, `grid(\'on\')` and `close(\'all\')`, never `hold on`. Nothing is printed to the console; the code below only computes and draws.',
         null,
         null,
+        "There are also `histogram` (with `Normalization` and `BinWidth`), `errorbar`, `polarplot`, `yyaxis` (right y axis), `fill` and `contour`/`contourf`. There are no 3-D plots (`surf`, `mesh`, `plot3`): 3-D Plotly needs WebGL, which is incompatible with the page's security policy.",
+        null,
       ],
     },
     'tut-ode': {

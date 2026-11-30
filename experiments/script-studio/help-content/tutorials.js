@@ -94,6 +94,8 @@ export const TUTORIALS = {
         { k: 'p', t: 'Os gráficos aparecem no painel Figuras, uma aba por figura, com barra de ferramentas (zoom, pan, ajuste de escala, exportar PNG) e *datatips*: passe o mouse para ver os valores e clique num ponto para fixar o valor (clique de novo ou Esc remove). O Script Studio não tem sintaxe de comando: escreva `hold(\'on\')`, `grid(\'on\')` e `close(\'all\')`, nunca `hold on`. Nada é impresso no console, o código abaixo só calcula e desenha.' },
         { k: 'code', id: 'tut-graphics-1', code: "t = 0:0.01:1;\nsubplot(2, 1, 1);\nplot(t, sin(2*pi*5*t), '-b', 'LineWidth', 1.5);\nhold('on');\nplot(t, 0.5*sin(2*pi*10*t), '--r');\ntitle('Duas senoides'); ylabel('v (V)'); grid('on');\nlegend('5 Hz', '10 Hz');\nsubplot(2, 1, 2);\nstem(0:7, [1 3 2 5 4 6 5 7]);\nxlabel('n');\nfprintf('%d figura(s)\\n', gcf());" },
         { k: 'code', id: 'tut-graphics-2', code: "G = tf(10, [1 2 10]);\nfigure(2);\nbode(G);\nfigure(3);\nstep(G);\nfigure(4);\nnyquist(G);\nclose('all');\nfprintf('feito\\n');" },
+        { k: 'p', t: 'Também há `histogram` (com `Normalization` e `BinWidth`), `errorbar`, `polarplot`, `yyaxis` (eixo y direito), `fill` e `contour`/`contourf`. Não há gráficos 3-D (`surf`, `mesh`, `plot3`): o Plotly 3-D exige WebGL, incompatível com a política de segurança da página.' },
+        { k: 'code', id: 'tut-graphics-3', code: "x = [4.9 5.1 5.0 5.3 4.7 5.2 5.0 4.8 5.1 5.0 5.4 4.6];\nsubplot(1, 2, 1);\nhistogram(x, 5, 'Normalization', 'pdf');\ntitle('Medidas'); xlabel('R (kΩ)');\nsubplot(1, 2, 2);\nf = [1 2 5 10 20];\nerrorbar(f, [0.9 1.8 4.4 8.1 12.0], [0.1 0.2 0.3 0.5 0.8], 'o-');\nxlabel('f (kHz)'); ylabel('v (V)');\nfprintf('%d medidas\\n', numel(x));" },
       ],
     },
     {

@@ -287,6 +287,14 @@ export const DOCS = {
  "bar": "Gráfico de barras: bar(y), bar(x, y), bar(x, y, ancho), \"stacked\"; una matriz pasa a ser una serie por columna.",
  "scatter": "Dispersión: scatter(x, y), con tamaño s (área), color c y \"filled\".",
  "area": "Curva con el área hasta el eje x rellena: area(y), area(x, y).",
+ "histogram": "Histograma: histogram(x), histogram(x, nbins), histogram(x, edges), con \"Normalization\" (count, probability, pdf...) y \"BinWidth\".",
+ "errorbar": "Línea con barras de error: errorbar(y, err), errorbar(x, y, err), errorbar(x, y, neg, pos), con especificación de línea.",
+ "polarplot": "Gráfico en coordenadas polares: polarplot(theta, rho[, \"-r\"]) con theta en radianes; polarplot(rho) usa ángulos de 0 a 2π.",
+ "polar": "Nombre heredado de polarplot (MATLAB no lo recomienda desde R2016a): polar(theta, rho[, \"-r\"]).",
+ "yyaxis": "Ejes y duales: yyaxis(\"right\") o yyaxis(\"left\") elige el lado en que actúan los próximos plot, ylabel y ylim. No hay sintaxis de comando.",
+ "fill": "Polígono relleno: fill(x, y, color), con \"FaceAlpha\" y \"EdgeColor\"; matrices: un polígono por columna.",
+ "contour": "Curvas de nivel: contour(Z), contour(X, Y, Z), con un número n o un vector de niveles (contour(X, Y, Z, n)).",
+ "contourf": "Curvas de nivel rellenas: contourf(Z), contourf(X, Y, Z[, n]); niveles equidistantes.",
  "title": "Título de los ejes actuales.",
  "xlabel": "Etiqueta del eje x.",
  "ylabel": "Etiqueta del eje y.",
@@ -1439,6 +1447,47 @@ export const FORMS = {
  ],
  "area": [
   "curva con el área hasta el eje x rellena"
+ ],
+ "histogram": [
+  "histograma de los datos (número de clases por la regla de Scott, no por el \"auto\" de MATLAB)",
+  "con 5 clases",
+  "con los bordes de clase dados",
+  "normalización: 'count' (por defecto), 'probability', 'pdf', 'countdensity', 'cumcount' o 'cdf'",
+  "clases de ancho 2, a partir del mínimo de los datos"
+ ],
+ "errorbar": [
+  "y contra el índice, con barras de error simétricas",
+  "barras simétricas del mismo tamaño (escalar) en cada punto",
+  "barras simétricas por punto",
+  "barras distintas hacia abajo y hacia arriba",
+  "con especificación de línea y pares nombre-valor (como plot)"
+ ],
+ "polarplot": [
+  "curva en coordenadas polares (theta en radianes, rho)",
+  "con especificación de línea",
+  "solo rho: ángulos igualmente espaciados de 0 a 2π"
+ ],
+ "polar": [
+  "nombre heredado de polarplot (aceptado por compatibilidad)"
+ ],
+ "yyaxis": [
+  "eje y derecho para la segunda curva",
+  "cada lado tiene su propia etiqueta (ylabel, ylim y escala actúan en el lado activo)",
+  "vuelve al lado izquierdo"
+ ],
+ "fill": [
+  "polígono relleno con el color dado",
+  "banda alrededor de una curva, translúcida y sin contorno"
+ ],
+ "contour": [
+  "curvas de nivel de Z sobre la grilla X, Y",
+  "solo Z: x e y son los índices de columna y fila",
+  "con 8 niveles equidistantes",
+  "con los niveles dados"
+ ],
+ "contourf": [
+  "regiones entre niveles rellenas",
+  "con 6 bandas (niveles equidistantes)"
  ],
  "title": [
   "título de los ejes actuales"

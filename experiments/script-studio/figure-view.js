@@ -82,7 +82,7 @@ export function createFigureView(ctx, id, spec, div) {
       if (!ctx.tipMode()) return; // modo datatip desligado: clicar num ponto não fixa nada
       const p = ev && ev.points && ev.points[0];
       if (!p || !p.data || !p.data.meta || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
-      v.togglePin(p.data.meta.axes, p.x, p.y);
+      v.togglePin(p.data.meta.axes, p.x, p.y, p.data.meta.side === 'right' ? 'right' : 'left');
     });
     v.div.on('plotly_clickannotation', (ev) => { // clicar num datatip fixo o remove, com o modo ligado ou não
       const m = /^pin:(\d+)$/.exec((ev && ev.annotation && ev.annotation.name) || '');
@@ -90,9 +90,9 @@ export function createFigureView(ctx, id, spec, div) {
     });
   }
 
-  v.togglePin = (axes, x, y) => {
-    const i = v.pins.findIndex((q) => q.axes === axes && q.x === x && q.y === y);
-    if (i >= 0) { v.pins.splice(i, 1); ctx.announce(ctx.tr('pinRemoved')); } else { v.pins.push({ axes, x, y }); ctx.announce(ctx.tr('pinned', { x: ctx.num(x), y: ctx.num(y) })); }
+  v.togglePin = (axes, x, y, side = 'left') => {
+    const i = v.pins.findIndex((q) => q.axes === axes && q.x === x && q.y === y && (q.side || 'left') === side);
+    if (i >= 0) { v.pins.splice(i, 1); ctx.announce(ctx.tr('pinRemoved')); } else { v.pins.push({ axes, x, y, side }); ctx.announce(ctx.tr('pinned', { x: ctx.num(x), y: ctx.num(y) })); }
     return v.draw();
   };
   v.clearPins = () => { if (v.pins.length) { v.pins = []; ctx.announce(ctx.tr('pinRemoved')); return v.draw(); } return undefined; };

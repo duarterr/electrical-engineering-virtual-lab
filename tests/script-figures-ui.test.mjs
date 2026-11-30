@@ -131,3 +131,36 @@ test('janela da figura: mesma CSP do Studio, sem unsafe-*, ícones do sprite e p
   for (const t of ['hello', 'bye', 'state', 'prefs', 'studio']) { assert.ok(js.includes(`'${t}'`) || fig.includes(`'${t}'`), t); }
   assert.match(fig, /export const FIGURE_CHANNEL = 'eevl-script-studio-figures'/);
 });
+
+test('buildPlot: histogram, errorbar, fill, yyaxis, polar e contour usam só traços SVG (nada de WebGL)', async () => {
+  const types = (d) => d.map((t) => t.type);
+  const h = buildPlot(await specOf("histogram([1 2 2 3 4 4 4], 3, 'Normalization', 'pdf');"));
+  assert.deepEqual(types(h.data), ['bar']); assert.equal(h.layout.barmode, 'overlay'); assert.match(h.data[0].marker.color, /^rgba\(/);
+  const e = buildPlot(await specOf("errorbar(1:3, [1 2 3], [0.1 0.2 0.3], [0.3 0.2 0.1]);"));
+  assert.deepEqual(e.data[0].error_y.array, [0.3, 0.2, 0.1]); assert.deepEqual(e.data[0].error_y.arrayminus, [0.1, 0.2, 0.3]); assert.equal(e.data[0].type, 'scatter');
+  const f = buildPlot(await specOf("fill([0 1 1], [0 0 1], 'b', 'FaceAlpha', 0.3);"));
+  assert.equal(f.data[0].fill, 'toself'); assert.deepEqual(f.data[0].x, [0, 1, 1, 0]);
+  const yy = buildPlot(await specOf("plot(1:3); yyaxis('right'); plot(1:3, [10 20 30]); ylabel('d'); ylim([0 40]);"));
+  assert.equal(yy.data[1].yaxis, 'y17'); assert.equal(yy.layout.yaxis17.side, 'right'); assert.equal(yy.layout.yaxis17.overlaying, 'y');
+  assert.deepEqual(yy.layout.yaxis17.range, [0, 40]); assert.equal(yy.layout.yaxis17.title.text, 'd');
+  const p = buildPlot(await specOf("polarplot([0 pi/2 pi], [1 2 1]); grid('off');"));
+  assert.equal(p.data[0].type, 'scatterpolar'); assert.deepEqual(p.data[0].theta, [0, 90, 180]); assert.equal(p.layout.polar.angularaxis.showgrid, false);
+  assert.equal(p.layout.xaxis, undefined);
+  assert.equal(buildPlot(await specOf("polarplot(0:1, 1:2);"), { gridOverride: 'off' }).layout.polar.radialaxis.showgrid, false);
+  const src = '[X, Y] = meshgrid(-2:1:2); Z = X.^2 + Y.^2;';
+  const c = buildPlot(await specOf(`${src} contour(X, Y, Z, [1 2 3]);`));
+  assert.equal(c.data[0].type, 'contour'); assert.equal(c.data[0].contours.coloring, 'lines'); assert.equal(c.data[0].showscale, false);
+  const irr = buildPlot(await specOf(`${src} contour(X, Y, Z, [1 2 6]);`));
+  assert.equal(irr.data.length, 3); assert.ok(irr.data.every((t) => t.contours.coloring === 'none'));
+  const cf = buildPlot(await specOf(`${src} contourf(X, Y, Z, 4);`));
+  assert.equal(cf.data[0].contours.coloring, 'fill'); assert.equal(cf.data[0].contours.size, 2);
+  for (const b of [h, e, f, yy, p, c, irr, cf]) {
+    assert.ok(b.data.every((t) => ['scatter', 'bar', 'scatterpolar', 'contour'].includes(t.type)), 'sem scatter3d/scattergl/surface');
+    assert.equal(JSON.stringify(b).includes('undefined'), false);
+  }
+});
+
+test('o Plotly do Studio é o bundle SVG com os traços usados (polar e contour sem WebGL no código do Studio)', async () => {
+  const src = await read('figures-plot.js');
+  assert.doesNotMatch(src, /scattergl|scatter3d|surface|mesh3d|heatmapgl|pointcloud/);
+});

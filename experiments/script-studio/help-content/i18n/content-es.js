@@ -163,6 +163,8 @@ export const TUTORIALS_ES = {
         'Los gráficos aparecen en el panel Figuras, una pestaña por figura, con barra de herramientas (zoom, desplazamiento, ajuste de escala, exportar PNG) y *datatips*: pase el mouse para ver los valores y haga clic en un punto para fijar el valor (otro clic o Esc lo quita). Script Studio no tiene sintaxis de comando: escriba `hold(\'on\')`, `grid(\'on\')` y `close(\'all\')`, nunca `hold on`. No se imprime nada en la consola; el código siguiente solo calcula y dibuja.',
         null,
         null,
+        'También hay `histogram` (con `Normalization` y `BinWidth`), `errorbar`, `polarplot`, `yyaxis` (eje y derecho), `fill` y `contour`/`contourf`. No hay gráficos 3-D (`surf`, `mesh`, `plot3`): el Plotly 3-D exige WebGL, incompatible con la política de seguridad de la página.',
+        null,
       ],
     },
     'tut-ode': {

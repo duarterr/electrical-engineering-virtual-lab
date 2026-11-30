@@ -938,6 +938,45 @@ def('graphics', 'scatter', [
   ["scatter(x, y, 50, 'r', 'filled')", 'com área 50, cor vermelha e marcadores preenchidos'],
 ]);
 def('graphics', 'area', [['area(t, abs(u))', 'curva com a área até o eixo x preenchida']]);
+def('graphics', 'histogram', [
+  ['histogram(x)', 'histograma dos dados (número de classes pela regra de Scott, não pelo "auto" do MATLAB)'],
+  ['histogram(x, 5)', 'com 5 classes'],
+  ['histogram(x, [0 2 4 6])', 'com as bordas das classes dadas'],
+  ["histogram(x, 5, 'Normalization', 'pdf')", "normalização: 'count' (padrão), 'probability', 'pdf', 'countdensity', 'cumcount' ou 'cdf'"],
+  ["histogram(x, 'BinWidth', 2)", 'classes de largura 2, a partir do mínimo dos dados'],
+]);
+def('graphics', 'errorbar', [
+  ['errorbar(y, [1 1 1 1 1])', 'y contra o índice, com barras de erro simétricas'],
+  ['errorbar(t, u, 0.1)', 'barras simétricas de mesmo tamanho (escalar) em cada ponto'],
+  ['errorbar(t, u, 0.1*abs(u))', 'barras simétricas por ponto'],
+  ['errorbar(t, u, 0.1*abs(u), 0.2*abs(u))', 'barras diferentes para baixo e para cima'],
+  ["errorbar(t, u, 0.1, 'o-r', 'LineWidth', 1.5)", 'com especificação de linha e pares nome-valor (como plot)'],
+]);
+def('graphics', 'polarplot', [
+  ['theta = 0:0.1:2*pi; polarplot(theta, 1 + cos(theta))', 'curva em coordenadas polares (theta em radianos, rho)'],
+  ["theta = 0:0.1:2*pi; polarplot(theta, abs(sin(2*theta)), '--r')", 'com especificação de linha'],
+  ['polarplot([1 2 3 2 1])', 'só rho: ângulos igualmente espaçados de 0 a 2π'],
+]);
+def('graphics', 'polar', [['theta = 0:0.1:2*pi; polar(theta, 1 + cos(theta))', 'nome legado de polarplot (aceito por compatibilidade)']]);
+def('graphics', 'yyaxis', [
+  ["plot(t, u); yyaxis('right'); plot(t, 10*u)", 'eixo y direito para a segunda curva'],
+  ["plot(t, u); ylabel('v (V)'); yyaxis('right'); plot(t, 10*u); ylabel('i (mA)')", 'cada lado tem o seu rótulo (ylabel, ylim e escala atuam no lado ativo)'],
+  ["yyaxis('left')", 'volta ao lado esquerdo'],
+]);
+def('graphics', 'fill', [
+  ["fill([0 1 1 0], [0 0 1 1], 'r')", 'polígono preenchido na cor dada'],
+  ["fill([t fliplr(t)], [u+0.2 fliplr(u-0.2)], 'b', 'FaceAlpha', 0.3, 'EdgeColor', 'none')", 'faixa em torno de uma curva, translúcida e sem contorno'],
+]);
+def('graphics', 'contour', [
+  ['[X, Y] = meshgrid(-2:0.5:2); Z = X.^2 + Y.^2; contour(X, Y, Z)', 'curvas de nível de Z sobre a grade X, Y'],
+  ['contour([1 2 3; 2 4 6; 3 6 9])', 'só Z: x e y são os índices de coluna e linha'],
+  ['[X, Y] = meshgrid(-2:0.5:2); Z = X.^2 + Y.^2; contour(X, Y, Z, 8)', 'com 8 níveis equidistantes'],
+  ['[X, Y] = meshgrid(-2:0.5:2); Z = X.^2 + Y.^2; contour(X, Y, Z, [0.5 1 2 4])', 'com os níveis dados'],
+]);
+def('graphics', 'contourf', [
+  ['[X, Y] = meshgrid(-2:0.5:2); Z = X.^2 + Y.^2; contourf(X, Y, Z)', 'regiões entre níveis preenchidas'],
+  ['[X, Y] = meshgrid(-2:0.5:2); Z = X.^2 + Y.^2; contourf(X, Y, Z, 6)', 'com 6 faixas (níveis equidistantes)'],
+]);
 def('graphics', 'figure', [
   ['figure()', 'cria uma nova figura (próximo número livre) e a torna atual'],
   ['figure(2)', 'torna a figura 2 a atual (cria se não existir)'],
@@ -1008,7 +1047,7 @@ const RELATED_GROUPS = [
   ['ode45', 'ode23'], ['fzero', 'fminsearch', 'fminbnd', 'integral'], ['tf', 'zpk', 'ss'], ['tfdata', 'zpkdata', 'ssdata'],
   ['series', 'parallel', 'feedback'], ['pole', 'zero', 'damp'], ['isct', 'isdt'], ['step', 'impulse', 'lsim', 'initial'],
   ['step', 'stepinfo'], ['bode', 'freqresp', 'evalfr', 'margin'], ['bode', 'nyquist', 'nichols'], ['pole', 'zero', 'pzmap'], ['rlocus', 'pzmap'], ['c2d', 'd2c'], ['ctrb', 'obsv'], ['place', 'acker'],
-  ['plot', 'semilogx', 'semilogy', 'loglog', 'stem', 'stairs', 'bar', 'scatter', 'area'], ['figure', 'gcf', 'clf', 'cla', 'close'], ['hold', 'subplot', 'grid', 'axis'], ['title', 'xlabel', 'ylabel', 'sgtitle', 'legend', 'text'], ['xlim', 'ylim', 'axis'],
+  ['plot', 'semilogx', 'semilogy', 'loglog', 'stem', 'stairs', 'bar', 'scatter', 'area'], ['histogram', 'hist', 'bar'], ['errorbar', 'plot'], ['polarplot', 'polar'], ['yyaxis', 'plot', 'ylabel'], ['fill', 'area'], ['contour', 'contourf', 'meshgrid'], ['figure', 'gcf', 'clf', 'cla', 'close'], ['hold', 'subplot', 'grid', 'axis'], ['title', 'xlabel', 'ylabel', 'sgtitle', 'legend', 'text'], ['xlim', 'ylim', 'axis'],
   ['lyap', 'dlyap'], ['care', 'dare'], ['lqr', 'dlqr'], ['lqe', 'dlqe'], ['pi', 'π'], ['i', 'j'], ['isstable', 'order'],
 ];
 for (const group of RELATED_GROUPS) {

@@ -167,6 +167,10 @@
   "out": "feito\n",
   "error": null
  },
+ "tut-graphics-3": {
+  "out": "12 medidas\n",
+  "error": null
+ },
  "tut-ode-1": {
   "out": "41 pontos; y(1) = 0.1353 (exato: 0.1353)\n",
   "error": null

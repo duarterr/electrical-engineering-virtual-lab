@@ -251,3 +251,102 @@ test('Run Section e Run Selection continuam as figuras da sessão (sem reset); s
   assert.match(worker, /wholeScript && typeof rt\.resetFigures === 'function'/);
   assert.equal((worker.match(/rt\.resetFigures\(\)/g) || []).length, 2); // Run (depuração) e Fast Run
 });
+
+// ---- novos gráficos: histogram, errorbar, polarplot, yyaxis, fill, contour ----------------------------------
+
+test('histogram: contagem de histcounts, normalizações, BinWidth, bordas e paridade Run × Fast Run', async () => {
+  const x = '[1 2 2 3 3 3 4 4 5 5 5 5]';
+  const c = (await both(`histogram(${x}, 4);`)).specs[0].axes[0].traces[0];
+  assert.equal(c.kind, 'bar'); assert.deepEqual(c.y, [1, 2, 3, 6]); assert.equal(c.faceAlpha, 0.6);
+  assert.deepEqual(c.x, [1.5, 2.5, 3.5, 4.5]); assert.equal(c.barWidth, 1);
+  const p = (await both(`histogram(${x}, 4, 'Normalization', 'probability');`)).specs[0].axes[0].traces[0];
+  assert.ok(Math.abs(p.y.reduce((a, b) => a + b) - 1) < 1e-12);
+  const pdf = (await both(`histogram(${x}, 4, 'Normalization', 'pdf');`)).specs[0].axes[0].traces[0];
+  assert.ok(Math.abs(pdf.y.reduce((a, b) => a + b) * 1 - 1) < 1e-12); // largura 1: área = 1
+  const cdf = (await both(`histogram(${x}, 4, 'Normalization', 'cdf');`)).specs[0].axes[0].traces[0];
+  assert.equal(cdf.y[3], 1);
+  const bw = (await both(`histogram(${x}, 'BinWidth', 2);`)).specs[0].axes[0].traces[0];
+  assert.deepEqual(bw.y, [3, 9]); assert.equal(bw.barWidth, 2);
+  const ed = (await both(`histogram(${x}, [0 2 6]);`)).specs[0].axes[0].traces[0];
+  assert.deepEqual(ed.y, [1, 11]); assert.deepEqual(ed.barWidth, [2, 4]); // bordas irregulares: largura por barra
+  const auto = (await both(`histogram(${x});`)).specs[0].axes[0].traces[0];
+  assert.ok(auto.y.length >= 1 && auto.y.reduce((a, b) => a + b) === 12);
+  const bad = await run("histogram([1 2 3], 'Normalization', 'foo');");
+  assert.equal(bad.error.code, 'badArgument');
+  assert.equal((await run("histogram([1 2 3], 'Orientation', 'h');")).error.code, 'badArgument');
+  assert.equal((await run("histogram([1 2 3], 'BinWidth', 1e-9);")).error.code, 'figureLimit');
+});
+
+test('errorbar: formas (y, err), (x, y, err), (x, y, neg, pos), LineSpec e erros', async () => {
+  let t = (await both('errorbar([1 2 3], [0.1 0.2 0.3]);')).specs[0].axes[0].traces[0];
+  assert.equal(t.kind, 'errorbar'); assert.deepEqual(t.x, [1, 2, 3]); assert.deepEqual(t.errPos, t.errNeg);
+  t = (await both("errorbar([0 1 2], [1 2 3], 0.5, 'o');")).specs[0].axes[0].traces[0];
+  assert.deepEqual(t.errNeg, [0.5, 0.5, 0.5]); assert.equal(t.marker, 'o'); assert.equal(t.lineStyle, 'none');
+  t = (await both("errorbar([0 1 2], [1 2 3], [0.1 0.1 0.1], [0.3 0.3 0.3], '-r', 'LineWidth', 2);")).specs[0].axes[0].traces[0];
+  assert.deepEqual(t.errPos, [0.3, 0.3, 0.3]); assert.equal(t.color, '#ff0000'); assert.equal(t.lineWidth, 2);
+  assert.equal((await run('errorbar([1 2 3], [0.1 0.2]);')).error.code, 'badArgument');
+  assert.equal((await run("errorbar(1:3, 'r');")).error.code, 'badArgument');
+  assert.equal((await run('errorbar(1:3, 1:3, 1:3, 1:3, 1:3, 1:3);')).error.code, 'badArgument');
+  assert.equal((await run(`errorbar(1:6000, 1:6000, 1);`)).error.code, 'figureLimit');
+});
+
+test('polarplot e polar: eixos polares, rho único, grade padrão, mistura recusada', async () => {
+  const ax = (await both("th = 0:0.5:3; polarplot(th, 1 + th, '--r'); title('p'); legend('a');")).specs[0].axes[0];
+  assert.equal(ax.polar, true); assert.equal(ax.traces[0].kind, 'polar'); assert.equal(ax.traces[0].lineStyle, '--');
+  assert.equal(ax.grid.x, true); assert.equal(ax.title, 'p'); assert.equal(ax.legend.show, true);
+  const one = (await both('polarplot([1 2 3]);')).specs[0].axes[0].traces[0];
+  assert.ok(Math.abs(one.x[2] - 2 * Math.PI) < 1e-12);
+  const leg = (await both('polar(0:1, 1:2);')).specs[0].axes[0];
+  assert.equal(leg.polar, true);
+  const hold = await run("polarplot(0:1, 1:2); hold('on'); plot(1:3);");
+  assert.equal(hold.error.code, 'badArgument');
+  const swap = await both("polarplot(0:1, 1:2); plot(1:3);"); // hold off: substitui
+  assert.equal(swap.specs[0].axes[0].polar, false);
+  assert.equal((await run("polarplot(0:1, 1:2); yyaxis('right');")).error.code, 'badArgument');
+});
+
+test('yyaxis: lado direito, propriedades por lado e substituição só do lado ativo', async () => {
+  const ax = (await both("plot(1:3); ylabel('e'); ylim([0 5]); yyaxis('right'); plot(1:3, [10 20 30]); ylabel('d'); set1 = 1; yyaxis('left'); title('t');")).specs[0].axes[0];
+  assert.deepEqual(ax.traces.map((t) => t.yside), ['left', 'right']);
+  assert.deepEqual([ax.ylabel, ax.yright.ylabel], ['e', 'd']); assert.deepEqual(ax.ylim, [0, 5]); assert.equal(ax.yright.ylim, null);
+  assert.equal(ax.yside, 'left');
+  const rep = (await both("plot(1:3); yyaxis('right'); plot(1:3); plot(3:-1:1); yyaxis('left'); plot(2:4);")).specs[0].axes[0];
+  assert.deepEqual(rep.traces.map((t) => t.yside), ['right', 'left']); // o lado direito foi substituído pelo último plot, o esquerdo pelo novo
+  const sl = (await both("yyaxis('right'); semilogy(1:3, [1 10 100]);")).specs[0].axes[0];
+  assert.equal(sl.yright.yscale, 'log'); assert.equal(sl.yscale, 'linear');
+  assert.equal((await run("yyaxis('up');")).error.code, 'badArgument');
+});
+
+test('fill: polígonos, cor, FaceAlpha, erros', async () => {
+  const t = (await both("fill([0 1 1 0], [0 0 1 1], 'r', 'FaceAlpha', 0.5, 'EdgeColor', 'none');")).specs[0].axes[0].traces[0];
+  assert.equal(t.kind, 'fill'); assert.equal(t.color, '#ff0000'); assert.equal(t.faceAlpha, 0.5); assert.equal(t.edge, 'none');
+  const two = (await both("fill([0 1 1 0; 2 3 3 2]', [0 0 1 1; 0 0 1 1]', [0 0.5 0]);")).specs[0].axes[0].traces;
+  assert.equal(two.length, 2); assert.equal(two[0].color, '#008000');
+  assert.equal((await run("fill([0 1], [0 1], 'r');")).error.code, 'badArgument');
+  assert.equal((await run('fill([0 1 1], [0 0 1], 3);')).error.code, 'badArgument');
+});
+
+test('contour e contourf: grade, níveis (automáticos, n, vetor), erros e limite de células', async () => {
+  const src = '[X, Y] = meshgrid(-2:1:2); Z = X.^2 + Y.^2;';
+  let t = (await both(`${src} contour(X, Y, Z);`)).specs[0].axes[0].traces[0];
+  assert.equal(t.kind, 'contour'); assert.equal(t.filled, false); assert.deepEqual(t.x, [-2, -1, 0, 1, 2]); assert.equal(t.z.length, 5); assert.equal(t.z[0][0], 8);
+  assert.ok(t.levels.length >= 3 && t.levels.every((v) => v > 0 && v < 8));
+  t = (await both(`${src} contour(Z, 3);`)).specs[0].axes[0].traces[0];
+  assert.deepEqual(t.x, [1, 2, 3, 4, 5]); assert.deepEqual(t.levels, [2, 4, 6]);
+  t = (await both(`${src} contour(X, Y, Z, [1 5 7]);`)).specs[0].axes[0].traces[0];
+  assert.deepEqual(t.levels, [1, 5, 7]);
+  t = (await both(`${src} contour(X, Y, Z, [3 3]);`)).specs[0].axes[0].traces[0];
+  assert.deepEqual(t.levels, [3]);
+  t = (await both(`${src} contourf(X, Y, Z, 4);`)).specs[0].axes[0].traces[0];
+  assert.equal(t.filled, true); assert.deepEqual(t.levels, [0, 2, 4, 6, 8]);
+  assert.equal((await run(`${src} contourf(X, Y, Z, [1 2 5]);`)).error.code, 'badArgument');
+  assert.equal((await run('contour([1 2 3]);')).error.code, 'badArgument');
+  assert.equal((await run(`${src} contour(X, Y, Z(1:3, :));`)).error.code, 'badArgument');
+  assert.equal((await run('contour(zeros(400, 400));')).error.code, 'figureLimit');
+  const hold = (await both(`${src} contour(X, Y, Z); hold('on'); plot(0, 0, 'ro');`)).specs[0].axes[0];
+  assert.deepEqual(hold.traces.map((q) => q.kind), ['contour', 'line']);
+});
+
+test('3-D não existe: surf, mesh e plot3 são funções indefinidas', async () => {
+  for (const f of ['surf(1:3)', 'mesh(1:3)', 'plot3(1:3, 1:3, 1:3)']) assert.equal((await run(`${f};`)).error.code, 'undefinedFunction', f);
+});

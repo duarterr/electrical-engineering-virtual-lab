@@ -14,7 +14,7 @@ import { fail } from './errors.js';
 import { emitWarning } from './io.js';
 
 export const FIGURE_LIMITS = Object.freeze({
-  maxFigures: 20, maxAxes: 16, maxTraces: 100, maxTracePoints: 20000, maxBarPoints: 5000, maxFigurePoints: 500000,
+  maxFigures: 20, maxAxes: 16, maxTraces: 100, maxTracePoints: 20000, maxBarPoints: 5000, maxFigurePoints: 500000, maxContourCells: 100000,
 });
 /** Número de cores da ordem padrão (a paleta fica na página, por tema; ver docs/SCRIPT-EXECUTION.md). */
 export const PALETTE_SIZE = 7;
@@ -115,6 +115,9 @@ function defaultAxes(cell) {
     cell, title: '', xlabel: '', ylabel: '', xscale: 'linear', yscale: 'linear', xlim: null, ylim: null,
     grid: { x: false, y: false, minor: false }, equal: false, tight: false, barmode: 'group', hold: false,
     legend: { show: false, labels: null, location: 'best' }, traces: [], texts: [], nextColor: 0,
+    // eixos y duplos (yyaxis): `yside` é o lado ativo; `yright` guarda as propriedades do lado direito (null = sem eixo direito).
+    // `polar`: eixos polares (polarplot); xlabel/ylabel/limites/escalas não se aplicam.
+    yside: 'left', yright: null, polar: false,
   };
 }
 const FULL = { m: 1, n: 1, r0: 0, c0: 0, r1: 0, c1: 0 };
@@ -155,14 +158,22 @@ function mutate(fn) { const a = curAxes(); fn(a); touch(curFig()); return a; }
 
 export const setTitle = (s) => mutate((a) => { a.title = s; });
 export const setXLabel = (s) => mutate((a) => { a.xlabel = s; });
-export const setYLabel = (s) => mutate((a) => { a.ylabel = s; });
+export const setYLabel = (s) => mutate((a) => { if (a.yside === 'right' && a.yright) a.yright.ylabel = s; else a.ylabel = s; });
 export const setSgtitle = (s) => { const f = curFig(); f.sgtitle = s; touch(f); };
-export const setScale = (xs, ys) => mutate((a) => { if (xs) a.xscale = xs; if (ys) a.yscale = ys; });
+export const setScale = (xs, ys) => mutate((a) => { if (xs) a.xscale = xs; if (ys) { if (a.yside === 'right' && a.yright) a.yright.yscale = ys; else a.yscale = ys; } });
 export const setXLim = (v) => mutate((a) => { a.xlim = v; if (v) a.tight = false; });
-export const setYLim = (v) => mutate((a) => { a.ylim = v; if (v) a.tight = false; });
+export const setYLim = (v) => mutate((a) => { if (a.yside === 'right' && a.yright) a.yright.ylim = v; else a.ylim = v; if (v) a.tight = false; });
 export const setEqual = (on) => mutate((a) => { a.equal = on; });
-export const setTight = (on) => mutate((a) => { a.tight = on; if (on) { a.xlim = null; a.ylim = null; } });
-export function axisAuto() { mutate((a) => { a.xlim = null; a.ylim = null; a.equal = false; a.tight = false; }); }
+export const setTight = (on) => mutate((a) => { a.tight = on; if (on) { a.xlim = null; a.ylim = null; if (a.yright) a.yright.ylim = null; } });
+export function axisAuto() { mutate((a) => { a.xlim = null; a.ylim = null; if (a.yright) a.yright.ylim = null; a.equal = false; a.tight = false; }); }
+/** yyaxis('left'|'right'): torna o lado ativo; o direito é criado (vazio) na primeira vez. */
+export function setYSide(side) {
+  mutate((a) => {
+    if (a.polar) fail('badArgument', { name: 'yyaxis', detail: 'eixos polares não têm eixos y duplos.' });
+    if (side === 'right' && !a.yright) a.yright = { ylabel: '', yscale: 'linear', ylim: null };
+    a.yside = side;
+  });
+}
 export function setGrid(mode) { // 'on' | 'off' | 'minor' | 'toggle'
   mutate((a) => {
     const on = mode === 'toggle' ? !(a.grid.x || a.grid.y) : mode !== 'off';
@@ -210,14 +221,23 @@ export function decimate(x, y, maxPts = FIGURE_LIMITS.maxTracePoints) {
   return { x: ox, y: oy, decimated: n };
 }
 
-const DECIMABLE = new Set(['line', 'stairs', 'area', 'scatter']);
+const DECIMABLE = new Set(['line', 'stairs', 'area', 'scatter', 'polar']);
 
-function figurePoints(fig) { let t = 0; for (const a of fig.axes) for (const tr of a.traces) t += tr.y.length; return t; }
+const pointCount = (tr) => (tr.kind === 'contour' ? tr.x.length * tr.y.length : tr.y.length);
+function figurePoints(fig) { let t = 0; for (const a of fig.axes) for (const tr of a.traces) t += pointCount(tr); return t; }
 
 /** Início de um comando de gráfico: sem hold e com séries, substitui o conteúdo e restaura as propriedades dos eixos. */
 export function beginPlot() {
   const ax = curAxes();
-  if (!ax.hold && ax.traces.length > 0) Object.assign(ax, defaultAxes(ax.cell));
+  if (ax.hold || ax.traces.length === 0) return;
+  if (!ax.yright) { Object.assign(ax, defaultAxes(ax.cell)); return; }
+  // eixos y duplos: só o lado ativo é substituído (com as suas propriedades de y); título, x e o outro lado ficam
+  const right = ax.yside === 'right';
+  if (!ax.traces.some((t) => (t.yside === 'right') === right)) return;
+  ax.traces = ax.traces.filter((t) => (t.yside === 'right') !== right);
+  if (right) ax.yright = { ylabel: '', yscale: 'linear', ylim: null }; else { ax.ylabel = ''; ax.yscale = 'linear'; ax.ylim = null; }
+  ax.nextColor = ax.traces.reduce((m, t) => (t.colorIndex === null ? m : Math.max(m, t.colorIndex + 1)), 0);
+  ax.legend.labels = null;
 }
 
 /**
@@ -228,9 +248,14 @@ export function addSeries(t) {
   const fig = curFig();
   const ax = curAxes();
   if (ax.traces.length >= FIGURE_LIMITS.maxTraces) fail('figureLimit', { what: 'séries por eixos', limit: FIGURE_LIMITS.maxTraces });
+  const isPolar = t.kind === 'polar';
+  if (ax.traces.length === 0) { ax.polar = isPolar; if (isPolar) ax.grid = { x: true, y: true, minor: false }; } else if (ax.polar !== isPolar) fail('badArgument', { name: isPolar ? 'polarplot' : t.kind, detail: 'eixos polares e cartesianos não podem ser misturados (use hold("off") ou outros eixos).' });
+  if ((isPolar || t.kind === 'contour') && ax.yside === 'right') fail('badArgument', { name: isPolar ? 'polarplot' : t.kind, detail: 'este gráfico não pode usar o eixo y direito (yyaxis).' });
   let { x, y } = t;
   let decimated = 0;
-  if (y.length > FIGURE_LIMITS.maxTracePoints) {
+  if (t.kind === 'contour') {
+    if (x.length * y.length > FIGURE_LIMITS.maxContourCells) fail('figureLimit', { what: 'células em contour', limit: FIGURE_LIMITS.maxContourCells });
+  } else if (y.length > FIGURE_LIMITS.maxTracePoints) {
     if (!DECIMABLE.has(t.kind)) {
       if (y.length > FIGURE_LIMITS.maxBarPoints) fail('figureLimit', { what: `pontos em ${t.kind}`, limit: FIGURE_LIMITS.maxBarPoints });
     } else if (t.kind === 'scatter') {
@@ -239,7 +264,7 @@ export function addSeries(t) {
       decimated = t.y.length;
     } else ({ x, y, decimated } = decimate(x, y));
   } else if (!DECIMABLE.has(t.kind) && y.length > FIGURE_LIMITS.maxBarPoints) fail('figureLimit', { what: `pontos em ${t.kind}`, limit: FIGURE_LIMITS.maxBarPoints });
-  if (figurePoints(fig) + y.length > FIGURE_LIMITS.maxFigurePoints) fail('figureLimit', { what: 'pontos por figura', limit: FIGURE_LIMITS.maxFigurePoints });
+  if (figurePoints(fig) + (t.kind === 'contour' ? x.length * y.length : y.length) > FIGURE_LIMITS.maxFigurePoints) fail('figureLimit', { what: 'pontos por figura', limit: FIGURE_LIMITS.maxFigurePoints });
   if (decimated) emitWarning(`série com ${decimated} pontos reduzida a ${y.length} para o gráfico (os valores do workspace não mudam).`, 'Graphics:decimated', { decimated, kept: y.length });
   const explicit = typeof t.color === 'string';
   const tr = {
@@ -247,8 +272,11 @@ export function addSeries(t) {
     lineStyle: t.lineStyle ?? '-', lineWidth: t.lineWidth ?? 1, marker: t.marker ?? 'none', markerSize: t.markerSize ?? 6,
     markerFace: t.markerFace ?? null, markerEdge: t.markerEdge ?? null, filled: !!t.filled, sizes: t.sizes ?? null,
     baseline: t.baseline ?? 0, barWidth: t.barWidth ?? null, shape: t.shape ?? null, decimated,
+    // novos tipos: errorbar (errNeg/errPos), contour (z em linhas, levels, filled), fill/histogram (faceAlpha, edge), yyaxis (yside)
+    errNeg: t.errNeg ?? null, errPos: t.errPos ?? null, z: t.z ?? null, levels: t.levels ?? null, faceAlpha: t.faceAlpha ?? null, edge: t.edge ?? null,
+    yside: ax.yside === 'right' ? 'right' : 'left',
   };
-  if (!explicit) ax.nextColor += 1;
+  if (!explicit && t.kind !== 'contour') ax.nextColor += 1; // contour usa a escala de cores, não a ordem de cores
   ax.traces.push(tr);
   touch(fig);
   return tr;

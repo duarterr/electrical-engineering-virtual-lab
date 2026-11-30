@@ -36,15 +36,52 @@ export function traceColor(t, theme = DEFAULT_THEME) {
   return pal[(t.colorIndex ?? 0) % pal.length];
 }
 
+/** Escala de cores dos contornos (viridis, 9 pontos): o mesmo desenho no traço único e nos traços por nível. */
+export const CONTOUR_SCALE = Object.freeze(['#440154', '#472d7b', '#3b528b', '#2c728e', '#21908d', '#27ad81', '#5cc863', '#aadc32', '#fde725']);
+const hexRgb = (h) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+/** Cor da escala em t em [0, 1] (interpolação linear entre os pontos). */
+export function scaleColor(t) {
+  const k = Math.min(1, Math.max(0, t)) * (CONTOUR_SCALE.length - 1); const i = Math.min(CONTOUR_SCALE.length - 2, Math.floor(k));
+  const a = hexRgb(CONTOUR_SCALE[i]); const b = hexRgb(CONTOUR_SCALE[i + 1]); const f = k - i;
+  return `#${a.map((v, j) => Math.round(v + (b[j] - v) * f).toString(16).padStart(2, '0')).join('')}`;
+}
+const uniform = (lv) => lv.length < 3 || lv.every((v, k) => k === 0 || Math.abs(v - lv[k - 1] - (lv[1] - lv[0])) <= 1e-9 * Math.max(Math.abs(lv[1] - lv[0]), Math.abs(lv[lv.length - 1] - lv[0])));
+const themed = (c, theme) => (theme.dark && c === '#000000' ? theme.ink : theme.dark && c === '#ffffff' ? theme.paper : c);
+
+const rightId = (i) => `y${17 + i}`; // eixo y direito do conjunto de eixos i (até 16 eixos usam y1..y16)
 const hoverFmt = (ax) => `${ax.xscale === 'log' ? '%{x:.4g}' : '%{x:.6g}'}`;
 
 function toTraces(ax, i, theme, legendOn, tr) {
   const out = [];
-  const xa = i === 0 ? 'x' : `x${i + 1}`; const ya = i === 0 ? 'y' : `y${i + 1}`;
+  const xa = i === 0 ? 'x' : `x${i + 1}`;
   ax.traces.forEach((t, k) => {
+    const ya = t.yside === 'right' ? rightId(i) : i === 0 ? 'y' : `y${i + 1}`;
     const color = traceColor(t, theme);
     const name = t.name || `data${k + 1}`;
-    const base = { xaxis: xa, yaxis: ya, name, showlegend: legendOn, legendgroup: `${i}-${k}`, meta: { axes: i, trace: k }, hovertemplate: `${tr.x}: ${hoverFmt(ax)}<br>${tr.y}: %{y:.6g}<extra>${name}</extra>` };
+    if (t.kind === 'polar') {
+      out.push({
+        type: 'scatterpolar', mode: t.lineStyle !== 'none' && t.marker !== 'none' ? 'lines+markers' : t.marker !== 'none' ? 'markers' : 'lines', subplot: `polar${i === 0 ? '' : i + 1}`,
+        theta: t.x.map((v) => finite(v) === null ? null : (v * 180) / Math.PI), r: clean(t.y), name, showlegend: legendOn, legendgroup: `${i}-${k}`, meta: { axes: i, trace: k, polar: true },
+        line: t.lineStyle !== 'none' ? { color, width: t.lineWidth * 1.5, dash: DASH[t.lineStyle] || 'solid' } : undefined,
+        marker: t.marker !== 'none' ? { symbol: (SYMBOL[t.marker] || 'circle') + (OPEN_ONLY.has(t.marker) ? '' : '-open'), size: t.markerSize, color } : undefined,
+        connectgaps: false, hovertemplate: `r: %{r:.6g}<br>\u03b8: %{theta:.6g}\u00b0<extra>${name}</extra>`,
+      });
+      return;
+    }
+    if (t.kind === 'contour') {
+      const lv = t.levels && t.levels.length ? t.levels : [0];
+      const z = t.z.map(clean); const hv = `${tr.x}: %{x:.6g}<br>${tr.y}: %{y:.6g}<br>z: %{z:.6g}<extra>${name}</extra>`;
+      const mk = (o) => ({ type: 'contour', x: clean(t.x), y: clean(t.y), z, xaxis: xa, yaxis: ya, name, showscale: false, showlegend: false, meta: { axes: i, trace: k, side: 'left' }, hovertemplate: hv, ...o });
+      const step = lv.length > 1 ? lv[1] - lv[0] : 1;
+      if (t.filled) out.push(mk({ colorscale: CONTOUR_SCALE.map((c, j) => [j / (CONTOUR_SCALE.length - 1), c]), contours: { coloring: 'fill', start: lv[0], end: lv[lv.length - 1], size: step, showlines: true }, line: { color: theme.ink, width: t.lineWidth } }));
+      else if (uniform(lv) && !t.color) out.push(mk({ colorscale: CONTOUR_SCALE.map((c, j) => [j / (CONTOUR_SCALE.length - 1), c]), contours: { coloring: 'lines', start: lv[0], end: lv[lv.length - 1], size: step }, line: { width: t.lineWidth * 1.5 } }));
+      else {
+        // níveis irregulares (ou cor única): um traço por nível, cada um com a sua cor
+        lv.forEach((l, j) => out.push(mk({ contours: { coloring: 'none', start: l, end: l, size: 1 }, line: { color: t.color ? themed(t.color, theme) : scaleColor(lv.length > 1 ? j / (lv.length - 1) : 0.5), width: t.lineWidth * 1.5 }, hoverinfo: j === 0 ? undefined : 'skip' })));
+      }
+      return;
+    }
+    const base = { xaxis: xa, yaxis: ya, name, showlegend: legendOn, legendgroup: `${i}-${k}`, meta: { axes: i, trace: k, side: t.yside === 'right' ? 'right' : 'left' }, hovertemplate: `${tr.x}: ${hoverFmt(ax)}<br>${tr.y}: %{y:.6g}<extra>${name}</extra>` };
     const x = clean(t.x); const y = clean(t.y);
     const face = t.markerFace && t.markerFace !== 'none' ? (t.markerFace === 'auto' ? color : t.markerFace) : null;
     const edge = t.markerEdge && t.markerEdge !== 'none' ? (t.markerEdge === 'auto' ? color : t.markerEdge) : color;
@@ -57,8 +94,15 @@ function toTraces(ax, i, theme, legendOn, tr) {
       line: { color: edge, width: 1.2 },
     } : undefined;
     const line = { color, width: t.lineWidth * 1.5, dash: DASH[t.lineStyle] || 'solid' };
-    if (t.kind === 'bar') {
-      out.push({ ...base, type: 'bar', x, y, marker: { color }, width: t.barWidth ?? undefined });
+    if (t.kind === 'fill') {
+      const edgeOn = t.edge && t.edge !== 'none' && t.lineStyle !== 'none';
+      out.push({
+        ...base, type: 'scatter', mode: 'lines', x: [...x, x[0]], y: [...y, y[0]], fill: 'toself', fillcolor: rgba(color, t.faceAlpha ?? 1),
+        line: edgeOn ? { color: themed(t.edge, theme), width: t.lineWidth * 1.5, dash: DASH[t.lineStyle] || 'solid' } : { width: 0 }, hoveron: 'points', connectgaps: false,
+      });
+    } else if (t.kind === 'bar') {
+      const edgeOn = t.edge && t.edge !== 'none';
+      out.push({ ...base, type: 'bar', x, y, marker: { color: t.faceAlpha !== null && t.faceAlpha !== undefined ? rgba(color, t.faceAlpha) : color, line: edgeOn ? { color: themed(t.edge, theme), width: 1 } : t.edge === 'none' ? { width: 0 } : undefined }, width: t.barWidth ?? undefined });
     } else if (t.kind === 'stem') {
       const sx = []; const sy = [];
       x.forEach((v, j) => { sx.push(v, v, null); sy.push(t.baseline, y[j], null); });
@@ -72,6 +116,7 @@ function toTraces(ax, i, theme, legendOn, tr) {
         ...base, type: 'scatter', mode: lines && hasMarker ? 'lines+markers' : hasMarker ? 'markers' : 'lines', x, y, line: lines ? line : undefined, marker,
         connectgaps: false, ...(t.kind === 'stairs' ? { line: { ...line, shape: 'hv' } } : {}),
         ...(t.kind === 'area' ? { fill: 'tozeroy', fillcolor: rgba(color, 0.3) } : {}),
+        ...(t.kind === 'errorbar' ? { error_y: { type: 'data', symmetric: false, array: clean(t.errPos), arrayminus: clean(t.errNeg), color, thickness: Math.max(1, t.lineWidth * 1.2), width: 4 } } : {}),
       });
     }
   });
@@ -79,9 +124,9 @@ function toTraces(ax, i, theme, legendOn, tr) {
 }
 
 /** Limites dos dados finitos de um eixo (para axis('tight')). */
-function dataRange(ax, key) {
+function dataRange(ax, key, side = 'left') {
   let lo = Infinity; let hi = -Infinity;
-  for (const t of ax.traces) for (const v of t[key]) if (Number.isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  for (const t of ax.traces.filter((q) => key === 'x' || (q.yside === 'right') === (side === 'right'))) for (const v of t[key]) if (Number.isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; }
   return lo <= hi ? [lo, hi] : null;
 }
 const rangeFor = (r, scale) => (r && Number.isFinite(r[0]) && Number.isFinite(r[1]) ? (scale === 'log' ? [Math.log10(r[0]), Math.log10(r[1])] : r) : undefined);
@@ -113,6 +158,14 @@ export function buildPlot(spec, { theme = DEFAULT_THEME, tr = { x: 'x', y: 'y' }
     const padX = c.n > 1 ? 0.08 : 0; const padY = c.m > 1 ? 0.12 : 0;
     const x0 = c.c0 / c.n + (c.c0 > 0 ? padX / 2 : 0); const x1 = (c.c1 + 1) / c.n - (c.c1 < c.n - 1 ? padX / 2 : 0);
     const y1 = 1 - c.r0 / c.m - (c.r0 > 0 ? padY / 2 : 0); const y0 = 1 - (c.r1 + 1) / c.m + (c.r1 < c.m - 1 ? padY / 2 : 0);
+    if (ax.polar) { // eixos polares: theta em graus (como o MATLAB), sentido anti-horário a partir de +x; só grade, título e legenda se aplicam
+      const gp = gridOverride ? gridOverride === 'on' : ax.grid.x || ax.grid.y;
+      const axis = { gridcolor: theme.line, linecolor: theme.muted, tickcolor: theme.muted, showgrid: gp };
+      layout[`polar${n}`] = { domain: { x: [x0, x1], y: [y0, y1] }, bgcolor: theme.paper, angularaxis: { ...axis, direction: 'counterclockwise', rotation: 0, dtick: 30 }, radialaxis: { ...axis, angle: 0, showline: true } };
+      if (ax.title) layout.annotations.push({ text: ax.title, xref: 'paper', yref: 'paper', x: (x0 + x1) / 2, y: y1, xanchor: 'center', yanchor: 'bottom', showarrow: false, font: { size: 14 }, name: 'title' });
+      data.push(...toTraces(ax, i, theme, !!(ax.legend.show && ax.traces.length), tr));
+      return;
+    }
     const common = (label, scale, grid, range, minor) => ({
       title: { text: label, standoff: 6 }, type: scale, showgrid: grid, gridcolor: theme.line, zeroline: false, linecolor: theme.muted, mirror: true, ticks: 'outside', tickcolor: theme.muted, automargin: true,
       ...(range ? { range, autorange: false } : { autorange: true }), ...(grid && minor ? { minor: { showgrid: true, gridcolor: theme.line, griddash: 'dot' } } : {}),
@@ -121,6 +174,12 @@ export function buildPlot(spec, { theme = DEFAULT_THEME, tr = { x: 'x', y: 'y' }
     const gx = gridOverride ? gridOverride === 'on' : ax.grid.x; const gy = gridOverride ? gridOverride === 'on' : ax.grid.y;
     layout[`xaxis${n}`] = { ...common(ax.xlabel, ax.xscale, gx, rangeFor(ax.xlim || (tight ? dataRange(ax, 'x') : null), ax.xscale), ax.grid.minor), domain: [x0, x1], anchor: `y${n}` };
     layout[`yaxis${n}`] = { ...common(ax.ylabel, ax.yscale, gy, rangeFor(ax.ylim || (tight ? dataRange(ax, 'y') : null), ax.yscale), ax.grid.minor), domain: [y0, y1], anchor: `x${n}` };
+    if (ax.yright) {
+      const rid = `yaxis${17 + i}`;
+      const yr = ax.yright;
+      layout[rid] = { ...common(yr.ylabel, yr.yscale, false, rangeFor(yr.ylim || (tight ? dataRange(ax, 'y', 'right') : null), yr.yscale), false), domain: [y0, y1], anchor: `x${n}`, overlaying: `y${n}`, side: 'right', mirror: false, showgrid: false };
+      layout[`yaxis${n}`].mirror = false;
+    }
     if (ax.equal) { layout[`yaxis${n}`].scaleanchor = `x${n}`; layout[`yaxis${n}`].scaleratio = 1; }
     if (ax.traces.some((t) => t.kind === 'bar')) layout.barmode = ax.barmode;
     if (ax.title) layout.annotations.push({ text: ax.title, xref: 'paper', yref: 'paper', x: (x0 + x1) / 2, y: y1, xanchor: 'center', yanchor: 'bottom', showarrow: false, font: { size: 14 }, name: 'title' });
@@ -136,7 +195,7 @@ export function buildPlot(spec, { theme = DEFAULT_THEME, tr = { x: 'x', y: 'y' }
     const ax = axes[p.axes]; if (!ax) return;
     const n = p.axes === 0 ? '' : String(p.axes + 1);
     layout.annotations.push({
-      name: `pin:${k}`, x: ax.xscale === 'log' ? Math.log10(p.x) : p.x, y: ax.yscale === 'log' ? Math.log10(p.y) : p.y, xref: `x${n}`, yref: `y${n}`,
+      name: `pin:${k}`, x: ax.xscale === 'log' ? Math.log10(p.x) : p.x, y: (p.side === 'right' && ax.yright ? ax.yright.yscale : ax.yscale) === 'log' ? Math.log10(p.y) : p.y, xref: `x${n}`, yref: p.side === 'right' && ax.yright ? `y${17 + p.axes}` : `y${n}`,
       text: `${tr.x} = ${fmt(p.x)}<br>${tr.y} = ${fmt(p.y)}`, showarrow: true, arrowhead: 2, arrowcolor: theme.blue, ax: 36, ay: -36,
       bgcolor: theme.paper, bordercolor: theme.blue, borderwidth: 1, borderpad: 3, font: { color: theme.ink, size: 11 }, captureevents: true, align: 'left',
     });
