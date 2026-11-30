@@ -197,6 +197,21 @@ try {
     const fileFails = fileResults.filter((r) => r.status === 'FAIL').length;
     console.log(`\n${fileResults.length - fileFails} PASS, ${fileFails} FAIL (arquivos)`);
     if (fileFails) exitCode = 1;
+    // pasta do computador (File System Access simulado): menu, renomear/excluir no disco, atualização da lista
+    await fresh();
+    console.log('\nPasta do computador do Script Studio (File System Access simulado: menu de contexto, renomear e excluir no disco):');
+    const { runFolderChecks } = await import('./lib/studio-folder-checks.mjs');
+    const shot = process.env.STUDIO_SHOTS ? async (name) => {
+      const { writeFile, mkdir } = await import('node:fs/promises');
+      await mkdir(process.env.STUDIO_SHOTS, { recursive: true });
+      const r = await cdp('Page.captureScreenshot', { format: 'png' });
+      await writeFile(`${process.env.STUDIO_SHOTS}/${name}.png`, Buffer.from(r.data, 'base64'));
+    } : null;
+    const folderResults = await runFolderChecks({ cdp, events, base: `http://127.0.0.1:${port}`, shot });
+    for (const r of folderResults) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
+    const folderFails = folderResults.filter((r) => r.status === 'FAIL').length;
+    console.log(`\n${folderResults.length - folderFails} PASS, ${folderFails} FAIL (pasta)`);
+    if (folderFails) exitCode = 1;
   }
   // ---- interface compacta: celular 390x844 e desktop 1366x768 ----
   if (!onlyFigures && !onlyDebug && !onlyFiles && !onlyLayout && !onlyI18n && !onlyCtx && !process.argv.includes('--only-editor')) {
