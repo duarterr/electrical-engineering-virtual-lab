@@ -87,23 +87,18 @@
 <main class="s-layout" id="layout" data-panel="editor">
   <aside class="s-panel s-folder-panel" id="panel-folder" data-m-aria="folderRegion" aria-label="Pasta">
     <div class="s-panel-head s-folder-head">
-      <h2 id="folder-title" data-m="folderTitle">Pasta</h2>
+      <h2 id="folder-title">Pasta</h2>
+      <button type="button" class="s-btn s-folder-head-btn" id="folder-pick" data-m-tip="folderPickTip" data-m-aria="folderPickShort" aria-label="Abrir pasta"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-dir"/></svg></button>
+      <button type="button" class="s-btn s-folder-head-btn" id="folder-refresh" hidden data-m-tip="folderRefreshTip" data-m-aria="folderRefresh" aria-label="Atualizar a lista"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg></button>
       <button type="button" class="s-btn s-folder-toggle" id="folder-toggle" aria-expanded="true" aria-controls="folder-body" data-m-tip="folderCollapseTip" data-m-aria="folderCollapse" aria-label="Recolher a pasta"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-chev-l"/></svg></button>
     </div>
     <div class="s-folder-body" id="folder-body">
-      <div class="s-folder-sec">
-        <h3 data-m="folderSession">Scripts da sessão</h3>
-        <ul class="s-flist" id="folder-session" data-m-aria="folderSession" aria-label="Scripts da sessão"></ul>
-      </div>
-      <div class="s-folder-sec">
-        <div class="s-folder-sechead">
-          <h3 id="folder-disk-title" data-m="folderDisk">Pasta do computador</h3>
-          <button type="button" class="s-btn s-mini" id="folder-pick" hidden data-m-tip="folderPickTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-dir"/></svg><span class="s-lbl s-lbl-show" data-m="folderPick">Abrir pasta</span></button>
-          <button type="button" class="s-btn s-mini" id="folder-refresh" hidden data-m-tip="folderRefreshTip" data-m-aria="folderRefresh" aria-label="Atualizar a lista"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg></button>
-        </div>
+      <div class="s-folder-empty" id="folder-empty">
         <p class="s-empty" id="folder-disk-note"></p>
-        <ul class="s-flist" id="folder-disk" aria-labelledby="folder-disk-title"></ul>
+        <button type="button" class="s-btn s-primary s-folder-big" id="folder-pick-big"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-dir"/></svg><span id="folder-pick-big-lbl">Abrir pasta</span></button>
+        <button type="button" class="s-folder-other" id="folder-other" hidden data-m="folderOther">Abrir outra pasta…</button>
       </div>
+      <ul class="s-flist" id="folder-disk" aria-labelledby="folder-title"></ul>
     </div>
   </aside>
   <div class="s-split s-split-v" id="split-folder" role="separator" aria-orientation="vertical" tabindex="0" aria-controls="panel-folder" data-split="folder" data-m-aria="splitFolder" data-m-tip="splitTip" aria-label="Largura da pasta"></div>

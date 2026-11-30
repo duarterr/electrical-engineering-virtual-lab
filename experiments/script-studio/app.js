@@ -13,7 +13,8 @@ import { createFilesStore } from './files-store.js';
 import { showUndo } from './undo-toast.js';
 import { openContextMenu, closeContextMenu, bindContextMenu } from './context-menu.js';
 import { keepExtension, baseName, pastThreshold, insertionSlot, targetIndex, autoScrollStep, scrollToReveal } from './tabs-core.js';
-import { validateTarget, renameStrategy, folderNameOf, shouldRefresh, copyName } from './folder-core.js';
+import { validateTarget, renameStrategy, folderNameOf, shouldRefresh, copyName, folderView, isDirHandle, restoreAction, canRelink } from './folder-core.js';
+import { createFolderStore } from './folder-store.js';
 import { menuPlan, valueLiteral, validateVarName, plotKind, cmdDisplay, cmdClear, cmdClearAll, cmdPlot, cmdRename } from './ws-core.js';
 import { allDiagnostics } from './editor-core.js';
 import { saveProject } from '../../assets/js/project-files.js';
@@ -1716,11 +1717,21 @@ $('tab-list').addEventListener('click', () => {
   });
 });
 // ---- Pasta (coluna esquerda do computador) ----------------------------------------------
-// Como o "Current Folder" do MATLAB: os scripts da sessão (as abas, guardadas no navegador) e, se o usuário abrir uma pasta
-// do computador (File System Access, só Chromium), os arquivos dela. Clique abre numa aba (readFiles, a mesma infraestrutura
-// do Abrir); o arquivo aberto fica destacado e ● marca modificado. O handle da pasta só vive na memória (não é guardado).
+// Como o "Current Folder" do MATLAB: a coluna lista os arquivos de uma pasta do computador (File System Access, só Chromium); as
+// abas abertas ficam na faixa de abas. Clique abre numa aba (readFiles, a mesma infraestrutura do Abrir); o arquivo aberto fica
+// destacado e ● marca modificado. O handle da última pasta é guardado no IndexedDB (folder-store.js) e reaberto ao recarregar:
+// com permissão ainda concedida abre direto; senão o botão vira "Reabrir <nome>" (requestPermission precisa de um gesto).
+// Sem File System Access a coluna inteira some. A coluna começa recolhida sem pasta e se expande ao abrir uma.
 const canPickDir = typeof window.showDirectoryPicker === 'function';
+if (!canPickDir) $('layout').classList.add('no-folder');
 let dirHandle = null;
+let savedDir = null; // a última pasta guardada (aberta agora ou aguardando "Reabrir")
+let dirErrName = '';
+let folderStore = null;
+const folderDb = () => {
+  if (folderStore === null) { try { folderStore = createFolderStore(window.indexedDB, `eevl-studio-folder:${new URL('../../', import.meta.url).pathname}`); } catch { folderStore = false; } }
+  return folderStore || null;
+};
 let dirEntries = [];
 let dirErr = '';
 let pickerOpen = 0; // seletores de arquivo/pasta abertos (a atualização automática da lista espera)
@@ -1777,18 +1788,25 @@ function folderItem(name, { tab, mod, current, onClick, actions }) {
 const folderTab = (name) => model.tabs.find((t) => t.rt.handle && t.rt.folderOf === dirHandle && t.rt.folderName === name);
 function renderFolder() {
   const focused = document.activeElement?.closest?.('.s-flist') ? (document.activeElement.closest('.s-frow')?.querySelector('.s-fitem') || document.activeElement).dataset : null;
-  const session = $('folder-session');
-  session.replaceChildren(...model.tabs.map((tab) => folderItem(tab.name, { tab, mod: model.isModified(tab.id), current: tab.id === model.activeId, onClick: () => activateTab(tab.id, true), actions: [
-    { icon: 'i-rename', label: 'folderActRename', tip: 'folderActRenameTip', name: tab.name, onClick: () => { activateTab(tab.id); renameTab(); } },
-    { icon: 'i-copy', label: 'folderActDuplicate', tip: 'folderActDuplicateTip', name: tab.name, onClick: () => duplicateTab(tab.id) },
-    { icon: 'i-close', label: 'folderActClose', tip: 'folderActCloseTip', name: tab.name, disabled: tabRunning(tab.id), disabledTip: tr('fileCloseRunning'), onClick: () => closeTabAsk(tab.id) },
-  ] })));
-  $('folder-pick').hidden = !canPickDir;
-  $('folder-refresh').hidden = !dirHandle;
-  $('folder-disk-title').textContent = dirHandle ? tr('folderDiskNamed', { name: dirHandle.name }) : tr('folderDisk');
+  const v = folderView({ canPick: canPickDir, dirName: dirHandle ? dirHandle.name : null, savedName: savedDir ? savedDir.name : null });
+  const name = dirHandle ? dirHandle.name : savedDir ? savedDir.name : '';
+  const title = $('folder-title');
+  title.textContent = tr(v.titleKey, { name });
+  if (dirHandle) title.dataset.tip = title.textContent; else delete title.dataset.tip; // nome completo em dica se o título for cortado
+  const reopen = v.headPick === 'reopen';
+  const pick = $('folder-pick');
+  pick.setAttribute('aria-label', reopen ? tr('folderReopen', { name }) : tr('folderPickShort'));
+  pick.dataset.tip = reopen ? tr('folderReopenTip', { name }) : tr('folderPickTip');
+  $('folder-refresh').hidden = !v.showRefresh;
+  const big = $('folder-pick-big');
+  big.hidden = v.primary === 'none';
+  big.dataset.tip = reopen ? tr('folderReopenTip', { name }) : tr('folderPickTip');
+  $('folder-pick-big-lbl').textContent = v.primary === 'reopen' ? tr('folderReopen', { name }) : tr('folderPick');
+  $('folder-other').hidden = !v.showOther;
   const note = $('folder-disk-note');
-  note.textContent = dirErr ? tr(dirErr) : !canPickDir ? tr('folderUnsupported') : !dirHandle ? tr('folderNoDir') : !dirEntries.length ? tr('folderEmpty') : '';
+  note.textContent = dirErr ? tr(dirErr, { name: dirErrName }) : !dirHandle ? (savedDir ? tr('folderReopenNote', { name }) : tr('folderNoDir')) : !dirEntries.length ? tr('folderEmpty') : '';
   note.classList.toggle('is-error', !!dirErr);
+  $('folder-empty').hidden = !note.textContent && big.hidden;
   $('folder-disk').replaceChildren(...dirEntries.map((en) => {
     if (!en.openable) {
       const li = document.createElement('li');
@@ -1807,10 +1825,7 @@ function renderFolder() {
       { icon: 'i-trash', label: 'folderActDelete', tip: 'folderActDeleteTip', name: en.name, danger: true, onClick: () => folderDelete(en) },
     ] });
   }));
-  if (focused && (focused.folderId || focused.name)) {
-    const sel = focused.folderId ? `#folder-session [data-folder-id="${focused.folderId}"]` : `#folder-disk [data-name="${CSS.escape(focused.name)}"]`;
-    document.querySelector(sel)?.focus();
-  }
+  if (focused && focused.name) document.querySelector(`#folder-disk [data-name="${CSS.escape(focused.name)}"]`)?.focus();
 }
 async function listFolder() {
   dirErr = '';
@@ -1825,19 +1840,88 @@ async function listFolder() {
   listing = false;
   renderFolder();
 }
+// Adota `h` como pasta aberta: lista, guarda o handle (substitui o anterior), expande a coluna e religa abas. `key` é a mensagem.
+async function openHandle(h, key) {
+  dirHandle = h;
+  dirErrName = h.name;
+  await listFolder();
+  if (dirErr && key === 'folderReopened') { forgetFolder('folderGone', h.name); return false; } // a pasta guardada não existe mais
+  if (dirErr) { dirErrName = h.name; return false; }
+  savedDir = h;
+  const fs = folderDb();
+  if (fs) fs.save(h).catch(() => { fs.clear().catch(() => {}); }); // sem guardar, não deixa uma pasta antiga para trás
+  if (panes) panes.setCollapsed(false);
+  const n = await relinkTabs();
+  renderFolder();
+  $('announce').textContent = tr(key, { name: h.name, n: dirEntries.length });
+  if (n) say('folderRelinked', { n });
+  return true;
+}
+// Esquece a pasta guardada (some do IndexedDB) e volta ao "Abrir pasta", com a mensagem.
+function forgetFolder(key, name) {
+  dirHandle = null;
+  dirEntries = [];
+  savedDir = null;
+  dirErr = key;
+  dirErrName = name;
+  const fs = folderDb();
+  if (fs) fs.clear().catch(() => {});
+  say(key, { name }, true);
+  renderFolder();
+}
 async function pickFolder() {
   if (!canPickDir) return;
   pickerOpen++;
   try {
     const h = await window.showDirectoryPicker({ mode: 'readwrite' });
-    dirHandle = h;
-    await listFolder();
-    $('announce').textContent = tr('folderOpened', { name: h.name, n: dirEntries.length });
+    await openHandle(h, 'folderOpened');
   } catch (e) {
     if (e && e.name === 'AbortError') return;
     dirErr = 'folderPickErr';
     renderFolder();
   } finally { pickerOpen--; }
+}
+// "Reabrir <nome>": o clique é o gesto que o requestPermission exige. Negado ou pasta sumida: mensagem e volta ao "Abrir pasta".
+async function reopenFolder() {
+  const h = savedDir;
+  if (!h) { pickFolder(); return; }
+  pickerOpen++;
+  try {
+    let state = 'denied';
+    try { state = await h.requestPermission({ mode: 'readwrite' }); } catch { /* sem permissão */ }
+    if (state === 'denied') { forgetFolder('folderDenied', h.name); return; }
+    if (state !== 'granted') return; // fechou o pedido sem responder: continua podendo reabrir
+    await openHandle(h, 'folderReopened');
+  } finally { pickerOpen--; }
+}
+// Ao carregar: lê o handle guardado; com permissão já concedida reabre direto, senão a coluna mostra "Reabrir <nome>".
+async function restoreFolder() {
+  const fs = canPickDir ? folderDb() : null;
+  if (!fs) return;
+  let h;
+  try { h = await fs.load(); } catch { return; }
+  if (!h) return;
+  if (!isDirHandle(h)) { fs.clear().catch(() => {}); return; }
+  savedDir = h;
+  let state = 'prompt';
+  try { state = await h.queryPermission({ mode: 'readwrite' }); } catch { /* trata como sem permissão */ }
+  if (restoreAction(state) === 'open') await openHandle(h, 'folderReopened'); else renderFolder();
+}
+// Abas restauradas do IndexedDB não guardam o vínculo com o disco. Religa (handle, folderOf, folderName) só as que são cópia
+// exata, sem alterações, do arquivo de mesmo nome na pasta reaberta (Salvar gravaria o mesmo conteúdo). Devolve quantas.
+async function relinkTabs() {
+  syncActive();
+  let n = 0;
+  for (const tab of model.tabs) {
+    if (tab.rt.handle || tab.savedText !== tab.text) continue;
+    const en = dirEntries.find((e) => e.openable && e.name === tab.name);
+    if (!en) continue;
+    try {
+      const dec = decodeFileBytes(await (await en.handle.getFile()).arrayBuffer());
+      if (dec.ok && canRelink(tab, dec.text)) { tab.rt.handle = en.handle; tab.rt.folderOf = dirHandle; tab.rt.folderName = en.name; n++; }
+    } catch { /* ilegível: a aba continua sem vínculo */ }
+  }
+  return n;
 }
 async function openFolderEntry(en) {
   const open = folderTab(en.name);
@@ -1849,7 +1933,9 @@ async function openFolderEntry(en) {
     if (tab && tab.rt.handle === en.handle) { tab.rt.folderOf = dirHandle; tab.rt.folderName = en.name; renderFolder(); }
   } catch { say('fileOpenErr_read', { name: en.name }, true); }
 }
-$('folder-pick').addEventListener('click', pickFolder);
+$('folder-pick').addEventListener('click', () => (savedDir && !dirHandle ? reopenFolder() : pickFolder()));
+$('folder-pick-big').addEventListener('click', () => (savedDir && !dirHandle ? reopenFolder() : pickFolder()));
+$('folder-other').addEventListener('click', pickFolder);
 $('folder-refresh').addEventListener('click', () => { if (dirHandle) listFolder(); });
 
 // Depois de Salvar/Salvar como: se o arquivo gravado está na pasta aberta (dirHandle.resolve), liga a aba a ele e relê a lista.
@@ -1944,10 +2030,6 @@ async function folderDelete(en) {
   persistSoon();
   say(detached ? 'folderDeletedTab' : 'folderDeleted', { name: en.name });
 }
-bindContextMenu($('folder-session'), 'button.s-fitem[data-folder-id]', (t) => {
-  const tab = model.get(Number(t.dataset.folderId));
-  return tab ? { title: tab.name, items: scriptTabMenuItems(tab.id), returnFocus: t } : null;
-});
 bindContextMenu($('folder-disk'), 'button.s-fitem[data-name]', (t) => {
   const en = dirEntries.find((e) => e.name === t.dataset.name);
   if (!en || !en.openable) return null; // arquivos que o Studio não abre: sem menu
@@ -1979,16 +2061,6 @@ function duplicateTab(id) {
   persistSoon();
   edFocus();
   say('tabDuplicated', { name: model.active.name });
-}
-// × da lista da sessão: sempre pergunta (e, havendo alterações não salvas, repete o aviso de perda); o Desfazer continua depois.
-function closeTabAsk(id) {
-  const tab = model.get(id);
-  if (!tab) return;
-  if (running && id === runTabId) { say('fileCloseRunning', {}, true); return; }
-  if (id === model.activeId) syncActive();
-  const msg = model.isModified(id) ? `${tr('folderCloseConfirm', { name: tab.name })}\n\n${tr('fileCloseConfirm', { name: tab.name })}` : tr('folderCloseConfirm', { name: tab.name });
-  if (!window.confirm(msg)) return;
-  closeTab(id, { confirmed: true });
 }
 // ---- Operações ---------------------------------------------------------------------------
 function newFile() {
@@ -2416,10 +2488,11 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyThe
   dict = locales[lang] || locales.en || {};
   await initFiles();
   await mountEditor(model.active);
-  panes = initLayout({ layout, store, onResize: () => { if (cm) cm.refresh(); }, onToggle: renderFolderToggle, announce: (n) => { $('announce').textContent = tr('splitReset', { name: tr(SPLIT_LABEL[n]) }); } });
+  panes = initLayout({ layout, store, startCollapsed: true, onResize: () => { if (cm) cm.refresh(); }, onToggle: renderFolderToggle, announce: (n) => { $('announce').textContent = tr('splitReset', { name: tr(SPLIT_LABEL[n]) }); } });
   loadActive();
   applyLanguage();
   updateCursor();
   persistSoon();
+  await restoreFolder();
   document.body.dataset.ready = '1';
 })();

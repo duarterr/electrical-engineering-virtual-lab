@@ -60,3 +60,67 @@ test('copyName: respeita 80 caracteres', () => {
   const n2 = copyName(n, [n]);
   assert.ok(n2.length <= 80 && n2.endsWith(' - cópia 2.evls') && n2 !== n);
 });
+
+import { folderView, isDirHandle, restoreAction, canRelink } from '../experiments/script-studio/folder-core.js';
+import { createFolderStore } from '../experiments/script-studio/folder-store.js';
+
+test('folderView: sem File System Access a coluna some; sem pasta pede Abrir; com guardada pede Reabrir; com pasta mostra o nome', () => {
+  assert.equal(folderView({ canPick: false }).hidden, true);
+  assert.deepEqual(folderView({ canPick: true }), { hidden: false, titleKey: 'folderTitle', showRefresh: false, primary: 'pick', showOther: false, headPick: 'pick' });
+  assert.deepEqual(folderView({ canPick: true, savedName: 'proj' }), { hidden: false, titleKey: 'folderTitle', showRefresh: false, primary: 'reopen', showOther: true, headPick: 'reopen' });
+  const open = folderView({ canPick: true, dirName: 'proj', savedName: 'proj' });
+  assert.equal(open.titleKey, 'folderTitleNamed');
+  assert.equal(open.showRefresh, true);
+  assert.equal(open.primary, 'none');
+  assert.equal(open.headPick, 'pick');
+});
+
+test('isDirHandle e restoreAction', () => {
+  const ok = { kind: 'directory', name: 'p', entries() {}, queryPermission() {}, requestPermission() {} };
+  assert.equal(isDirHandle(ok), true);
+  assert.equal(isDirHandle({ ...ok, kind: 'file' }), false);
+  assert.equal(isDirHandle({ kind: 'directory', name: 'p', map: new Map() }), false); // clone sem métodos
+  assert.equal(isDirHandle(null), false);
+  assert.equal(restoreAction('granted'), 'open');
+  for (const s of ['prompt', 'denied', undefined]) assert.equal(restoreAction(s), 'ask');
+});
+
+test('canRelink: só aba sem vínculo, sem alterações e com o texto idêntico ao do disco', () => {
+  const tab = { text: 'a = 1;\n', savedText: 'a = 1;\n', rt: {} };
+  assert.equal(canRelink(tab, 'a = 1;\n'), true);
+  assert.equal(canRelink(tab, 'a = 2;\n'), false);
+  assert.equal(canRelink({ ...tab, savedText: 'x' }, 'a = 1;\n'), false); // modificada
+  assert.equal(canRelink({ ...tab, savedText: null }, 'a = 1;\n'), false); // nunca salva
+  assert.equal(canRelink({ ...tab, rt: { handle: {} } }, 'a = 1;\n'), false); // já ligada
+  assert.equal(canRelink(tab, undefined), false);
+  assert.equal(canRelink(null, ''), false);
+});
+
+// IndexedDB mínimo (um object store, get/put/delete, transações que completam em microtarefas) para testar o folder-store.
+function fakeIndexedDB() {
+  const data = new Map();
+  const db = { onversionchange: null, transaction() {
+    const tx = { oncomplete: null, onabort: null, onerror: null, error: null, objectStore() {
+      const req = (fn) => { const r = { result: undefined, error: null }; queueMicrotask(() => { r.result = fn(); queueMicrotask(() => tx.oncomplete && tx.oncomplete()); }); return r; };
+      return { get: (k) => req(() => data.get(k)), put: (v, k) => req(() => { data.set(k, v); return k; }), delete: (k) => req(() => { data.delete(k); }) };
+    } };
+    return tx;
+  }, createObjectStore() {} };
+  return { data, open() { const r = { result: db, onupgradeneeded: null, onsuccess: null, onerror: null, onblocked: null }; queueMicrotask(() => { r.onupgradeneeded && r.onupgradeneeded(); r.onsuccess && r.onsuccess(); }); return r; } };
+}
+
+test('folder-store: guarda, lê, substitui e apaga o handle da pasta; sem IndexedDB lança', async () => {
+  const idb = fakeIndexedDB();
+  const st = createFolderStore(idb, 'x');
+  assert.equal(await st.load(), undefined);
+  const h1 = { kind: 'directory', name: 'um' };
+  const h2 = { kind: 'directory', name: 'dois' };
+  await st.save(h1);
+  assert.equal(await st.load(), h1);
+  await st.save(h2); // abrir outra pasta substitui a guardada
+  assert.equal((await st.load()).name, 'dois');
+  assert.equal(idb.data.size, 1);
+  await st.clear();
+  assert.equal(await st.load(), undefined);
+  assert.throws(() => createFolderStore(null), /IndexedDB/);
+});
