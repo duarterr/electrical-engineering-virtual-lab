@@ -49,7 +49,7 @@ a da página) e dirige o editor com eventos reais do DevTools (`Input.dispatchKe
 execução. Confere: montagem no ShadowRoot sem violações de CSP nem erros de página; rótulo acessível; digitar + Ctrl+Enter e
 o botão Run produzem a saída no console; realce de `real`/`varsize`/`π`/grego/palavra-chave/comentário (cores calculadas);
 autocompletar (função do registro com a primeira forma, variável do workspace, `\alp` + Tab, `A\b` + Enter intacto);
-paleta α; lint na linha certa; linha do erro de execução; F1 e Ctrl+Shift+clique; Tab/Shift+Tab, desfazer/refazer,
+paleta π; lint na linha certa; linha do erro de execução; F1 e Ctrl+Shift+clique; Tab/Shift+Tab, desfazer/refazer,
 indentação ao dar Enter/digitar `end`; Ctrl+F e Ctrl+D; Esc (fecha a paleta, depois sai do editor); troca de tema e de
 idioma; e a reserva `<textarea>` quando o import do CodeMirror é bloqueado (`Network.setBlockedURLs`). Não cobre
 leitores de tela, Firefox/Safari nem toque real (só eventos de mouse e teclado).

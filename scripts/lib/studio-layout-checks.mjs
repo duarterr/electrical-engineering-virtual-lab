@@ -74,12 +74,55 @@ export async function runLayoutChecks({ cdp, events, base }) {
       const gone = await ev("!document.getElementById('bp-toggle') && !document.getElementById('bp-clear')");
       const bar = await ev("[...document.querySelectorAll('.s-editor-bar button')].filter((b) => b.getBoundingClientRect().width > 0).map((b) => b.id)");
       const good = f.x < e.x && e.x < w.x && e.y < c.y && Math.abs(e.x - c.x) < 2 && w.y < g.y && Math.abs(w.x - g.x) < 2 && s.y > c.y + c.h - 1;
-      return good && gone && bar.join() === 'greek-editor,fmt-indent,help-cursor' ? true : JSON.stringify({ f, e, c, w, g, s, gone, bar });
+      return good && gone && bar.join() === 'greek-editor,fmt-indent' ? true : JSON.stringify({ f, e, c, w, g, s, gone, bar });
     });
-    await test('barra superior: execução no centro, Fonte, Ajuda e Configurações à direita, sem rolagem horizontal', async () => {
+    await test('barra superior: marca à esquerda, Fonte, Ajuda e Configurações à direita, sem botões de execução; #app-strip vazio, oculto e semântico', async () => {
       const r = await ev(`(() => { const x = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return b.x + b.width / 2; };
-        const run = x('run'), stop = x('stop'), mid = (run + stop) / 2; return { mid, font: x('font-size'), help: x('help-top'), set: x('settings-btn'), w: innerWidth, brand: document.querySelector('.s-brand').getBoundingClientRect().right }; })()`);
-      return Math.abs(r.mid - r.w / 2) < 40 && r.font > r.w * 0.7 && r.help > r.font && r.set > r.help && r.brand < r.mid - 100 ? true : JSON.stringify(r);
+        const strip = document.getElementById('app-strip'); const top = document.querySelector('.s-top');
+        const runIds = ['run', 'fast-run', 'run-section', 'run-selection', 'stop', 'pause', 'continue', 'step-over', 'step-into', 'step-out'];
+        return { font: x('font-size'), help: x('help-top'), set: x('settings-btn'), w: innerWidth, brand: document.querySelector('.s-brand').getBoundingClientRect().right,
+          inTop: runIds.filter((id) => top.contains(document.getElementById(id) )).filter((id) => document.getElementById(id).getClientRects().length > 0),
+          strip: [strip.tagName, strip.hidden, strip.children.length, strip.textContent.trim(), strip.getAttribute('aria-label'), getComputedStyle(strip).display], sw: document.documentElement.scrollWidth <= innerWidth }; })()`);
+      return r.font > r.w * 0.7 && r.help > r.font && r.set > r.help && r.brand < r.font && r.inTop.length === 0 && r.sw
+        && r.strip.join() === 'NAV,true,0,,Aplicativos,none' ? true : JSON.stringify(r);
+    });
+    await test('barra do editor: π e Indentar à esquerda; Run, Fast Run, Run Section, Run Selection e Stop centralizados; "?" à direita; sem dica de teclas visível', async () => {
+      const r = await ev(`(() => { const head = document.querySelector('.s-editor-head'); const h = head.getBoundingClientRect();
+        const bx = (id) => { const b = document.getElementById(id); const q = b.getBoundingClientRect(); return { x: q.x, r: q.right, w: q.width, h: q.height, in: head.contains(b) }; };
+        const ids = ['greek-editor', 'fmt-indent', 'run', 'fast-run', 'run-section', 'run-selection', 'stop', 'help-cursor'];
+        const o = Object.fromEntries(ids.map((i) => [i, bx(i)]));
+        const hint = document.getElementById('tab-hint').getBoundingClientRect();
+        return { h: { x: h.x, r: h.right, y: h.y, b: h.bottom }, o, hint: [hint.width, hint.height], tip: document.getElementById('help-cursor').dataset.tip, greek: document.getElementById('greek-editor').textContent,
+          lbl: [document.getElementById('run').textContent.trim(), document.getElementById('fast-run').textContent.trim()] }; })()`);
+      const o = r.o; const ids = Object.keys(o);
+      const order = o['greek-editor'].x < o['fmt-indent'].x && o['fmt-indent'].r < o.run.x && o.run.r <= o['fast-run'].x + 1 && o['fast-run'].r <= o['run-section'].x + 1 && o['run-section'].r <= o['run-selection'].x + 1 && o['run-selection'].r <= o.stop.x + 1 && o.stop.r < o['help-cursor'].x;
+      const mid = (o.run.x + o.stop.r) / 2; const hmid = (r.h.x + r.h.r) / 2;
+      const sized = ids.every((i) => o[i].in && o[i].w >= 36 && o[i].h >= 36);
+      return order && Math.abs(mid - hmid) < 30 && sized && r.hint[0] <= 1 && /F1/.test(r.tip) && /Tab recua/.test(r.tip) && r.greek === 'π' && r.lbl.join() === 'Run,Fast Run' ? true : JSON.stringify(r);
+    });
+    await test('pasta recolhida: o ">" e, abaixo, Novo, Abrir, Salvar, Salvar como, Renomear e Fechar na vertical (alvos >= 36 px, dicas); Novo cria aba e π abre a paleta', async () => {
+      await ev("(() => { const t = document.getElementById('folder-toggle'); if (t.getAttribute('aria-expanded') === 'true') t.click(); return true; })()");
+      await sleep(250);
+      const r = await ev(`(() => { const ids = ['file-new', 'file-open', 'file-save', 'file-saveas', 'file-rename', 'file-close'];
+        const t = document.getElementById('folder-toggle').getBoundingClientRect(); const p = document.getElementById('panel-folder').getBoundingClientRect();
+        const bs = ids.map((i) => { const b = document.getElementById(i); const q = b.getBoundingClientRect(); return { id: i, x: q.x, y: q.y, w: q.width, h: q.height, tip: !!b.dataset.tip, name: b.textContent.trim(), ico: !!b.querySelector('use') }; });
+        return { t: { y: t.bottom }, p: { x: p.x, r: p.right, w: p.width }, bs, orient: document.getElementById('folder-bar').getAttribute('aria-orientation'), body: getComputedStyle(document.getElementById('folder-body')).display }; })()`);
+      const vertical = r.bs.every((b, i) => b.w >= 36 && b.h >= 36 && b.x >= r.p.x && b.x + b.w <= r.p.r && b.tip && b.name && b.ico && b.y >= r.t.y && (i === 0 || b.y >= r.bs[i - 1].y + r.bs[i - 1].h - 1) && (i === 0 || Math.abs(b.x - r.bs[0].x) < 1));
+      if (!(vertical && r.orient === 'vertical' && r.body === 'none')) return JSON.stringify(r);
+      const n0 = await ev("document.querySelectorAll('.s-ftab').length");
+      await ev("document.getElementById('file-new').focus(), true");
+      const focusOk = await ev("(() => { const b = document.getElementById('file-new'); return b.matches(':focus-visible') || document.activeElement === b; })()");
+      await ev("document.getElementById('file-new').click(), true");
+      await waitFor(`document.querySelectorAll('.s-ftab').length === ${n0 + 1}`);
+      const n1 = await ev("document.querySelectorAll('.s-ftab').length");
+      await ev("document.getElementById('greek-editor').click(), true");
+      const pal = await waitFor("!document.getElementById('greek-palette').hidden");
+      await ev("document.getElementById('greek-editor').click(), true");
+      await ev("document.getElementById('file-close').click(), true");
+      await sleep(250);
+      await ev("(() => { const t = document.getElementById('folder-toggle'); if (t.getAttribute('aria-expanded') === 'false') t.click(); return true; })()");
+      await sleep(200);
+      return n1 === n0 + 1 && pal && focusOk ? true : JSON.stringify({ n0, n1, pal, focusOk });
     });
     await test('pasta: lista os scripts da sessão, destaca o aberto e acompanha Novo e a marca de modificado', async () => {
       const a = await ev("[...document.querySelectorAll('#folder-session .s-fitem')].map((b) => [b.dataset.name, b.getAttribute('aria-current')])");
