@@ -1,7 +1,7 @@
 // Verificações do layout de computador do Script Studio (pasta, divisórias, fonte, botões de breakpoint) em Chrome real, usadas
 // por scripts/check-script-studio-browser.mjs (--only-layout). Ferramenta de desenvolvimento; fora de `npm test`.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const KEYS = { ArrowRight: [39], ArrowLeft: [37], ArrowUp: [38], ArrowDown: [40], Home: [36], End: [35], F12: [123] };
+const KEYS = { ArrowRight: [39], ArrowLeft: [37], ArrowUp: [38], ArrowDown: [40], Home: [36], End: [35], F12: [123], Escape: [27] };
 
 // Pasta do computador simulada (o seletor real não existe em headless): a.evls, b.m e um .pdf (só listado).
 const FAKE_DIR = `window.showDirectoryPicker = async () => {
@@ -35,19 +35,35 @@ export async function runLayoutChecks({ cdp, events, base }) {
     await cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...p });
     await sleep(60);
   };
+  // Capturas (STUDIO_SHOTS=<pasta>): cada uma em claro e escuro.
+  const shotBoth = async (name) => {
+    if (!process.env.STUDIO_SHOTS) return;
+    const { writeFile, mkdir } = await import('node:fs/promises');
+    await mkdir(process.env.STUDIO_SHOTS, { recursive: true });
+    for (const theme of ['light', 'dark']) {
+      await ev(`document.documentElement.dataset.theme = '${theme}', true`);
+      await sleep(150);
+      const r = await cdp('Page.captureScreenshot', { format: 'png' });
+      await writeFile(`${process.env.STUDIO_SHOTS}/${name}-${theme === 'light' ? 'claro' : 'escuro'}.png`, Buffer.from(r.data, 'base64'));
+    }
+    await ev("document.documentElement.dataset.theme = 'light', true");
+  };
   const SH = "document.getElementById('cm-host').shadowRoot";
+  const fileCmd = (id) => ev(`(() => { document.getElementById('files-menu-btn').click(); document.querySelector('.s-ctx [data-id="${id}"]').click(); return true; })()`); // comando do menu ⋯ Arquivo
   const rect = (sel) => ev(`(() => { const r = document.querySelector('${sel}').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
   const num = (id) => ev(`Number(document.getElementById('${id}').getAttribute('aria-valuenow'))`);
   let scriptId = null;
-  const open = async ({ mobile = false, w = 1366, h = 768, keep = false }) => {
+  const open = async ({ mobile = false, w = 1366, h = 768, keep = false, expand = true, noFsa = false }) => {
     await cdp('Emulation.setDeviceMetricsOverride', mobile ? { width: 390, height: 844, deviceScaleFactor: 3, mobile: true } : { width: w, height: h, deviceScaleFactor: 1, mobile: false });
     await cdp('Emulation.setTouchEmulationEnabled', { enabled: mobile });
     if (!keep) await cdp('Storage.clearDataForOrigin', { origin: base, storageTypes: 'indexeddb,local_storage' });
     if (scriptId) await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: scriptId });
-    ({ identifier: scriptId } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','pt-BR');localStorage.setItem('eevl-theme','light');window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI);});${FAKE_DIR}` }));
+    ({ identifier: scriptId } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','pt-BR');localStorage.setItem('eevl-theme','light');window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI);});${FAKE_DIR}${noFsa ? 'delete window.showDirectoryPicker;' : ''}` }));
     events.length = 0;
     await cdp('Page.navigate', { url: `${base}/experiments/script-studio/index.html` });
     if (!(await waitFor(`document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000))) throw new Error('a página não montou');
+    // A pasta começa recolhida (sem pasta aberta); os testes que precisam da coluna a expandem, salvo `expand: false`.
+    if (expand && !mobile) { await ev("(() => { const t = document.getElementById('folder-toggle'); if (t.getAttribute('aria-expanded') === 'false') t.click(); return true; })()"); await sleep(200); }
   };
   const drag = async (fromX, fromY, toX, toY) => {
     const m = (type, x, y, extra = {}) => cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, ...extra });
@@ -74,7 +90,7 @@ export async function runLayoutChecks({ cdp, events, base }) {
       const gone = await ev("!document.getElementById('bp-toggle') && !document.getElementById('bp-clear')");
       const bar = await ev("[...document.querySelectorAll('.s-editor-bar button')].filter((b) => b.getBoundingClientRect().width > 0).map((b) => b.id)");
       const good = f.x < e.x && e.x < w.x && e.y < c.y && Math.abs(e.x - c.x) < 2 && w.y < g.y && Math.abs(w.x - g.x) < 2 && s.y > c.y + c.h - 1;
-      return good && gone && bar.join() === 'greek-editor,fmt-indent' ? true : JSON.stringify({ f, e, c, w, g, s, gone, bar });
+      return good && gone && bar.join() === 'files-menu-btn,file-save,greek-editor,fmt-indent' ? true : JSON.stringify({ f, e, c, w, g, s, gone, bar });
     });
     await test('barra superior: marca à esquerda, Fonte, Ajuda e Configurações à direita, sem botões de execução; #app-strip vazio, oculto e semântico', async () => {
       const r = await ev(`(() => { const x = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return b.x + b.width / 2; };
@@ -86,55 +102,90 @@ export async function runLayoutChecks({ cdp, events, base }) {
       return r.font > r.w * 0.7 && r.help > r.font && r.set > r.help && r.brand < r.font && r.inTop.length === 0 && r.sw
         && r.strip.join() === 'NAV,true,0,,Aplicativos,none' ? true : JSON.stringify(r);
     });
-    await test('barra do editor: π e Indentar à esquerda; Run, Fast Run, Run Section, Run Selection e Stop centralizados; "?" à direita; sem dica de teclas visível', async () => {
+    await test('barra do editor: ⋯ Arquivo, Salvar, π e Indentar à esquerda; Run, Fast Run, Run Section, Run Selection e Stop centralizados; "?" à direita; sem dica de teclas visível', async () => {
       const r = await ev(`(() => { const head = document.querySelector('.s-editor-head'); const h = head.getBoundingClientRect();
         const bx = (id) => { const b = document.getElementById(id); const q = b.getBoundingClientRect(); return { x: q.x, r: q.right, w: q.width, h: q.height, in: head.contains(b) }; };
-        const ids = ['greek-editor', 'fmt-indent', 'run', 'fast-run', 'run-section', 'run-selection', 'stop', 'help-cursor'];
+        const ids = ['files-menu-btn', 'file-save', 'greek-editor', 'fmt-indent', 'run', 'fast-run', 'run-section', 'run-selection', 'stop', 'help-cursor'];
         const o = Object.fromEntries(ids.map((i) => [i, bx(i)]));
         const hint = document.getElementById('tab-hint').getBoundingClientRect();
         return { h: { x: h.x, r: h.right, y: h.y, b: h.bottom }, o, hint: [hint.width, hint.height], tip: document.getElementById('help-cursor').dataset.tip, greek: document.getElementById('greek-editor').textContent,
           lbl: [document.getElementById('run').textContent.trim(), document.getElementById('fast-run').textContent.trim()] }; })()`);
       const o = r.o; const ids = Object.keys(o);
-      const order = o['greek-editor'].x < o['fmt-indent'].x && o['fmt-indent'].r < o.run.x && o.run.r <= o['fast-run'].x + 1 && o['fast-run'].r <= o['run-section'].x + 1 && o['run-section'].r <= o['run-selection'].x + 1 && o['run-selection'].r <= o.stop.x + 1 && o.stop.r < o['help-cursor'].x;
+      const order = o['files-menu-btn'].r <= o['file-save'].x + 1 && o['file-save'].r <= o['greek-editor'].x + 1 && o['greek-editor'].x < o['fmt-indent'].x && o['fmt-indent'].r < o.run.x && o.run.r <= o['fast-run'].x + 1 && o['fast-run'].r <= o['run-section'].x + 1 && o['run-section'].r <= o['run-selection'].x + 1 && o['run-selection'].r <= o.stop.x + 1 && o.stop.r < o['help-cursor'].x;
       const mid = (o.run.x + o.stop.r) / 2; const hmid = (r.h.x + r.h.r) / 2;
       const sized = ids.every((i) => o[i].in && o[i].w >= 36 && o[i].h >= 36);
       return order && Math.abs(mid - hmid) < 30 && sized && r.hint[0] <= 1 && /F1/.test(r.tip) && /Tab recua/.test(r.tip) && r.greek === 'π' && r.lbl.join() === 'Run,Fast Run' ? true : JSON.stringify(r);
     });
-    await test('pasta recolhida: o ">" e, abaixo, Novo, Abrir, Salvar, Salvar como, Renomear e Fechar na vertical (alvos >= 36 px, dicas); Novo cria aba e π abre a paleta', async () => {
-      await ev("(() => { const t = document.getElementById('folder-toggle'); if (t.getAttribute('aria-expanded') === 'true') t.click(); return true; })()");
-      await sleep(250);
-      const r = await ev(`(() => { const ids = ['file-new', 'file-open', 'file-save', 'file-saveas', 'file-rename', 'file-close'];
-        const t = document.getElementById('folder-toggle').getBoundingClientRect(); const p = document.getElementById('panel-folder').getBoundingClientRect();
-        const bs = ids.map((i) => { const b = document.getElementById(i); const q = b.getBoundingClientRect(); return { id: i, x: q.x, y: q.y, w: q.width, h: q.height, tip: !!b.dataset.tip, name: b.textContent.trim(), ico: !!b.querySelector('use') }; });
-        return { t: { y: t.bottom }, p: { x: p.x, r: p.right, w: p.width }, bs, orient: document.getElementById('folder-bar').getAttribute('aria-orientation'), body: getComputedStyle(document.getElementById('folder-body')).display }; })()`);
-      const vertical = r.bs.every((b, i) => b.w >= 36 && b.h >= 36 && b.x >= r.p.x && b.x + b.w <= r.p.r && b.tip && b.name && b.ico && b.y >= r.t.y && (i === 0 || b.y >= r.bs[i - 1].y + r.bs[i - 1].h - 1) && (i === 0 || Math.abs(b.x - r.bs[0].x) < 1));
-      if (!(vertical && r.orient === 'vertical' && r.body === 'none')) return JSON.stringify(r);
+    await test('menu ⋯ Arquivo: aria-haspopup/expanded, itens com texto e atalho, Esc devolve o foco, Novo age; a pasta não tem mais a barra de arquivos', async () => {
+      const gone = await ev("!document.getElementById('folder-bar') && !document.getElementById('files-pop') && !document.getElementById('file-new')");
+      const attrs = await ev("(() => { const b = document.getElementById('files-menu-btn'); return [b.getAttribute('aria-haspopup'), b.getAttribute('aria-expanded'), b.dataset.tip.length > 0]; })()");
+      await ev("document.getElementById('files-menu-btn').focus(), true");
+      await ev("document.getElementById('files-menu-btn').click(), true");
+      const m = await ev(`(() => { const el = document.querySelector('.s-ctx'); if (!el) return null; const b = document.getElementById('files-menu-btn').getBoundingClientRect(); const r = el.getBoundingClientRect();
+        return { exp: document.getElementById('files-menu-btn').getAttribute('aria-expanded'), role: el.getAttribute('role'), rows: [...el.querySelectorAll('[role=menuitem]')].map((x) => [x.dataset.id, x.querySelector('.s-ctx-label').textContent, (x.querySelector('.s-ctx-hint') || {}).textContent || '']), under: Math.abs(r.left - b.left) < 2 && r.top >= b.bottom - 1, focus: document.activeElement.dataset.id }; })()`);
+      if (!m) return 'menu não abriu';
+      const want = 'new:Novo:Alt+N,open:Abrir…:Ctrl+O,save:Salvar:Ctrl+S,saveas:Salvar como…:Ctrl+Shift+S,rename:Renomear…:,duplicate:Duplicar:,close:Fechar:Alt+W';
+      if (m.rows.map((r) => r.join(':')).join() !== want || m.exp !== 'true' || m.role !== 'menu' || !m.under || m.focus !== 'new') return JSON.stringify(m);
+      await key('Escape');
+      const back = await ev("document.activeElement.id === 'files-menu-btn' && document.getElementById('files-menu-btn').getAttribute('aria-expanded') === 'false' && !document.querySelector('.s-ctx')");
       const n0 = await ev("document.querySelectorAll('.s-ftab').length");
-      await ev("document.getElementById('file-new').focus(), true");
-      const focusOk = await ev("(() => { const b = document.getElementById('file-new'); return b.matches(':focus-visible') || document.activeElement === b; })()");
-      await ev("document.getElementById('file-new').click(), true");
+      await fileCmd('new');
       await waitFor(`document.querySelectorAll('.s-ftab').length === ${n0 + 1}`);
-      const n1 = await ev("document.querySelectorAll('.s-ftab').length");
       await ev("document.getElementById('greek-editor').click(), true");
       const pal = await waitFor("!document.getElementById('greek-palette').hidden");
       await ev("document.getElementById('greek-editor').click(), true");
-      await ev("document.getElementById('file-close').click(), true");
+      await fileCmd('close');
       await sleep(250);
-      await ev("(() => { const t = document.getElementById('folder-toggle'); if (t.getAttribute('aria-expanded') === 'false') t.click(); return true; })()");
-      await sleep(200);
-      return n1 === n0 + 1 && pal && focusOk ? true : JSON.stringify({ n0, n1, pal, focusOk });
+      return gone && attrs.join() === 'menu,false,true' && back && pal ? true : JSON.stringify({ gone, attrs, back, pal });
     });
-    await test('pasta: lista os scripts da sessão, destaca o aberto e acompanha Novo e a marca de modificado', async () => {
-      const a = await ev("[...document.querySelectorAll('#folder-session .s-fitem')].map((b) => [b.dataset.name, b.getAttribute('aria-current')])");
-      await ev("document.getElementById('file-new').click(), true");
-      await waitFor("document.querySelectorAll('#folder-session .s-fitem').length === 2");
-      const b = await ev("[...document.querySelectorAll('#folder-session .s-fitem')].map((x) => [x.dataset.name, x.getAttribute('aria-current')])");
-      await ev("document.querySelector('#folder-session .s-fitem').click(), true");
-      await waitFor("document.querySelector('#folder-session .s-fitem').getAttribute('aria-current') === 'true'");
-      const tabOn = await ev("document.querySelector('.s-ftab[aria-selected=true] .s-ftab-name').textContent");
-      return a.length === 1 && a[0][1] === 'true' && b.length === 2 && b[1][1] === 'true' && b[0][1] === 'false' && tabOn === a[0][0] ? true : JSON.stringify({ a, b, tabOn });
+    await test('Salvar: ● aparece ao digitar (aria-label "alterações não salvas") e some ao trocar para aba limpa', async () => {
+      const st = () => ev("(() => { const b = document.getElementById('file-save'); return [!document.getElementById('save-dot').hidden, b.getAttribute('aria-label')]; })()");
+      await ev(`(async () => { const { EditorView } = await import('/assets/vendor/codemirror/index.js'); EditorView.findFromDOM(${SH}.querySelector('.cm-editor')).focus(); return true; })()`);
+      await sleep(200);
+      await cdp('Input.insertText', { text: 'q = 1;' }); // digitação de verdade
+      await waitFor("!document.getElementById('save-dot').hidden");
+      const dirty = await st();
+      await fileCmd('new');
+      await waitFor("document.getElementById('save-dot').hidden");
+      const clean = await st();
+      await fileCmd('close');
+      await sleep(250);
+      return dirty[0] && /não salvas/.test(dirty[1]) && !clean[0] && clean[1] === 'Salvar' ? true : JSON.stringify({ dirty, clean });
+    });
+    await test('pasta começa recolhida sem pasta aberta (também recarregando): faixa de 44 px com Expandir e, abaixo, Abrir pasta; coluna sem Scripts da sessão', async () => {
+      await open({ expand: false });
+      const r = await ev(`(() => { const t = document.getElementById('folder-toggle'); const k = document.getElementById('folder-pick'); const p = document.getElementById('panel-folder').getBoundingClientRect();
+        const tq = t.getBoundingClientRect(); const kq = k.getBoundingClientRect(); const lay = document.getElementById('layout');
+        return { collapsed: lay.classList.contains('folder-collapsed'), exp: t.getAttribute('aria-expanded'), tlabel: t.getAttribute('aria-label'), klabel: k.getAttribute('aria-label'), ktip: !!k.dataset.tip, w: p.width, ty: tq.bottom, ky: kq.y, kx: [kq.x >= p.x, kq.right <= p.right], kh: [kq.width, kq.height],
+          refresh: document.getElementById('folder-refresh').getBoundingClientRect().width, body: getComputedStyle(document.getElementById('folder-body')).display, split: getComputedStyle(document.getElementById('split-folder')).display,
+          session: !!document.getElementById('folder-session'), title: getComputedStyle(document.getElementById('folder-title')).display }; })()`);
+      const ok = r.collapsed && r.exp === 'false' && r.tlabel === 'Expandir a pasta' && r.klabel === 'Abrir pasta' && r.ktip && r.w <= 46 && r.ky >= r.ty && r.kx.every(Boolean) && r.kh[0] >= 30 && r.kh[1] >= 30 && r.refresh === 0 && r.body === 'none' && r.split === 'none' && !r.session && r.title === 'none';
+      if (!ok) return JSON.stringify(r);
+      await shotBoth('recolhida-sem-pasta');
+      await open({ keep: true, expand: false }); // recarregar: continua recolhida
+      return (await ev("document.getElementById('layout').classList.contains('folder-collapsed')")) ? true : 'expandiu sozinha ao recarregar';
+    });
+    await test('expandir manualmente sem pasta mostra "Pasta", a mensagem e o botão grande Abrir pasta (sem Atualizar); o estado vale até recarregar', async () => {
+      await open({ expand: false });
+      await ev("document.getElementById('folder-toggle').click(), true");
+      await sleep(200);
+      const r = await ev(`(() => { const big = document.getElementById('folder-pick-big'); const q = big.getBoundingClientRect(); const p = document.getElementById('panel-folder').getBoundingClientRect();
+        return { collapsed: document.getElementById('layout').classList.contains('folder-collapsed'), title: document.getElementById('folder-title').textContent, note: document.getElementById('folder-disk-note').textContent, big: big.textContent.trim(), bw: q.width, inside: q.x >= p.x && q.right <= p.right, other: document.getElementById('folder-other').hidden, refresh: document.getElementById('folder-refresh').hidden, w: p.width }; })()`);
+      await shotBoth('expandida-sem-pasta');
+      return !r.collapsed && r.title === 'Pasta' && /Nenhuma pasta aberta/.test(r.note) && r.big === 'Abrir pasta' && r.bw > 100 && r.inside && r.other && r.refresh && r.w > 150 ? true : JSON.stringify(r);
+    });
+    await test('Abrir pasta (faixa recolhida) expande a coluna sozinha, o título vira "Pasta: <nome>" (nome completo na dica) e aparece Atualizar', async () => {
+      await open({ expand: false });
+      await ev("document.getElementById('folder-pick').click(), true");
+      if (!(await waitFor("document.querySelectorAll('#folder-disk li').length === 3"))) return 'lista não apareceu';
+      const r = await ev(`({ collapsed: document.getElementById('layout').classList.contains('folder-collapsed'), exp: document.getElementById('folder-toggle').getAttribute('aria-expanded'), title: document.getElementById('folder-title').textContent, tip: document.getElementById('folder-title').dataset.tip, refresh: !document.getElementById('folder-refresh').hidden, big: document.getElementById('folder-pick-big').hidden, w: document.getElementById('panel-folder').getBoundingClientRect().width })`);
+      await ev("document.querySelector('#folder-disk [data-name=\"b.m\"]').click(), true");
+      await sleep(300);
+      await shotBoth('com-pasta');
+      return !r.collapsed && r.exp === 'true' && r.title === 'Pasta: meus-scripts' && r.tip === 'Pasta: meus-scripts' && r.refresh && r.big && r.w > 150 ? true : JSON.stringify(r);
     });
     await test('pasta do computador: Abrir pasta lista os arquivos, clique abre numa aba e destaca; outros formatos só listados', async () => {
+      await open({});
       await ev("document.getElementById('folder-pick').click(), true");
       if (!(await waitFor("document.querySelectorAll('#folder-disk li').length === 3"))) return 'lista não apareceu';
       const names = await ev("[...document.querySelectorAll('#folder-disk li')].map((l) => l.textContent.trim())");
@@ -143,7 +194,7 @@ export async function runLayoutChecks({ cdp, events, base }) {
       if (!(await waitFor("document.querySelector('.s-ftab[aria-selected=true] .s-ftab-name')?.textContent === 'b.m'"))) return 'b.m não abriu numa aba';
       const code = await ev(`${SH}.querySelector('.cm-content').textContent`);
       const cur = await ev("document.querySelector('#folder-disk [data-name=\"b.m\"]').getAttribute('aria-current')");
-      const title = await ev("document.getElementById('folder-disk-title').textContent");
+      const title = await ev("document.getElementById('folder-title').textContent");
       return names.join() === 'a.evls,b.m,doc.pdf' && pdf === 'trueSPAN' && /y = 42/.test(code) && cur === 'true' && /meus-scripts/.test(title) ? true : JSON.stringify({ names, pdf, code, cur, title });
     });
     await test('divisórias: role=separator, aria-orientation, valores e foco visível por teclado', async () => {
@@ -213,17 +264,23 @@ export async function runLayoutChecks({ cdp, events, base }) {
       const okKeys = v1 > v0 && w1 > w0 && w2 < w1 && wMin >= 159 && wMin < w0 && wMax > wMin && cMin >= 359 && rMin >= 219 && hMin >= 95 && eH >= 199 && hMax > hMin && eH2 >= 199 && vd === 17;
       return okKeys ? true : JSON.stringify(out);
     });
-    await test('pasta recolhível: o botão recolhe e expande, o estado persiste e o editor ganha espaço', async () => {
+    await test('pasta recolhível: o botão recolhe e expande e o editor ganha espaço', async () => {
+      await open({});
       const e0 = (await rect('#panel-editor')).w;
       await ev("document.getElementById('folder-toggle').click(), true");
       await sleep(200);
       const e1 = (await rect('#panel-editor')).w; const col = await ev("document.getElementById('layout').classList.contains('folder-collapsed') && document.getElementById('folder-toggle').getAttribute('aria-expanded') === 'false'");
-      await open({ keep: true });
-      const still = await ev("document.getElementById('layout').classList.contains('folder-collapsed')");
       await ev("document.getElementById('folder-toggle').click(), true");
       await sleep(200);
       const back = await ev("!document.getElementById('layout').classList.contains('folder-collapsed') && document.getElementById('panel-folder').getBoundingClientRect().width > 150");
-      return e1 > e0 + 100 && col && still && back ? true : JSON.stringify({ e0, e1, col, still, back });
+      return e1 > e0 + 100 && col && back ? true : JSON.stringify({ e0, e1, col, back });
+    });
+    await test('sem showDirectoryPicker (Firefox/Safari): coluna, faixa recolhida e divisória ocultas; o editor ocupa a largura', async () => {
+      await open({ keep: true, expand: false, noFsa: true });
+      const r = await ev(`(() => { const hid = (id) => { const e = document.getElementById(id); return getComputedStyle(e).display === 'none' || e.getBoundingClientRect().width === 0; }; const ed = document.getElementById('panel-editor').getBoundingClientRect(); const l = document.getElementById('layout').getBoundingClientRect();
+        return { hid: ['panel-folder', 'split-folder'].map(hid), noFolder: document.getElementById('layout').classList.contains('no-folder'), ex: typeof window.showDirectoryPicker, left: ed.x - l.x, sw: document.documentElement.scrollWidth <= innerWidth, sp: ['split-right', 'split-console', 'split-ws'].map((i) => +document.getElementById(i).getAttribute('aria-valuenow') > 0) }; })()`);
+      await shotBoth('sem-fsa');
+      return r.hid.every(Boolean) && r.noFolder && r.ex === 'undefined' && r.left < 20 && r.sw && r.sp.every(Boolean) ? true : JSON.stringify(r);
     });
     await test('fonte: a lista tem 4 tamanhos e muda o editor, a Command Window e o Workspace (mesma escala); persiste após recarregar', async () => {
       const opts = await ev("[...document.getElementById('font-size').options].map((o) => o.value).join()");

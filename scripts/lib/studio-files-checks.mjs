@@ -45,6 +45,7 @@ export async function runFilesChecks({ cdp, events, base, lang = 'en', theme = '
     }
   };
   const tabs = () => ev("[...document.querySelectorAll('#filetabs .s-ftab')].map((t) => ({ id: t.dataset.fileId, name: t.querySelector('.s-ftab-name').textContent, sel: t.getAttribute('aria-selected') === 'true', mod: !!t.querySelector('.s-ftab-mod'), err: t.querySelector('.s-ftab-err')?.textContent || '', label: t.getAttribute('aria-label'), tabindex: t.tabIndex }))");
+  const fileCmd = (id) => ev(`(() => { document.getElementById('files-menu-btn').click(); document.querySelector('.s-ctx [data-id="${id}"]').click(); return true; })()`); // comando do menu ⋯ Arquivo
   const click = (id) => ev(`document.getElementById(${JSON.stringify(id)}).click(), true`);
   const clickTab = (name) => ev(`[...document.querySelectorAll('#filetabs .s-ftab')].find((t) => t.querySelector('.s-ftab-name').textContent === ${JSON.stringify(name)}).click(), true`);
   const saved = () => waitFor("document.getElementById('filetabs').dataset.persist === 'saved'", 8000);
@@ -85,12 +86,12 @@ export async function runFilesChecks({ cdp, events, base, lang = 'en', theme = '
     const DOC2 = 'y = 2;\nz = y * 3\n';
     await test('editar a aba 1, Novo cria a aba 2 vazia e ativa; renomear (prompt) para dois; indicador de modificado', async () => {
       await setDoc(DOC1);
-      await click('file-new');
+      await fileCmd('new');
       await waitFor("document.querySelectorAll('#filetabs .s-ftab').length === 2");
       const emptyDoc = await getDoc();
       await setDoc(DOC2);
       await ev("window.__prompt = 'dois', true");
-      await click('file-rename');
+      await fileCmd('rename');
       await sleep(400);
       const t = await tabs();
       const ok = emptyDoc === '' && t.length === 2 && t[0].name === 'example.evls' && t[0].mod && t[1].name === 'dois.evls' && t[1].sel && t[1].mod;
@@ -99,10 +100,10 @@ export async function runFilesChecks({ cdp, events, base, lang = 'en', theme = '
 
     await test('renomear para nome já usado ou inválido é recusado com mensagem', async () => {
       await ev("window.__prompt = 'example', true");
-      await click('file-rename');
+      await fileCmd('rename');
       const dup = await status();
       await ev("window.__prompt = 'a/b', true");
-      await click('file-rename');
+      await fileCmd('rename');
       const bad = await status();
       const t = await tabs();
       await ev('window.__prompt = null, true');
@@ -207,9 +208,9 @@ export async function runFilesChecks({ cdp, events, base, lang = 'en', theme = '
       await ev(`window.__w = []; window.__pickers = [];
         window.showSaveFilePicker = async (o) => { window.__pickers.push(o); const h = { name: 'filtro.m', createWritable: async () => ({ write: async (t) => { window.__w.push(t); }, close: async () => {}, abort: async () => {} }) }; return h; }; true`);
       await ev("window.__prompt = 'tmp.m', true");
-      await click('file-rename');
+      await fileCmd('rename');
       await ev('window.__prompt = null, true');
-      await click('file-saveas');
+      await fileCmd('saveas');
       await waitFor('window.__w.length === 1');
       await setDoc('q = 3;\n');
       await sleep(300);
@@ -341,10 +342,10 @@ export async function runFilesChecks({ cdp, events, base, lang = 'en', theme = '
       await sleep(300);
       await ev('window.__confirm = false, true');
       const before = (await tabs()).length;
-      await click('file-close');
+      await fileCmd('close');
       const kept = (await tabs()).length;
       await ev('window.__confirm = true, true');
-      for (let n = before; n > 0; n--) await click('file-close');
+      for (let n = before; n > 0; n--) await fileCmd('close');
       await sleep(200);
       const t = await tabs();
       const asked = await ev('window.__asked.length');

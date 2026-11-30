@@ -8,6 +8,7 @@
 //     anchor       elemento a que o menu se prende (abre embaixo dele, no canto esquerdo); alternativa a x, y
 //     x, y         coordenadas de viewport (clientX/clientY) quando não há anchor
 //     returnFocus  elemento que recebe o foco ao fechar (padrão: document.activeElement no momento da abertura)
+//     onClose      chamado quando o menu fecha (por qualquer motivo)
 //     focusFirst   true (padrão) foca o primeiro item ativo; false foca só o menu (↑/↓ entram nos itens)
 //     devolve { close() }; abrir outro menu fecha o atual (um menu por vez)
 //   closeContextMenu({ restoreFocus = true })  fecha o menu aberto, se houver
@@ -109,6 +110,7 @@ export function closeContextMenu({ restoreFocus = true } = {}) {
   current = null;
   c.off();
   c.el.remove();
+  if (c.onClose) { try { c.onClose(); } catch (e) { console.error(e); } }
   const f = c.returnFocus;
   if (restoreFocus && f && f.isConnected && typeof f.focus === 'function') f.focus({ preventScroll: true });
 }
@@ -133,7 +135,7 @@ function makeButton(item, { arrow = false, defaultIcon = '' } = {}) {
   return b;
 }
 
-export function openContextMenu({ title = '', items = [], anchor = null, x = 0, y = 0, returnFocus, focusFirst = true, label } = {}) {
+export function openContextMenu({ title = '', items = [], anchor = null, x = 0, y = 0, returnFocus, focusFirst = true, label, onClose: onCloseCb } = {}) {
   closeContextMenu({ restoreFocus: false });
   const list = (items || []).filter(Boolean);
   if (!list.length) return { close() {} };
@@ -226,7 +228,7 @@ export function openContextMenu({ title = '', items = [], anchor = null, x = 0, 
     window.removeEventListener('resize', onClose);
     window.removeEventListener('blur', onClose);
   };
-  current = { el, rows, returnFocus: origin, off };
+  current = { el, rows, returnFocus: origin, off, onClose: onCloseCb };
   const first = nextRowIndex(list, -1, 'Home');
   if (focusFirst && first >= 0) focusRow(first, 'left'); else el.focus({ preventScroll: true });
   return { close: () => { if (current && current.el === el) closeContextMenu(); } };

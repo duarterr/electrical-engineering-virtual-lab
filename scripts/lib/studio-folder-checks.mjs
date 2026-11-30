@@ -1,5 +1,5 @@
-// Verificações da lista de arquivos da pasta do computador do Script Studio (menu de contexto, renomear/excluir no disco, efeitos
-// nas abas, atualização automática) em Chrome real. O File System Access é SIMULADO na página (pasta em memória com
+// Verificações da coluna da pasta do computador do Script Studio (lista, menu de contexto, renomear/duplicar/excluir no disco, efeitos
+// nas abas, atualização automática, reabrir a última pasta guardada no IndexedDB) em Chrome real. O File System Access é SIMULADO na página (pasta em memória com
 // entries, getFileHandle, removeEntry, resolve, createWritable e, opcionalmente, move). Chamado por check-script-studio-browser.mjs
 // (--only-files). Ferramenta de desenvolvimento; não faz parte de `npm test`.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -10,6 +10,7 @@ const FAKE_FSA = `(() => {
     async createWritable() { const h = this; let buf = ''; return { async write(x) { buf += typeof x === 'string' ? x : await x.text(); }, async close() { h.data = buf; }, async abort() {} }; }
     async isSameEntry(o) { return o === this; } }
   class D { constructor(name) { this.kind = 'directory'; this.name = name; this.map = new Map(); }
+    async queryPermission() { return 'granted'; } async requestPermission() { return 'granted'; }
     async *entries() { for (const [n, h] of [...this.map]) yield [n, h]; }
     async getFileHandle(n, o) { if (!this.map.has(n)) { if (!(o && o.create)) throw new DOMException('x', 'NotFoundError'); this.map.set(n, new H(this, n, '')); } return this.map.get(n); }
     async removeEntry(n) { if (!this.map.delete(n)) throw new DOMException('x', 'NotFoundError'); }
@@ -30,6 +31,7 @@ export async function runFolderChecks({ cdp, events, base, shot }) {
   const results = [];
   const record = (name, ok, detail = '') => results.push({ name, status: ok ? 'PASS' : 'FAIL', detail: ok ? '' : String(detail) });
   const test = async (name, fn) => { try { const r = await fn(); record(name, r === undefined || r === true, r); } catch (e) { record(name, false, (e && e.message) || e); } };
+  const fileCmd = (id) => ev(`(() => { document.getElementById('files-menu-btn').click(); document.querySelector('.s-ctx [data-id="${id}"]').click(); return true; })()`); // comando do menu ⋯ Arquivo
   const ev = async (expression) => {
     const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
@@ -47,7 +49,7 @@ export async function runFolderChecks({ cdp, events, base, shot }) {
   const pick = (id) => ev(`document.querySelector('.s-ctx [data-id=${JSON.stringify(id).slice(1, -1)}]').click(), true`);
   const rowSel = (name) => `#folder-disk button[data-name="${name}"]`;
 
-  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','pt-BR');localStorage.setItem('eevl-theme','light');window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI);});
+  const { identifier: firstScript } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','pt-BR');localStorage.setItem('eevl-theme','light');window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI);});
     window.__confirm=true;window.__prompt=null;window.__asked=[];window.confirm=function(m){window.__asked.push(m);return window.__confirm;};window.prompt=function(m,d){return window.__prompt===null?d:window.__prompt;};${FAKE_FSA}` });
   events.length = 0;
   const url = `${base}/experiments/script-studio/index.html`;
@@ -134,11 +136,11 @@ export async function runFolderChecks({ cdp, events, base, shot }) {
 
   await test('Salvar como dentro da pasta lista o arquivo novo e liga a aba; fora da pasta não lista', async () => {
     await ev("window.__saveTo = 'dir', window.__saveName = 'gravado.evls', true");
-    await ev("document.getElementById('file-saveas').click(), true");
+    await fileCmd('saveas');
     if (!(await waitFor("[...document.querySelectorAll('#folder-disk li')].some((l) => l.textContent.includes('gravado.evls'))"))) return 'lista não atualizou: ' + JSON.stringify(await diskNames());
     const cur = await ev(`document.querySelector(${JSON.stringify(rowSel('gravado.evls'))}).getAttribute('aria-current')`);
     await ev("window.__saveTo = 'other', window.__saveName = 'longe.evls', true");
-    await ev("document.getElementById('file-saveas').click(), true");
+    await fileCmd('saveas');
     await waitFor("window.__files(window.__other).includes('longe.evls')");
     await sleep(300);
     const names = await diskNames();
@@ -178,9 +180,12 @@ export async function runFolderChecks({ cdp, events, base, shot }) {
     const hidden = !(await actVisible(rowSel('b.m')));
     await mouseTo(rowSel('b.m'));
     const hover = await actVisible(rowSel('b.m'));
-    if (shot) await shot('pasta-botoes-hover');
+    if (shot) { await shot('pasta-botoes-hover'); await ev("document.documentElement.dataset.theme = 'dark', true"); await sleep(150); await shot('pasta-botoes-hover-escuro'); await ev("document.documentElement.dataset.theme = 'light', true"); }
     await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 900, y: 400 }); await sleep(120);
-    const current = await actVisible('#folder-session [aria-current=true]');
+    await ev(`document.querySelector(${JSON.stringify(rowSel('b.m'))}).click(), true`);
+    await waitFor(`document.querySelector(${JSON.stringify(rowSel('b.m'))}).getAttribute('aria-current') === 'true'`);
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 900, y: 400 }); await sleep(120);
+    const current = await actVisible('#folder-disk [aria-current=true]');
     await ev(`document.querySelector(${JSON.stringify(rowSel('b.m'))}).focus(), true`); await sleep(100);
     const focus = await actVisible(rowSel('b.m'));
     await ev('document.activeElement.blur(), true');
@@ -225,48 +230,152 @@ export async function runFolderChecks({ cdp, events, base, shot }) {
     return ok ? true : JSON.stringify(await ev('window.__files()'));
   });
 
-  await test('lista da sessão: lápis, copiar e × (sem botão dentro de botão); copiar cria aba "<nome> - cópia.<ext>" modificada e sem vínculo', async () => {
-    const info = await ev(`(() => [...document.querySelectorAll('#folder-session li')].map((li) => ({ inside: li.querySelectorAll('.s-fitem button').length, labels: [...li.querySelectorAll('.s-fact-btn')].map((b) => b.getAttribute('aria-label').split(' ')[0]) })))()`);
-    if (!info.length || !info.every((x) => x.inside === 0 && x.labels.join('|') === 'Renomear|Duplicar|Fechar')) return JSON.stringify(info);
-    const before = (await tabs()).length;
-    const name = await ev("document.querySelector('#folder-session .s-fitem').dataset.name");
-    await ev(`document.querySelector('#folder-session [aria-label="Duplicar ${name}"]').click(), true`);
-    await waitFor(`document.querySelectorAll('#filetabs .s-ftab').length === ${before + 1}`);
-    const t = await tabs();
-    const ext = name.slice(name.lastIndexOf('.'));
-    const expected = name.slice(0, -ext.length) + ' - cópia' + ext;
-    const last = t[t.length - 1];
-    const linked = await ev(`document.querySelector('#folder-session [data-name="${expected}"]') ? 1 : 0`);
-    return t.length === before + 1 && last.name === expected && last.sel && last.mod && linked ? true : JSON.stringify({ t, expected });
-  });
-
-  await test('× da lista da sessão pergunta sempre ("Fechar “x”?"; com alterações repete o aviso de perda), Cancelar mantém, OK fecha com Desfazer', async () => {
-    const before = (await tabs()).length;
-    const name = (await tabs()).slice(-1)[0].name; // a cópia criada acima: modificada
-    await ev("window.__confirm = false, window.__asked = [], true");
-    await ev(`document.querySelector('#folder-session [aria-label="Fechar ${name}"]').click(), true`);
-    await sleep(200);
-    const kept = (await tabs()).length === before;
-    await ev('window.__confirm = true, true');
-    await ev(`document.querySelector('#folder-session [aria-label="Fechar ${name}"]').click(), true`);
-    const closed = await waitFor(`document.querySelectorAll('#filetabs .s-ftab').length === ${before - 1}`);
-    const asked = await ev('window.__asked');
-    const undo = await waitFor("!!document.querySelector('.s-undo, [data-undo]') || /fechad/.test(document.getElementById('files-status').textContent + document.body.innerText)");
-    return kept && closed && asked.length === 2 && asked[0].startsWith(`Fechar “${name}”?`) && /alterações não salvas/.test(asked[0]) && undo ? true : JSON.stringify({ kept, closed, asked, undo });
-  });
-
-  await test('lista da sessão: mesmo menu da aba (setas de mover, Salvar, Salvar como…, Renomear…, Duplicar, Fechar, Fechar outras; título = nome completo)', async () => {
-    const prevented = await ctx('#folder-session button.s-fitem');
-    const m = await menu();
-    if (shot) await shot('menu-pasta-sessao');
-    const ok = prevented === true && m && m.title === 'exemplo.evls' && m.items.map((i) => i.label || i.id).join('|') === 'tab-move-left|tab-move-right|Salvar|Salvar como…|Renomear…|Duplicar|Fechar|Fechar outras';
-    if (!ok) return JSON.stringify({ prevented, m });
-    await pick('tab-close-others');
-    await waitFor("document.querySelectorAll('#filetabs .s-ftab').length === 1");
-    return (await tabs()).length === 1 ? true : 'Fechar outras não fechou';
-  });
-
   const csp = await ev('window.__csp');
   record('pasta: 0 violações da CSP', !csp.length, JSON.stringify(csp));
+
+  // ---- Fase 2: reabrir a última pasta. Aqui as pastas são REAIS (OPFS: handles de verdade, clonáveis para o IndexedDB, que
+  // sobrevivem a recarregar); só queryPermission/requestPermission são simulados, para forçar "granted", "prompt" e "denied".
+  await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: firstScript });
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','pt-BR');localStorage.setItem('eevl-theme','light');window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI);});
+    (() => { const P = FileSystemHandle.prototype;
+      Object.defineProperty(P, 'queryPermission', { value: async () => localStorage.getItem('__perm') || 'granted', configurable: true, writable: true });
+      Object.defineProperty(P, 'requestPermission', { value: async () => { localStorage.setItem('__calls', String(+(localStorage.getItem('__calls') || 0) + 1)); return localStorage.getItem('__req') || 'granted'; }, configurable: true, writable: true });
+      window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(localStorage.getItem('__pick') || 'eevl-check-proj', { create: true });
+      window.showOpenFilePicker = undefined;
+      window.showSaveFilePicker = async () => { throw new DOMException('sem seletor', 'AbortError'); }; // com handle ligado o Salvar nem chama o seletor
+    })();` });
+  await cdp('Storage.clearDataForOrigin', { origin: new URL(url).origin, storageTypes: 'indexeddb,local_storage,file_systems' });
+  const reload = async () => { await cdp('Page.navigate', { url }); await sleep(150); return waitFor("document.body.dataset.ready === '1'", 20000); };
+  const setLs = (o) => ev(`(${JSON.stringify(o)}, Object.entries(${JSON.stringify(o)}).forEach(([k, v]) => localStorage.setItem(k, v)), true)`);
+  const seed = (dir, files) => ev(`(async () => { const d = await (await navigator.storage.getDirectory()).getDirectoryHandle(${JSON.stringify(dir)}, { create: true }); for (const [n, t] of Object.entries(${JSON.stringify(files)})) { const w = await (await d.getFileHandle(n, { create: true })).createWritable(); await w.write(t); await w.close(); } return true; })()`);
+  const view = () => ev(`(() => { const g = (id) => document.getElementById(id); return { collapsed: g('layout').classList.contains('folder-collapsed'), title: g('folder-title').textContent, pick: g('folder-pick').getAttribute('aria-label'), big: g('folder-pick-big').hidden ? null : g('folder-pick-big').textContent.trim(), other: g('folder-other').hidden ? null : g('folder-other').textContent.trim(), refresh: !g('folder-refresh').hidden, note: g('folder-disk-note').textContent, files: [...document.querySelectorAll('#folder-disk .s-fitem')].map((b) => b.dataset.name || b.textContent), cur: [...document.querySelectorAll('#folder-disk [aria-current=true]')].map((b) => b.dataset.name), msg: g('files-status').textContent }; })()`);
+  const idbHas = () => ev(`new Promise((res) => { const r = indexedDB.open('eevl-studio-folder:' + new URL('../../', location.href).pathname); r.onsuccess = () => { const db = r.result; if (!db.objectStoreNames.contains('handles')) { res(false); return; } const q = db.transaction('handles').objectStore('handles').get('last'); q.onsuccess = () => res(q.result ? q.result.name : null); q.onerror = () => res('erro'); }; r.onerror = () => res('erro'); })`);
+
+  await test('guardar a pasta: depois de Abrir pasta o handle (real) fica no IndexedDB; a primeira visita começa recolhida e abrir expande', async () => {
+    if (!(await reload())) return 'não montou';
+    await seed('eevl-check-proj', { 'a.evls': 'a = 1;\n', 'b.m': 'b = 2;\n' });
+    const v0 = await view();
+    await ev("document.getElementById('folder-pick').click(), true");
+    if (!(await waitFor("document.querySelectorAll('#folder-disk .s-fitem').length === 2"))) return JSON.stringify(await view());
+    await ev("document.querySelector('#folder-disk [data-name=\"a.evls\"]').click(), true");
+    await ev("document.querySelector('#folder-disk [data-name=\"b.m\"]').click(), true");
+    await waitFor("document.querySelectorAll('#filetabs .s-ftab').length === 3");
+    await sleep(400);
+    const stored = await idbHas();
+    const v1 = await view();
+    return v0.collapsed && v0.big === 'Abrir pasta' && !v1.collapsed && v1.title === 'Pasta: eevl-check-proj' && stored === 'eevl-check-proj' ? true : JSON.stringify({ v0, v1, stored });
+  });
+
+  await test('recarregar com permissão concedida reabre direto: coluna expandida, lista, título e abas limpas religadas (pelo conteúdo igual); aba cujo arquivo mudou no disco não', async () => {
+    await seed('eevl-check-proj', { 'b.m': 'b = 99;\n' }); // b.m mudou fora do Studio: a aba b.m (sem alterações) NÃO pode ser religada
+    await sleep(300);
+    if (!(await reload())) return 'não montou';
+    const v = await view();
+    const linked = await ev("(async () => { await new Promise((r) => setTimeout(r, 150)); return [...document.querySelectorAll('#filetabs .s-ftab')].map((t) => t.querySelector('.s-ftab-name').textContent); })()");
+    // a.evls é a aba ativa? a ativa é a última aberta (b.m): o destaque vale para a aba ativa ligada
+    await ev("[...document.querySelectorAll('#filetabs .s-ftab')].find((t) => t.querySelector('.s-ftab-name').textContent === 'a.evls').click(), true");
+    await waitFor("document.querySelector('.s-ftab[aria-selected=true] .s-ftab-name').textContent === 'a.evls'");
+    const curA = await ev("document.querySelector('#folder-disk [data-name=\"a.evls\"]').getAttribute('aria-current')");
+    await ev("[...document.querySelectorAll('#filetabs .s-ftab')].find((t) => t.querySelector('.s-ftab-name').textContent === 'b.m').click(), true");
+    await waitFor("document.querySelector('.s-ftab[aria-selected=true] .s-ftab-name').textContent === 'b.m'");
+    const curB = await ev("document.querySelector('#folder-disk [data-name=\"b.m\"]').getAttribute('aria-current')");
+    if (shot) await shot('com-pasta-reaberta');
+    const calls = await ev("localStorage.getItem('__calls')");
+    return !v.collapsed && v.title === 'Pasta: eevl-check-proj' && v.files.join() === 'a.evls,b.m' && v.refresh && v.big === null && linked.includes('a.evls') && curA === 'true' && curB === 'false' && calls === null && /religada/.test(v.msg) ? true : JSON.stringify({ v, linked, curA, curB, calls });
+  });
+
+  await test('Salvar na aba religada grava no arquivo da pasta (o vínculo funciona de verdade)', async () => {
+    await ev("[...document.querySelectorAll('#filetabs .s-ftab')].find((t) => t.querySelector('.s-ftab-name').textContent === 'a.evls').click(), true");
+    await waitFor("document.querySelector('.s-ftab[aria-selected=true] .s-ftab-name').textContent === 'a.evls'");
+    await ev(`(async () => { const { EditorView } = await import('/assets/vendor/codemirror/index.js'); const sh = document.getElementById('cm-host').shadowRoot; const v = EditorView.findFromDOM(sh.querySelector('.cm-editor')); v.dispatch({ changes: { from: v.state.doc.length, insert: 'c = 3;\\n' } }); return true; })()`);
+    await ev("document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS', ctrlKey: true, bubbles: true, cancelable: true })), true");
+    const txt = await waitFor(`(async () => { const t = await (await (await (await navigator.storage.getDirectory()).getDirectoryHandle('eevl-check-proj')).getFileHandle('a.evls')).getFile(); const x = await t.text(); return /c = 3/.test(x) ? x : false; })()`);
+    return txt ? true : 'o arquivo da pasta não recebeu o texto: ' + JSON.stringify({ st: await status(), t: await tabs(), doc: await ev(`document.getElementById('cm-host').shadowRoot.querySelector('.cm-content').textContent`) });
+  });
+
+  await test('sem permissão concedida (prompt): coluna recolhida, faixa com "Reabrir <nome>"; expandida mostra o botão grande e "Abrir outra pasta…"; requestPermission só roda no clique', async () => {
+    await setLs({ __perm: 'prompt', __req: 'granted' });
+    if (!(await reload())) return 'não montou';
+    const v0 = await view();
+    const calls0 = await ev("localStorage.getItem('__calls')");
+    const tabsBefore = await ev("document.querySelectorAll('#filetabs .s-ftab').length");
+    if (shot) await shot('estado-reabrir-recolhida');
+    await ev("document.getElementById('folder-toggle').click(), true");
+    await sleep(250);
+    const v1 = await view();
+    if (shot) await shot('estado-reabrir');
+    const tipOk = await ev("/permissão/.test(document.getElementById('folder-pick-big').dataset.tip)");
+    const ok0 = v0.collapsed && v0.pick === 'Reabrir eevl-check-proj' && v0.title === 'Pasta' && calls0 === null;
+    const ok1 = !v1.collapsed && v1.big === 'Reabrir eevl-check-proj' && v1.other === 'Abrir outra pasta…' && !v1.refresh && /eevl-check-proj/.test(v1.note) && v1.files.length === 0 && tipOk;
+    if (!(ok0 && ok1)) return JSON.stringify({ v0, v1, calls0 });
+    await ev("document.getElementById('folder-pick-big').click(), true");
+    if (!(await waitFor("document.querySelectorAll('#folder-disk .s-fitem').length === 2"))) return JSON.stringify(await view());
+    const v2 = await view();
+    const calls = await ev("localStorage.getItem('__calls')");
+    return v2.title === 'Pasta: eevl-check-proj' && v2.big === null && v2.other === null && calls === '1' && tabsBefore >= 2 ? true : JSON.stringify({ v2, calls });
+  });
+
+  await test('Reabrir pela faixa recolhida (mesmo critério) pede permissão, expande e lista', async () => {
+    await setLs({ __perm: 'prompt', __req: 'granted', __calls: '0' });
+    if (!(await reload())) return 'não montou';
+    const v0 = await view();
+    await ev("document.getElementById('folder-pick').click(), true");
+    if (!(await waitFor("document.querySelectorAll('#folder-disk .s-fitem').length === 2"))) return JSON.stringify(await view());
+    const v1 = await view();
+    return v0.collapsed && v0.pick === 'Reabrir eevl-check-proj' && !v1.collapsed && v1.title === 'Pasta: eevl-check-proj' ? true : JSON.stringify({ v0, v1 });
+  });
+
+  await test('permissão negada em Reabrir: mensagem, esquece a pasta (some do IndexedDB) e volta a "Abrir pasta"', async () => {
+    await setLs({ __perm: 'prompt', __req: 'denied', __calls: '0' });
+    if (!(await reload())) return 'não montou';
+    await ev("document.getElementById('folder-toggle').click(), true");
+    await sleep(200);
+    await ev("document.getElementById('folder-pick-big').click(), true");
+    if (!(await waitFor("document.getElementById('folder-pick-big').textContent.trim() === 'Abrir pasta'"))) return JSON.stringify(await view());
+    const v = await view();
+    await sleep(300);
+    const stored = await idbHas();
+    if (shot) await shot('estado-negado');
+    return /negada/.test(v.note) && /negada/.test(v.msg) && v.other === null && v.title === 'Pasta' && stored === null ? true : JSON.stringify({ v, stored });
+  });
+
+  await test('pasta guardada que não existe mais: mensagem e volta a "Abrir pasta"', async () => {
+    await setLs({ __perm: 'granted', __req: 'granted', __pick: 'eevl-check-gone' });
+    if (!(await reload())) return 'não montou';
+    await seed('eevl-check-gone', { 'x.evls': 'x = 1;\n' });
+    await ev("document.getElementById('folder-pick').click(), true");
+    if (!(await waitFor("document.querySelectorAll('#folder-disk .s-fitem').length === 1"))) return JSON.stringify(await view());
+    await sleep(300);
+    await ev("(async () => (await navigator.storage.getDirectory()).removeEntry('eevl-check-gone', { recursive: true }))()");
+    if (!(await reload())) return 'não montou';
+    const v = await view();
+    await sleep(300);
+    const stored = await idbHas();
+    return /não existe mais/.test(v.note) && /eevl-check-gone/.test(v.note) && v.big === 'Abrir pasta' && v.files.length === 0 && stored === null ? true : JSON.stringify({ v, stored });
+  });
+
+  await test('Abrir outra pasta… substitui a guardada: depois de recarregar abre a nova', async () => {
+    await setLs({ __perm: 'granted', __pick: 'eevl-check-proj' });
+    await seed('eevl-check-proj', { 'a.evls': 'a = 1;\n', 'b.m': 'b = 2;\n' });
+    await ev("document.getElementById('folder-pick').click(), true"); // faixa/cabeçalho: Abrir pasta
+    if (!(await waitFor("document.getElementById('folder-title').textContent === 'Pasta: eevl-check-proj'"))) return JSON.stringify(await view());
+    await sleep(300);
+    await setLs({ __perm: 'prompt', __pick: 'eevl-check-other' });
+    await seed('eevl-check-other', { 'z.evls': 'z = 1;\n' });
+    if (!(await reload())) return 'não montou';
+    await ev("document.getElementById('folder-toggle').click(), true");
+    await sleep(200);
+    const v0 = await view();
+    await ev("document.getElementById('folder-other').click(), true"); // o seletor devolve eevl-check-other
+    if (!(await waitFor("document.getElementById('folder-title').textContent === 'Pasta: eevl-check-other'"))) return JSON.stringify(await view());
+    await sleep(300);
+    await setLs({ __perm: 'granted' });
+    if (!(await reload())) return 'não montou';
+    const v1 = await view();
+    return v0.other === 'Abrir outra pasta…' && v1.title === 'Pasta: eevl-check-other' && v1.files.join() === 'z.evls' ? true : JSON.stringify({ v0, v1 });
+  });
+
+  const csp2 = await ev('window.__csp');
+  record('pasta (reabrir): 0 violações da CSP', !csp2.length, JSON.stringify(csp2));
   return results;
 }

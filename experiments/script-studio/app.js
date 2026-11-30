@@ -11,9 +11,10 @@ import { FONT_SIZES, FONT_KEY, parseFont } from './layout-core.js';
 import { createTabs, validateName, uniqueName, extensionOf, decodeFileBytes, FilesError, LIMITS, DEFAULT_EXTENSION } from './files-core.js';
 import { createFilesStore } from './files-store.js';
 import { showUndo } from './undo-toast.js';
-import { openContextMenu, bindContextMenu } from './context-menu.js';
+import { openContextMenu, closeContextMenu, bindContextMenu } from './context-menu.js';
 import { keepExtension, baseName, pastThreshold, insertionSlot, targetIndex, autoScrollStep, scrollToReveal } from './tabs-core.js';
-import { validateTarget, renameStrategy, folderNameOf, shouldRefresh, copyName } from './folder-core.js';
+import { validateTarget, renameStrategy, folderNameOf, shouldRefresh, copyName, folderView, isDirHandle, restoreAction, canRelink } from './folder-core.js';
+import { createFolderStore } from './folder-store.js';
 import { menuPlan, valueLiteral, validateVarName, plotKind, cmdDisplay, cmdClear, cmdClearAll, cmdPlot, cmdRename } from './ws-core.js';
 import { allDiagnostics } from './editor-core.js';
 import { saveProject } from '../../assets/js/project-files.js';
@@ -128,31 +129,24 @@ function openMenu(m) {
   const first = menuItems(m)[0];
   if (first) first.focus();
 }
-// Celular: uma única linha de botões. π, "?" e o menu da pasta sobem para a barra principal (entre Stop e configurações) e
-// "Indentar" vai para o menu da pasta; na tela larga tudo volta à ordem original da barra do editor.
-const FILE_BTNS = ['file-new', 'file-open', 'file-save', 'file-saveas', 'file-rename', 'file-close'].map((id) => $(id));
+// Celular: uma única linha de botões. ⋯ Arquivo, Salvar e π sobem para a barra principal (entre Stop e configurações); Indentar e a
+// ajuda sob o cursor ("?") ficam no menu Arquivo (nove botões de 44 px não cabem em 390 px). Na tela larga tudo volta à barra do editor.
 function placeLiteControls() {
   const lite = narrowMq.matches;
   const top = document.querySelector('.s-top'), bar = document.querySelector('.s-editor-bar');
-  const greek = $('greek-editor'), help = $('help-cursor'), indent = $('fmt-indent'), files = document.querySelector('.s-files-menu'), pop = $('files-pop');
+  const greek = $('greek-editor'), help = $('help-cursor'), indent = $('fmt-indent'), filesBtn = $('files-menu-btn'), saveBtn = $('file-save');
   const font = $('font-field'), helpTop = $('help-top'), mainBar = $('main-bar'), dbgBar = $('dbg-bar'), topCenter = $('top-center');
   if (lite) {
     const prefs = top.querySelector('.s-prefs');
-    for (const el of [greek, help, files]) if (el.parentNode !== prefs.parentNode) prefs.parentNode.insertBefore(el, prefs);
-    pop.prepend(...FILE_BTNS); // comandos de arquivo no menu da pasta (ordem: Novo ... Fechar, Indentar)
-    if (indent.parentNode !== pop) pop.insertBefore(indent, $('file-close').nextSibling);
+    for (const el of [filesBtn, saveBtn, greek]) if (el.parentNode !== prefs.parentNode) prefs.parentNode.insertBefore(el, prefs); // ⋯ Arquivo, Salvar, π
     if (font.parentNode !== $('settings-pop')) $('settings-pop').insertBefore(font, $('help-menu')); // a fonte vai ao menu de configurações
     if (mainBar.parentNode !== topCenter) topCenter.append(mainBar, dbgBar); // execução e passos na barra superior
   } else {
-    if (greek.parentNode !== bar) bar.insertBefore(greek, bar.firstChild);
-    if (indent.parentNode !== bar) { indent.removeAttribute('role'); bar.append(indent); }
+    // Computador: barra do editor, à esquerda: ⋯ Arquivo, Salvar, π, Indentar.
+    if ([filesBtn, saveBtn, greek].some((el) => el.parentNode !== bar)) bar.append(filesBtn, saveBtn, greek, indent);
     if (help.parentNode !== $('ed-right')) $('ed-right').append(help); // "?" à direita da barra do editor
-    if (files.parentNode !== document.querySelector('.s-editor-head')) document.querySelector('.s-editor-head').append(files);
     // Computador: a execução (Run ... Stop e a depuração) fica no meio da barra do editor.
     if (mainBar.parentNode !== $('ed-center')) $('ed-center').append(mainBar, dbgBar);
-    // Computador: Novo, Abrir, Salvar, Salvar como, Renomear e Fechar ficam na barra da pasta (vertical com a pasta recolhida).
-    const fb = $('folder-bar');
-    for (const b of FILE_BTNS) { b.removeAttribute('role'); if (b.parentNode !== fb) fb.append(b); }
     if (font.parentNode !== helpTop.parentNode) helpTop.parentNode.insertBefore(font, helpTop);
   }
 }
@@ -1513,6 +1507,7 @@ function renderTabs() {
   list.scrollLeft = scrollLeft;
   if (focusId) $(`ftab-${focusId}`)?.focus();
   syncTabButtons();
+  renderSaveBtn();
   layoutTabs(true); // a aba ativa fica sempre inteira à vista (o ● de modificado e o × alargam a aba depois da última rolagem)
   renderFolder();
 }
@@ -1722,11 +1717,21 @@ $('tab-list').addEventListener('click', () => {
   });
 });
 // ---- Pasta (coluna esquerda do computador) ----------------------------------------------
-// Como o "Current Folder" do MATLAB: os scripts da sessão (as abas, guardadas no navegador) e, se o usuário abrir uma pasta
-// do computador (File System Access, só Chromium), os arquivos dela. Clique abre numa aba (readFiles, a mesma infraestrutura
-// do Abrir); o arquivo aberto fica destacado e ● marca modificado. O handle da pasta só vive na memória (não é guardado).
+// Como o "Current Folder" do MATLAB: a coluna lista os arquivos de uma pasta do computador (File System Access, só Chromium); as
+// abas abertas ficam na faixa de abas. Clique abre numa aba (readFiles, a mesma infraestrutura do Abrir); o arquivo aberto fica
+// destacado e ● marca modificado. O handle da última pasta é guardado no IndexedDB (folder-store.js) e reaberto ao recarregar:
+// com permissão ainda concedida abre direto; senão o botão vira "Reabrir <nome>" (requestPermission precisa de um gesto).
+// Sem File System Access a coluna inteira some. A coluna começa recolhida sem pasta e se expande ao abrir uma.
 const canPickDir = typeof window.showDirectoryPicker === 'function';
+if (!canPickDir) $('layout').classList.add('no-folder');
 let dirHandle = null;
+let savedDir = null; // a última pasta guardada (aberta agora ou aguardando "Reabrir")
+let dirErrName = '';
+let folderStore = null;
+const folderDb = () => {
+  if (folderStore === null) { try { folderStore = createFolderStore(window.indexedDB, `eevl-studio-folder:${new URL('../../', import.meta.url).pathname}`); } catch { folderStore = false; } }
+  return folderStore || null;
+};
 let dirEntries = [];
 let dirErr = '';
 let pickerOpen = 0; // seletores de arquivo/pasta abertos (a atualização automática da lista espera)
@@ -1783,18 +1788,25 @@ function folderItem(name, { tab, mod, current, onClick, actions }) {
 const folderTab = (name) => model.tabs.find((t) => t.rt.handle && t.rt.folderOf === dirHandle && t.rt.folderName === name);
 function renderFolder() {
   const focused = document.activeElement?.closest?.('.s-flist') ? (document.activeElement.closest('.s-frow')?.querySelector('.s-fitem') || document.activeElement).dataset : null;
-  const session = $('folder-session');
-  session.replaceChildren(...model.tabs.map((tab) => folderItem(tab.name, { tab, mod: model.isModified(tab.id), current: tab.id === model.activeId, onClick: () => activateTab(tab.id, true), actions: [
-    { icon: 'i-rename', label: 'folderActRename', tip: 'folderActRenameTip', name: tab.name, onClick: () => { activateTab(tab.id); renameTab(); } },
-    { icon: 'i-copy', label: 'folderActDuplicate', tip: 'folderActDuplicateTip', name: tab.name, onClick: () => duplicateTab(tab.id) },
-    { icon: 'i-close', label: 'folderActClose', tip: 'folderActCloseTip', name: tab.name, disabled: tabRunning(tab.id), disabledTip: tr('fileCloseRunning'), onClick: () => closeTabAsk(tab.id) },
-  ] })));
-  $('folder-pick').hidden = !canPickDir;
-  $('folder-refresh').hidden = !dirHandle;
-  $('folder-disk-title').textContent = dirHandle ? tr('folderDiskNamed', { name: dirHandle.name }) : tr('folderDisk');
+  const v = folderView({ canPick: canPickDir, dirName: dirHandle ? dirHandle.name : null, savedName: savedDir ? savedDir.name : null });
+  const name = dirHandle ? dirHandle.name : savedDir ? savedDir.name : '';
+  const title = $('folder-title');
+  title.textContent = tr(v.titleKey, { name });
+  if (dirHandle) title.dataset.tip = title.textContent; else delete title.dataset.tip; // nome completo em dica se o título for cortado
+  const reopen = v.headPick === 'reopen';
+  const pick = $('folder-pick');
+  pick.setAttribute('aria-label', reopen ? tr('folderReopen', { name }) : tr('folderPickShort'));
+  pick.dataset.tip = reopen ? tr('folderReopenTip', { name }) : tr('folderPickTip');
+  $('folder-refresh').hidden = !v.showRefresh;
+  const big = $('folder-pick-big');
+  big.hidden = v.primary === 'none';
+  big.dataset.tip = reopen ? tr('folderReopenTip', { name }) : tr('folderPickTip');
+  $('folder-pick-big-lbl').textContent = v.primary === 'reopen' ? tr('folderReopen', { name }) : tr('folderPick');
+  $('folder-other').hidden = !v.showOther;
   const note = $('folder-disk-note');
-  note.textContent = dirErr ? tr(dirErr) : !canPickDir ? tr('folderUnsupported') : !dirHandle ? tr('folderNoDir') : !dirEntries.length ? tr('folderEmpty') : '';
+  note.textContent = dirErr ? tr(dirErr, { name: dirErrName }) : !dirHandle ? (savedDir ? tr('folderReopenNote', { name }) : tr('folderNoDir')) : !dirEntries.length ? tr('folderEmpty') : '';
   note.classList.toggle('is-error', !!dirErr);
+  $('folder-empty').hidden = !note.textContent && big.hidden;
   $('folder-disk').replaceChildren(...dirEntries.map((en) => {
     if (!en.openable) {
       const li = document.createElement('li');
@@ -1813,10 +1825,7 @@ function renderFolder() {
       { icon: 'i-trash', label: 'folderActDelete', tip: 'folderActDeleteTip', name: en.name, danger: true, onClick: () => folderDelete(en) },
     ] });
   }));
-  if (focused && (focused.folderId || focused.name)) {
-    const sel = focused.folderId ? `#folder-session [data-folder-id="${focused.folderId}"]` : `#folder-disk [data-name="${CSS.escape(focused.name)}"]`;
-    document.querySelector(sel)?.focus();
-  }
+  if (focused && focused.name) document.querySelector(`#folder-disk [data-name="${CSS.escape(focused.name)}"]`)?.focus();
 }
 async function listFolder() {
   dirErr = '';
@@ -1831,19 +1840,88 @@ async function listFolder() {
   listing = false;
   renderFolder();
 }
+// Adota `h` como pasta aberta: lista, guarda o handle (substitui o anterior), expande a coluna e religa abas. `key` é a mensagem.
+async function openHandle(h, key) {
+  dirHandle = h;
+  dirErrName = h.name;
+  await listFolder();
+  if (dirErr && key === 'folderReopened') { forgetFolder('folderGone', h.name); return false; } // a pasta guardada não existe mais
+  if (dirErr) { dirErrName = h.name; return false; }
+  savedDir = h;
+  const fs = folderDb();
+  if (fs) fs.save(h).catch(() => { fs.clear().catch(() => {}); }); // sem guardar, não deixa uma pasta antiga para trás
+  if (panes) panes.setCollapsed(false);
+  const n = await relinkTabs();
+  renderFolder();
+  $('announce').textContent = tr(key, { name: h.name, n: dirEntries.length });
+  if (n) say('folderRelinked', { n });
+  return true;
+}
+// Esquece a pasta guardada (some do IndexedDB) e volta ao "Abrir pasta", com a mensagem.
+function forgetFolder(key, name) {
+  dirHandle = null;
+  dirEntries = [];
+  savedDir = null;
+  dirErr = key;
+  dirErrName = name;
+  const fs = folderDb();
+  if (fs) fs.clear().catch(() => {});
+  say(key, { name }, true);
+  renderFolder();
+}
 async function pickFolder() {
   if (!canPickDir) return;
   pickerOpen++;
   try {
     const h = await window.showDirectoryPicker({ mode: 'readwrite' });
-    dirHandle = h;
-    await listFolder();
-    $('announce').textContent = tr('folderOpened', { name: h.name, n: dirEntries.length });
+    await openHandle(h, 'folderOpened');
   } catch (e) {
     if (e && e.name === 'AbortError') return;
     dirErr = 'folderPickErr';
     renderFolder();
   } finally { pickerOpen--; }
+}
+// "Reabrir <nome>": o clique é o gesto que o requestPermission exige. Negado ou pasta sumida: mensagem e volta ao "Abrir pasta".
+async function reopenFolder() {
+  const h = savedDir;
+  if (!h) { pickFolder(); return; }
+  pickerOpen++;
+  try {
+    let state = 'denied';
+    try { state = await h.requestPermission({ mode: 'readwrite' }); } catch { /* sem permissão */ }
+    if (state === 'denied') { forgetFolder('folderDenied', h.name); return; }
+    if (state !== 'granted') return; // fechou o pedido sem responder: continua podendo reabrir
+    await openHandle(h, 'folderReopened');
+  } finally { pickerOpen--; }
+}
+// Ao carregar: lê o handle guardado; com permissão já concedida reabre direto, senão a coluna mostra "Reabrir <nome>".
+async function restoreFolder() {
+  const fs = canPickDir ? folderDb() : null;
+  if (!fs) return;
+  let h;
+  try { h = await fs.load(); } catch { return; }
+  if (!h) return;
+  if (!isDirHandle(h)) { fs.clear().catch(() => {}); return; }
+  savedDir = h;
+  let state = 'prompt';
+  try { state = await h.queryPermission({ mode: 'readwrite' }); } catch { /* trata como sem permissão */ }
+  if (restoreAction(state) === 'open') await openHandle(h, 'folderReopened'); else renderFolder();
+}
+// Abas restauradas do IndexedDB não guardam o vínculo com o disco. Religa (handle, folderOf, folderName) só as que são cópia
+// exata, sem alterações, do arquivo de mesmo nome na pasta reaberta (Salvar gravaria o mesmo conteúdo). Devolve quantas.
+async function relinkTabs() {
+  syncActive();
+  let n = 0;
+  for (const tab of model.tabs) {
+    if (tab.rt.handle || tab.savedText !== tab.text) continue;
+    const en = dirEntries.find((e) => e.openable && e.name === tab.name);
+    if (!en) continue;
+    try {
+      const dec = decodeFileBytes(await (await en.handle.getFile()).arrayBuffer());
+      if (dec.ok && canRelink(tab, dec.text)) { tab.rt.handle = en.handle; tab.rt.folderOf = dirHandle; tab.rt.folderName = en.name; n++; }
+    } catch { /* ilegível: a aba continua sem vínculo */ }
+  }
+  return n;
 }
 async function openFolderEntry(en) {
   const open = folderTab(en.name);
@@ -1855,7 +1933,9 @@ async function openFolderEntry(en) {
     if (tab && tab.rt.handle === en.handle) { tab.rt.folderOf = dirHandle; tab.rt.folderName = en.name; renderFolder(); }
   } catch { say('fileOpenErr_read', { name: en.name }, true); }
 }
-$('folder-pick').addEventListener('click', pickFolder);
+$('folder-pick').addEventListener('click', () => (savedDir && !dirHandle ? reopenFolder() : pickFolder()));
+$('folder-pick-big').addEventListener('click', () => (savedDir && !dirHandle ? reopenFolder() : pickFolder()));
+$('folder-other').addEventListener('click', pickFolder);
 $('folder-refresh').addEventListener('click', () => { if (dirHandle) listFolder(); });
 
 // Depois de Salvar/Salvar como: se o arquivo gravado está na pasta aberta (dirHandle.resolve), liga a aba a ele e relê a lista.
@@ -1950,10 +2030,6 @@ async function folderDelete(en) {
   persistSoon();
   say(detached ? 'folderDeletedTab' : 'folderDeleted', { name: en.name });
 }
-bindContextMenu($('folder-session'), 'button.s-fitem[data-folder-id]', (t) => {
-  const tab = model.get(Number(t.dataset.folderId));
-  return tab ? { title: tab.name, items: scriptTabMenuItems(tab.id), returnFocus: t } : null;
-});
 bindContextMenu($('folder-disk'), 'button.s-fitem[data-name]', (t) => {
   const en = dirEntries.find((e) => e.name === t.dataset.name);
   if (!en || !en.openable) return null; // arquivos que o Studio não abre: sem menu
@@ -1985,16 +2061,6 @@ function duplicateTab(id) {
   persistSoon();
   edFocus();
   say('tabDuplicated', { name: model.active.name });
-}
-// × da lista da sessão: sempre pergunta (e, havendo alterações não salvas, repete o aviso de perda); o Desfazer continua depois.
-function closeTabAsk(id) {
-  const tab = model.get(id);
-  if (!tab) return;
-  if (running && id === runTabId) { say('fileCloseRunning', {}, true); return; }
-  if (id === model.activeId) syncActive();
-  const msg = model.isModified(id) ? `${tr('folderCloseConfirm', { name: tab.name })}\n\n${tr('fileCloseConfirm', { name: tab.name })}` : tr('folderCloseConfirm', { name: tab.name });
-  if (!window.confirm(msg)) return;
-  closeTab(id, { confirmed: true });
 }
 // ---- Operações ---------------------------------------------------------------------------
 function newFile() {
@@ -2133,12 +2199,42 @@ async function openFiles() {
   $('file-input').click();
 }
 $('file-input').addEventListener('change', () => readFiles([...$('file-input').files].map((file) => ({ file, handle: null }))));
-$('file-new').addEventListener('click', newFile);
-$('file-open').addEventListener('click', openFiles);
+// Menu Arquivo (⋯): lista com texto e atalho (context-menu.js), presa ao botão; os atalhos mostrados são os de verdade (ver abaixo).
+const filesBtn = $('files-menu-btn');
+function fileMenuItems() {
+  const items = [
+    { id: 'new', label: tr('fileNew'), hint: 'Alt+N', onSelect: newFile },
+    { id: 'open', label: tr('fileMenuOpen'), hint: 'Ctrl+O', onSelect: openFiles },
+    { separator: true },
+    { id: 'save', label: tr('fileSave'), hint: 'Ctrl+S', onSelect: () => saveFile(false) },
+    { id: 'saveas', label: tr('fileSaveAs'), hint: 'Ctrl+Shift+S', onSelect: () => saveFile(true) },
+    { separator: true },
+    { id: 'rename', label: tr('fileMenuRename'), onSelect: renameTab },
+    { id: 'duplicate', label: tr('folderMenuDuplicate'), onSelect: () => duplicateTab(model.activeId) },
+  ];
+  if (liteUi()) items.push({ id: 'help', label: tr('helpCursorBtn'), disabled: !cm, onSelect: () => { if (cm) { cm.showHelp(); cm.focus(); } } });
+  if (liteUi()) items.push({ id: 'indent', label: tr('fmtIndent'), hint: 'Ctrl+I', disabled: !cm, onSelect: () => { if (cm) { cm.format(); cm.focus(); } } });
+  items.push({ separator: true }, { id: 'close', label: tr('fileClose'), hint: 'Alt+W', onSelect: () => closeTab() });
+  return items;
+}
+function openFileMenu({ focusFirst = true } = {}) {
+  syncActive();
+  filesBtn.setAttribute('aria-expanded', 'true');
+  openContextMenu({ title: model.active ? model.active.name : '', label: tr('fileMenu'), items: fileMenuItems(), anchor: filesBtn, returnFocus: filesBtn, focusFirst, onClose: () => filesBtn.setAttribute('aria-expanded', 'false') });
+}
+let filesWasOpen = false; // o pointerdown fora do menu (inclusive neste botão) já o fechou: o clique seguinte só alterna
+document.addEventListener('pointerdown', (e) => { filesWasOpen = !!e.target.closest?.('#files-menu-btn') && filesBtn.getAttribute('aria-expanded') === 'true'; }, true);
+filesBtn.addEventListener('click', () => { const was = filesWasOpen; filesWasOpen = false; if (!was) openFileMenu(); });
+filesBtn.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (filesBtn.getAttribute('aria-expanded') !== 'true') openFileMenu(); } });
 $('file-save').addEventListener('click', () => saveFile(false));
-$('file-saveas').addEventListener('click', () => saveFile(true));
-$('file-rename').addEventListener('click', renameTab);
-$('file-close').addEventListener('click', () => closeTab());
+// ● sobre o Salvar quando a aba ativa tem alterações não salvas (renderTabs chama isto: ao digitar, trocar de aba e salvar).
+function renderSaveBtn() {
+  const dirty = !!model.active && model.isModified(model.activeId);
+  const b = $('file-save');
+  $('save-dot').hidden = !dirty;
+  b.classList.toggle('is-dirty', dirty);
+  b.setAttribute('aria-label', tr(dirty ? 'fileSaveDirty' : 'fileSave'));
+}
 $('fmt-indent').addEventListener('click', () => { if (cm) { cm.format(); cm.focus(); } });
 
 function formatDone(r) {
@@ -2392,10 +2488,11 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyThe
   dict = locales[lang] || locales.en || {};
   await initFiles();
   await mountEditor(model.active);
-  panes = initLayout({ layout, store, onResize: () => { if (cm) cm.refresh(); }, onToggle: renderFolderToggle, announce: (n) => { $('announce').textContent = tr('splitReset', { name: tr(SPLIT_LABEL[n]) }); } });
+  panes = initLayout({ layout, store, startCollapsed: true, onResize: () => { if (cm) cm.refresh(); }, onToggle: renderFolderToggle, announce: (n) => { $('announce').textContent = tr('splitReset', { name: tr(SPLIT_LABEL[n]) }); } });
   loadActive();
   applyLanguage();
   updateCursor();
   persistSoon();
+  await restoreFolder();
   document.body.dataset.ready = '1';
 })();

@@ -8,9 +8,11 @@ const MIN_EDITOR = 200; // altura mínima do editor
 const MIN_WS = 110; // altura mínima do Workspace
 const SPLIT_PX = 8;
 
-export function initLayout({ layout, store, onResize = () => {}, onToggle = () => {}, announce = () => {} }) {
+export function initLayout({ layout, store, startCollapsed, onResize = () => {}, onToggle = () => {}, announce = () => {} }) {
   const $ = (id) => document.getElementById(id);
   const state = parseLayout(store.get(STORAGE_KEY));
+  if (typeof startCollapsed === 'boolean') state.collapsed = startCollapsed; // a pasta recolhida não é lembrada: o app decide (recolhida sem pasta aberta)
+  const noFolder = () => layout.classList.contains('no-folder'); // sem File System Access: coluna e divisória ocultas
   const dom = {
     folder: { sp: $('split-folder'), pane: $('panel-folder'), box: layout },
     right: { sp: $('split-right'), pane: $('col-right'), box: layout },
@@ -20,7 +22,7 @@ export function initLayout({ layout, store, onResize = () => {}, onToggle = () =
   const figsPane = () => dom.ws.pane || (dom.ws.pane = $('panel-figures'));
   const paneOf = (name) => (name === 'ws' ? figsPane() : dom[name].pane);
   const isX = (name) => SPLITS[name].axis === 'x';
-  const collapsedPx = () => (state.collapsed ? 44 + SPLIT_PX : 0);
+  const collapsedPx = () => (noFolder() ? 0 : state.collapsed ? 44 + SPLIT_PX : 0);
 
   // Tamanho do conteúdo do contêiner (sem o preenchimento) no eixo da divisória.
   function totalPx(name) {
@@ -40,7 +42,7 @@ export function initLayout({ layout, store, onResize = () => {}, onToggle = () =
     const total = totalPx(name);
     let reserved = SPLIT_PX;
     if (name === 'folder') reserved += pctToPx(state.sizes.right, total) + MIN_CENTER + SPLIT_PX;
-    else if (name === 'right') reserved += collapsedPx() + (state.collapsed ? 0 : pctToPx(state.sizes.folder, total) + SPLIT_PX) + MIN_CENTER;
+    else if (name === 'right') reserved += collapsedPx() + (state.collapsed || noFolder() ? 0 : pctToPx(state.sizes.folder, total) + SPLIT_PX) + MIN_CENTER;
     else if (name === 'console') reserved += MIN_EDITOR;
     else reserved += MIN_WS;
     return boundsPx(SPLITS[name].minPx, total, reserved);
@@ -118,7 +120,6 @@ export function initLayout({ layout, store, onResize = () => {}, onToggle = () =
   function applyCollapsed() {
     layout.classList.toggle('folder-collapsed', state.collapsed);
     toggle.setAttribute('aria-expanded', String(!state.collapsed));
-    $('folder-bar').setAttribute('aria-orientation', state.collapsed ? 'vertical' : 'horizontal');
     toggle.querySelector('use').setAttribute('href', state.collapsed ? '#i-chev-r' : '#i-chev-l');
     paintAll();
     onToggle();
