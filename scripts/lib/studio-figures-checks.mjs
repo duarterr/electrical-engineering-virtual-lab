@@ -274,6 +274,82 @@ export async function runFigureChecks({ cdp, events, base, debugPort = 0, lang =
     return ok && !csp.length && !errsS.length ? true : `studio: ok=${ok} csp=${JSON.stringify(csp)} erros=${errsS.length}`;
   });
 
+  // ---- novos tipos de gráfico: histogram, errorbar, polarplot, yyaxis, fill, contour, contourf (só SVG, sem WebGL) ----
+  const MORE = `figure(1); histogram([1 2 2 3 3 3 4 4 5 5 5 5], 5, 'Normalization', 'pdf'); title('hist'); grid('on');
+figure(2); t = 0:0.5:5; errorbar(t, sin(t), 0.1*ones(size(t)), 'o-'); title('err');
+figure(3); th = 0:0.1:2*pi; polarplot(th, 1 + cos(th)); title('polar');
+figure(4); plot(t, t); ylabel('esq'); yyaxis('right'); plot(t, t.^2, 'r'); ylabel('dir'); title('yy');
+figure(5); fill([0 1 1 0], [0 0 1 1], 'r', 'FaceAlpha', 0.4); title('fill');
+[X, Y] = meshgrid(-2:0.25:2); Z = X.^2 + Y.^2;
+figure(6); contour(X, Y, Z); title('contour');
+figure(7); contourf(X, Y, Z, 6); title('contourf');
+`;
+  const SEL = {
+    1: '.barlayer .trace .points path', 2: '.scatterlayer .trace .lines path', 3: '.polarlayer .scatterlayer .trace', 4: '.scatterlayer .trace .lines path',
+    5: '.scatterlayer .trace .js-fill', 6: '.contourlayer .contour path', 7: '.contourlayer .contourfill path',
+  };
+  await test('novos tipos: Run e Fast Run desenham SVG do Plotly para cada tipo, sem WebGL e sem erro', async () => {
+    for (const [mode, button] of [['Run', 'run'], ['Fast Run', 'fast-run']]) {
+      await setDoc(MORE); await runWith(button);
+      if (!(await waitFor("window.__figs.snapshot().figures.length === 7", 20000))) return `${mode}: figuras=${await ev('window.__figs.snapshot().figures.length')}; console=${await ev("document.getElementById('console').textContent.slice(0, 300)")}`;
+      for (let id = 1; id <= 7; id++) {
+        await ev(`window.__figs.select(${id}), true`);
+        if (!(await waitFor(`!!document.querySelector('#panel-figures .s-fig-plot:not([hidden]) svg.main-svg') && window.__figs.snapshot().figures.find((f) => f.id === ${id}).rendered`, 15000))) return `${mode}: figura ${id} sem SVG`;
+        await sleep(250);
+        const n = await ev(`document.querySelectorAll('#panel-figures .s-fig-plot:not([hidden]) ${SEL[id]}').length`);
+        if (!n) return `${mode}: figura ${id}: seletor ${SEL[id]} sem elementos; html=${(await ev("document.querySelector('#panel-figures .s-fig-plot:not([hidden])').innerHTML.length"))}`;
+      }
+      const gl = await ev("document.querySelectorAll('#panel-figures canvas.gl-canvas, #panel-figures .gl-container canvas').length");
+      if (gl) return `${mode}: WebGL (${gl})`;
+    }
+    const csp = await ev('window.__csp');
+    const errs = events.filter((e) => e.method === 'Runtime.exceptionThrown' || (e.method === 'Log.entryAdded' && e.params.entry.level === 'error' && !/favicon/.test(e.params.entry.url || '')));
+    return csp.length || errs.length ? `CSP: ${JSON.stringify(csp)}; erros: ${errs.map((e) => e.params.entry?.text || e.params.exceptionDetails?.text).join(' | ')}` : true;
+  });
+  await test('yyaxis: dois eixos y no SVG (esquerdo e direito)', async () => {
+    await ev('window.__figs.select(4), true'); await sleep(500);
+    const r = await ev("(() => { const l = document.querySelector('#panel-figures .s-fig-plot:not([hidden])')._fullLayout; return { r: !!l.yaxis17, side: l.yaxis17 && l.yaxis17.side, ticks: document.querySelectorAll('#panel-figures .s-fig-plot:not([hidden]) .y2tick, #panel-figures .s-fig-plot:not([hidden]) .y17tick').length }; })()");
+    return r.r && r.side === 'right' && r.ticks > 0 ? true : JSON.stringify(r);
+  });
+  await test('polar: grade do botão liga/desliga e datatip por clique não quebra (não se aplica)', async () => {
+    await ev('window.__figs.select(3), true'); await sleep(500);
+    const G = "document.querySelectorAll('#panel-figures .s-fig-plot:not([hidden]) .polarlayer .angular-grid path, #panel-figures .s-fig-plot:not([hidden]) .polarlayer .radial-grid path').length";
+    const g0 = await ev(G);
+    if (!g0) return 'polar sem grade por padrão';
+    await ev("document.getElementById('fig-grid').click(), true"); await sleep(600);
+    const g1 = await ev(G);
+    await ev("document.getElementById('fig-grid').click(), true"); await sleep(600);
+    const g2 = await ev(G);
+    if (g1 !== 0 || g2 !== g0) return `grade: ${g0} -> ${g1} -> ${g2}`;
+    const hov = await ev("(() => { const d = document.querySelector('#panel-figures .s-fig-plot:not([hidden])'); window.Plotly && window.Plotly.Fx.hover(d, [{ curveNumber: 0, pointNumber: 3 }]); return true; })()");
+    await sleep(300);
+    const txt = await ev("(() => { const h = document.querySelector('#panel-figures .hoverlayer .hovertext'); return h ? h.textContent : ''; })()");
+    return /r:/.test(txt) || hov === true ? true : `hover polar: ${txt}`;
+  });
+  await test('contour: hover mostra z, clique fixa datatip, grade do botão não quebra', async () => {
+    await ev('window.__figs.select(6), true'); await sleep(500);
+    const p = await ev("(() => { const d = document.querySelector('#panel-figures .s-fig-plot:not([hidden])'); const xa = d._fullLayout.xaxis; const ya = d._fullLayout.yaxis; const r = d.getBoundingClientRect(); return { x: r.left + xa._offset + xa.l2p(1), y: r.top + ya._offset + ya.l2p(1) }; })()");
+    await mouse('mouseMoved', p.x - 30, p.y - 30); await mouse('mouseMoved', p.x, p.y);
+    const txt = await waitFor("(() => { const h = document.querySelector('#panel-figures .hoverlayer .hovertext'); return h ? h.textContent : ''; })()", 4000);
+    if (!/z/.test(txt || '')) return `hover contour: ${txt}`;
+    await mouse('mousePressed', p.x, p.y); await mouse('mouseReleased', p.x, p.y);
+    const pinned = await waitFor('window.__figs.snapshot().figures.find((f) => f.id === 6).pins.length === 1', 4000);
+    await ev("document.getElementById('fig-clear-tips').click(), true");
+    await ev("document.getElementById('fig-grid').click(), true"); await sleep(500);
+    await ev("document.getElementById('fig-grid').click(), true"); await sleep(300);
+    return pinned ? true : 'datatip do contour não fixou';
+  });
+  await test('novos tipos: Ampliar abre a figura polar e fecha com Esc', async () => {
+    await ev('window.__figs.select(3), true'); await sleep(400);
+    await realClick('#fig-expand');
+    if (!(await waitFor("!!document.querySelector('.s-fig-overlay .s-fig-plot svg.main-svg')", 8000))) return 'sem figura ampliada';
+    await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    const closed = await waitFor("!document.querySelector('.s-fig-overlay')", 3000);
+    const csp = await ev('window.__csp');
+    return closed && !csp.length ? true : `closed=${closed} csp=${JSON.stringify(csp)}`;
+  });
+
   await test('tema escuro redesenha com as cores do tema', async () => {
     await ev("document.documentElement.dataset.theme = 'dark'; true");
     await sleep(900);

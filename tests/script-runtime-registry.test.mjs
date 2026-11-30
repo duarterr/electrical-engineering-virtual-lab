@@ -566,6 +566,8 @@ test('todas as entradas funcionam via callFunction com valores básicos', () => 
     figure: [], gcf: [], clf: [], cla: [], close: ['all'], hold: ['on'], subplot: [2, 1, 1], scatter: [1, 2], title: ['t'], xlabel: ['x'],
     ylabel: ['y'], sgtitle: ['s'], legend: ['show'], grid: ['on'], axis: [fromRows([[0, 1, 0, 1]])], xlim: [fromRows([[0, 1]])],
     ylim: [fromRows([[0, 1]])], text: [1, 2, 'a'], drawnow: [],
+    errorbar: [1, 0.1], yyaxis: ['left'], polar: [0, 1], fill: [fromRows([[0, 1, 1]]), fromRows([[0, 0, 1]]), 'r'],
+    contour: [fromRows([[1, 2], [3, 4]])], contourf: [fromRows([[1, 2], [3, 4]])],
   });
   Object.assign(sample, LINALG_SAMPLES, SIGNAL_SAMPLES, CONTROL_SAMPLES, STATS_SAMPLES, SPECIAL_SAMPLES);
   for (const n of names()) {
