@@ -213,33 +213,57 @@ function build() {
 }
 
 // ---- Busca ---------------------------------------------------------------------------------
+// Escreve `hidden` só quando muda: cada escrita invalida estilo e layout de quem não mudou.
+function setHidden(node, hide) { if (node.hidden !== hide) node.hidden = hide; }
 function applyFilter() {
   const q = $('h-q').value.trim();
   let shown = 0;
   const visibleCats = new Set();
   const visibleGroups = new Set();
+  const visibleDetails = new Set();
   for (const it of items) {
     const on = !q || matchesQuery(it.folded, q);
-    it.article.hidden = !on;
-    it.li.hidden = !on;
-    if (on) { shown++; visibleGroups.add(it.group); if (it.cat) visibleCats.add(it.cat); }
+    setHidden(it.article, !on);
+    setHidden(it.li, !on);
+    if (on) {
+      shown++;
+      visibleGroups.add(it.group);
+      if (it.cat) visibleCats.add(it.cat);
+      if (it.details) visibleDetails.add(it.details);
+    }
   }
-  for (const it of items) if (it.cat) it.cat.hidden = !visibleCats.has(it.cat);
+  for (const it of items) if (it.cat) setHidden(it.cat, !visibleCats.has(it.cat));
   groups.forEach((g, i) => {
     const on = !q || visibleGroups.has(i);
-    g.section.hidden = !on;
-    for (const h of g.heads) h.hidden = !on;
-    for (const l of g.lists) l.hidden = !on;
+    setHidden(g.section, !on);
+    for (const h of g.heads) setHidden(h, !on);
+    for (const l of g.lists) setHidden(l, !on);
   });
   for (const g of groups) for (const d of g.details || []) {
-    const has = !!d.querySelector('li:not([hidden])');
-    d.hidden = !has;
-    if (q) d.open = has;
+    const has = visibleDetails.has(d);
+    setHidden(d, !has);
+    if (q && d.open !== has) d.open = has;
   }
   $('h-q-status').textContent = q ? (shown === 1 ? tr('helpResultsOne') : tr('helpResults', { n: shown })) : '';
   const empty = $('h-empty');
-  empty.hidden = !(q && shown === 0);
-  empty.textContent = empty.hidden ? '' : tr('helpNoResults', { q });
+  setHidden(empty, !(q && shown === 0));
+  const text = empty.hidden ? '' : tr('helpNoResults', { q });
+  if (empty.textContent !== text) empty.textContent = text;
+}
+// Digitação: espera 120 ms de pausa antes de filtrar. Limpar a busca filtra na hora.
+const SEARCH_DEBOUNCE_MS = 120;
+let filterTimer = 0;
+function scheduleFilter() {
+  clearTimeout(filterTimer);
+  filterTimer = 0;
+  if (!$('h-q').value.trim()) { applyFilter(); return; }
+  filterTimer = setTimeout(() => { filterTimer = 0; applyFilter(); }, SEARCH_DEBOUNCE_MS);
+}
+function flushFilter() {
+  if (!filterTimer) return;
+  clearTimeout(filterTimer);
+  filterTimer = 0;
+  applyFilter();
 }
 
 // ---- Navegação por âncora ---------------------------------------------------------------
@@ -263,10 +287,18 @@ function syncLocation(scroll) {
   const art = node.closest('.h-fn, .h-topic, .h-section') || node;
   const link = [...document.querySelectorAll('#h-toc a')].find((a) => decodeURIComponent(a.getAttribute('href').slice(1)) === art.id);
   if (link) { link.setAttribute('aria-current', 'location'); const d = link.closest('details'); if (d) d.open = true; }
-  if (scroll) node.scrollIntoView({ block: 'start', behavior: 'instant' });
+  if (scroll) alignToTarget(node, id);
   closeMenu();
 }
-window.addEventListener('hashchange', () => syncLocation(false));
+// Com content-visibility, a altura do que está acima do alvo muda quando esses artigos são desenhados pela
+// primeira vez: o alvo sai do lugar. Realinha por alguns quadros, enquanto o alvo ainda for o da âncora.
+function alignToTarget(node, id, frames = 3) {
+  node.scrollIntoView({ block: 'start', behavior: 'instant' });
+  if (frames <= 1) return;
+  requestAnimationFrame(() => { if (currentTarget() === id) alignToTarget(node, id, frames - 1); });
+}
+// Mudança de âncora dentro da página (links da lateral, Voltar/Avançar): rola com o mesmo alinhamento da carga.
+window.addEventListener('hashchange', () => syncLocation(true));
 
 // ---- Menu (telas estreitas) ------------------------------------------------------------
 const menuBtn = $('h-menu-btn');
@@ -279,9 +311,10 @@ menuBtn.addEventListener('click', () => {
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('h-side').classList.contains('open')) { closeMenu(); menuBtn.focus(); } });
 
-$('h-q').addEventListener('input', applyFilter);
+$('h-q').addEventListener('input', scheduleFilter);
 $('h-q').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
+  flushFilter();
   const first = [...document.querySelectorAll('#h-toc li:not([hidden]) a')][0];
   if (first) { e.preventDefault(); location.hash = first.getAttribute('href'); first.focus(); }
 });
