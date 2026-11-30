@@ -913,6 +913,57 @@
     0
    ]
   },
+  "fn-idivide-floor": {
+   "octave": "10.2.0",
+   "class": "double",
+   "size": [
+    1,
+    7
+   ],
+   "re": [
+    3,
+    -4,
+    -4,
+    3,
+    2,
+    -3,
+    0
+   ]
+  },
+  "fn-idivide-ceil": {
+   "octave": "10.2.0",
+   "class": "double",
+   "size": [
+    1,
+    7
+   ],
+   "re": [
+    4,
+    -3,
+    -3,
+    4,
+    2,
+    -3,
+    0
+   ]
+  },
+  "fn-idivide-round": {
+   "octave": "10.2.0",
+   "class": "double",
+   "size": [
+    1,
+    7
+   ],
+   "re": [
+    4,
+    -4,
+    -4,
+    4,
+    2,
+    -3,
+    0
+   ]
+  },
   "fn-round": {
    "class": "double",
    "size": [
