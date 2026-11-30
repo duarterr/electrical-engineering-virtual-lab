@@ -322,7 +322,7 @@ export async function runEditorChecks({ cdp, events, base, lang = 'en', theme = 
   await cdp('Page.navigate', { url });
   await waitFor("!document.getElementById('editor').hidden", 20000);
   await test('reserva: se o CodeMirror não carrega, volta ao <textarea> (com aviso) e Run continua funcionando', async () => {
-    const st = await ev("({ ta: !document.getElementById('editor').hidden, cmHidden: document.getElementById('cm-host').hidden, helpBtn: document.getElementById('help-cursor').hidden })");
+    const st = await ev("({ ta: !document.getElementById('editor').hidden, cmHidden: document.getElementById('cm-host').hidden, helpBtn: !document.getElementById('help-cursor').hidden && document.getElementById('help-cursor').getBoundingClientRect().width > 0 })");
     const warned = events.some((e) => (e.method === 'Runtime.consoleAPICalled' && e.params.type === 'warning' && /CodeMirror/.test(JSON.stringify(e.params.args))));
     await ev("(() => { const t = document.getElementById('editor'); t.value = 'q = 6*7'; t.dispatchEvent(new Event('input')); return true; })()");
     await ev("document.getElementById('run').click(), true");

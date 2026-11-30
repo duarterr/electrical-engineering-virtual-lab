@@ -725,7 +725,13 @@ export function createEditor(o) {
       view.dispatch({ effects: [phraseComp.reconfigure(EditorState.phrases.of(CM_PHRASES[lang] || {})), attrComp.reconfigure(contentAttrs())] }); // as legendas dos marcadores são refeitas a cada atualização
       forceLinting(view);
     },
-    /** Botão "?": dica da função conhecida sob o cursor; sem palavra, ou palavra que não é do registro, abre a página de ajuda (F1 só anuncia). */
+    /** Nome da função do registro sob o cursor (para help.html#nome); null se não há palavra ou não é do registro. */
+    helpWord() {
+      const found = wordAt(view.state.doc.toString(), view.state.selection.main.head);
+      const e = found && helpEntry(found.word);
+      return e ? e.name : null;
+    },
+    /** F1 (via showHelpAt): dica da função conhecida sob o cursor; sem palavra, ou palavra que não é do registro, abre a página de ajuda (F1 só anuncia). */
     showHelp() {
       const found = wordAt(view.state.doc.toString(), view.state.selection.main.head);
       if (found && helpEntry(found.word)) return showHelpAt(view, view.state.selection.main.head);
