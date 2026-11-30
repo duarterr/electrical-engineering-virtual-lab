@@ -10,7 +10,7 @@ export * from './decl.js';
 export { lookup, callFunction, names as functionNames, registry } from './registry.js';
 export { ScriptError } from './errors.js';
 export * from './io.js';
-export { resetFigures, takeFigureOps, setFigureHook, snapshotFigures } from './figures.js';
+export { resetFigures, takeFigureOps, setFigureHook, snapshotFigures, restoreFigures, dropFigures, adoptFigure } from './figures.js';
 // Usados pelo executor (fase 3): propriedades de sistemas (G.num), estado por execução de avisos e do gerador aleatório.
 export { sysProperty } from './sys.js';
 export { resetWarningState } from './fn-text.js';

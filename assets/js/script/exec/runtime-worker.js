@@ -97,7 +97,8 @@ let busy = false;
 let breakpoints = []; // linhas pedidas pela página; valem para a próxima execução e para a em andamento
 let lastExecLines = null; // linhas executáveis da última tradução (resposta a `breakpoints` com a sessão ociosa)
 
-function restore(snapshot) {
+function restore(snapshot, figures) {
+  if (figures && typeof rt.restoreFigures === 'function') rt.restoreFigures(figures.list, figures.current);
   session.env = Object.assign(Object.create(null), (snapshot && snapshot.env) || {});
   session.decls = Object.assign(Object.create(null), (snapshot && snapshot.decls) || {});
   if (snapshot && snapshot.format) session.format = snapshot.format;
@@ -277,7 +278,13 @@ self.onmessage = (ev) => {
         if (conductor) conductor.format = m.format;
       }
       break;
-    case 'restore': restore(m.snapshot); break;
+    case 'restore': restore(m.snapshot, m.figures); break;
+    // Fechar/desfazer pela aba da página (só com a sessão ociosa): o runtime apaga ou devolve a figura sem ecoar op.
+    case 'figures':
+      if (busy) break;
+      if (m.action === 'close') rt.dropFigures(m.ids);
+      else if (m.action === 'restore') rt.adoptFigure(m.spec);
+      break;
     case 'ping': send({ type: 'pong', id: m.id }); break;
     default: break;
   }
