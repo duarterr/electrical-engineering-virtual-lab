@@ -44,3 +44,24 @@ export function folderNameOf(path) {
 export function shouldRefresh({ hasDir, busy, now, last, minMs = REFRESH_MIN_MS }) {
   return !!hasDir && !busy && (!last || now - last >= minMs);
 }
+
+/**
+ * Nome de uma cópia: "<base> - cópia.<ext>"; se já existir, "<base> - cópia 2.<ext>", "- cópia 3"… (sem diferenciar maiúsculas).
+ * `word` é a palavra traduzida ("cópia", "copy", "copia"). Nunca devolve um nome em `taken` e respeita o limite de 80 caracteres
+ * (o que sobra de nome-base é cortado). Se o nome já é uma cópia ("x - cópia"), a nova é "x - cópia 2" em vez de empilhar sufixos.
+ */
+export function copyName(name, taken, word = 'cópia') {
+  const str = String(name);
+  const extLen = extensionOf(str).length;
+  const ext = str.slice(str.length - extLen);
+  let base = str.slice(0, str.length - extLen);
+  const esc = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  base = base.replace(new RegExp(`\\s-\\s${esc}(?:\\s\\d+)?$`, 'i'), '') || base;
+  const used = new Set([...taken].map((n) => String(n).toLowerCase()));
+  for (let i = 1; ; i++) {
+    const suffix = ` - ${word}${i > 1 ? ` ${i}` : ''}${ext}`;
+    const stem = base.slice(0, Math.max(1, 80 - suffix.length)).trimEnd() || base.slice(0, 1);
+    const cand = `${stem}${suffix}`;
+    if (!used.has(cand.toLowerCase())) return cand;
+  }
+}

@@ -104,6 +104,17 @@ export async function runMobileChecks({ cdp, events, base }) {
       const m = await ev(`(() => { const sc = ${SH}.querySelector('.cm-scroller'); const r = sc.getBoundingClientRect(); const vis = [...${SH}.querySelectorAll('.cm-line')].filter((l) => { const b = l.getBoundingClientRect(); return b.top >= r.top - 1 && b.bottom <= r.bottom + 1; }).length; return { frac: r.height / innerHeight, vis }; })()`);
       return m.frac >= 0.4 && m.vis >= 30 ? true : JSON.stringify(m);
     });
+    await test('celular: linha de digitação da Command Window = π à esquerda do campo e botão Executar (⏎) à direita, ≥ 44 px; clicar executa como Enter', async () => {
+      await ev("document.getElementById('tab-console').click(), true");
+      await sleep(300);
+      const g = await ev(`(() => { const r = (id) => document.getElementById(id).getBoundingClientRect(); const p = r('greek-cmd'), c = r('cmd'), b = r('cmd-run'); const bt = document.getElementById('cmd-run'); return { piLeft: p.right <= c.left + 1, runRight: b.left >= c.right - 1, w: Math.min(p.width, b.width), h: Math.min(p.height, b.height), aria: bt.getAttribute('aria-label'), use: bt.querySelector('use').getAttribute('href'), type: bt.type }; })()`);
+      await ev("(() => { const c = document.getElementById('cmd'); c.value = 'zz9 = 7'; document.getElementById('cmd-run').click(); })(), true");
+      await sleep(600);
+      const out = await ev("document.getElementById('console').textContent");
+      await ev("document.getElementById('clear').click(), document.getElementById('tab-editor').click(), true");
+      const ok = g.piLeft && g.runRight && g.w >= 43.5 && g.h >= 43.5 && g.aria === 'Executar comando (Enter)' && g.use === '#i-enter' && /zz9 = 7/.test(out);
+      return ok ? true : JSON.stringify({ g, out: out.slice(-120) });
+    });
     await test('celular: botões visíveis das barras com alvo de toque ≥ 44 px', async () => {
       const bs = (await visibleButtons('.s-top')).concat(await visibleButtons('.s-editor-head'), await visibleButtons('.s-nav'), await visibleButtons('.s-menu-pop'));
       const small = bs.filter((b) => b.w < 43.5 || b.h < 43.5);
@@ -174,6 +185,20 @@ export async function runMobileChecks({ cdp, events, base }) {
       const ok = await waitFor("(() => { const n = (id) => Number(document.getElementById(id).textContent); return n('problems-total') >= 3 && n('problems-total') === n('problems-count') + (document.getElementById('problems-warn').hidden ? 0 : n('problems-warn')) + (document.getElementById('problems-info').hidden ? 0 : n('problems-info')); })()", 6000);
       const vis = await ev("(() => { const v = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.width > 0 && r.height > 0; }; return { total: v('problems-total'), err: v('problems-count'), warn: v('problems-warn'), info: v('problems-info'), head: Math.round(document.getElementById('problems-toggle').getBoundingClientRect().height), sw: document.documentElement.scrollWidth <= document.documentElement.clientWidth }; })()");
       return ok && vis.total && !vis.err && !vis.warn && !vis.info && vis.head >= 44 && vis.sw ? true : JSON.stringify({ ok, vis, t: await ev("document.getElementById('problems-total').textContent") });
+    });
+    await test('celular: painel Figuras mantém a barra de ferramentas (6 botões ≥ 44 px) e dentro do gráfico não há menu (só pela aba)', async () => {
+      await setDoc('plot(1:5, (1:5).^2)\n');
+      await ev("document.getElementById('run').click(), true");
+      if (!(await waitFor("!!document.querySelector('#panel-figures .main-svg')", 15000))) return 'a figura não apareceu';
+      await ev("document.getElementById('tab-figures').click(), true"); await sleep(500);
+      const b = await visibleButtons('#panel-figures .s-fig-tools');
+      const c = await ev("(() => { const r = document.querySelector('#panel-figures .s-fig-plot:not([hidden])').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
+      for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x: c.x, y: c.y, button: 'right', buttons: type === 'mousePressed' ? 2 : 0, clickCount: 1 });
+      await sleep(300);
+      const menu = await ev("!!document.querySelector('.s-ctx')");
+      const hd = await ev("Math.round(document.querySelector('#panel-figures .s-panel-head').getBoundingClientRect().height)");
+      await ev("document.getElementById('tab-editor') && document.getElementById('tab-editor').click(), true");
+      return b.length === 6 && b.every((x) => x.h >= 44 && x.w >= 44) && !menu && hd > 20 ? true : JSON.stringify({ b, menu, hd });
     });
     await test('celular: aviso temporário (aria-live) para "Nada a realinhar" e some sozinho', async () => {
       await setDoc('x = 1;\n');
