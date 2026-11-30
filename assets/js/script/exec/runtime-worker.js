@@ -91,6 +91,8 @@ const session = {
   lang: 'pt-BR',
 };
 let conductor = null;
+// Pausa pedida enquanto o Run ainda traduz/carrega (sem condutor): aplicada na primeira instrução.
+let pendingPause = false;
 let busy = false;
 let breakpoints = []; // linhas pedidas pela página; valem para a próxima execução e para a em andamento
 let lastExecLines = null; // linhas executáveis da última tradução (resposta a `breakpoints` com a sessão ociosa)
@@ -133,6 +135,7 @@ function reportFailure(errors, t0, all) {
 }
 
 async function doRun(m) {
+  pendingPause = false;
   const t0 = performance.now();
   busy = true;
   try {
@@ -192,7 +195,9 @@ async function doRun(m) {
     conductor.requested = [...breakpoints];
     let gen;
     try { gen = mod.main(rt, session.env, conductor.io); } catch (e) { reportFailure([e], t0); return; }
-    await conductor.run(gen, { executableLines: tr.executableLines, name: m.name });
+    const pauseAtStart = pendingPause;
+    pendingPause = false;
+    await conductor.run(gen, { executableLines: tr.executableLines, name: m.name, pauseAtStart });
     session.format = conductor.format;
   } finally {
     conductor = null;
@@ -256,7 +261,10 @@ self.onmessage = (ev) => {
   const m = ev.data;
   switch (m && m.type) {
     case 'run': if (!busy) { if (m.mode === 'fast') doRunFast(m); else doRun(m); } break;
-    case 'pause': case 'step': case 'continue': if (conductor) conductor.handle(m.type, m); break;
+    case 'pause': case 'step': case 'continue':
+      if (busy && m.type === 'pause' && (!conductor || conductor.state === 'idle')) pendingPause = true;
+      else if (conductor) conductor.handle(m.type, m);
+      break;
     case 'selectFrame': if (conductor) conductor.selectFrame(m.index); break;
     case 'breakpoints':
       breakpoints = Array.isArray(m.lines) ? m.lines : [];

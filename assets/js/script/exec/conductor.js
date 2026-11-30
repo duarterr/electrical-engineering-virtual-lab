@@ -433,7 +433,7 @@ export class Conductor {
     this.line = null;
     this.sentLine = null;
     this.state = 'running';
-    this.pauseReq = false;
+    this.pauseReq = !!opts.pauseAtStart; // pausa pedida antes de o condutor existir
     this.stepReq = false;
     this.outBytes = 0;
     this.scriptName = opts.name || 'script';
