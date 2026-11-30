@@ -1149,10 +1149,10 @@ function runHelpCommand({ name, invalid }) {
     return;
   }
   if (invalid) { consoleAppend(`${tr('helpInvalidName', { name })}\n`, 's-err'); return; }
-  const entry = helpEntry(name);
+  const entry = helpEntry(name, lang);
   if (!entry) { consoleAppend(formatNotFound(name, helpLabels()), 's-err'); return; }
   consoleAppend(formatHelpText(entry, helpLabels()));
-  if (lang !== 'pt-BR') consoleAppend(`${tr('helpPtOnly')}\n`, 's-dropped');
+  if (lang !== 'pt-BR') consoleAppend(`${tr('helpMachineNote')}\n`, 's-dropped');
   consoleAppend(`${tr('helpConsoleFull')}\n`);
   consoleAppendLink(helpUrl(entry.name), `help.html#${entry.name}`);
 }

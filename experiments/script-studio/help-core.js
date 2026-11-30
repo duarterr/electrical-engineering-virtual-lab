@@ -3,6 +3,8 @@
 import { lookup, names as functionNames } from '../../assets/js/script/runtime/registry.js';
 import { HELP_FORMS, HELP_PRELUDE, CATEGORIES } from '../../assets/js/script/runtime/help-forms.js';
 
+import { HELP_I18N, helpLang } from './help-content/i18n/index.js';
+
 export { HELP_PRELUDE, CATEGORIES };
 
 const NAME_RE = /^[\p{L}_][\p{L}\p{N}_]*$/u;
@@ -29,20 +31,26 @@ export function parseHelpCommand(line) {
   return null;
 }
 
-/** Entrada de ajuda de um nome (função principal ou alias), ou null. */
-export function helpEntry(name) {
+/**
+ * Entrada de ajuda de um nome (função principal ou alias), ou null. `lang` escolhe o idioma do `doc` e dos textos das
+ * formas (pt-BR é o original do registro e de help-forms.js; en e es vêm de help-content/i18n, tradução automática não
+ * revisada). O código das formas (`call`) nunca muda.
+ */
+export function helpEntry(name, lang = 'pt-BR') {
   const e = lookup(name);
   if (!e) return null;
   const h = HELP_FORMS[e.name];
+  const tx = HELP_I18N[helpLang(lang)];
+  const texts = tx && tx.forms[e.name];
   return {
     name: e.name,
     queried: name,
     alias: name !== e.name,
     aliases: e.aliases || [],
-    doc: e.doc || '',
+    doc: (tx && tx.docs[e.name]) || e.doc || '',
     example: e.example || '',
     cat: h ? h.cat : null,
-    forms: h ? h.forms : [],
+    forms: h ? h.forms.map((f, i) => (texts && texts[i] ? { ...f, text: texts[i] } : f)) : [],
     related: h?.related || [],
     minIn: e.minIn,
     maxIn: e.maxIn,
@@ -51,9 +59,9 @@ export function helpEntry(name) {
 }
 
 /** Todas as entradas na ordem de categoria e, dentro dela, a do registro. */
-export function allEntries() {
+export function allEntries(lang = 'pt-BR') {
   const order = new Map(CATEGORIES.map((c, i) => [c, i]));
-  return functionNames().map((n) => helpEntry(n)).filter((e) => e && e.cat)
+  return functionNames().map((n) => helpEntry(n, lang)).filter((e) => e && e.cat)
     .sort((a, b) => order.get(a.cat) - order.get(b.cat));
 }
 
@@ -98,8 +106,8 @@ export function suggestNames(query, max = 5) {
 export const helpUrl = (name) => (name ? `help.html#${encodeURIComponent(name)}` : 'help.html');
 
 /**
- * Texto da ajuda de uma função para a Command Window. `labels` traz os rótulos traduzidos (a interface é trilíngue; o
- * `doc` e o texto das formas ficam em pt-BR). Devolve o texto sem o link; a página acrescenta o link para helpUrl(name).
+ * Texto da ajuda de uma função para a Command Window. `labels` traz os rótulos traduzidos; o `doc` e o texto das
+ * formas já vêm no idioma de `helpEntry(nome, lang)`. Devolve o texto sem o link; a página acrescenta o link para helpUrl(name).
  */
 export function formatHelpText(entry, labels) {
   const L = { forms: 'Formas de uso:', see: 'Veja também:', alias: '{alias} é outro nome de {name}.', others: 'Outros nomes:', ...labels };
