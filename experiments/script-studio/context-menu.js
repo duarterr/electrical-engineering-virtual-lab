@@ -8,6 +8,7 @@
 //     anchor       elemento a que o menu se prende (abre embaixo dele, no canto esquerdo); alternativa a x, y
 //     x, y         coordenadas de viewport (clientX/clientY) quando não há anchor
 //     returnFocus  elemento que recebe o foco ao fechar (padrão: document.activeElement no momento da abertura)
+//     onClose      chamado quando o menu fecha (por qualquer motivo)
 //     focusFirst   true (padrão) foca o primeiro item ativo; false foca só o menu (↑/↓ entram nos itens)
 //     devolve { close() }; abrir outro menu fecha o atual (um menu por vez)
 //   closeContextMenu({ restoreFocus = true })  fecha o menu aberto, se houver
@@ -23,6 +24,7 @@
 //     checked (booleano) torna o item uma alternância: role="menuitemcheckbox", aria-checked e o sinal ✓ na coluna do ícone.
 //   Separador:  { separator: true }
 //   Setas:      { arrows: { left: Item, right: Item } }  (uma linha com dois botões ← e →; ←/→ alternam entre eles)
+//     detail (opcional): segunda linha em texto menor sob o rótulo (ex.: resumo); tip: dica (title) do item.
 //     icon é texto curto (ex.: "←"); no grupo de setas o padrão é ← e →. hint é texto à direita (ex.: "botão do meio").
 //     Item desativado não é focável (as setas o pulam); disabledTip vira o title (dica ao passar o mouse).
 //     onSelect() roda DEPOIS de o menu fechar e de o foco voltar à origem (pode mover o foco depois).
@@ -109,6 +111,7 @@ export function closeContextMenu({ restoreFocus = true } = {}) {
   current = null;
   c.off();
   c.el.remove();
+  if (c.onClose) { try { c.onClose(); } catch (e) { console.error(e); } }
   const f = c.returnFocus;
   if (restoreFocus && f && f.isConnected && typeof f.focus === 'function') f.focus({ preventScroll: true });
 }
@@ -126,14 +129,16 @@ function makeButton(item, { arrow = false, defaultIcon = '' } = {}) {
   if (icon || toggle) { const i = document.createElement('span'); i.className = 's-ctx-icon'; i.setAttribute('aria-hidden', 'true'); i.textContent = icon; b.append(i); }
   if (arrow) b.setAttribute('aria-label', item.label || '');
   if (!arrow) { const l = document.createElement('span'); l.className = 's-ctx-label'; l.textContent = item.label || ''; b.append(l); }
+  if (item.detail && !arrow) { const d = document.createElement('span'); d.className = 's-ctx-detail'; d.textContent = item.detail; b.append(d); b.classList.add('has-detail'); }
   if (item.hint) { const h = document.createElement('span'); h.className = 's-ctx-hint'; h.textContent = item.hint; b.append(h); }
+  if (item.tip && !item.disabled) b.title = item.tip;
   if (item.disabled) { b.setAttribute('aria-disabled', 'true'); b.classList.add('is-disabled'); }
   if (item.disabled && item.disabledTip) b.title = item.disabledTip;
   else if (arrow && item.label) b.title = item.label;
   return b;
 }
 
-export function openContextMenu({ title = '', items = [], anchor = null, x = 0, y = 0, returnFocus, focusFirst = true, label } = {}) {
+export function openContextMenu({ title = '', items = [], anchor = null, x = 0, y = 0, returnFocus, focusFirst = true, label, onClose: onCloseCb } = {}) {
   closeContextMenu({ restoreFocus: false });
   const list = (items || []).filter(Boolean);
   if (!list.length) return { close() {} };
@@ -226,7 +231,7 @@ export function openContextMenu({ title = '', items = [], anchor = null, x = 0, 
     window.removeEventListener('resize', onClose);
     window.removeEventListener('blur', onClose);
   };
-  current = { el, rows, returnFocus: origin, off };
+  current = { el, rows, returnFocus: origin, off, onClose: onCloseCb };
   const first = nextRowIndex(list, -1, 'Home');
   if (focusFirst && first >= 0) focusRow(first, 'left'); else el.focus({ preventScroll: true });
   return { close: () => { if (current && current.el === el) closeContextMenu(); } };

@@ -26,8 +26,6 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
 .s-stop:not(:disabled){border-color:var(--s-hot);color:var(--s-hot)}
 .s-stop.hot{background:var(--s-hot);color:var(--paper);animation:s-pulse 1.2s ease-in-out infinite}
 @keyframes s-pulse{50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--s-hot) 35%,transparent)}}
-.s-help-btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;font-size:16px;padding:2px 12px;line-height:1}
-.s-help-btn:hover{color:var(--blue)}
 .s-link{color:var(--blue);text-decoration:underline;font-weight:600}
 .s-greek-btn{font-size:18px;font-weight:500;padding:2px 10px;line-height:1}
 .studio button:focus-visible,.studio select:focus-visible,.studio input:focus-visible,.studio textarea:focus-visible,.studio [tabindex]:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
@@ -120,7 +118,7 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
   .s-letter{width:44px;height:44px}
   .s-pal-row{max-width:20rem}
   .s-field select,.s-cmd-input,.s-prefs select{min-height:44px}
-  .s-greek-btn,.s-help-btn,.s-cmd-run{min-width:44px}
+  .s-greek-btn,.s-cmd-run{min-width:44px}
 }
 
 /* Depuração: barra, painel (pilha, variáveis do quadro, breakpoints) e links da pilha no console */
@@ -238,7 +236,6 @@ body.s-tab-dragging,body.s-tab-dragging *{cursor:grabbing!important;user-select:
 .s-greek-btn{font-size:20px}
 .s-lbl{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .s-lbl-show{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto}
-.s-help-btn{padding:6px 8px}
 .s-bar{gap:4px}
 .s-top{gap:6px 10px}
 .s-brand-text{display:inline}
@@ -247,9 +244,7 @@ body.s-tab-dragging,body.s-tab-dragging *{cursor:grabbing!important;user-select:
 .s-menu-btn{display:none}
 .s-menu-pop{display:contents}
 .s-menu-label{font-size:12px;margin-right:6px}
-.s-menu-help{display:none;text-decoration:none;color:inherit}
 .s-editor-head{gap:6px 10px}
-.s-editor-head .s-files-menu{display:contents}
 .s-editor-head .s-bar{margin-left:0}
 .s-sep{display:none}
 /* Avisos temporários (aria-live): flutuam sobre o editor e somem sozinhos; o texto também vai para #announce. */
@@ -278,12 +273,11 @@ body.s-tab-dragging,body.s-tab-dragging *{cursor:grabbing!important;user-select:
   .s-prefs{margin-left:auto}
   .s-menu-btn{display:inline-flex}
   .s-menu-pop{display:none;position:fixed;z-index:48;min-width:12rem;max-width:calc(100vw - 16px);padding:6px;background:var(--paper);color:var(--ink);border:1px solid var(--blue);border-radius:8px;box-shadow:0 8px 28px #0005;flex-direction:column;align-items:stretch;gap:2px}
-  .s-menu.is-open>.s-menu-pop,.s-files-menu.is-open>.s-menu-pop{display:flex}
+  .s-menu.is-open>.s-menu-pop{display:flex}
   .s-menu-pop .s-btn{justify-content:flex-start;gap:12px;padding:6px 12px;width:100%;border-color:transparent;background:transparent;font-weight:500;font-size:15px}
   .s-menu-pop .s-btn:hover:not(:disabled){background:var(--blue-soft)}
   .s-menu-pop .s-lbl{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto}
   .s-menu-pop select{min-height:44px;width:100%}
-  .s-menu-pop .s-menu-help{display:flex}
   .s-menu-label{display:block;margin:4px 6px}
   .s-status{flex-wrap:nowrap;gap:12px;padding:4px 10px;overflow:hidden;font-size:12px}
   .s-status #st-mode,.s-status #st-time,.s-status #st-line{display:none}
@@ -291,8 +285,6 @@ body.s-tab-dragging,body.s-tab-dragging *{cursor:grabbing!important;user-select:
   .s-editor-head{flex-wrap:nowrap;padding:4px 6px;gap:2px}
   .s-editor-head h2{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
   .s-editor-head .s-editor-bar{flex:1 1 auto;min-width:0;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
-  .s-editor-head .s-files-menu{display:block;flex:none}
-  .s-editor-head .s-menu-pop.s-bar{flex-wrap:nowrap}
   .s-toasts{bottom:calc(56px + env(safe-area-inset-bottom))}
   .s-layout{padding:4px}
 }
@@ -305,7 +297,8 @@ body.s-tab-dragging,body.s-tab-dragging *{cursor:grabbing!important;user-select:
 @media (prefers-reduced-motion:reduce){.s-stop.hot{animation:none}}
 .s-tabbar{flex:none}
 
-/* Celular: uma única linha de botões (Run, Fast Run, Run Section, Stop | α, ?, pasta, configurações), sem logo, sem barra de
+/* Celular: uma única linha de botões, na ordem do computador sem os não aplicáveis (⋯ Arquivo, Salvar, π, Run, Fast Run, Run
+   Section, Stop, ?, Configurações), sem logo, sem barra de
    status (o estado fica em Run/Stop e no aria-live; problemas no resumo inferior) e abas de arquivo compactas.
    Abaixo de 360 px a linha rola na horizontal. */
 @media (max-width:820px){
@@ -314,19 +307,25 @@ body.s-tab-dragging,body.s-tab-dragging *{cursor:grabbing!important;user-select:
   .s-brand{display:none}
   .s-main-bar{flex:none;overflow:visible;gap:1px;width:auto}
   .s-prefs{margin-left:0}
-  .s-top .s-files-menu{display:block}
   .s-status{display:none}
   .s-editor-head{display:none}
   .s-ftab{min-height:44px;padding:2px 8px 2px 12px}
 }
 @media (max-width:820px) and (min-width:380px){.s-top{padding:2px 4px}.s-main-bar{gap:3px}}
+/* Nove botões de 44 px (396 px com folgas) não cabem em 390 px: abaixo de 400 px a largura mínima dos botões da linha cai para 40 px.
+   A altura segue 44 px; 40 x 44 px atende WCAG 2.5.8 (alvo mínimo 24 x 24 px) com folga. Abaixo de ~360 px a linha rola. */
+@media (max-width:399px){.s-top .s-btn{min-width:40px}}
+/* Em 360 px, 9 × 40 px = 360 px: sem folgas laterais nem entre botões (as bordas de 1 px separam) para a linha caber sem rolar. */
+@media (max-width:379px){.s-top{padding:2px 0}.s-main-bar{gap:0}}
 
 /* ---- Tamanho da fonte (lista "Fonte"): editor, Command Window e Workspace usam --s-fs; a altura da linha acompanha ---- */
 :root[data-font=small]{--s-fs:12px}
 :root[data-font=large]{--s-fs:16px}
 :root[data-font=xlarge]{--s-fs:20px}
 .s-font select,.s-prefs select{border:1px solid var(--line);background:var(--soft);border-radius:6px;padding:7px 8px;min-height:36px;color:var(--ink);max-width:none}
-.s-help-top{display:none}
+
+/* Celular: a faixa de apps fica oculta; "Exemplos…" vive no menu ⋯ Arquivo. */
+@media (max-width:820px){.s-app-strip{display:none}}
 
 /* ---- Layout de computador (> 820 px): barra superior, pasta | centro | direita, divisórias e rodapé ---- */
 @media (min-width:821px){
@@ -337,19 +336,16 @@ body.s-tab-dragging,body.s-tab-dragging *{cursor:grabbing!important;user-select:
   .s-top-center{display:none}
   .s-app-strip{flex:2 1 0;min-width:0;display:flex;align-items:center;justify-content:center;gap:8px}
   .s-app-strip[hidden]{display:none}
+  .s-examples-btn{gap:6px}
   .s-top-right{flex:1 1 0;min-width:max-content;display:flex;align-items:center;justify-content:flex-end;gap:8px}
   .s-top-right .s-prefs{margin-left:0}
   #font-field{display:flex;align-items:center;gap:6px}
   #font-field .s-menu-label{margin:0}
-  .s-help-top{display:inline-flex;text-decoration:none;color:inherit}
-  .s-help-top:hover{color:var(--blue)}
-  #help-btn{display:none}
   #settings-btn{display:inline-flex}
   #settings-pop{display:none;position:fixed;z-index:48;min-width:13rem;max-width:calc(100vw - 16px);padding:10px;background:var(--paper);color:var(--ink);border:1px solid var(--blue);border-radius:8px;box-shadow:0 8px 28px #0005;flex-direction:column;align-items:stretch;gap:6px}
   .s-prefs.is-open>#settings-pop{display:flex}
   #settings-pop .s-menu-label{display:block;margin:2px 2px 0}
   #settings-pop select{width:100%}
-  .s-editor-head .s-files-menu{display:none}
   .s-editor-head .s-bar{margin-left:0}
 
   /* Corpo: pasta | centro (editor, Command Window) | direita (Workspace, Depuração, Figuras). Os tamanhos vêm das variáveis
@@ -377,22 +373,28 @@ body.s-tab-dragging,body.s-tab-dragging *{cursor:grabbing!important;user-select:
   .s-layout.folder-collapsed .s-folder-panel{flex:0 0 44px;min-width:44px;margin-right:8px}
   .s-layout.folder-collapsed #split-folder{display:none}
   .s-layout.folder-collapsed .s-folder-body,.s-layout.folder-collapsed .s-folder-head h2{display:none}
-  .s-layout.folder-collapsed .s-folder-head{padding:6px;justify-content:center}
+  .s-layout.folder-collapsed .s-folder-head{padding:6px;justify-content:flex-start;flex-direction:column;align-items:center;gap:6px}
+  .s-layout.folder-collapsed .s-folder-toggle{order:-1}
+  .s-layout.folder-collapsed #folder-refresh{display:none}
+  .s-layout.no-folder .s-folder-panel,.s-layout.no-folder #split-folder{display:none}
 
   /* Rodapé: barra de status */
   .s-status{border-bottom:0;border-top:1px solid var(--line);flex:none}
 
   /* Pasta */
-  .s-folder-head{flex-wrap:nowrap;justify-content:space-between}
-  .s-folder-toggle{min-height:30px;min-width:30px;padding:2px 6px}
+  .s-folder-head{flex-wrap:nowrap;justify-content:space-between;gap:4px}
+  .s-folder-head h2{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .s-folder-toggle,.s-folder-head-btn{min-height:30px;min-width:30px;padding:2px 6px;flex:none}
+  .s-folder-head-btn .s-ico{width:18px;height:18px}
+  .s-folder-empty{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:0 10px 10px}
+  .s-folder-empty[hidden]{display:none}
+  .s-folder-empty .s-empty{padding:12px 2px 4px}
+  .s-folder-empty .s-empty.is-error{color:var(--s-err)}
+  .s-folder-big{min-height:44px;width:100%;font-size:14px;overflow:hidden}
+  .s-folder-big span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .s-folder-other{align-self:center;min-height:32px;padding:4px 8px;border:0;background:transparent;color:var(--blue);font:inherit;font-size:12px;font-weight:600;text-decoration:underline;cursor:pointer}
+  .s-folder-other:focus-visible{outline:2px solid var(--blue);outline-offset:1px;border-radius:4px}
   .s-folder-body{flex:1;min-height:0;overflow:auto}
-  .s-folder-bar{padding:6px;border-bottom:1px solid var(--line);gap:2px;flex-wrap:wrap}
-  .s-folder-bar .s-btn{min-height:34px;min-width:32px;padding:4px 4px}
-  .s-folder-sec h3{margin:0;padding:6px 10px;font-size:12px;letter-spacing:0;background:var(--soft);border-bottom:1px solid var(--line);flex:1}
-  .s-folder-sechead{display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;background:var(--soft);border-bottom:1px solid var(--line);padding:0 6px 4px 0}
-  .s-folder-sechead h3{border-bottom:0;flex:1 1 100%}
-  .s-folder-sechead .s-mini{margin-left:6px}
-  .s-folder-sec>h3{border-top:1px solid var(--line)}
   .s-mini{min-height:28px;min-width:28px;padding:2px 8px;font-size:12px}
   .s-mini .s-ico{width:16px;height:16px}
   .s-flist{margin:0;padding:0;list-style:none}
@@ -417,7 +419,7 @@ body.s-tab-dragging,body.s-tab-dragging *{cursor:grabbing!important;user-select:
   .s-ws-head{justify-content:space-between;flex-wrap:nowrap}
   .s-ws-head .s-btn{min-height:30px;min-width:30px;padding:2px 8px}
   .s-bp-clearall{margin:6px 10px}
-  #folder-note:empty,.s-folder-sec .s-empty:empty{display:none}
+  .s-folder-empty .s-empty:empty{display:none}
 }
 /* Acima de 1280 px os botões de depuração flutuam à direita de Stop (a execução continua centrada); abaixo, entram na linha. */
 @media (min-width:1281px){
@@ -442,7 +444,6 @@ body.s-tab-dragging,body.s-tab-dragging *{cursor:grabbing!important;user-select:
   /* Depuração: não desloca Run...Stop. Larga: à direita de Stop; estreita: flutua logo abaixo do meio da barra. */
   .s-ed-center .s-dbg-bar{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:4px;z-index:20;padding:4px;background:var(--paper);border:1px solid var(--blue);border-radius:8px;box-shadow:0 6px 20px #0004}
   .s-ed-center .s-dbg-bar[hidden]{display:none}
-  .s-ed-right #help-cursor[hidden]{display:none}
   /* Coluna central estreita: só ícones (o nome acessível continua nos botões). */
   @container (max-width:640px){
     .s-ed-center .s-lbl-show{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0)}
@@ -453,8 +454,6 @@ body.s-tab-dragging,body.s-tab-dragging *{cursor:grabbing!important;user-select:
 
   /* Pasta recolhida: o ">" e, abaixo, os botões de arquivo na vertical */
   .s-layout.folder-collapsed .s-folder-panel{overflow-y:auto}
-  .s-layout.folder-collapsed .s-folder-bar{flex-direction:column;flex-wrap:nowrap;align-items:center;gap:6px;padding:8px 0;border-bottom:0;flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden}
-  .s-layout.folder-collapsed .s-folder-bar .s-btn{width:38px;min-width:38px;min-height:40px;padding:4px}
 }
 /* Menu de contexto compartilhado (context-menu.js) e mensagem com Desfazer (undo-toast.js) */
 .s-ctx{position:fixed;z-index:70;min-width:12rem;max-width:min(22rem,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;padding:6px;background:var(--paper);color:var(--ink);border:1px solid var(--blue);border-radius:8px;box-shadow:0 8px 28px #0005;font-size:14px;display:flex;flex-direction:column;gap:2px}
@@ -468,6 +467,9 @@ body.s-tab-dragging,body.s-tab-dragging *{cursor:grabbing!important;user-select:
 .s-ctx-label{flex:1 1 auto;overflow-wrap:anywhere}
 .s-ctx-hint{flex:none;margin-left:auto;padding-left:12px;color:var(--muted,inherit);opacity:.75;font-size:12px}
 .s-ctx-icon{flex:none;width:1.25em;text-align:center}
+.s-ctx-item.has-detail{flex-wrap:wrap;row-gap:0;align-items:flex-start;padding-top:6px;padding-bottom:6px}
+.s-ctx-detail{order:3;flex:1 0 100%;font-size:12px;opacity:.75;line-height:1.3;overflow-wrap:anywhere}
+.s-ctx-item.has-detail .s-ctx-icon+.s-ctx-label{flex:1 1 0}
 .s-ctx-sep{height:1px;margin:4px 2px;background:var(--line)}
 .s-ctx-arrows{display:flex;gap:4px}
 .s-ctx-arrow{flex:1 1 0;justify-content:center}
@@ -484,3 +486,9 @@ body.s-tab-dragging,body.s-tab-dragging *{cursor:grabbing!important;user-select:
 .s-ws tbody tr[data-name]:focus-visible{outline:3px solid var(--blue);outline-offset:-3px;background:var(--soft)}
 @media (max-width:820px),(pointer:coarse){.s-ws tbody tr[data-name] th,.s-ws tbody tr[data-name] td{height:44px;padding-top:10px;padding-bottom:10px}}
 @media (forced-colors:active){.s-ws tbody tr[data-name]:focus-visible{outline:2px solid Highlight}}
+
+/* Salvar com ● quando a aba ativa tem alterações não salvas; ⋯ Arquivo mostra o texto no computador. */
+.s-save-btn{position:relative}
+.s-save-dot{position:absolute;top:3px;right:3px;width:9px;height:9px;border-radius:50%;background:var(--s-warn,#d97706);border:1.5px solid var(--paper);pointer-events:none}
+.s-save-dot[hidden]{display:none}
+@media (forced-colors:active){.s-save-dot{background:Highlight;border-color:Canvas;forced-color-adjust:none}}

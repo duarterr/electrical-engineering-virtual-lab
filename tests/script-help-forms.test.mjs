@@ -21,6 +21,7 @@ async function runScript(source) {
   const env = Object.create(null);
   const io = { env, decls: Object.create(null), format: 'short', lang: 'pt-BR', write() {}, display() {}, publish() {}, setFormat() {}, clc() {}, clearVars() {} };
   runtime.setOutputSink(() => {});
+  runtime.resetFigures(); // cada Run do editor recomeça sem figuras
   runtime.setSession({ format: () => 'short', setFormat() {}, lang: () => 'pt-BR', clc() {}, clearVars() {}, variableNames: () => Object.keys(env) });
   try {
     const gen = mod.main(rt, env, io);

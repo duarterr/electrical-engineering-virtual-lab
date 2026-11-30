@@ -6,7 +6,7 @@
 //  - changedLines: número de linhas alteradas (edits.length)
 // Só mexe nos espaços/tabulações no começo de cada linha (e nos espaços de linhas em branco).
 
-import { parse, tokenize } from './parser.js';
+import { parse } from './parser.js';
 import { walk } from './ast.js';
 
 const DEFAULT_UNIT = 4;
@@ -54,13 +54,15 @@ export function formatIndentation(source, options = {}) {
   const tabSize = toWidth(options.tabSize, DEFAULT_TAB, DEFAULT_TAB) || DEFAULT_TAB;
   const unit = toWidth(options.indentUnit, DEFAULT_UNIT, tabSize);
 
-  const { ast, errors, ok } = parse(source);
+  const { ast, errors, ok, tokens: parsedTokens } = parse(source);
   if (!ok) return { text: source, edits: [], changedLines: 0, ok: false, errors };
 
   const argStarts = new Set();
   walk(ast, (n) => { if (n.type === 'ArgumentsBlock') argStarts.add(n.loc.start); });
 
-  const { tokens } = tokenize(source);
+  // Os argumentos de um comando (`disp end`, `title [a`) são texto, não código: o parser os tira do fluxo de tokens
+  // (e relê o resto do texto), então os tokens dele, e não os do lexer puro, é que contam para a estrutura de blocos.
+  const tokens = parsedTokens;
   const lines = splitLines(source);
   const starts = [];
   let off = 0;

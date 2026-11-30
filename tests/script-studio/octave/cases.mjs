@@ -18,6 +18,17 @@ const handle = (rt, f) => ({ type: 'function', name: 'f', text: '@f', callSync: 
 const STATA = (rt) => M(rt, [[3, 1, 4], [1, 5, 9], [2, 6, 5], [3, 5, 8], [9, 7, 9]]);
 const G1 = (rt) => rt.callFunction('tf', [M(rt, [[1]]), M(rt, [[1, 2, 0]])])[0]; // 1/(s(s+2))
 
+// Controle clássico do autor (L·C ≈ 5e-8 ao lado de 3e7): [Pm Wcp] de margin(Gc*GatrasoPWM*Gnom) com o polo |p1| = 4612.65604014
+// escrito como literal para o setup do Octave e o run serem idênticos.
+const badScaledMargin = (rt) => {
+  const tfv = (n, d) => rt.callFunction('tf', [M(rt, [n]), M(rt, [d])])[0];
+  const L = 1000e-6, C = 47e-6, p1 = 4612.65604014, w1 = 0.8 * p1;
+  const Gc = rt.mtimes(rt.mtimes(rt.mtimes(5, tfv([1 / w1, 1], [1, 0])), tfv([1 / w1, 1], [0, 1])), tfv([1 / p1, 1], [1 / (5 * p1), 1]));
+  const G = rt.mtimes(rt.mtimes(Gc, tfv([-1, 20000], [1, 20000])), tfv([300], [L * C, L / 5, 1]));
+  const out = rt.callFunction('margin', [G], 4);
+  return M(rt, [[out[1], out[3]]]);
+};
+
 export const cases = [
   // ---- aritmética e broadcasting ----
   { id: 'plus-broadcast', octave: '[1 2; 3 4] + [10; 20]', run: (rt) => rt.plus(M(rt, [[1, 2], [3, 4]]), M(rt, [[10], [20]])) },
@@ -141,6 +152,19 @@ export const cases = [
   { id: 'p2-blackman', tier: 'P2', tol: 1e-10, octave: 'blackman(5)', run: (rt) => rt.callFunction('blackman', [5])[0] },
   { id: 'p2-blackman-periodic', tier: 'P2', tol: 1e-10, octave: "blackman(6, 'periodic')", run: (rt) => rt.callFunction('blackman', [6, 'periodic'])[0] },
   // hann não existe no Octave puro (só `hanning`, que exclui os zeros das pontas): vem do pacote signal.
+  // butter e filtfilt (pacote signal do Octave Forge). Sem referência do Octave ainda (todo): valores esperados só do scipy em
+  // tests/core-signal-butter.test.mjs; para gerar: node scripts/build-octave-refs.mjs --only-missing (Octave 10 + pkg signal).
+  // Tolerância 1e-10 porque o Octave resolve butter por espaço de estados e o runtime por zpk; filtfilt do Octave usa outro tratamento de bordas.
+  { id: 'p2-butter-low-b', tier: 'P2', pkg: ['signal'], tol: 1e-10, setup: '[b, a] = butter(4, 0.3);', octave: 'b', run: (rt) => rt.callFunction('butter', [4, 0.3], 2)[0] },
+  { id: 'p2-butter-low-a', tier: 'P2', pkg: ['signal'], tol: 1e-10, setup: '[b, a] = butter(4, 0.3);', octave: 'a', run: (rt) => rt.callFunction('butter', [4, 0.3], 2)[1] },
+  { id: 'p2-butter-high-b', tier: 'P2', pkg: ['signal'], tol: 1e-10, setup: "[b, a] = butter(3, 0.4, 'high');", octave: 'b', run: (rt) => rt.callFunction('butter', [3, 0.4, 'high'], 2)[0] },
+  { id: 'p2-butter-high-a', tier: 'P2', pkg: ['signal'], tol: 1e-10, setup: "[b, a] = butter(3, 0.4, 'high');", octave: 'a', run: (rt) => rt.callFunction('butter', [3, 0.4, 'high'], 2)[1] },
+  { id: 'p2-butter-bandpass-b', tier: 'P2', pkg: ['signal'], tol: 1e-10, setup: '[b, a] = butter(2, [0.1 0.4]);', octave: 'b', run: (rt) => rt.callFunction('butter', [2, M(rt, [[0.1, 0.4]])], 2)[0] },
+  { id: 'p2-butter-bandpass-a', tier: 'P2', pkg: ['signal'], tol: 1e-10, setup: '[b, a] = butter(2, [0.1 0.4]);', octave: 'a', run: (rt) => rt.callFunction('butter', [2, M(rt, [[0.1, 0.4]])], 2)[1] },
+  { id: 'p2-butter-stop-b', tier: 'P2', pkg: ['signal'], tol: 1e-10, setup: "[b, a] = butter(2, [0.2 0.5], 'stop');", octave: 'b', run: (rt) => rt.callFunction('butter', [2, M(rt, [[0.2, 0.5]]), 'stop'], 2)[0] },
+  { id: 'p2-butter-stop-a', tier: 'P2', pkg: ['signal'], tol: 1e-10, setup: "[b, a] = butter(2, [0.2 0.5], 'stop');", octave: 'a', run: (rt) => rt.callFunction('butter', [2, M(rt, [[0.2, 0.5]]), 'stop'], 2)[1] },
+  { id: 'p2-butter-analog-a', tier: 'P2', pkg: ['signal'], tol: 1e-10, setup: "[b, a] = butter(3, 100, 's');", octave: 'a', run: (rt) => rt.callFunction('butter', [3, 100, 's'], 2)[1] },
+  { id: 'p2-filtfilt-low', tier: 'P2', pkg: ['signal'], tol: 1e-8, setup: '[b, a] = butter(2, 0.2); x = [1 3 2 5 4 7 6 9 8 11 10 13 12 15 14];', octave: 'filtfilt(b, a, x)', run: (rt) => rt.callFunction('filtfilt', [rt.callFunction('butter', [2, 0.2], 2)[0], rt.callFunction('butter', [2, 0.2], 2)[1], M(rt, [[1, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14]])])[0] },
   { id: 'p2-hann', tier: 'P2', pkg: ['signal'], octave: 'hann(5)', run: (rt) => rt.callFunction('hann', [5])[0] },
   { id: 'p2-hann-periodic', tier: 'P2', pkg: ['signal'], octave: "hann(8, 'periodic')", run: (rt) => rt.callFunction('hann', [8, 'periodic'])[0] },
   { id: 'p2-conv-same', tier: 'P2', octave: "conv([1 2 3 4], [1 1 1], 'same')", run: (rt) => rt.callFunction('conv', [M(rt, [[1, 2, 3, 4]]), M(rt, [[1, 1, 1]]), 'same'])[0] },
@@ -292,4 +316,7 @@ export const cases = [
   // PENDENTE: o norminv do Octave exige p, mu e sigma de mesmo tamanho ou escalares (sem broadcasting); o Script Studio faz broadcasting (extensão).
   // Uma forma de tamanhos iguais precisaria de referência nova (--only-missing), por isso o caso fica todo.
   { id: 'stat-norminv-broadcast', tier: 'STAT', pkg: ['statistics'], tol: 1e-12, octave: 'norminv([0.1; 0.9], [0 1 2], 1)', run: (rt) => rt.callFunction('norminv', [M(rt, [[0.1], [0.9]]), M(rt, [[0, 1, 2]]), 1])[0] },
+  // ---- ptrim exato (fix-ptrim): tf mal escalado do controle clássico do autor; valores do scipy em tests/fixtures/core-ptrim-scaling.json
+  // (PM 88.5972 em 6272.67 rad/s; Octave pendente: rode node scripts/build-octave-refs.mjs --only-missing) ----
+  { id: 'p2-margin-badscaled-pm', tier: 'P2', pkg: ['control'], tol: 1e-7, setup: "L=1000e-6; C=47e-6; p1=4612.65604014; w1=0.8*p1; Gc=5*tf([1/w1 1],[1 0])*tf([1/w1 1],[0 1])*tf([1/p1 1],[1/(5*p1) 1]); G=Gc*tf([-1 20000],[1 20000])*tf(300,[L*C L/5 1]); [gm,pm,wcg,wcp]=margin(G);", octave: '[pm wcp]', run: (rt) => badScaledMargin(rt) },
 ];

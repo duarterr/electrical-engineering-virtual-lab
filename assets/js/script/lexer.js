@@ -8,6 +8,8 @@
 //  - `'` é transposta após identificador, número, string, ')', ']', '}', `'`, `.'` ou `end` de
 //    índice, como no MATLAB (mesmo com espaços antes); dentro de [...] e {...} o espaço antes
 //    de `'` abre string e, sem espaço, é transposta.
+//  - Sintaxe de comando (`hold on`): o lexer não a conhece; o parser a reconhece (scanCommand, no fim deste arquivo),
+//    descarta os tokens do trecho e pede a releitura do resto do texto com tokenize(src, {start}).
 //  - Posições: line/col 1-based; col conta unidades de código UTF-16; end é exclusivo.
 
 import { makeError } from './errors.js';
@@ -92,9 +94,10 @@ export function tokenize(source, options = {}) {
   const errors = [];
   const stack = [];
   const n = source.length;
-  let i = 0;
+  // `options.start`: começa a ler neste deslocamento (o parser relê o resto do texto depois de uma sintaxe de comando).
+  let i = options.start || 0;
   let space = false;
-  let first = true;
+  let first = i === 0 || source[i - 1] === '\n';
 
   const err = (code, params, a, b) => errors.push(makeError(code, params, locate(a, b)));
   const last = () => tokens[tokens.length - 1];
@@ -338,4 +341,78 @@ export function tokenize(source, options = {}) {
   }
   tokens.push({ type: 'eof', value: '', start: n, end: n, space });
   return { tokens, errors, locate };
+}
+
+// ---- SINTAXE DE COMANDO (regra do MATLAB; docs/SCRIPT-GRAMMAR.md, regra 7) --------------------------------------
+// `scanCommand(src, nameEnd)`: `nameEnd` é o fim de um identificador no INÍCIO de uma instrução. Devolve null se o
+// texto que segue não é sintaxe de comando, senão {words, ambiguous, end, stop, unterminated}:
+//  - words: [{v, s, e}] argumentos (texto sem as aspas; s/e = posições no texto);  end: fim do último argumento;
+//  - stop: posição do terminador (`;` `,` `%`, quebra de linha ou fim do texto);
+//  - ambiguous: o primeiro argumento começa com operador colado (`x -1`, `a +b`): podia ser uma expressão;
+//  - unterminated: {quote, start, end} se uma aspa de argumento não fecha na linha.
+// Classificação pelo primeiro caractere depois dos espaços (que são obrigatórios depois do nome):
+//  - fim de instrução, `=`, `(`, `)`, `]`, `}`, `...`: não é comando (`clc`, `a = b`, `f (1)`);
+//  - operador seguido de espaço: expressão (`a - 1`); operador colado ao argumento: comando, ambiguous (`a -1`);
+//  - qualquer outro caractere (letra, dígito, aspas, `[`, `{`, `@`, `/` de caminho...): comando.
+// Argumentos: palavras separadas por espaço; aspas simples ou duplas no começo da palavra agrupam (aspas duplicadas
+// são o escape); `;` `,` e `%` fora de aspas terminam o comando; `...` continua na linha seguinte.
+// O chamador decide se o identificador é variável (então NÃO é comando) e se está mesmo no início da instrução.
+const CMD_OPS2 = new Set(['==', '!=', '~=', '<=', '>=', '&&', '||', '.*', './', '.\\', '.^', ".'"]);
+const CMD_OPS1 = new Set(['!', '+', '-', '*', '/', '\\', '^', '<', '>', '&', '|', '~', ':', '.']);
+const isBlank = (c) => c === ' ' || c === '\t' || c === '\r' || c === '\f' || c === '\v';
+
+export function scanCommand(src, nameEnd) {
+  const n = src.length;
+  if (!isBlank(src[nameEnd])) return null;
+  let q = nameEnd;
+  while (q < n && isBlank(src[q])) q++;
+  const c = src[q];
+  if (c === undefined || c === '\n' || c === ';' || c === ',' || c === '%' || c === '=' || c === '(' || c === ')' || c === ']' || c === '}') return null;
+  if (src.startsWith('...', q)) return null;
+  let ambiguous = false;
+  const two = src.substr(q, 2);
+  const op = CMD_OPS2.has(two) ? two : CMD_OPS1.has(c) && !(c === '.' && isDigit(src[q + 1] || '')) ? c : null;
+  if (op) {
+    const after = src[q + op.length];
+    if (after === undefined || after === '\n' || isBlank(after) || op[0] === '=') return null;
+    ambiguous = true;
+  }
+  const words = [];
+  let cur = null;
+  let ws = q;
+  let end = q;
+  let j = q;
+  const flush = () => { if (cur !== null) { words.push({ v: cur, s: ws, e: end }); cur = null; } };
+  for (; j < n; j++) {
+    const ch = src[j];
+    if (ch === '\n') break;
+    if (isBlank(ch)) { flush(); continue; }
+    if (ch === ';' || ch === ',' || ch === '%') break;
+    if (ch === '.' && cur === null && src.startsWith('...', j)) {
+      const e = src.indexOf('\n', j);
+      j = e < 0 ? n : e; // continua na linha seguinte
+      continue;
+    }
+    if ((ch === "'" || ch === '"') && cur === null) {
+      let k = j + 1;
+      let v = '';
+      for (;;) {
+        if (k >= n || src[k] === '\n') return { words, ambiguous, end: k, stop: k, unterminated: { quote: ch, start: j, end: k } };
+        if (src[k] === ch) { if (src[k + 1] === ch) { v += ch; k += 2; continue; } break; }
+        v += src[k];
+        k++;
+      }
+      ws = j;
+      cur = v;
+      j = k;
+      end = k + 1;
+      continue;
+    }
+    if (cur === null) ws = j;
+    cur = (cur || '') + ch;
+    end = j + 1;
+  }
+  flush();
+  if (!words.length) return null;
+  return { words, ambiguous, end, stop: j, unterminated: null };
 }

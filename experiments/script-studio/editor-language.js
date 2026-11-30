@@ -5,9 +5,12 @@
 //    um nome (como o parser decide: `real x` declara, `real(x)` chama a função), `π` e constantes como átomos;
 //  - identificadores com letras gregas inteiros (o `\b` do modo octave não alcança letras gregas depois de ASCII);
 //  - funções do registro como `builtin` (via `isFunction`, injetado);
+//  - sintaxe de comando (`hold on`, `format long`): no início da instrução, nome que não é variável conhecida seguido de
+//    espaço e texto de argumento (mesma regra do parser, `scanCommand`): o nome é função e os argumentos ficam como string;
+//    variáveis conhecidas = atribuídas antes (`x =`), variável de `for`, parâmetros/saídas de `function` e nomes declarados;
 //  - sintaxe só do Octave (endif, printf...) como erro (o parser também recusa; ver lint).
 // Também calcula a indentação (blocos if/for/while/switch/function) para Enter e para digitar `end`.
-import { KEYWORDS, DECL_TYPES, DECL_MODIFIER, OCTAVE_END_WORDS, CONSTANT_NAMES, isIdentChar } from '../../assets/js/script/lexer.js';
+import { KEYWORDS, DECL_TYPES, DECL_MODIFIER, OCTAVE_END_WORDS, CONSTANT_NAMES, isIdentChar, scanCommand } from '../../assets/js/script/lexer.js';
 
 export const ATOM_WORDS = new Set([...CONSTANT_NAMES, 'pi', 'eps', 'Inf', 'NaN', 'true', 'false']);
 const NOT_STUDIO = new Set([...OCTAVE_END_WORDS, 'printf']);
@@ -42,6 +45,12 @@ function miniStream(text) {
  * @param {{isFunction?: (name: string) => boolean}} [options]
  * @returns {object} StreamParser para `StreamLanguage.define` (acrescente `tokenTable`)
  */
+const EMPTY = new Set();
+function addVar(state, word) {
+  if (state.vars.has(word)) return;
+  state.vars = new Set(state.vars).add(word);
+}
+
 export function createStudioParser(octave, options = {}) {
   const isFunction = options.isFunction || (() => false);
   // Descobre, uma vez, as funções internas do modo octave (não exportadas): estado inicial e "depois de valor".
@@ -54,10 +63,20 @@ export function createStudioParser(octave, options = {}) {
 
   const parser = {
     name: 'studio',
-    startState: () => ({ inner: octave.startState(), stmt: true, depth: 0, stack: [] }),
-    copyState: (s) => ({ inner: { ...s.inner }, stmt: s.stmt, depth: s.depth, stack: s.stack.slice() }),
+    startState: () => ({ inner: octave.startState(), stmt: true, depth: 0, stack: [], vars: EMPTY, collect: false, forVar: false, cmd: 0 }),
+    // `vars` é imutável (copia ao acrescentar), então o estado o compartilha.
+    copyState: (s) => ({ inner: { ...s.inner }, stmt: s.stmt, depth: s.depth, stack: s.stack.slice(), vars: s.vars, collect: s.collect, forVar: s.forVar, cmd: s.cmd }),
     token(stream, state) {
+      if (state.cmd) { // argumentos de um comando: texto até o terminador
+        if (stream.eatSpace()) return null;
+        const end = state.cmd;
+        state.cmd = 0;
+        if (stream.pos < end) { stream.pos = end; state.inner.tokenize = baseFn; return 'string'; }
+      }
       if (stream.sol()) {
+        state.collect = false;
+        state.forVar = false;
+        state.cmd = 0;
         if (state.depth > 0 && stream.match(BLOCK_START_RE, false)) state.depth = 0; // [ ou ( esquecido não prende o resto
         if (state.depth === 0) state.stmt = true;
       }
@@ -104,7 +123,10 @@ export function createStudioParser(octave, options = {}) {
     const wasStmt = state.stmt;
     state.stmt = false;
     if (NOT_STUDIO.has(word)) return 'error';
+    if (state.collect && !KEYWORDS.has(word)) addVar(state, word); // cabeçalho de function, declaração
     if (KEYWORDS.has(word)) {
+      if (word === 'function') state.collect = true;
+      else if (word === 'for') state.forVar = true;
       if (state.depth === 0) {
         if (OPENERS.has(word)) state.stack.push(OPENERS.get(word));
         else if (word === 'end' && state.stack.length) state.stack.pop();
@@ -114,8 +136,16 @@ export function createStudioParser(octave, options = {}) {
     }
     if (wasStmt && state.depth === 0) {
       if (word === DECL_MODIFIER && stream.match(/^\s+[A-Za-z_¡-￿]/, false)) { state.stmt = true; return 'modifier'; }
-      if (DECL_TYPES.has(word) && stream.match(/^\s+[A-Za-z_¡-￿]/, false)) return 'typeName';
+      if (DECL_TYPES.has(word) && stream.match(/^\s+[A-Za-z_¡-￿]/, false)) { state.collect = true; return 'typeName'; }
+      if (!state.vars.has(word)) {
+        if (stream.match(/^\s*=(?!=)/, false)) addVar(state, word); // `x = ...`
+        else {
+          const sc = scanCommand(stream.string, stream.pos);
+          if (sc) { state.cmd = sc.end; return isFunction(word) ? 'builtin' : 'variable'; }
+        }
+      }
     }
+    if (state.forVar) { addVar(state, word); state.forVar = false; }
     if (ATOM_WORDS.has(word)) return 'atom';
     if (isFunction(word)) return 'builtin';
     return 'variable';

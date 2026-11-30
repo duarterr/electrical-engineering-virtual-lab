@@ -120,9 +120,7 @@ test('erros: pares incompletos, LineSpec, tamanho, comando, handle, limites', as
     const r = await run(src);
     assert.equal(r.error && r.error.code, code, src);
   }
-  const t = translate('hold on', { mode: 'debug' });
-  assert.equal(t.errors[0].code, 'commandSyntax');
-  assert.equal(t.errors[0].params.suggestion, 'hold("on")');
+  assert.equal(translate('hold on', { mode: 'debug' }).ok, true, 'sintaxe de comando é aceita (docs/SCRIPT-GRAMMAR.md, regra 7)');
   const many = await run(`for k = 1:${FIGURE_LIMITS.maxFigures + 1}\n figure(k);\nend`);
   assert.equal(many.error.code, 'figureLimit');
 });
@@ -347,6 +345,6 @@ test('contour e contourf: grade, níveis (automáticos, n, vetor), erros e limit
   assert.deepEqual(hold.traces.map((q) => q.kind), ['contour', 'line']);
 });
 
-test('3-D não existe: surf, mesh e plot3 são funções indefinidas', async () => {
-  for (const f of ['surf(1:3)', 'mesh(1:3)', 'plot3(1:3, 1:3, 1:3)']) assert.equal((await run(`${f};`)).error.code, 'undefinedFunction', f);
+test('3-D: contour3 e surfc continuam indefinidas (fora do escopo; ver tests/script-figures3d.test.mjs)', async () => {
+  for (const f of ['contour3(1:3)', 'surfc(1:3)', 'meshc(1:3)']) assert.equal((await run(`${f};`)).error.code, 'undefinedFunction', f);
 });

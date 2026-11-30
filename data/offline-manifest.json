@@ -1129,6 +1129,7 @@
         "assets/images/control-lab.svg",
         "assets/js/app.js",
         "assets/js/common.js",
+        "assets/js/core/matrix.js",
         "assets/js/core/random.js",
         "assets/js/core/signal.js",
         "assets/js/i18n.js",

@@ -91,8 +91,10 @@ export function leaveFrame(io) {
   if (io && typeof io.leaveFrame === 'function') io.leaveFrame();
 }
 
-export function undefinedName(name) {
-  throw makeScriptError('undefinedFunction', { name });
+// `command`: texto da instrução quando ela foi lida como sintaxe de comando (`x -1`); `ambiguous`: o primeiro
+// argumento começa com operador colado (`x -1`), então o autor pode ter querido uma expressão.
+export function undefinedName(name, command, ambiguous) {
+  throw makeScriptError('undefinedFunction', command === undefined ? { name } : { name, command, ambiguous: !!ambiguous });
 }
 
 // ---- pequenos auxiliares de expressão --------------------------------------------------------------
@@ -335,7 +337,7 @@ export function callStmt(name, args, io, decls, argNames) {
   const e = lookup(name);
   if (!e) return fail('undefinedFunction', { name });
   // Funções que desenham quando chamadas sem saída (bode, step, nyquist, hist...).
-  if (e.plotsWithoutOutput) { drawAuto(e.name, args); return []; }
+  if (e.plotsWithoutOutput) { drawAuto(e.name, args, argNames); return []; }
   if (e.maxOut === 0) {
     if (args.length < e.minIn) rtFail('tooFewInputs', { name: e.name, min: e.minIn });
     if (args.length > e.maxIn) rtFail('tooManyInputs', { name: e.name, max: e.maxIn });

@@ -31,7 +31,6 @@ const syntax = {
   strayKeyword: (p) => `'${p.word}' without a matching block.`,
   reservedWord: (p) => `'${p.word}' is a reserved word (future use) and cannot be a variable or function name.`,
   unsupportedKeyword: (p) => `'${p.word}' is not supported yet in this version.`,
-  commandSyntax: (p) => `Command syntax is not supported. Use the function form: ${p.suggestion}.`,
   cellNotSupported: () => 'Cell arrays and braces {...} are outside this version.',
   dynamicFieldNotSupported: () => 'Dynamic fields x.(name) are not supported in this version.',
   invalidAssignTarget: () => 'Invalid left-hand side of the assignment: use a variable, an index or a field.',
@@ -73,7 +72,9 @@ const runtime = {
   declClass: (p, t) => `${q(p.name)} was declared ${p.decl}, but received ${t(p.got)}.`,
   declSize: (p) => `${q(p.name)} has fixed size ${dims(p.r, p.c)}, but received ${dims(p.r2, p.c2)}. To allow another size, declare it with varsize.`,
   declRedeclared: (p) => `${q(p.name)} was already declared as ${p.old}; it cannot be declared again as ${p.decl}.`,
-  undefinedFunction: (p) => `Undefined function or variable ${q(p.name)}.`,
+  undefinedFunction: (p) => `Undefined function or variable ${q(p.name)}.${p.command === undefined ? '' : p.ambiguous
+    ? ` ${q(p.command)} was read as command syntax because ${q(p.name)} is not a variable at this point; if you meant an expression, define ${q(p.name)} first or put a space after the operator.`
+    : ` ${q(p.command)} was read as command syntax: a call to ${q(p.name)} with text arguments.`}`,
   tooManyInputs: (p) => `${q(p.name)} accepts at most ${p.max} input argument(s).`,
   tooFewInputs: (p) => `${q(p.name)} requires at least ${p.min} input argument(s).`,
   tooManyOutputs: (p) => `${q(p.name)} returns at most ${p.max} value(s).`,
@@ -157,6 +158,7 @@ const diagnostics = {
     ? `${q(p.name)} grows on every loop pass (${p.name}(end+1) = ...): the array is reallocated and copied at each step. If the final size is known, preallocate before the loop, for example ${example(p)} or real ${example(p)}.`
     : `${q(p.name)} is created or extended by indexing inside the loop without preallocation: memory is reallocated at each step. Preallocate before the loop, for example ${example(p)} or real ${example(p)}.`),
   undefinedBeforeUse: (p) => `${q(p.name)} is not a variable assigned before this point, nor a script or registry function (misspelled?). Reaching this line raises an error.`,
+  commandAmbiguous: (p) => `${q(p.text)} is read as command syntax, ${p.name}('...'), because ${q(p.name)} is not a variable at this point. If you meant an expression, define ${q(p.name)} first or put a space after the operator (for example ${p.name} - 1).`,
   shadowsFunction: (p) => (p.name === 'i' || p.name === 'j'
     ? `${q(p.name)} is also the imaginary unit; after this assignment ${q(p.name)} no longer means the imaginary unit in this script.`
     : `Assigning to ${q(p.name)} hides the function of the same name: ${p.name}(...) now indexes the variable. Choose another name.`),
@@ -165,6 +167,7 @@ const diagnostics = {
 
 const warnings = {
   'Graphics:decimated': (p) => `series with ${p.decimated} points reduced to ${p.kept} for the plot (the workspace values do not change).`,
+  'Graphics:decimated3': (p) => `surface of ${p.rows}×${p.cols} points reduced to ${p.nr}×${p.nc} for the plot (the workspace values do not change).`,
   'Graphics:imaginaryIgnored': () => 'the imaginary parts of complex X and/or Y were ignored.',
   'EEVL:integral:tolerance': () => 'integral: the tolerance was not met; the result may be inaccurate.',
   'MATLAB:singularMatrix': () => 'Matrix is singular to working precision.',

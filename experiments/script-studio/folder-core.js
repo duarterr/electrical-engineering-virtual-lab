@@ -65,3 +65,31 @@ export function copyName(name, taken, word = 'cópia') {
     if (!used.has(cand.toLowerCase())) return cand;
   }
 }
+
+// ---- Coluna da pasta: estados, reabertura da última pasta e religação das abas ----------------------------------------
+
+/**
+ * O que a coluna mostra. `canPick`: o navegador tem showDirectoryPicker (senão a coluna inteira some). `dirName`: nome da pasta
+ * aberta (ou null). `savedName`: nome da última pasta guardada (ou null) quando nenhuma está aberta.
+ * → { hidden, titleKey, showRefresh, primary: 'none' | 'pick' | 'reopen', showOther, headPick: 'pick' | 'reopen' }
+ * `primary` é o botão grande do corpo; `headPick` é o botão de ícone do cabeçalho/faixa recolhida (mesmo critério).
+ */
+export function folderView({ canPick, dirName = null, savedName = null }) {
+  if (!canPick) return { hidden: true, titleKey: 'folderTitle', showRefresh: false, primary: 'none', showOther: false, headPick: 'pick' };
+  if (dirName) return { hidden: false, titleKey: 'folderTitleNamed', showRefresh: true, primary: 'none', showOther: false, headPick: 'pick' };
+  if (savedName) return { hidden: false, titleKey: 'folderTitle', showRefresh: false, primary: 'reopen', showOther: true, headPick: 'reopen' };
+  return { hidden: false, titleKey: 'folderTitle', showRefresh: false, primary: 'pick', showOther: false, headPick: 'pick' };
+}
+
+/** É um FileSystemDirectoryHandle utilizável (um valor lido do IndexedDB pode estar corrompido ou ser de outro tipo)? */
+export const isDirHandle = (h) => !!h && typeof h === 'object' && h.kind === 'directory' && typeof h.name === 'string'
+  && typeof h.entries === 'function' && typeof h.queryPermission === 'function' && typeof h.requestPermission === 'function';
+
+/** Resultado de queryPermission → ação ao carregar a página: 'granted' reabre direto; qualquer outro pede um gesto ("Reabrir"). */
+export const restoreAction = (state) => (state === 'granted' ? 'open' : 'ask');
+
+/**
+ * Uma aba restaurada do IndexedDB (sem vínculo com o disco) pode ser religada ao arquivo da pasta reaberta só se for seguro:
+ * sem vínculo, sem alterações não salvas e com texto idêntico ao que está no disco (Salvar gravaria o mesmo conteúdo).
+ */
+export const canRelink = (tab, diskText) => !!tab && !tab.rt?.handle && tab.savedText === tab.text && typeof diskText === 'string' && tab.text === diskText;

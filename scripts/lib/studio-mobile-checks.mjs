@@ -3,6 +3,16 @@
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const KEYS = { F12: { code: 'F12', vk: 123 }, Enter: { code: 'Enter', vk: 13, text: '\r' }, Escape: { code: 'Escape', vk: 27 }, ArrowDown: { code: 'ArrowDown', vk: 40 }, Space: { code: 'Space', vk: 32, text: ' ' } };
 
+// Capturas opcionais: EEVL_SHOTS=/pasta grava PNGs (Page.captureScreenshot) nos pontos de verificação; sem a variável, nada é gravado.
+async function shot(cdp, name, clip) {
+  const dir = process.env.EEVL_SHOTS;
+  if (!dir) return;
+  const { mkdir, writeFile } = await import('node:fs/promises');
+  await mkdir(dir, { recursive: true });
+  const r = await cdp('Page.captureScreenshot', { format: 'png', ...(clip ? { clip: { ...clip, scale: 1 } } : {}) });
+  await writeFile(`${dir}/${name}.png`, Buffer.from(r.data, 'base64'));
+}
+
 export async function runMobileChecks({ cdp, events, base }) {
   const results = [];
   const record = (name, ok, detail = '') => results.push({ name, status: ok ? 'PASS' : 'FAIL', detail: ok ? '' : String(detail) });
@@ -63,38 +73,42 @@ export async function runMobileChecks({ cdp, events, base }) {
       if (errs.length) return `erros: ${errs.map((e) => e.params.entry?.text || e.params.exceptionDetails?.text).join('; ')}`;
       return w[0] <= w[1] ? true : `rolagem horizontal ${w}`;
     });
-    await test('celular: uma única linha de botões (Run, Fast Run, Run Section, Stop | π, ?, pasta, configurações), sem logo, sem rolagem horizontal em 390 e 360 px', async () => {
-      const order = ['run', 'fast-run', 'run-section', 'stop', 'greek-editor', 'help-cursor', 'files-menu-btn', 'settings-btn'];
+    await test('celular: uma única linha de botões na ordem do computador (⋯ Arquivo, Salvar, π, Run, Fast Run, Run Section, Stop, ?, Configurações), sem logo, sem rolagem horizontal em 390 e 360 px; alvos 40×44 px abaixo de 400 px', async () => {
+      const order = ['files-menu-btn', 'file-save', 'greek-editor', 'run', 'fast-run', 'run-section', 'stop', 'help-cursor', 'settings-btn'];
+      const widths = [];
       for (const w of [390, 360]) {
         await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: 844, deviceScaleFactor: 3, mobile: true });
         await sleep(250);
         const r = await ev(`(() => { const ids = ${JSON.stringify(order)}; const rs = ids.map((id) => { const b = document.getElementById(id).getBoundingClientRect(); return { id, top: Math.round(b.top), l: b.left, r: b.right, w: b.width, h: b.height }; });
           const lang = document.getElementById('language').getBoundingClientRect(); const brand = document.querySelector('.s-brand').getBoundingClientRect();
           return { rs, rows: new Set(rs.map((x) => x.top)).size, sorted: rs.every((x, i) => i === 0 || x.l >= rs[i - 1].r - 1), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, topSw: document.querySelector('.s-top').scrollWidth, topCw: document.querySelector('.s-top').clientWidth, lang: lang.width * lang.height, brand: brand.width * brand.height,
-            small: rs.filter((x) => x.w < 43.5 || x.h < 43.5).map((x) => x.id) }; })()`);
+            small: rs.filter((x) => x.w < (innerWidth < 400 ? 39.5 : 43.5) || x.h < 43.5).map((x) => x.id), inside: rs.every((x) => x.l >= 0 && x.r <= innerWidth + 0.5) }; })()`);
+        widths.push(`${w}px: botões ${r.rs.map((x) => Math.round(x.w)).join('/')}; fim ${Math.round(r.rs[r.rs.length - 1].r)}; linha ${r.topSw}/${r.topCw}`);
         if (r.rows !== 1) return `${w}px: ${r.rows} linhas`;
         if (!r.sorted) return `${w}px: ordem/sobreposição`;
-        if (r.small.length) return `${w}px: alvos < 44 px ${r.small}`;
+        if (r.small.length) return `${w}px: alvos pequenos (mín. 40×44 px) ${r.small}`;
+        if (w === 390 && !r.inside) return `${w}px: botão fora da tela ${JSON.stringify(r.rs)}`;
         if (r.sw > r.cw || r.topSw > r.topCw) return `${w}px: rolagem horizontal ${JSON.stringify([r.sw, r.cw, r.topSw, r.topCw])}`;
         if (r.lang !== 0 || r.brand !== 0) return `${w}px: idioma/logo visíveis`;
         const extra = await ev(`({ pi: document.getElementById('greek-editor').textContent, aria: document.getElementById('greek-editor').getAttribute('aria-label'), cmd: document.getElementById('greek-cmd').textContent, strip: getComputedStyle(document.getElementById('app-strip')).display, inTop: document.getElementById('main-bar').parentElement.id })`);
+        await shot(cdp, `celular-${w}`);
         if (extra.pi !== 'π' || extra.cmd !== 'π' || extra.aria !== 'Letras gregas' || extra.strip !== 'none' || extra.inTop !== 'top-center') return `${w}px: π/faixa de apps/barra de execução ${JSON.stringify(extra)}`;
       }
       await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
       await sleep(250);
+      console.log(`    medido: ${widths.join(' | ')}`);
       return true;
     });
-    await test('celular: barra de status e barra do editor ocultas; estado continua em Run/Stop; "Indentar" acessível pelo menu da pasta', async () => {
-      const r = await ev(`(() => { const z = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return b.width * b.height; }; return { status: z('#status'), head: z('.s-editor-head'), indentInPop: document.getElementById('files-pop').contains(document.getElementById('fmt-indent')), tabH: Math.round(document.querySelector('.s-ftab').getBoundingClientRect().height) }; })()`);
-      if (r.status !== 0 || r.head !== 0 || !r.indentInPop || r.tabH < 44 || r.tabH > 48) return JSON.stringify(r);
+    await test('celular: barra de status e barra do editor ocultas; estado continua em Run/Stop; o menu Arquivo não tem mais "Indentar" nem "Ajuda"', async () => {
+      const r = await ev(`(() => { const z = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return b.width * b.height; }; return { status: z('#status'), head: z('.s-editor-head'), tabH: Math.round(document.querySelector('.s-ftab').getBoundingClientRect().height) }; })()`);
+      if (r.status !== 0 || r.head !== 0 || r.tabH < 44 || r.tabH > 48) return JSON.stringify(r);
       await setDoc('if x\n  y = 1;\nend\n');
       await sleep(300);
       await ev("document.getElementById('files-menu-btn').click(), true");
-      const vis = await ev("(() => { const b = document.getElementById('fmt-indent').getBoundingClientRect(); return b.width > 0 && b.height >= 43.5 && !document.getElementById('fmt-indent').disabled; })()");
-      await ev("document.getElementById('fmt-indent').click(), true");
-      const closed = await ev("document.getElementById('files-menu-btn').getAttribute('aria-expanded') === 'false'");
-      const ran = await ev(`${SH}.querySelector('.cm-content').textContent`);
-      if (!vis || !closed || !/\n?\s*y = 1/.test(ran)) return JSON.stringify({ vis, closed });
+      const ids = await ev("[...document.querySelectorAll('.s-ctx [data-id]')].map((b) => b.dataset.id)");
+      await ev("document.querySelector('.s-ctx [data-id=new]') && document.getElementById('files-menu-btn').click(), true");
+      await key('Escape');
+      if (ids.includes('indent') || ids.includes('help') || !ids.includes('new')) return `itens do menu: ${ids}`;
       await setDoc(CODE);
       await sleep(300);
       const st = await ev("({ run: document.getElementById('run').disabled, stop: document.getElementById('stop').disabled })");
@@ -117,14 +131,15 @@ export async function runMobileChecks({ cdp, events, base }) {
     });
     await test('celular: botões visíveis das barras com alvo de toque ≥ 44 px', async () => {
       const bs = (await visibleButtons('.s-top')).concat(await visibleButtons('.s-editor-head'), await visibleButtons('.s-nav'), await visibleButtons('.s-menu-pop'));
-      const small = bs.filter((b) => b.w < 43.5 || b.h < 43.5);
+      const minW = (await ev('innerWidth')) < 400 ? 39.5 : 43.5; // < 400 px: 40 px de largura (WCAG 2.5.8)
+      const small = bs.filter((b) => b.w < minW || b.h < 43.5);
       return small.length ? JSON.stringify(small) : true;
     });
     await test('celular: interface reduzida (sem depuração nem Run Selection): controles ocultos, fora da ordem de foco, sem margem de breakpoints', async () => {
       const gone = ['run-selection', 'debug-toggle', 'dbg-bar', 'tab-debug', 'panel-debug', 'pause', 'continue', 'step-over', 'step-into', 'step-out'];
       const r = await ev(`(() => { const out = { shown: [], focusable: [] };
         for (const id of ${JSON.stringify(gone)}) { const e = document.getElementById(id); const b = e.getBoundingClientRect(); if (getComputedStyle(e).display !== 'none' && e.getClientRects().length || b.width > 0) out.shown.push(id); if (e.focus) { e.focus(); if (document.activeElement === e) out.focusable.push(id); } }
-        out.gutter = !!${SH}.querySelector('.cm-bp-gutter'); out.kept = ['run', 'fast-run', 'run-section', 'stop', 'greek-editor', 'help-cursor', 'files-menu-btn', 'settings-btn'].filter((id) => document.getElementById(id).getBoundingClientRect().width === 0);
+        out.gutter = !!${SH}.querySelector('.cm-bp-gutter'); out.kept = ['run', 'fast-run', 'run-section', 'stop', 'files-menu-btn', 'file-save', 'greek-editor', 'help-cursor', 'settings-btn'].filter((id) => document.getElementById(id).getBoundingClientRect().width === 0);
         return out; })()`);
       return !r.shown.length && !r.focusable.length && !r.gutter && !r.kept.length ? true : JSON.stringify(r);
     });
@@ -136,23 +151,19 @@ export async function runMobileChecks({ cdp, events, base }) {
       const r = await ev(`({ out: document.getElementById('console').textContent, dots: ${SH}.querySelectorAll('.cm-bp-dot').length, busy: document.getElementById('stop').disabled === false })`);
       return !r.dots && !r.busy && !/\S/.test(r.out) ? true : JSON.stringify(r);
     });
-    await test('celular: botão "?" com o cursor em 1:1 abre help.html; sobre linspace mostra a dica da função', async () => {
-      await setDoc('% comentario\nx = linspace(0, 1, 5);\n', 0);
-      await ev("window.__opened = []; window.open = (...a) => { window.__opened.push(a[0]); return null; }, true");
-      await ev("document.getElementById('help-cursor').click(), true");
-      const op = await ev('window.__opened');
-      if (op.length !== 1 || !/help\.html$/.test(op[0])) return `1:1 não abriu a página: ${JSON.stringify(op)}`;
-      await setDoc('x = linspace(0, 1, 5);\n', 6);
-      await ev("document.getElementById('help-cursor').click(), true");
-      const tip = await waitFor(`!!${SH}.querySelector('[role=dialog]') && /linspace/.test(${SH}.querySelector('[role=dialog]').textContent)`, 3000);
-      const op2 = await ev('window.__opened.length');
-      return tip && op2 === 1 ? true : `dica=${tip} aberturas=${op2}`;
-    });
-    await test('celular: o menu de configurações traz "Ajuda e tutoriais" (link para help.html em nova aba)', async () => {
-      await ev("document.getElementById('settings-btn').click(), true");
-      const r = await ev("(() => { const a = document.getElementById('help-menu'); const b = a.getBoundingClientRect(); return { href: a.getAttribute('href'), target: a.target, w: b.width, h: b.height, name: a.textContent.trim() }; })()");
-      await ev("document.getElementById('settings-btn').click(), true");
-      return r.href === 'help.html' && r.target === '_blank' && r.w > 0 && r.h >= 43.5 && r.name ? true : JSON.stringify(r);
+    await test('celular: botão "?" único (≥ 40×44 px, nome e dica): abre help.html em nova aba; sobre linspace, help.html#linspace; nome desconhecido, help.html', async () => {
+      const el = await ev("(() => { const b = document.getElementById('help-cursor'); const r = b.getBoundingClientRect(); return { w: r.width, h: r.height, aria: b.textContent.trim() || b.getAttribute('aria-label'), tip: b.dataset.tip, gone: ['help-top', 'help-menu', 'help-btn'].filter((i) => document.getElementById(i)) }; })()");
+      if (el.w < 39.5 || el.h < 43.5 || !/Ajuda/.test(el.aria) || !/página de ajuda/.test(el.tip) || el.gone.length) return JSON.stringify(el);
+      await ev("window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }, true");
+      const urls = [];
+      for (const [doc, pos] of [['% comentario\nx = linspace(0, 1, 5);\n', 0], ['x = linspace(0, 1, 5);\n', 6], ['x = zzfuncaoinexistente(1);\n', 6]]) {
+        await setDoc(doc, pos);
+        await ev("document.getElementById('help-cursor').click(), true");
+        urls.push(await ev('window.__opened[window.__opened.length - 1]'));
+      }
+      const ok = urls.map((u) => u && u[0]).join() === 'help.html,help.html#linspace,help.html' && urls.every((u) => u && u[1] === '_blank');
+      const dlg = await ev(`!!${SH}.querySelector('[role=dialog]')`);
+      return ok && !dlg ? true : JSON.stringify({ urls, dlg });
     });
     await test('celular: menu de configurações abre/fecha pelo teclado (aria-haspopup/expanded, foco volta ao botão)', async () => {
       const a = await ev("(() => { const b = document.getElementById('settings-btn'); return [b.getAttribute('aria-haspopup'), b.getAttribute('aria-expanded'), b.getBoundingClientRect().width > 0]; })()");
@@ -169,14 +180,16 @@ export async function runMobileChecks({ cdp, events, base }) {
     await test('celular: menu de arquivos (setas, Esc, comando fecha o menu e age)', async () => {
       await ev("document.getElementById('files-menu-btn').focus(), true");
       await key('Space');
-      if (!(await ev("document.getElementById('files-menu-btn').getAttribute('aria-expanded') === 'true' && document.activeElement.id === 'file-new' && document.getElementById('files-pop').getAttribute('role') === 'menu'"))) return 'não abriu com o foco no primeiro item';
+      if (!(await ev("document.getElementById('files-menu-btn').getAttribute('aria-expanded') === 'true' && document.activeElement.dataset.id === 'new' && document.querySelector('.s-ctx').getAttribute('role') === 'menu'"))) return 'não abriu com o foco no primeiro item';
       await key('ArrowDown');
-      if ((await focusId()) !== 'file-open') return `seta para baixo foi para ${await focusId()}`;
+      if ((await ev('document.activeElement.dataset.id')) !== 'open') return `seta para baixo foi para ${await ev('document.activeElement.dataset.id')}`;
+      const tall = await ev("[...document.querySelectorAll('.s-ctx [role=menuitem]')].every((b) => b.getBoundingClientRect().height >= 43.5)");
+      if (!tall) return 'itens do menu com menos de 44 px';
       await key('Escape');
       if (!(await ev("document.getElementById('files-menu-btn').getAttribute('aria-expanded') === 'false' && document.activeElement.id === 'files-menu-btn'"))) return 'Esc não devolveu o foco';
       const before = await ev("document.querySelectorAll('#filetabs .s-ftab').length");
       await ev("document.getElementById('files-menu-btn').click(), true");
-      await ev("document.getElementById('file-new').click(), true");
+      await ev("document.querySelector('.s-ctx [data-id=new]').click(), true");
       const after = await waitFor(`document.querySelectorAll('#filetabs .s-ftab').length === ${before + 1}`, 3000);
       return after && (await ev("document.getElementById('files-menu-btn').getAttribute('aria-expanded') === 'false'")) ? true : 'Novo não criou a aba ou o menu ficou aberto';
     });
@@ -265,21 +278,35 @@ export async function runMobileChecks({ cdp, events, base }) {
       const cont = await waitFor("!document.getElementById('run').disabled", 8000);
       return vis && cont ? true : JSON.stringify({ vis, cont });
     });
+    await test('celular: faixa de apps oculta; "Exemplos…" no menu ⋯ Arquivo abre a lista (itens de 44 px) e o exemplo abre numa aba nova', async () => {
+      await ev("document.getElementById('files-menu-btn').click(), true");
+      if (!(await waitFor("!!document.querySelector('.s-ctx [data-id=examples]')", 3000))) return 'sem "Exemplos…" no ⋯';
+      await shot(cdp, 'celular-menu-arquivo-exemplos');
+      const strip = await ev("getComputedStyle(document.getElementById('app-strip')).display");
+      await ev("document.querySelector('.s-ctx [data-id=examples]').click(), true");
+      if (!(await waitFor("!!document.querySelector('.s-ctx [data-id^=ex-]')", 3000))) return 'a lista não abriu';
+      const r = await ev("(() => { const it = [...document.querySelectorAll('.s-ctx [role=menuitem]')]; const m = document.querySelector('.s-ctx').getBoundingClientRect(); return { n: it.length, h: Math.min(...it.map((i) => i.getBoundingClientRect().height)), inside: m.left >= 0 && m.right <= innerWidth && m.bottom <= innerHeight, label: document.querySelector('.s-ctx').getAttribute('aria-label') }; })()");
+      await shot(cdp, 'celular-lista-exemplos');
+      const before = await ev("document.querySelectorAll('.s-ftab').length");
+      await ev("document.querySelector('.s-ctx [data-id^=ex-]').click(), true");
+      const ok = await waitFor("document.querySelectorAll('.s-ftab').length > " + before, 3000);
+      return strip === 'none' && r.n >= 1 && r.h >= 43.5 && r.inside && r.label && ok ? true : JSON.stringify({ strip, r, ok });
+    });
   } catch (e) { record('celular: breakpoint salvo / largura', false, e.message); }
 
   // ---------------- desktop ----------------
   let deskOk = true;
   try { await open({ mobile: false }); } catch (e) { record('desktop: a página monta', false, e.message); deskOk = false; }
   if (deskOk) {
-    await test('desktop: barra superior numa linha, Configurações abre o idioma, Novo/Abrir/Salvar na pasta, menu de arquivos do celular oculto', async () => {
+    await test('desktop: barra superior numa linha, Configurações abre o idioma, ⋯ Arquivo e Salvar na barra do editor', async () => {
       const bs = await visibleButtons('.s-top');
       const rows = new Set(bs.map((b) => b.top)).size;
-      const info = await ev("({ lang: document.getElementById('language').getBoundingClientRect().width > 0, menu: document.getElementById('settings-btn').getBoundingClientRect().width > 0, files: document.getElementById('files-menu-btn').getBoundingClientRect().width > 0, fileNew: document.getElementById('file-new').getBoundingClientRect().width > 0, dbg: document.getElementById('dbg-bar').hidden })");
+      const info = await ev("({ lang: document.getElementById('language').getBoundingClientRect().width > 0, menu: document.getElementById('settings-btn').getBoundingClientRect().width > 0, files: document.getElementById('files-menu-btn').getBoundingClientRect().width > 0, dbg: document.getElementById('dbg-bar').hidden })");
       await ev("document.getElementById('settings-btn').click(), true");
       const lang = await ev("document.getElementById('language').getBoundingClientRect().width > 0 && document.getElementById('settings-btn').getAttribute('aria-expanded') === 'true'");
       await ev("document.getElementById('settings-btn').click(), true");
-      const inFolder = await ev("['file-new','file-open','file-save','file-saveas','file-rename','file-close'].every((id) => !!document.getElementById(id).closest('#panel-folder') && !document.getElementById(id).hasAttribute('role'))");
-      return rows === 1 && !info.lang && lang && info.menu && !info.files && info.fileNew && inFolder && info.dbg ? true : JSON.stringify({ rows, ...info });
+      const inBar = await ev("['files-menu-btn','file-save','greek-editor','fmt-indent'].every((id) => !!document.getElementById(id).closest('.s-editor-bar') && document.getElementById(id).getBoundingClientRect().width > 0)");
+      return rows === 1 && !info.lang && lang && info.menu && inBar && info.dbg ? true : JSON.stringify({ rows, ...info });
     });
     await test('desktop: Run e Fast Run com ícone e texto; ícone nos demais', async () => {
       const r = await ev("(() => { const w = (id) => document.getElementById(id).getBoundingClientRect().width; const svg = (id) => !!document.querySelector('#' + id + ' svg use'); return { run: w('run'), fast: w('fast-run'), sel: w('run-selection'), svgs: ['run','fast-run','run-section','run-selection','stop','file-save','fmt-indent'].every(svg) }; })()");

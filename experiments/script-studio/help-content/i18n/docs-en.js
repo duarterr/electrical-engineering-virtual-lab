@@ -167,6 +167,8 @@ export const DOCS = {
  "fftshift": "Moves the zero-frequency component to the center (vector: the axis itself; matrix: both dimensions, or only dim).",
  "ifftshift": "Inverse of fftshift.",
  "filter": "Digital filter y = filter(b, a, x) (transposed direct form II) along the first non-singleton dimension; [y, zf] = filter(b, a, x, zi) uses and returns the state.",
+ "butter": "Butterworth filter: [b, a] = butter(n, Wn) digital low-pass of order n, with Wn in (0, 1) normalized by the Nyquist frequency; butter(n, Wn, 'high'), butter(n, [W1 W2]) (band-pass, order 2n), butter(n, [W1 W2], 'stop'); butter(n, Wn, 's') is the analog filter (Wn in rad/s). Analog prototype, band transformation and bilinear transform with prewarping.",
+ "filtfilt": "Zero-phase filtering: y = filtfilt(b, a, x) filters forward and backward (response |H|²), with odd reflection of 3·(max(length(a), length(b)) - 1) samples at the edges and steady-state initial conditions. x needs more samples than that; matrix: by column.",
  "unwrap": "Removes phase jumps larger than cutoff (default π) by adding multiples of 2π, per column.",
  "hamming": "N-point Hamming window (column); optional 'periodic' (default 'symmetric').",
  "hann": "N-point Hann window (column, zero endpoints in the symmetric form); optional 'periodic'.",
@@ -277,7 +279,7 @@ export const DOCS = {
  "clf": "Clears the current figure (all axes).",
  "cla": "Clears the current axes.",
  "close": "Closes the current figure, figure n or all: close(), close(n), close(\"all\").",
- "hold": "Keeps (hold(\"on\")) or not (hold(\"off\")) the axes content in the next plots; with no argument it toggles. There is no command syntax: write hold(\"on\").",
+ "hold": "Keeps (hold(\"on\")) or not (hold(\"off\")) the axes content in the next plots; with no argument it toggles. Command syntax also works: hold on, hold off.",
  "subplot": "Divides the figure into m×n axes and makes the p-th (counted by rows) the current one: subplot(m, n, p); p can be a vector.",
  "plot": "Line plot: plot(y), plot(x, y), plot(x, y, \"-r\"), several pairs, and LineWidth, DisplayName, Color, LineStyle, Marker, MarkerSize pairs.",
  "semilogx": "Like plot with a logarithmic x axis.",
@@ -286,13 +288,13 @@ export const DOCS = {
  "stem": "Stem and marker per sample (discrete signals): stem(y), stem(x, y), \"filled\".",
  "stairs": "Stairs plot (the value is held until the next sample).",
  "bar": "Bar chart: bar(y), bar(x, y), bar(x, y, width), \"stacked\"; a matrix becomes one series per column.",
- "scatter": "Scatter plot: scatter(x, y), with size s (area), color c and \"filled\".",
+ "scatter": "Scatter plot: scatter(x, y), with size s (area), color c (text, [r g b], a vector of values per point or an n-by-3 RGB matrix) and \"filled\".",
  "area": "Curve with the area down to the x axis filled: area(y), area(x, y).",
  "histogram": "Histogram: histogram(x), histogram(x, nbins), histogram(x, edges), with \"Normalization\" (count, probability, pdf...) and \"BinWidth\".",
  "errorbar": "Line with error bars: errorbar(y, err), errorbar(x, y, err), errorbar(x, y, neg, pos), with a line specification.",
  "polarplot": "Plot in polar coordinates: polarplot(theta, rho[, \"-r\"]) with theta in radians; polarplot(rho) uses angles from 0 to 2π.",
  "polar": "Legacy name of polarplot (MATLAB has not recommended it since R2016a): polar(theta, rho[, \"-r\"]).",
- "yyaxis": "Dual y axes: yyaxis(\"right\") or yyaxis(\"left\") chooses the side where the next plot, ylabel and ylim act. There is no command syntax.",
+ "yyaxis": "Dual y axes: yyaxis(\"right\") or yyaxis(\"left\") chooses the side where the next plot, ylabel and ylim act. Command syntax also works: yyaxis right.",
  "fill": "Filled polygon: fill(x, y, color), with \"FaceAlpha\" and \"EdgeColor\"; matrices: one polygon per column.",
  "contour": "Contour lines: contour(Z), contour(X, Y, Z), with a number n or a vector of levels (contour(X, Y, Z, n)).",
  "contourf": "Filled contours: contourf(Z), contourf(X, Y, Z[, n]); equally spaced levels.",
@@ -312,7 +314,17 @@ export const DOCS = {
  "dlmread": "Reads numbers from a delimited file in the open folder: dlmread(file, delim, R, C), with R and C 0-based. The delimiter is detected if omitted; an empty or text field becomes 0 (or the value of 'emptyvalue'); no automatic header (as in Octave).",
  "writematrix": "Writes a real or logical matrix to a delimited text file in the open folder, with up to 15 significant digits. Options: 'Delimiter' (',' by default, ';', tab, space, '|' or 'comma', 'semi', 'tab', 'space', 'bar'), 'DecimalSeparator', 'WriteMode'.",
  "csvwrite": "Writes a real matrix as CSV in the open folder with 5 significant digits (as Octave does; for more precision use writematrix or the 'precision' option). csvwrite(file, A, R, C) leaves R empty rows and C empty columns at the start.",
- "dlmwrite": "Writes a real matrix to a delimited file in the open folder: dlmwrite(file, A, delim, R, C). Default precision of 5 significant digits (as Octave does); options 'precision', 'newline', 'roffset', 'coffset', '-append'."
+ "dlmwrite": "Writes a real matrix to a delimited file in the open folder: dlmwrite(file, A, delim, R, C). Default precision of 5 significant digits (as Octave does); options 'precision', 'newline', 'roffset', 'coffset', '-append'.",
+ "plot3": "3-D line: plot3(x, y, z[, \"-r\"]), several triples, matrices (one curve per column) and LineWidth, DisplayName, Color, Marker... pairs.",
+ "scatter3": "3-D scatter plot: scatter3(x, y, z[, S[, C]]), with size S (area), color C (a color, values through the colormap or RGB per point) and \"filled\".",
+ "surf": "3-D surface: surf(Z), surf(X, Y, Z[, C]) colored by Z (colormap), with FaceAlpha, EdgeColor, FaceColor, DisplayName pairs.",
+ "mesh": "3-D mesh: mesh(Z), mesh(X, Y, Z[, C]): edges colored by Z, faces in the background color (hidden lines).",
+ "shading": "Surface edges: shading(\"flat\") (no edges), shading(\"interp\") (same as flat) or shading(\"faceted\") (black edges).",
+ "zlabel": "Label of the z axis (3-D axes).",
+ "zlim": "Limits of the z axis: zlim([min max]) or zlim(\"auto\").",
+ "view": "3-D viewpoint: view(az, el) in degrees (default -37.5, 30), view([az el]), view(2) (from above) and view(3).",
+ "colorbar": "Color bar of 3-D axes: colorbar() turns it on, colorbar(\"off\") turns it off.",
+ "colormap": "Color map of 3-D axes: colormap(\"parula\") (default, approximate), \"jet\", \"gray\" or \"viridis\"."
 };
 
 export const FORMS = {
@@ -940,6 +952,16 @@ export const FORMS = {
   "uses the initial state zi and returns the final state",
   "along dimension dim"
  ],
+ "butter": [
+  "digital Butterworth low-pass of order 2; Wn in (0, 1), normalized by the Nyquist frequency",
+  "high-pass",
+  "band-pass (order 2·n = 4)",
+  "band-stop",
+  "analog filter: Wn in rad/s, b and a in powers of s"
+ ],
+ "filtfilt": [
+  "zero-phase filtering (forward and backward), with odd reflection at the edges; matrix: by column"
+ ],
  "unwrap": [
   "removes phase jumps larger than π (adds multiples of 2π)",
   "with another jump threshold",
@@ -1221,22 +1243,27 @@ export const FORMS = {
  "bode": [
   "absolute magnitude, phase in degrees and frequencies (with outputs, it does not plot)",
   "without outputs, draws magnitude (dB) and phase in two subplots, with a logarithmic frequency axis",
-  "at the frequencies w (rad/s)"
+  "at the frequencies w (rad/s)",
+  "several systems in the same plot (one color per system; the legend uses the variable names, or G1, G2... when the argument is not a variable)",
+  "with a line specification (color, style) per system and the frequencies w (rad/s) of all"
  ],
  "nyquist": [
   "real and imaginary parts of G(jw) for w > 0 (columns)",
   "without outputs, draws the curve (with the w < 0 branch mirrored) and the point -1",
-  "at the frequencies w (rad/s)"
+  "at the frequencies w (rad/s)",
+  "several systems in the same plot (one curve and one legend entry per system)"
  ],
  "nichols": [
   "absolute magnitude and phase in degrees (the bode data)",
   "without outputs, draws the Nichols chart (gain in dB × phase)",
-  "at the frequencies w (rad/s)"
+  "at the frequencies w (rad/s)",
+  "several systems in the same plot"
  ],
  "pzmap": [
   "poles and zeros of a SISO system (complex columns)",
   "without outputs, draws the pole (x) and zero (o) map",
-  "only the poles"
+  "only the poles",
+  "several systems in the same map (one color per system)"
  ],
  "rlocus": [
   "closed-loop poles of 1 + K·G = 0: rr(:, j) for the gain kk(j), one branch per row; automatic gain grid",
@@ -1252,13 +1279,16 @@ export const FORMS = {
   "without outputs, draws the step response",
   "up to the final time 5 s",
   "at the instants of a vector t",
-  "also the state trajectory"
+  "also the state trajectory",
+  "several systems in the same plot (automatic legend with the names); discrete system: stairs, horizon from the dynamics (5τ)",
+  "final time 5 s (or a vector t) for all"
  ],
  "impulse": [
   "unit impulse response (with outputs, it does not plot)",
   "without outputs, draws the impulse response",
   "up to the final time 5 s",
-  "at the instants of a vector t"
+  "at the instants of a vector t",
+  "several systems in the same plot (automatic legend with the names)"
  ],
  "lsim": [
   "simulation with an arbitrary input u at the instants t (uniform)",
@@ -1412,9 +1442,10 @@ export const FORMS = {
   "closes all figures"
  ],
  "hold": [
-  "the next plots add to the current axes (the command form \"hold on\" does not exist)",
+  "the next plots add to the current axes (equivalent to the command syntax \"hold on\")",
   "the next plot replaces the axes content",
-  "toggles"
+  "toggles",
+  "the automatic plots (bode, step, nyquist...) also add up, like plot"
  ],
  "subplot": [
   "2×1 grid: makes the first axes current (positions counted by rows)",
@@ -1453,7 +1484,9 @@ export const FORMS = {
  ],
  "scatter": [
   "scatter points",
-  "with area 50, red color and filled markers"
+  "with area 50, red color and filled markers",
+  "with color by value: the fourth argument (one value per point) picks the color from a colormap (approximates parula), from its minimum to its maximum",
+  "with one RGB color per point: n-by-3 matrix (or [r g b] for all), values from 0 to 1"
  ],
  "area": [
   "curve with the area down to the x axis filled"
@@ -1575,5 +1608,15 @@ export const FORMS = {
   "writes with the given delimiter, with 5 significant digits",
   "options 'delimiter', 'precision' (integer or '%.10g'), 'newline', 'roffset', 'coffset'",
   "'-append' appends to the end of the file"
- ]
+ ],
+ "plot3": ["3-D line: x, y and z of the same length (helix)", "with a line specification and name-value pairs (like plot)", "markers only"],
+ "scatter3": ["3-D scatter points", "area 40 pt², color by value (colormap) and filled markers"],
+ "surf": ["surface over the X, Y grid, colored by Z (approximate parula colormap)", "Z only: x and y are the column and row indices", "translucent and without edges (FaceAlpha, EdgeColor, FaceColor, DisplayName, LineWidth pairs)", "with C: the color comes from another matrix"],
+ "mesh": ["mesh: only edges colored by Z (faces in the background color, hidden lines)", "Z only: x and y are the column and row indices"],
+ "shading": ["no edges on the faces ('interp' is treated as 'flat')", "black edges (the default of surf)"],
+ "zlabel": ["label of the z axis (if omitted and all series have the same simple name, uses the name of the z variable)"],
+ "zlim": ["limits of the z axis", "back to automatic"],
+ "view": ["azimuth 45° and elevation 30° (MATLAB default: -37.5 and 30)", "view from above (az 0, el 90)", "default 3-D view"],
+ "colorbar": ["color bar with the Z scale", "removes the bar"],
+ "colormap": ["color map: 'parula' (default, approximate), 'jet', 'gray' or 'viridis'"]
 };

@@ -44,7 +44,6 @@ export const MESSAGES_PT = {
   strayKeyword: (p) => `'${p.word}' sem bloco correspondente.`,
   reservedWord: (p) => `'${p.word}' é palavra reservada (uso futuro) e não pode ser nome de variável ou função.`,
   unsupportedKeyword: (p) => `'${p.word}' ainda não é suportado nesta versão.`,
-  commandSyntax: (p) => `Sintaxe de comando não é suportada. Use a forma de função: ${p.suggestion}.`,
   cellNotSupported: () => 'Células e chaves {...} estão fora desta versão.',
   dynamicFieldNotSupported: () => 'Campo dinâmico x.(nome) não é suportado nesta versão.',
   invalidAssignTarget: () => 'Lado esquerdo inválido na atribuição: use uma variável, índice ou campo.',
