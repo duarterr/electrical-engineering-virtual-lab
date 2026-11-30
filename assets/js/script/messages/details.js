@@ -144,6 +144,7 @@ export const DETAILS = [
   ["{1} deve ser uma função (por exemplo @(x) x.^2 ou @sin).","{1} must be a function (for example @(x) x.^2 or @sin).","{1} debe ser una función (por ejemplo @(x) x.^2 o @sin)."],
   ["a função não devolveu valor.","the function did not return a value.","la función no devolvió ningún valor."],
   ["as opções devem vir em pares nome/valor.","the options must come in name/value pairs.","las opciones deben venir en pares nombre/valor."],
+  ["só exist(nome, 'var') é aceito.","only exist(name, 'var') is accepted.","solo se acepta exist(nombre, 'var')."],
   ["o nome de cada opção deve ser um texto.","the name of each option must be a text.","el nombre de cada opción debe ser un texto."],
   ["opção '{1}' desconhecida (opções: {2}).","unknown option '{1}' (options: {2}).","opción '{1}' desconocida (opciones: {2})."],
   ["a função deve devolver valores reais.","the function must return real values.","la función debe devolver valores reales."],

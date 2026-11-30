@@ -70,8 +70,22 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
   let breakpointLines = []; // breakpoints pedidos (reenviados depois de um Stop, que recria o Worker)
   let fast = null; // {worker, blobUrl, gen} do Fast Run em curso
   let fastGen = 0;
+  // Espelho das figuras que a página mostra (ops `fig` do Worker de depuração e do rápido): recria-as num Worker novo (Stop).
+  const figMirror = { specs: new Map(), current: 0 };
   let lines = []; // console (últimas MAX_CONSOLE_LINES linhas)
   let dropped = 0;
+
+  function mirrorFig(m) {
+    for (const op of m.ops || []) {
+      if (op.op === 'reset') figMirror.specs.clear();
+      else if (op.op === 'close') figMirror.specs.delete(op.id);
+      else if (op.op === 'set' && op.spec) figMirror.specs.set(op.id, op.spec);
+    }
+    if (Number.isInteger(m.current)) figMirror.current = m.current;
+    if (!figMirror.specs.has(figMirror.current)) figMirror.current = figMirror.specs.size ? Math.max(...figMirror.specs.keys()) : 0;
+  }
+  /** `figures` para a mensagem `restore` (só quando há figuras; senão o Worker novo já nasce sem elas). */
+  const figState = () => (figMirror.specs.size ? { figures: { list: [...figMirror.specs.values()], current: figMirror.current } } : {});
 
   function clearLong() { if (longTimer !== null) { clearT(longTimer); longTimer = null; } }
 
@@ -113,6 +127,7 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
       for (const x of q) worker.postMessage(x);
       revoke();
     }
+    if (m.type === 'fig') mirrorFig(m);
     if (m.type === 'snapshot') snapshot = { env: m.env, decls: m.decls };
     else if (m.type === 'format') format = m.format;
     else if (m.type === 'clc') { lines = []; dropped = 0; }
@@ -153,6 +168,7 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
       f.queue = [];
       if (f.blobUrl) { try { URL.revokeObjectURL(f.blobUrl); } catch { /* ignora */ } f.blobUrl = null; }
     }
+    if (m.type === 'fig') mirrorFig(m);
     if (m.type === 'format') { format = m.format; post({ type: 'setFormat', format }); } // só o formato numérico vale na sessão de depuração
     else if (m.type === 'clc') { lines = []; dropped = 0; }
     if (INTERNAL.has(m.type) || m.type === 'snapshot') return;
@@ -253,12 +269,33 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
       }
       kill();
       start();
-      post({ type: 'restore', snapshot: snapshot ? { ...snapshot, format } : { env: {}, decls: {}, format } });
+      post({ type: 'restore', snapshot: snapshot ? { ...snapshot, format } : { env: {}, decls: {}, format }, ...figState() });
       if (breakpointLines.length) post({ type: 'breakpoints', lines: [...breakpointLines] });
       if (wasRunning) emit({ type: 'stopped' });
     },
     /** Reenvia o último snapshot ao Worker de depuração (a UI recebe `ws {replace}`): usado depois de um Fast Run. */
-    restoreWorkspace() { post({ type: 'restore', snapshot: snapshot ? { ...snapshot, format } : { env: {}, decls: {}, format } }); },
+    restoreWorkspace() { post({ type: 'restore', snapshot: snapshot ? { ...snapshot, format } : { env: {}, decls: {}, format }, ...figState() }); },
+    /**
+     * Fechar figuras pela aba (close(n) no runtime): ids numéricos ou 'all'. Recusado (false) durante uma execução.
+     * Atualiza o espelho e avisa o Worker de depuração, que apaga as figuras sem ecoar ops à página.
+     */
+    closeFigures(ids) {
+      if (disposed || running) return false;
+      const list = ids === 'all' ? [...figMirror.specs.keys()] : (Array.isArray(ids) ? ids : []).filter(Number.isInteger);
+      for (const id of list) figMirror.specs.delete(id);
+      if (!figMirror.specs.has(figMirror.current)) figMirror.current = figMirror.specs.size ? Math.max(...figMirror.specs.keys()) : 0;
+      post({ type: 'figures', action: 'close', ids: list });
+      return true;
+    },
+    /** Desfazer do fechamento: devolve a figura ao runtime se nada roda e o número está livre (false caso contrário). */
+    restoreFigure(spec) {
+      if (disposed || running || !spec || !Number.isInteger(spec.id) || figMirror.specs.has(spec.id)) return false;
+      figMirror.specs.set(spec.id, spec); figMirror.current = spec.id;
+      post({ type: 'figures', action: 'restore', spec });
+      return true;
+    },
+    /** Figuras que o host acredita estarem abertas (ids em ordem), para testes e diagnóstico. */
+    figureIds() { return [...figMirror.specs.keys()].sort((a, b) => a - b); },
     pause() { post({ type: 'pause' }); },
     /** Passo; `mode`: 'into' (padrão), 'over' ou 'out'. */
     step(mode) { post(mode ? { type: 'step', mode } : { type: 'step' }); },

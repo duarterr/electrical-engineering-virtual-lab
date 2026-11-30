@@ -176,3 +176,15 @@ test('π', () => {
   assert.deepEqual(toRows(M), [[Math.PI, Math.PI, Math.PI], [Math.PI, Math.PI, Math.PI]]);
   assert.equal(lookup('π').retClass, 'alwaysReal');
 });
+
+test("exist(nome, 'var'): consulta as variáveis da sessão (inclusive ocultas) e recusa outras formas", () => {
+  const s = fakeSession({ vars: ['a', 'oculta'] });
+  withSession(s, () => {
+    assert.deepEqual(run('exist', 'a', 'var'), [1]);
+    assert.deepEqual(run('exist', 'oculta', 'var'), [1]);
+    assert.deepEqual(run('exist', 'zz', 'var'), [0]);
+    assert.equal(err(() => run('exist', 'a', 'file')).code, 'badArgument');
+    assert.equal(err(() => run('exist', 5, 'var')).code, 'badArgument');
+  });
+  assert.equal(err(() => run('exist', 'a', 'var')).code, 'noEnvironment');
+});

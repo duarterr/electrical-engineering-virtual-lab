@@ -263,6 +263,7 @@ export const DOCS = {
  "clear": "Borra variables del espacio de trabajo: clear() borra todas; clear(\"x\", \"y\") solo las nombradas.",
  "format": "Formato de visualización: format(\"short\"), \"long\", \"shortEng\", \"longEng\"; format() vuelve a short.",
  "who": "Lista los nombres de las variables del espacio de trabajo.",
+ "exist": "Comprueba si existe una variable en el espacio de trabajo: exist('x', 'var') devuelve 1 si existe y 0 si no (incluidas las variables creadas con ;).",
  "class": "Clase del valor, como texto: \"double\", \"logical\", \"char\", \"function_handle\" o \"tf\"/\"zpk\"/\"ss\".",
  "π": "Constante π = 3,14159... (igual que pi); π(m,n) da una matriz m×n de π. No se puede asignar.",
  "ode45": "[t, y] = ode45(f, tspan, y0): resuelve y' = f(t, y) con Dormand–Prince 5(4) de paso adaptativo. f(t, y) recibe t escalar e y columna; y devuelve una fila por instante. Opciones en pares: \"RelTol\", \"AbsTol\", \"InitialStep\", \"MaxStep\", \"Refine\".",
@@ -1342,6 +1343,9 @@ export const FORMS = {
  ],
  "who": [
   "lista los nombres de las variables del espacio de trabajo"
+ ],
+ "exist": [
+  "1 si la variable existe en el espacio de trabajo (también las creadas con ;), 0 si no"
  ],
  "class": [
   "clase del valor, como texto: \"double\", \"logical\", \"char\", \"function_handle\" o \"tf\"/\"zpk\"/\"ss\""

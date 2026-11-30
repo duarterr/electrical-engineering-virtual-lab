@@ -1,4 +1,4 @@
-// Function Registry do Script Studio: funções de sessão (disp, print, clc, clear, format, who, class, π).
+// Function Registry do Script Studio: funções de sessão (disp, print, clc, clear, format, who, exist, class, π).
 // Módulo ESM puro. Formato das entradas e utilitários em fnlib.js; ver o comentário inicial de registry.js.
 //
 // As funções que mexem no ambiente usam os ganchos da sessão instalados com setSession (io.js):
@@ -23,7 +23,9 @@
 //  2. `clear()`/`clear("all")` apagam tudo; `clear("x","y")` só as nomeadas (sem curingas); `clear` não aceita opções.
 //  3. `who` escreve a lista ordenada de nomes (título + nomes separados por 2 espaços); o MATLAB usa colunas.
 //  4. `class` devolve 'double', 'logical', 'char', 'function_handle' ou o tipo do sistema ('tf', 'zpk', 'ss').
-//  5. `π` é a constante pi (mesma regra: π(m,n) dá matriz); o parser proíbe atribuir a ela.
+//  5. `exist(nome, 'var')` devolve 1 se há variável com esse nome no workspace (inclusive as não exibidas, criadas com `;`)
+//     e 0 se não há. Só a forma de duas entradas com 'var' é aceita (o MATLAB também consulta arquivos, funções e pastas).
+//  6. `π` é a constante pi (mesma regra: π(m,n) dá matriz); o parser proíbe atribuir a ela.
 
 import { fail } from './errors.js';
 import { isMatrix, classOf, makeMatrix, canon } from './value.js';
@@ -112,6 +114,14 @@ function whoFn() {
   return [];
 }
 
+function existFn(args) {
+  const s = needSession('exist');
+  const name = textArg(args[0], 'exist', 'o nome');
+  const kind = textArg(args[1], 'exist', 'o tipo');
+  if (kind !== 'var') return fail('badArgument', { name: 'exist', detail: "só exist(nome, 'var') é aceito." });
+  return [Array.from(s.variableNames()).includes(name) ? 1 : 0];
+}
+
 function classFn(args) {
   const v = args[0];
   const c = classOf(v);
@@ -150,6 +160,10 @@ add({
 add({
   name: 'who', fn: whoFn, minIn: 0, maxIn: 0, ...noOut,
   doc: 'Lista os nomes das variáveis do workspace.', example: 'who()',
+});
+add({
+  name: 'exist', fn: existFn, minIn: 2, maxIn: 2, onComplex: 'n/a', retKind: 'double', pure: false,
+  doc: "Verifica se existe uma variável no workspace: exist('x', 'var') devolve 1 se existe e 0 se não (inclusive variáveis criadas com ;).", example: "exist('x', 'var')",
 });
 add({
   name: 'class', fn: classFn, minIn: 1, maxIn: 1, onComplex: 'real', retKind: 'char',

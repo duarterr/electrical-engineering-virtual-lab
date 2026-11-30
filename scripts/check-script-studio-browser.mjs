@@ -3,7 +3,7 @@
 // Sobe um servidor estático do repositório, abre tests/browser/script-exec.html num Chrome headless
 // (Chrome DevTools Protocol, sem dependências) e imprime PASS/FAIL/SKIP de cada teste.
 // Depois da página de execução, abre a página real do Script Studio e verifica o editor CodeMirror
-// (scripts/lib/studio-editor-checks.mjs). Uso: node scripts/check-script-studio-browser.mjs [--only-editor | --only-figures | --only-debug | --only-files | --only-mobile | --only-layout | --only-i18n]
+// (scripts/lib/studio-editor-checks.mjs). Uso: node scripts/check-script-studio-browser.mjs [--only-editor | --only-figures | --only-debug | --only-files | --only-mobile | --only-layout | --only-i18n | --only-ctxmenu | --only-tabs | --only-ws]
 // (CHROME=/caminho/do/chrome para escolher o binário)
 import http from 'node:http';
 import net from 'node:net';
@@ -112,7 +112,11 @@ try {
   const onlyMobile = process.argv.includes('--only-mobile');
   const onlyLayout = process.argv.includes('--only-layout');
   const onlyI18n = process.argv.includes('--only-i18n');
-  const onlyEditor = process.argv.includes('--only-editor') || onlyFigures || onlyDebug || onlyFiles || onlyMobile || onlyLayout || onlyI18n;
+  const onlyWs = process.argv.includes('--only-ws');
+  const onlyTabs = process.argv.includes('--only-tabs');
+  const onlyCtxMenu = process.argv.includes('--only-ctxmenu');
+  const onlyCtx = onlyCtxMenu || onlyWs || onlyTabs; // qualquer um destes três também pula os demais blocos
+  const onlyEditor = process.argv.includes('--only-editor') || onlyCtx || onlyFigures || onlyDebug || onlyFiles || onlyMobile || onlyLayout || onlyI18n;
   const fresh = () => cdp('Storage.clearDataForOrigin', { origin: `http://127.0.0.1:${port}`, storageTypes: 'indexeddb,local_storage' }); // a sessão de arquivos persiste entre as páginas
   if (!onlyEditor) await cdp('Page.navigate', { url });
 
@@ -141,7 +145,7 @@ try {
     for (const e of extra) console.log(' -', e.method === 'Runtime.exceptionThrown' ? JSON.stringify(e.params.exceptionDetails.exception?.description || e.params.exceptionDetails.text) : `${e.params.entry.text} ${e.params.entry.url || ''}`);
   }
   // ---- editor CodeMirror na página real do Script Studio ----
-  if (!onlyFigures && !onlyDebug && !onlyFiles && !onlyMobile && !onlyLayout && !onlyI18n) {
+  if (!onlyFigures && !onlyDebug && !onlyFiles && !onlyMobile && !onlyLayout && !onlyI18n && !onlyCtx) {
     await fresh();
     console.log('\nEditor do Script Studio (CodeMirror 6 num ShadowRoot, sob a CSP da página):');
     const { runEditorChecks } = await import('./lib/studio-editor-checks.mjs');
@@ -152,7 +156,7 @@ try {
     if (editorFails) exitCode = 1;
   }
   // ---- depuração (breakpoints, passos, pilha, seções) na página real ----
-  if (!onlyFigures && !onlyFiles && !onlyMobile && !onlyLayout && !onlyI18n) {
+  if (!onlyFigures && !onlyFiles && !onlyMobile && !onlyLayout && !onlyI18n && !onlyCtx) {
     await fresh();
     console.log('\nDepuração do Script Studio (margem de breakpoints, pausa, passos, pilha, Run Section/Selection):');
     const { runDebugChecks } = await import('./lib/studio-debug-checks.mjs');
@@ -164,7 +168,7 @@ try {
   }
   if (onlyDebug) { ws.close(); await cleanup(); process.exit(exitCode); }
   // ---- painel Figuras (Plotly sob a CSP) na página real ----
-  if (!onlyFiles && !onlyMobile && !onlyLayout && !onlyI18n) {
+  if (!onlyFiles && !onlyMobile && !onlyLayout && !onlyI18n && !onlyCtx) {
   await fresh();
   console.log('\nPainel Figuras do Script Studio (Plotly SVG sob a CSP da página):');
   const { runFigureChecks } = await import('./lib/studio-figures-checks.mjs');
@@ -175,7 +179,7 @@ try {
   if (figFails) exitCode = 1;
   }
   // ---- arquivos, abas, persistência, Problemas e formatador na página real ----
-  if (!onlyFigures && !onlyDebug && !onlyMobile && !onlyLayout && !onlyI18n && !process.argv.includes('--only-editor')) {
+  if (!onlyFigures && !onlyDebug && !onlyMobile && !onlyLayout && !onlyI18n && !onlyCtx && !process.argv.includes('--only-editor')) {
     await fresh();
     console.log('\nArquivos do Script Studio (abas, persistência no IndexedDB, abrir/salvar, Problemas, Ctrl+I):');
     const { runFilesChecks } = await import('./lib/studio-files-checks.mjs');
@@ -184,9 +188,24 @@ try {
     const fileFails = fileResults.filter((r) => r.status === 'FAIL').length;
     console.log(`\n${fileResults.length - fileFails} PASS, ${fileFails} FAIL (arquivos)`);
     if (fileFails) exitCode = 1;
+    // pasta do computador (File System Access simulado): menu, renomear/excluir no disco, atualização da lista
+    await fresh();
+    console.log('\nPasta do computador do Script Studio (File System Access simulado: menu de contexto, renomear e excluir no disco):');
+    const { runFolderChecks } = await import('./lib/studio-folder-checks.mjs');
+    const shot = process.env.STUDIO_SHOTS ? async (name) => {
+      const { writeFile, mkdir } = await import('node:fs/promises');
+      await mkdir(process.env.STUDIO_SHOTS, { recursive: true });
+      const r = await cdp('Page.captureScreenshot', { format: 'png' });
+      await writeFile(`${process.env.STUDIO_SHOTS}/${name}.png`, Buffer.from(r.data, 'base64'));
+    } : null;
+    const folderResults = await runFolderChecks({ cdp, events, base: `http://127.0.0.1:${port}`, shot });
+    for (const r of folderResults) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
+    const folderFails = folderResults.filter((r) => r.status === 'FAIL').length;
+    console.log(`\n${folderResults.length - folderFails} PASS, ${folderFails} FAIL (pasta)`);
+    if (folderFails) exitCode = 1;
   }
   // ---- interface compacta: celular 390x844 e desktop 1366x768 ----
-  if (!onlyFigures && !onlyDebug && !onlyFiles && !onlyLayout && !onlyI18n && !process.argv.includes('--only-editor')) {
+  if (!onlyFigures && !onlyDebug && !onlyFiles && !onlyLayout && !onlyI18n && !onlyCtx && !process.argv.includes('--only-editor')) {
     await fresh();
     console.log('\nInterface compacta do Script Studio (celular 390x844 com toque e desktop 1366x768: barras, menus, aviso temporário):');
     const { runMobileChecks } = await import('./lib/studio-mobile-checks.mjs');
@@ -197,7 +216,7 @@ try {
     if (mobFails) exitCode = 1;
   }
   // ---- layout de computador: pasta, divisórias, fonte ----
-  if (!onlyFigures && !onlyDebug && !onlyFiles && !onlyMobile && !onlyI18n && !process.argv.includes('--only-editor')) {
+  if (!onlyFigures && !onlyDebug && !onlyFiles && !onlyMobile && !onlyI18n && !onlyCtx && !process.argv.includes('--only-editor')) {
     await fresh();
     console.log('\nLayout de computador do Script Studio (pasta, divisórias arrastáveis e por teclado, fonte, sem botões de breakpoint):');
     const { runLayoutChecks } = await import('./lib/studio-layout-checks.mjs');
@@ -208,7 +227,7 @@ try {
     if (layoutFails) exitCode = 1;
   }
   // ---- idioma do conteúdo (erro de execução e ajuda em pt-BR, en e es) ----
-  if (onlyI18n || !(onlyFigures || onlyDebug || onlyFiles || onlyMobile || onlyLayout || process.argv.includes('--only-editor'))) {
+  if (onlyI18n || !(onlyFigures || onlyDebug || onlyFiles || onlyMobile || onlyLayout || onlyCtx || process.argv.includes('--only-editor'))) {
     await fresh();
     console.log('\nIdioma do conteúdo do Script Studio (mensagem de erro de execução e help em pt-BR, en e es):');
     const { runI18nChecks } = await import('./lib/studio-i18n-checks.mjs');
@@ -217,6 +236,39 @@ try {
     const i18nFails = i18nResults.filter((r) => r.status === 'FAIL').length;
     console.log(`\n${i18nResults.length - i18nFails} PASS, ${i18nFails} FAIL (idioma)`);
     if (i18nFails) exitCode = 1;
+  }
+  // ---- menu de contexto compartilhado e mensagem com Desfazer ----
+  if (onlyCtxMenu || !(onlyFigures || onlyDebug || onlyFiles || onlyMobile || onlyLayout || onlyI18n || onlyCtx || process.argv.includes('--only-editor'))) {
+    await fresh();
+    console.log('\nMenu de contexto e mensagem Desfazer do Script Studio (teclado, Esc, foco, toque longo):');
+    const { runContextMenuChecks } = await import('./lib/studio-contextmenu-checks.mjs');
+    const ctxResults = await runContextMenuChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
+    for (const r of ctxResults) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
+    const ctxFails = ctxResults.filter((r) => r.status === 'FAIL').length;
+    console.log(`\n${ctxResults.length - ctxFails} PASS, ${ctxFails} FAIL (menu de contexto)`);
+    if (ctxFails) exitCode = 1;
+  }
+  // ---- menu por variável do Workspace ----
+  if (onlyWs || !(onlyFigures || onlyDebug || onlyFiles || onlyMobile || onlyLayout || onlyI18n || onlyCtx || process.argv.includes('--only-editor'))) {
+    await fresh();
+    console.log('\nMenu do Workspace do Script Studio (linhas focáveis, comandos na Command Window, copiar, renomear, apagar, desativação, toque longo):');
+    const { runWorkspaceChecks } = await import('./lib/studio-ws-checks.mjs');
+    const wsResults = await runWorkspaceChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
+    for (const r of wsResults) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
+    const wsFails = wsResults.filter((r) => r.status === 'FAIL').length;
+    console.log(`\n${wsResults.length - wsFails} PASS, ${wsFails} FAIL (Workspace)`);
+    if (wsFails) exitCode = 1;
+  }
+  // ---- abas de script (estrutura, ×, +, extensão oculta, rolagem, ⌄, arrasto, menu, Desfazer, celular) ----
+  if (onlyTabs || !(onlyFigures || onlyDebug || onlyFiles || onlyMobile || onlyLayout || onlyI18n || onlyCtx || process.argv.includes('--only-editor'))) {
+    await fresh();
+    console.log('\nAbas de script do Script Studio (estrutura, +, ⌄, rolagem, arrasto, menu de contexto, Desfazer, celular):');
+    const { runTabsChecks } = await import('./lib/studio-tabs-checks.mjs');
+    const tabResults = await runTabsChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
+    for (const r of tabResults) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
+    const tabFails = tabResults.filter((r) => r.status === 'FAIL').length;
+    console.log(`\n${tabResults.length - tabFails} PASS, ${tabFails} FAIL (abas)`);
+    if (tabFails) exitCode = 1;
   }
   ws.close();
 } catch (e) {

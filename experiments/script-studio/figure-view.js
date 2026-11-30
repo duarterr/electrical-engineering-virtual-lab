@@ -117,6 +117,24 @@ export function createFigureView(ctx, id, spec, div) {
     return url;
   };
 
+  /** SVG vetorial da figura (Plotly toImage format svg), baixado como figure-n.svg. Devolve o data URL. */
+  v.exportSvg = async () => {
+    const P = await ctx.getPlotly();
+    if (!v.rendered) await v.draw();
+    const w = Math.max(320, v.div.clientWidth); const h = Math.max(240, v.div.clientHeight);
+    const raw = await P.toImage(v.div, { format: 'svg', width: w, height: h });
+    // O Plotly exporta com fundo transparente; as cores do texto seguem o tema, então o fundo do tema (como no PNG) entra como primeiro filho.
+    const comma = raw.indexOf(',');
+    const head = raw.slice(0, comma + 1);
+    let svg = /;base64/.test(head) ? atob(raw.slice(comma + 1)) : decodeURIComponent(raw.slice(comma + 1));
+    svg = svg.replace(/^(<svg\b[^>]*>)/, `$1<rect width="100%" height="100%" fill="${ctx.theme().paper}"/>`);
+    const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    ctx.onExport && ctx.onExport({ id, bytes: url.length, prefix: url.slice(0, 26), format: 'svg' });
+    const a = el('a', '', { href: url, download: `figura-${id}.svg` });
+    document.body.appendChild(a); a.click(); a.remove();
+    return url;
+  };
+
   v.dispose = () => { v.disposed = true; };
   return v;
 }

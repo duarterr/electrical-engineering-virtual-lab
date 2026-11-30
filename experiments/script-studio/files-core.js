@@ -102,6 +102,31 @@ export function createTabs(state = {}) {
       if (active === id) active = tabs.length ? tabs[Math.min(i, tabs.length - 1)].id : null;
       return closed;
     },
+    /** Move a aba para a posição `toIndex` (limitada ao intervalo válido); a aba ativa não muda. false se nada mudou. */
+    move(id, toIndex) {
+      const i = tabs.findIndex((t) => t.id === id);
+      if (i < 0 || !Number.isFinite(toIndex)) return false;
+      const to = Math.min(Math.max(Math.trunc(toIndex), 0), tabs.length - 1);
+      if (to === i) return false;
+      const [t] = tabs.splice(i, 1);
+      tabs.splice(to, 0, t);
+      return true;
+    },
+    /**
+     * Reinsere uma aba fechada (desfazer de fechar) na posição `index`, com o mesmo id (nunca reaproveitado: nextId só cresce).
+     * Não restaura histórico nem breakpoints. Erros: 'tooManyTabs', 'badName'; id já em uso → 'duplicateId'. O nome ganha sufixo se colidir.
+     */
+    insert({ id, name, text = '', savedText = text, cursor = 0, rt = {} }, index = tabs.length, { activate = false } = {}) {
+      if (tabs.length >= LIMITS.maxTabs) throw new FilesError('tooManyTabs', { max: LIMITS.maxTabs });
+      if (find(id)) throw new FilesError('duplicateId');
+      const v = validateName(name);
+      if (!v.ok) throw new FilesError('badName', { reason: v.error });
+      const tab = { id, name: uniqueName(v.name, names()), text, savedText, breakpoints: [], cursor: Math.min(Math.max(cursor | 0, 0), text.length), rt: { ...rt, state: null } };
+      tabs.splice(Math.min(Math.max(index, 0), tabs.length), 0, tab);
+      if (id >= nextId) nextId = id + 1;
+      if (activate) active = id;
+      return tab;
+    },
     /** Renomeia. O nome ganha `.evls` se não tiver extensão conhecida; colisão com outra aba é erro ('duplicate'). */
     rename(id, raw) {
       const tab = find(id);

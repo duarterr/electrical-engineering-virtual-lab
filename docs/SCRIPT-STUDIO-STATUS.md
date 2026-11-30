@@ -42,7 +42,6 @@ Registro de passagem de trabalho. As regras continuam em [AGENTS.md](../AGENTS.m
 - Gráficos: sem 3-D (Plotly 3-D usa WebGL/regl e exigiria `unsafe-eval`), sem handles de figura, `histogram` usa a regra de Scott em vez do 'auto' do MATLAB, `contourf` só com níveis equidistantes, `errorbar` só vetores. Janela nova e PNG não foram testados com os tipos de #67.
 - `p2-rlocus-roots-k5`: o `rlocus` do pacote control do Octave 10.2 falha; sem referência.
 - Casos `stat-histcounts-*` e `stat-norminv-broadcast` sem referência (`histcounts` não existe no Octave 10.2; o `norminv` do Octave não faz broadcasting).
-- Depois de Stop, o novo Worker não conhece as figuras já desenhadas.
 - Pasta do computador (File System Access): precisa ser reaberta após recarregar a página.
 - O checador de navegador completo, de uma vez, pode passar de 30 min em máquina lenta; rode por partes: `node scripts/check-script-studio-browser.mjs --only-editor` (inclui depuração), `--only-figures`, `--only-files`, `--only-mobile`, `--only-layout`, `--only-i18n`, e sem flag para a parte de execução.
 - Um tutorial (funções) usa a variável `area`, que esconde a função `area` e gera um aviso `shadowsFunction`.

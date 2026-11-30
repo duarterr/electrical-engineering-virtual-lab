@@ -60,6 +60,54 @@ export function figureSpec(fig) {
 export function snapshotFigures() { return [...figs.keys()].sort((a, b) => a - b).map((id) => figureSpec(figs.get(id))); }
 export const currentFigureId = () => current;
 
+// ---- sincronização com a página (Stop recria o Worker; fechar/desfazer pela aba) ----------------------------
+// As funções abaixo alteram o estado SEM gerar ops: a página já sabe o que aconteceu (ela é quem pediu).
+
+function adopt(spec) {
+  if (!spec || !Number.isInteger(spec.id) || spec.id < 1 || !Array.isArray(spec.axes)) return null;
+  const c = structuredClone(spec);
+  const cur = Number.isInteger(c.current) && c.axes[c.current] ? c.current : c.axes.length ? c.axes.length - 1 : -1;
+  return { id: c.id, sgtitle: typeof c.sgtitle === 'string' ? c.sgtitle : '', cur, axes: c.axes };
+}
+
+/**
+ * Substitui as figuras pelas especificações dadas (as que a página mostra) e torna `cur` a figura atual
+ * (se não existir, a de maior número). Usado no Worker novo depois de um Stop: hold('on') acrescenta e figure() escolhe número livre.
+ * Aceita no máximo FIGURE_LIMITS.maxFigures figuras. Devolve a quantidade restaurada.
+ */
+export function restoreFigures(list, cur = 0) {
+  figs.clear();
+  ops = [];
+  for (const spec of Array.isArray(list) ? list : []) {
+    if (figs.size >= FIGURE_LIMITS.maxFigures) break;
+    const f = adopt(spec);
+    if (f) figs.set(f.id, f);
+  }
+  current = figs.has(cur) ? cur : figs.size ? Math.max(...figs.keys()) : 0;
+  return figs.size;
+}
+
+/** close(n) pedido pela página (aba fechada): apaga as figuras sem avisar a página. Devolve quantas existiam. */
+export function dropFigures(ids) {
+  let n = 0;
+  for (const id of ids === 'all' ? [...figs.keys()] : Array.isArray(ids) ? ids : []) {
+    if (!figs.delete(id)) continue;
+    n++;
+    ops = ops.filter((o) => !(o.op === 'set' && o.id === id));
+  }
+  if (!figs.has(current)) current = figs.size ? Math.max(...figs.keys()) : 0;
+  return n;
+}
+
+/** Desfazer do fechamento: devolve a figura ao runtime só se o número estiver livre e houver espaço. Torna-a atual. */
+export function adoptFigure(spec) {
+  const f = adopt(spec);
+  if (!f || figs.has(f.id) || figs.size >= FIGURE_LIMITS.maxFigures) return false;
+  figs.set(f.id, f);
+  current = f.id;
+  return true;
+}
+
 // ---- figuras ------------------------------------------------------------------------------------------
 
 function newFigure(id) {

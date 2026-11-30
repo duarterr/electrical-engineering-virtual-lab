@@ -150,11 +150,37 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
 @media (forced-colors:active){.s-ln.cur,.s-ln.err{outline:1px solid CanvasText}.s-sug-item.active{outline:2px solid Highlight}}
 
 /* Arquivos (abas), formatador e Problemas */
-.s-filetabs{display:flex;overflow-x:auto;border-bottom:1px solid var(--line);background:var(--soft)}
-.s-ftab{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:36px;max-width:16rem;padding:4px 14px;border:0;border-right:1px solid var(--line);border-bottom:3px solid transparent;background:transparent;color:var(--ink);font-size:13px;white-space:nowrap}
-.s-ftab-name{overflow:hidden;text-overflow:ellipsis;font-family:var(--s-mono)}
-.s-ftab[aria-selected=true]{background:var(--paper);border-bottom-color:var(--blue);font-weight:700}
-.s-ftab:hover{background:var(--blue-soft)}
+.s-tabbar{display:flex;align-items:stretch;min-width:0;border-bottom:1px solid var(--line);background:var(--soft)}
+.s-tabwrap{position:relative;flex:0 1 auto;min-width:0;display:flex}
+.s-filetabs{display:flex;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
+.s-filetabs::-webkit-scrollbar{display:none}
+.s-tabwrap::before,.s-tabwrap::after{content:"";position:absolute;top:0;bottom:0;width:22px;z-index:2;pointer-events:none;opacity:0;transition:opacity .12s}
+.s-tabwrap::before{left:0;background:linear-gradient(to right,color-mix(in srgb,var(--ink) 28%,transparent),transparent)}
+.s-tabwrap::after{right:0;background:linear-gradient(to left,color-mix(in srgb,var(--ink) 28%,transparent),transparent)}
+.s-tabwrap.has-left::before,.s-tabwrap.has-right::after{opacity:1}
+.s-ftab-wrap{flex:none;display:inline-flex;align-items:stretch;min-height:36px;border-right:1px solid var(--line);border-bottom:3px solid transparent;background:transparent;position:relative}
+.s-ftab-wrap.is-active{background:var(--paper);border-bottom-color:var(--blue)}
+.s-ftab-wrap:hover{background:var(--blue-soft)}
+.s-ftab-wrap.is-dragging{opacity:.45}
+.s-ftab{display:inline-flex;align-items:center;gap:6px;padding:4px 14px;border:0;background:transparent;color:var(--ink);font-size:13px;white-space:nowrap;-webkit-touch-callout:none}
+.s-ftab-wrap.is-active .s-ftab{font-weight:700;padding-right:6px}
+.s-ftab-name{font-family:var(--s-mono);white-space:nowrap}
+.s-filetabs.is-short .s-ftab-ext{display:none}
+.s-filetabs.is-short .s-ftab-ext.is-kept{display:inline}
+.s-ftab-x{flex:none;align-self:center;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin:0 6px 0 0;padding:0;border:0;border-radius:4px;background:transparent;color:var(--ink)}
+.s-ftab-x .s-ico{width:14px;height:14px}
+.s-ftab-x:hover{background:var(--line)}
+.s-ftab-x[aria-disabled=true]{opacity:.4;cursor:not-allowed}
+.s-ftab-x[aria-disabled=true]:hover{background:transparent}
+.s-tabbtn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:36px;min-height:36px;padding:0;border:0;background:transparent;color:var(--blue)}
+.s-tabbtn[hidden]{display:none}
+.s-tabbtn .s-ico{width:18px;height:18px}
+.s-tabbtn:hover:not([aria-disabled=true]){background:var(--blue-soft)}
+.s-tabbtn[aria-disabled=true]{opacity:.4;cursor:not-allowed}
+.studio .s-ftab:focus-visible,.studio .s-ftab-x:focus-visible,.studio .s-tabbtn:focus-visible{outline-offset:-3px}
+.s-tab-drop{position:absolute;top:3px;bottom:3px;width:3px;margin-left:-1px;border-radius:2px;background:var(--blue);z-index:3;pointer-events:none}
+.s-tab-drop[hidden]{display:none}
+body.s-tab-dragging,body.s-tab-dragging *{cursor:grabbing!important;user-select:none}
 .s-ftab-mod{font-style:normal;color:#b45c00}
 :root[data-theme=dark] .s-ftab-mod{color:#f0b070}
 .s-ftab-err{font-style:normal;min-width:1.5em;padding:0 5px;border-radius:9px;background:var(--s-err);color:var(--paper);font-size:11px;font-weight:700;text-align:center}
@@ -186,13 +212,16 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
 .s-problem{display:block;width:100%;min-height:32px;padding:4px 10px 4px 14px;border:0;border-bottom:1px solid var(--line);border-left:3px solid var(--s-err);background:transparent;color:var(--ink);font:12px var(--s-mono);text-align:left}
 .s-problem:hover{background:var(--s-err-bg)}
 .s-status .is-error{color:var(--s-err);font-weight:700}
-@media (max-width:820px){.s-ftab,.s-problems-head,.s-problem{min-height:44px}
+@media (max-width:820px){.s-ftab-wrap,.s-ftab,.s-tabbtn,.s-problems-head,.s-problem{min-height:44px}
+  .s-tabbtn{width:44px}
+  .s-ftab-x{width:44px;height:auto;align-self:stretch;margin:0;border-radius:0}
+  .s-ftab-x .s-ico{width:16px;height:16px}
   /* celular: o resumo mostra só a soma (erros + avisos + dicas), sem mudar o layout */
   .s-problems-head .s-count-err,.s-problems-head .s-count-warn,.s-problems-head .s-count-info{display:none}
   .s-problems-head .s-count-total{display:inline-block}
   .s-problems-head .s-count-total:not([hidden]){display:inline-block}
   .s-problems-bar{min-height:44px;display:flex;align-items:center}}
-@media (forced-colors:active){.s-ftab[aria-selected=true]{outline:2px solid Highlight}}
+@media (forced-colors:active){.s-ftab-wrap.is-active{outline:2px solid Highlight;outline-offset:-2px}.s-tab-drop{background:Highlight}.s-tabwrap::before,.s-tabwrap::after{background:none;border:0 solid CanvasText}.s-tabwrap.has-left::before{border-left-width:3px}.s-tabwrap.has-right::after{border-right-width:3px}}
 /* Com a barra de arquivos, as abas e o painel Problemas, o painel do editor pode ficar mais baixo que o conteúdo: o editor
    nunca encolhe abaixo de ~7 linhas e o painel rola (sem isso o CodeMirror ficava com altura 0 em janelas baixas). */
 .s-editor-panel{overflow-y:auto}
@@ -225,6 +254,7 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
 .s-toasts{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:55;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;max-width:calc(100vw - 16px)}
 .s-toast{pointer-events:auto;padding:8px 14px;border-radius:8px;background:var(--ink);color:var(--paper);font-size:13px;line-height:1.35;box-shadow:0 6px 20px #0005}
 .s-toast:empty,.s-toast.is-gone{display:none}
+#s-toasts-global{width:max-content} /* contêiner do Desfazer quando .s-toasts está num painel oculto (undo-toast.js) */
 .s-toast.is-error{background:var(--s-err);color:#fff;font-weight:600}
 :root[data-theme=dark] .s-toast.is-error{background:#5a2226;color:#ffd9d6}
 .s-editor-box{flex:1 1 auto}
@@ -271,7 +301,7 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
 }
 @media (forced-colors:active){.s-menu-pop{border:2px solid CanvasText}.s-toast{border:1px solid CanvasText}}
 @media (prefers-reduced-motion:reduce){.s-stop.hot{animation:none}}
-.s-filetabs{flex:none}
+.s-tabbar{flex:none}
 
 /* Celular: uma única linha de botões (Run, Fast Run, Run Section, Stop | α, ?, pasta, configurações), sem logo, sem barra de
    status (o estado fica em Run/Stop e no aria-live; problemas no resumo inferior) e abas de arquivo compactas.
@@ -285,7 +315,7 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
   .s-top .s-files-menu{display:block}
   .s-status{display:none}
   .s-editor-head{display:none}
-  .s-ftab{min-height:36px;padding:2px 12px}
+  .s-ftab{min-height:44px;padding:2px 8px 2px 12px}
 }
 @media (max-width:820px) and (min-width:380px){.s-top{padding:2px 4px}.s-main-bar{gap:3px}}
 
@@ -365,6 +395,7 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
   .s-mini .s-ico{width:16px;height:16px}
   .s-flist{margin:0;padding:0;list-style:none}
   .s-fitem{display:flex;align-items:center;gap:6px;width:100%;min-height:30px;padding:3px 10px;border:0;border-left:3px solid transparent;background:transparent;color:var(--ink);font:calc(var(--s-fs) * 12 / 13) var(--s-mono);text-align:left}
+  button.s-fitem{-webkit-touch-callout:none}
   button.s-fitem:hover{background:var(--blue-soft)}
   .s-fitem[aria-current=true]{background:var(--blue-soft);border-left-color:var(--blue);font-weight:700}
   .s-fitem-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -413,3 +444,31 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
   .s-layout.folder-collapsed .s-folder-bar{flex-direction:column;flex-wrap:nowrap;align-items:center;gap:6px;padding:8px 0;border-bottom:0;flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden}
   .s-layout.folder-collapsed .s-folder-bar .s-btn{width:38px;min-width:38px;min-height:40px;padding:4px}
 }
+/* Menu de contexto compartilhado (context-menu.js) e mensagem com Desfazer (undo-toast.js) */
+.s-ctx{position:fixed;z-index:70;min-width:12rem;max-width:min(22rem,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;padding:6px;background:var(--paper);color:var(--ink);border:1px solid var(--blue);border-radius:8px;box-shadow:0 8px 28px #0005;font-size:14px;display:flex;flex-direction:column;gap:2px}
+.s-ctx:focus{outline:none}
+.s-ctx-title{padding:4px 10px 6px;font-weight:700;overflow-wrap:anywhere;border-bottom:1px solid var(--line);margin-bottom:2px}
+.s-ctx-item{display:flex;align-items:center;gap:10px;width:100%;min-height:32px;padding:5px 10px;border:1px solid transparent;border-radius:6px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.s-ctx-item:hover:not(.is-disabled),.s-ctx-item:focus-visible{background:var(--blue-soft)}
+.s-ctx-item:focus-visible{outline:3px solid var(--blue);outline-offset:-3px}
+.s-ctx-item.is-disabled{opacity:.55;cursor:default}
+.s-ctx-item.is-danger{color:var(--s-err)}
+.s-ctx-label{flex:1 1 auto;overflow-wrap:anywhere}
+.s-ctx-hint{flex:none;margin-left:auto;padding-left:12px;color:var(--muted,inherit);opacity:.75;font-size:12px}
+.s-ctx-icon{flex:none;width:1.25em;text-align:center}
+.s-ctx-sep{height:1px;margin:4px 2px;background:var(--line)}
+.s-ctx-arrows{display:flex;gap:4px}
+.s-ctx-arrow{flex:1 1 0;justify-content:center}
+.s-undo{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:center}
+.s-undo-btn{min-height:32px;padding:2px 12px;border:1px solid currentColor;border-radius:6px;background:transparent;color:inherit;font:inherit;font-weight:700;cursor:pointer}
+.s-undo-btn:hover{background:#ffffff26}
+.s-undo-btn:focus-visible{outline:3px solid var(--blue);outline-offset:2px;box-shadow:0 0 0 5px var(--paper)}
+@media (max-width:820px),(pointer:coarse){.s-ctx-item{min-height:44px}.s-undo-btn{min-height:44px;min-width:44px}}
+@media (forced-colors:active){.s-ctx{border:2px solid CanvasText}.s-ctx-item:focus-visible{outline:2px solid Highlight}.s-ctx-item.is-disabled{opacity:1;color:GrayText}.s-ctx-item.is-danger{color:CanvasText}.s-undo-btn{border-color:ButtonText}}
+@media print{.s-ctx{display:none}}
+/* Workspace: linhas focáveis com menu de contexto (ws-core.js, bloco "Workspace: menu" de app.js) */
+.s-ws tbody tr[data-name]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;cursor:default}
+.s-ws tbody tr[data-name]:hover{background:var(--soft)}
+.s-ws tbody tr[data-name]:focus-visible{outline:3px solid var(--blue);outline-offset:-3px;background:var(--soft)}
+@media (max-width:820px),(pointer:coarse){.s-ws tbody tr[data-name] th,.s-ws tbody tr[data-name] td{height:44px;padding-top:10px;padding-bottom:10px}}
+@media (forced-colors:active){.s-ws tbody tr[data-name]:focus-visible{outline:2px solid Highlight}}

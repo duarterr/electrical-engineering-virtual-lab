@@ -883,6 +883,7 @@ def('env', 'format', [
   ['format()', 'volta ao formato short'],
 ]);
 one('env', 'who', 'who()', 'lista os nomes das variáveis do workspace');
+one('env', 'exist', "exist('x', 'var')", '1 se a variável existe no workspace (também as criadas com ;), 0 se não');
 def('env', 'tic', [
   ['tic', 'inicia o cronômetro'],
   ['id = tic', 'devolve um id para usar em toc(id)'],

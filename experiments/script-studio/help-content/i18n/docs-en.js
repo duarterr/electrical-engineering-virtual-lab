@@ -263,6 +263,7 @@ export const DOCS = {
  "clear": "Deletes workspace variables: clear() deletes all; clear(\"x\", \"y\") only the named ones.",
  "format": "Display format: format(\"short\"), \"long\", \"shortEng\", \"longEng\"; format() returns to short.",
  "who": "Lists the names of the workspace variables.",
+ "exist": "Checks whether a variable exists in the workspace: exist('x', 'var') returns 1 if it exists and 0 if not (including variables created with ;).",
  "class": "Class of the value, as text: \"double\", \"logical\", \"char\", \"function_handle\" or \"tf\"/\"zpk\"/\"ss\".",
  "π": "Constant π = 3.14159... (same as pi); π(m,n) gives an m×n matrix of π. It cannot be assigned.",
  "ode45": "[t, y] = ode45(f, tspan, y0): solves y' = f(t, y) with adaptive-step Dormand–Prince 5(4). f(t, y) receives a scalar t and a column y; y returns one row per instant. Option pairs: \"RelTol\", \"AbsTol\", \"InitialStep\", \"MaxStep\", \"Refine\".",
@@ -1342,6 +1343,9 @@ export const FORMS = {
  ],
  "who": [
   "lists the names of the workspace variables"
+ ],
+ "exist": [
+  "1 if the variable exists in the workspace (including those created with ;), 0 if not"
  ],
  "class": [
   "class of the value, as text: \"double\", \"logical\", \"char\", \"function_handle\" or \"tf\"/\"zpk\"/\"ss\""

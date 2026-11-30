@@ -10,6 +10,11 @@ import { initLayout } from './layout.js';
 import { FONT_SIZES, FONT_KEY, parseFont } from './layout-core.js';
 import { createTabs, validateName, uniqueName, extensionOf, decodeFileBytes, FilesError, LIMITS, DEFAULT_EXTENSION } from './files-core.js';
 import { createFilesStore } from './files-store.js';
+import { showUndo } from './undo-toast.js';
+import { openContextMenu, bindContextMenu } from './context-menu.js';
+import { keepExtension, baseName, pastThreshold, insertionSlot, targetIndex, autoScrollStep, scrollToReveal } from './tabs-core.js';
+import { validateTarget, renameStrategy, folderNameOf, shouldRefresh } from './folder-core.js';
+import { menuPlan, valueLiteral, validateVarName, plotKind, cmdDisplay, cmdClear, cmdClearAll, cmdPlot, cmdRename } from './ws-core.js';
 import { allDiagnostics } from './editor-core.js';
 import { saveProject } from '../../assets/js/project-files.js';
 const figures = createFigurePanel(); // painel Figuras (figures.js): recebe as mensagens `fig` do Worker
@@ -677,18 +682,27 @@ function describeBase({ value, summary }, nf) {
 }
 // Linhas de variáveis (nome, valor, tamanho, classe); usado pelo Workspace e pelas variáveis do quadro na depuração.
 function fillVarRows(body, vars) {
+  const hadFocus = body.contains(document.activeElement) && document.activeElement.closest('tr[data-name]');
+  const focusName = hadFocus ? hadFocus.dataset.name : null;
+  const keepSel = body.dataset.sel;
   body.replaceChildren();
   const names = [...vars.keys()].sort((a, b) => a.localeCompare(b, lang));
+  const sel = names.includes(keepSel) ? keepSel : names[0];
   for (const name of names) {
     const d = describe(vars.get(name));
     const tr_ = document.createElement('tr');
+    tr_.dataset.name = name; // linha focável (um só tabindex=0, setas navegam) e com menu de contexto (bloco "Workspace: menu")
+    tr_.tabIndex = name === sel ? 0 : -1;
+    tr_.setAttribute('aria-haspopup', 'menu');
     const th = document.createElement('th'); th.scope = 'row'; th.textContent = name;
     const v = document.createElement('td'); v.className = 's-ws-val'; v.textContent = d.text;
     const s = document.createElement('td'); s.textContent = d.size;
     const c = document.createElement('td'); c.textContent = d.cls;
     tr_.append(th, v, s, c);
     body.appendChild(tr_);
+    if (name === focusName) tr_.focus({ preventScroll: true });
   }
+  body.dataset.sel = sel || '';
   return names.length;
 }
 function renderWorkspace() {
@@ -729,6 +743,7 @@ function renderStatus() {
 const dbgButtons = { pause: $('pause'), cont: $('continue'), over: $('step-over'), into: $('step-into'), out: $('step-out') };
 const DBG_SHOW_MS = 250;
 function setRunningUi() {
+  if (typeof syncTabButtons === 'function') syncTabButtons();
   runBtn.disabled = running;
   fastBtn.disabled = running;
   $('run-section').disabled = running;
@@ -744,6 +759,7 @@ function setRunningUi() {
   cmd.disabled = running;
   cmd.title = running ? tr('cmdBusy') : '';
   layout.setAttribute('aria-busy', String(running));
+  figures.refreshBusy();
 }
 function ensureSession() {
   if (session) return session;
@@ -754,6 +770,12 @@ function ensureSession() {
   });
   return session;
 }
+// Abas de figura: fechar = close(n) no runtime (host.js); desativado durante a execução. Desfazer: ver figures.js.
+figures.setRuntime({
+  isRunning: () => running,
+  closeFigures: (ids) => (session ? session.closeFigures(ids) : true),
+  restoreFigure: (spec) => (session ? session.restoreFigure(spec) : false),
+});
 function startRun(kind, source, mode = 'debug', extra = {}) {
   if (running) return;
   syncActive();
@@ -808,6 +830,11 @@ function finishRun(next) {
   currentIsCaller = false;
   markLines();
   renderDebug();
+  if (pendingRename) { // renomear pelo menu do Workspace: `novo = x;` não publica (só o que é exibido), então a linha nova vem do valor já conhecido
+    const p = pendingRename;
+    pendingRename = null;
+    if (next.key === 'stateDone' && !wsVars.has(p.to)) { wsVars.set(p.to, p.entry); renderWorkspace(); }
+  }
   if (!debugPinned) setDebugPanel(false);
   const a = document.activeElement;
   if (a === document.body || a === stopBtn || Object.values(dbgButtons).includes(a)) (runKind === 'command' ? cmd : runBtn).focus();
@@ -1134,17 +1161,22 @@ $('cmd-form').addEventListener('submit', (e) => {
   const line = cmd.value;
   if (!line.trim() || running) return;
   closeSuggest();
+  cmd.value = '';
+  runCommandLine(line);
+});
+// Executa uma linha como se tivesse sido digitada na Command Window (eco, histórico, `help`); usado também pelo menu do Workspace.
+function runCommandLine(line) {
+  if (!line.trim() || running) return;
   if (history[history.length - 1] !== line) history.push(line);
   histIndex = history.length;
   draft = '';
   consoleAppend(`>> ${line}\n`, 's-echo');
-  cmd.value = '';
   // `help` é comando só da Command Window (o Script Studio não tem sintaxe de comando): não passa pelo tradutor
   // nem altera o workspace; uma variável chamada `help` continua tendo precedência quando se digita só `help`.
   const help = parseHelpCommand(line);
   if (help && !(help.name === null && wsVars.has('help'))) { runHelpCommand(help); return; }
   startRun('command', line);
-});
+}
 const helpLabels = () => ({ forms: tr('helpConsoleForms'), see: tr('helpConsoleSee'), alias: tr('helpConsoleAlias'), others: tr('helpConsoleOthers'), notFound: tr('helpNotFound'), didYouMean: tr('helpDidYouMean') });
 function runHelpCommand({ name, invalid }) {
   if (name === null) {
@@ -1161,6 +1193,108 @@ function runHelpCommand({ name, invalid }) {
   consoleAppend(`${tr('helpConsoleFull')}\n`);
   consoleAppendLink(helpUrl(entry.name), `help.html#${entry.name}`);
 }
+// ---- Workspace: menu por variável ---------------------------------------------------------------------------------
+// Linhas das tabelas do Workspace e das variáveis do quadro (depuração) abrem o menu de contexto (context-menu.js);
+// regras de ativação e literais em ws-core.js. Os comandos passam pelo mesmo caminho da Command Window (runCommandLine).
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* sem permissão: tenta o método antigo */ }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.cssText = 'position:fixed;left:-9999px;top:0';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { ok = false; }
+  ta.remove();
+  return ok;
+}
+const WS_TIPS = { busy: 'wsTipBusy', fast: 'wsTipFast', frame: 'wsTipFrame', noPlot: 'wsTipNoPlot', tooLarge: 'wsTipTooLarge', noLiteral: 'wsTipNoLiteral', soon: 'wsSoonTip' };
+function varMenuTitle(name, entry) {
+  const d = describe(entry);
+  const cls = entry.value && entry.value.type === 'sys' ? entry.value.kind : d.cls;
+  return `${name} — ${d.size} ${cls}`;
+}
+function wsCommand(line, panel) {
+  if (running) return;
+  if (panel && narrowMq.matches && document.querySelector(`.s-tab[data-target="${panel}"]`)) showPanel(panel);
+  runCommandLine(line);
+}
+let pendingRename = null; // {to, entry}: ver finishRun
+function renameVar(name) {
+  const entry = wsVars.get(name);
+  if (!entry || running) return;
+  const next = window.prompt(tr('wsRenamePrompt', { name }), name);
+  if (next === null) return;
+  const v = validateVarName(next, { existing: [...wsVars.keys()], current: name });
+  if (!v.ok) { say(`wsRename_${v.code}`, { name: v.name || next }, true); return; }
+  pendingRename = { to: v.name, entry };
+  wsCommand(cmdRename(name, v.name, entry.decl, tr('wsRename_exists', { name: v.name }))); // o runtime também confere (variáveis ocultas)
+  if (!running) pendingRename = null; // a execução não começou
+}
+function clearAllVars() {
+  if (running || !wsVars.size) return;
+  if (!window.confirm(tr('wsClearAllConfirm', { n: wsVars.size }))) return;
+  wsCommand(cmdClearAll());
+}
+function varMenu(name, frame) {
+  const vars = frame ? new Map((pauseInfo ? pauseInfo.vars : []).map((v) => [v.name, v])) : wsVars;
+  const entry = vars.get(name);
+  if (!entry) return null;
+  const plan = menuPlan(entry, { running, paused, fastPanel, frame });
+  const it = (id, label, p, onSelect, extra = {}) => ({ id, label, disabled: !p.enabled, disabledTip: p.enabled ? undefined : tr(WS_TIPS[p.reason]), onSelect, ...extra });
+  const kind = plotKind(plan.info);
+  const items = [
+    it('ws-display', tr('wsMenuDisplay'), plan.display, () => wsCommand(cmdDisplay(name), 'console')),
+    it('ws-plot', tr('wsMenuPlot'), plan.plot, () => wsCommand(cmdPlot(name, kind), 'figures')),
+    { separator: true },
+    it('ws-copy-name', tr('wsMenuCopyName'), plan.copyName, async () => { say(await copyText(name) ? 'wsCopiedName' : 'copyFailed', { name }); }),
+    it('ws-copy-value', tr('wsMenuCopyValue'), plan.copyValue, async () => {
+      const lit = valueLiteral(entry.value);
+      say(lit.ok && await copyText(lit.text) ? 'wsCopiedValue' : 'copyFailed', { name });
+    }),
+    { separator: true },
+    it('ws-rename', tr('wsMenuRename'), plan.rename, () => renameVar(name)),
+    it('ws-clear', tr('wsMenuClear'), plan.clear, () => wsCommand(cmdClear(name)), { danger: true }),
+    it('ws-clear-all', tr('wsMenuClearAll'), plan.clearAll, clearAllVars, { danger: true }),
+    { separator: true },
+    it('ws-editor', tr('wsMenuEditor'), plan.editor, () => {}, { hint: tr('wsSoon') }),
+  ];
+  return { title: varMenuTitle(name, entry), items };
+}
+for (const [id, frame] of [['ws-body', false], ['dbg-vars-body', true]]) {
+  const body = $(id);
+  bindContextMenu(body, 'tr[data-name]', (row) => { const m = varMenu(row.dataset.name, frame); return m && { ...m, returnFocus: row }; });
+  body.addEventListener('keydown', (e) => {
+    const row = e.target.closest && e.target.closest('tr[data-name]');
+    if (!row || e.target !== row || e.altKey || e.ctrlKey || e.metaKey) return;
+    const rows = [...body.querySelectorAll('tr[data-name]')];
+    const i = rows.indexOf(row);
+    let to = null;
+    if (e.key === 'ArrowDown') to = rows[Math.min(i + 1, rows.length - 1)];
+    else if (e.key === 'ArrowUp') to = rows[Math.max(i - 1, 0)];
+    else if (e.key === 'Home') to = rows[0];
+    else if (e.key === 'End') to = rows[rows.length - 1];
+    else if ((e.key === 'Enter' || e.key === ' ') && !e.shiftKey) {
+      e.preventDefault();
+      const m = varMenu(row.dataset.name, frame);
+      if (m) openContextMenu({ ...m, anchor: row, returnFocus: row });
+      return;
+    }
+    if (!to) return;
+    e.preventDefault();
+    for (const r of rows) r.tabIndex = r === to ? 0 : -1;
+    body.dataset.sel = to.dataset.name;
+    to.focus();
+  });
+  body.addEventListener('focusin', (e) => { // o último foco vira a linha com tabindex=0 (sobrevive a novos desenhos da tabela)
+    const row = e.target.closest && e.target.closest('tr[data-name]');
+    if (!row) return;
+    for (const r of body.querySelectorAll('tr[data-name]')) r.tabIndex = r === row ? 0 : -1;
+    body.dataset.sel = row.dataset.name;
+  });
+}
+
 cmd.addEventListener('keydown', (e) => {
   if (handleSuggestKey(e, cmd)) return;
   if (e.key === 'ArrowUp') {
@@ -1216,6 +1350,7 @@ let persist = 'off'; // 'off' (sem IndexedDB) | 'error' | 'pending' | 'saved'
 let persistFail = '';
 let persistTimer = 0;
 let fileMsg = null; // {key, params, error}
+let flashedMsg = null; // última mensagem de arquivo já mostrada como aviso temporário (ver renderFileMsg)
 let shown = null; // aba cujo conteúdo está no editor
 const problemsCache = new Map(); // id da aba -> {text, items}
 const problemsOpenKey = 'eevl-studio-problems-open';
@@ -1241,7 +1376,14 @@ function renderFileMsg() {
   const el = $('files-status');
   el.textContent = fileMsg ? tr(fileMsg.key, fileMsg.params) : '';
   el.classList.toggle('is-error', !!(fileMsg && fileMsg.error));
+  if (fileMsg === flashedMsg) return; // renderFiles() chama isto a cada redesenho: só mostrar de novo uma mensagem NOVA (senão a antiga ressurge ao lado do Desfazer)
+  flashedMsg = fileMsg;
   flashToast(el, fileMsg && fileMsg.error ? 8000 : 3500);
+}
+// Mensagem com "Desfazer" por 10 s (undo-toast.js): uma pendente por vez. Menu de contexto: ver context-menu.js (partes 2-5).
+function sayUndo(key, params, onUndo) {
+  if (fileMsg) { fileMsg = null; renderFileMsg(); } // uma mensagem por vez: a barra de status some enquanto o Desfazer está na tela
+  showUndo({ text: tr(key, params), onUndo, undoLabel: tr('undo'), announce: (x) => { $('announce').textContent = x; } });
 }
 const errorKey = (e) => (e instanceof FilesError ? `fileErr_${e.code}` : 'fileErr_generic');
 
@@ -1320,12 +1462,19 @@ function tabLabel(tab) {
   const n = c.error + c.warning;
   return tab.name + (model.isModified(tab.id) ? ` (${tr('fileModified')})` : '') + (n ? `, ${tr('problemsN', { n })}` : '');
 }
+const tabRunning = (id) => running && id === runTabId;
 function renderTabs() {
   const list = $('filetabs');
   const focusId = document.activeElement?.dataset?.fileId;
+  const scrollLeft = list.scrollLeft;
   list.replaceChildren();
-  for (const tab of model.tabs) {
+  const keep = keepExtension(model.tabs.map((t) => t.name));
+  model.tabs.forEach((tab, i) => {
     const on = tab.id === model.activeId;
+    const wrap = document.createElement('div');
+    wrap.className = `s-ftab-wrap${on ? ' is-active' : ''}`;
+    wrap.setAttribute('role', 'presentation');
+    wrap.dataset.wrapId = String(tab.id);
     const b = document.createElement('button');
     b.type = 'button';
     b.id = `ftab-${tab.id}`;
@@ -1336,28 +1485,112 @@ function renderTabs() {
     b.setAttribute('aria-label', tabLabel(tab));
     b.tabIndex = on ? 0 : -1;
     b.dataset.fileId = String(tab.id);
-    const name = document.createElement('span');
-    name.className = 's-ftab-name';
-    name.textContent = tab.name;
-    b.append(name);
-    if (model.isModified(tab.id)) { const m = document.createElement('i'); m.className = 's-ftab-mod'; m.setAttribute('aria-hidden', 'true'); m.textContent = '●'; b.append(m); }
+    // Selos de erro e alerta à esquerda, depois o nome (a extensão fica à parte: some quando as abas não cabem) e o ● de modificado.
     const pc = problemCounts(tab.id);
     if (pc.error) { const e = document.createElement('i'); e.className = 's-ftab-err'; e.setAttribute('aria-hidden', 'true'); e.textContent = String(pc.error); b.append(e); }
     if (pc.warning) { const e = document.createElement('i'); e.className = 's-ftab-warn'; e.setAttribute('aria-hidden', 'true'); e.textContent = String(pc.warning); b.append(e); }
-    list.append(b);
-    if (on) $('editor-box').setAttribute('aria-labelledby', b.id);
-  }
+    const name = document.createElement('span');
+    name.className = 's-ftab-name';
+    const ext = extensionOf(tab.name);
+    name.append(ext ? tab.name.slice(0, -ext.length) : tab.name);
+    if (ext) { const x = document.createElement('span'); x.className = `s-ftab-ext${keep[i] ? ' is-kept' : ''}`; x.textContent = tab.name.slice(-ext.length); name.append(x); }
+    b.append(name);
+    if (model.isModified(tab.id)) { const m = document.createElement('i'); m.className = 's-ftab-mod'; m.setAttribute('aria-hidden', 'true'); m.textContent = '●'; b.append(m); }
+    wrap.append(b);
+    if (on) {
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.className = 's-ftab-x';
+      x.tabIndex = -1;
+      x.setAttribute('aria-label', tr('tabClose', { name: tab.name }));
+      x.innerHTML = '<svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-close"/></svg>';
+      wrap.append(x);
+      $('editor-box').setAttribute('aria-labelledby', b.id);
+    }
+    list.append(wrap);
+  });
+  list.scrollLeft = scrollLeft;
   if (focusId) $(`ftab-${focusId}`)?.focus();
-  list.querySelector('[aria-selected=true]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  syncTabButtons();
+  layoutTabs(true); // a aba ativa fica sempre inteira à vista (o ● de modificado e o × alargam a aba depois da última rolagem)
   renderFolder();
 }
-$('filetabs').addEventListener('click', (e) => { const b = e.target.closest('.s-ftab'); if (b) activateTab(Number(b.dataset.fileId), true); });
-$('filetabs').addEventListener('auxclick', (e) => { const b = e.target.closest('.s-ftab'); if (b && e.button === 1) { e.preventDefault(); closeTab(Number(b.dataset.fileId)); } });
+// × da aba ativa (desativado na aba em execução) e botão +.
+function syncTabButtons() {
+  const x = $('filetabs')?.querySelector('.s-ftab-x');
+  if (x) {
+    const id = Number(x.parentElement.dataset.wrapId);
+    const busy = tabRunning(id);
+    x.setAttribute('aria-disabled', String(busy));
+    x.dataset.tip = busy ? tr('fileCloseRunning') : tr('tabCloseTip');
+  }
+  const add = $('tab-add');
+  if (add) {
+    const full = model.tabs.length >= LIMITS.maxTabs;
+    add.setAttribute('aria-disabled', String(full));
+    add.dataset.tip = full ? tr('tabAddMax', { max: LIMITS.maxTabs }) : tr('tabAddTip');
+  }
+}
+// Cabe tudo? Senão: oculta só a extensão (menos nas abas de nome repetido); se ainda não cabe, a faixa rola e aparece o ⌄.
+function layoutTabs(reveal = false) {
+  const list = $('filetabs');
+  const bar = $('tabbar');
+  const total = () => [...list.children].reduce((w, c) => w + c.getBoundingClientRect().width, 0);
+  const keepScroll = list.scrollLeft; // alternar is-short e o ⌄ estreita/alarga a faixa e o navegador limitaria a rolagem
+  list.classList.remove('is-short');
+  $('tab-list').hidden = true;
+  const avail = bar.clientWidth - $('tab-add').offsetWidth;
+  let overflow = false;
+  if (avail > 0 && total() > avail + 0.5) {
+    list.classList.add('is-short');
+    overflow = total() > avail + 0.5;
+  }
+  $('tab-list').hidden = !overflow;
+  list.scrollLeft = keepScroll;
+  if (reveal || overflow) ensureTabVisible(reveal);
+  updateTabShades();
+}
+function ensureTabVisible(force = true) {
+  const list = $('filetabs');
+  const w = list.querySelector('.is-active');
+  if (!w || list.scrollWidth <= list.clientWidth) { if (list.scrollLeft) list.scrollLeft = 0; return; }
+  if (!force) return;
+  const lr = list.getBoundingClientRect();
+  const r = w.getBoundingClientRect();
+  list.scrollLeft = scrollToReveal(list.scrollLeft, lr.left, lr.right, r.left, r.right, 24);
+}
+function updateTabShades() {
+  const list = $('filetabs');
+  const wrap = $('tabwrap');
+  wrap.classList.toggle('has-left', list.scrollLeft > 1);
+  wrap.classList.toggle('has-right', list.scrollLeft + list.clientWidth < list.scrollWidth - 1);
+}
+$('filetabs').addEventListener('scroll', updateTabShades, { passive: true });
+$('tabwrap').addEventListener('wheel', (e) => {
+  const list = $('filetabs');
+  if (list.scrollWidth <= list.clientWidth || Math.abs(e.deltaX) >= Math.abs(e.deltaY) || e.ctrlKey) return;
+  list.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 16 : 1);
+  e.preventDefault();
+}, { passive: false });
+if (typeof ResizeObserver === 'function') new ResizeObserver(() => layoutTabs(true)).observe($('tabbar'));
+window.addEventListener('resize', () => layoutTabs(true));
+
+let suppressTabClick = false;
+$('filetabs').addEventListener('click', (e) => {
+  if (suppressTabClick) { e.preventDefault(); return; }
+  const x = e.target.closest('.s-ftab-x');
+  if (x) { closeTab(Number(x.parentElement.dataset.wrapId)); return; }
+  const b = e.target.closest('.s-ftab');
+  if (b) activateTab(Number(b.dataset.fileId), true);
+});
+$('filetabs').addEventListener('mousedown', (e) => { if (e.button === 1 && e.target.closest('.s-ftab-wrap')) e.preventDefault(); }); // sem a rolagem automática do clique do meio
+$('filetabs').addEventListener('auxclick', (e) => { const w = e.target.closest('.s-ftab-wrap'); if (w && e.button === 1) { e.preventDefault(); closeTab(Number(w.dataset.wrapId)); } });
 $('filetabs').addEventListener('keydown', (e) => {
   const b = e.target.closest('.s-ftab');
   if (!b) return;
   const id = Number(b.dataset.fileId);
   const i = model.tabs.findIndex((t) => t.id === id);
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); moveTab(id, e.key === 'ArrowLeft' ? -1 : 1); return; }
   let j = -1;
   if (e.key === 'ArrowRight') j = (i + 1) % model.tabs.length;
   else if (e.key === 'ArrowLeft') j = (i + model.tabs.length - 1) % model.tabs.length;
@@ -1369,6 +1602,123 @@ $('filetabs').addEventListener('keydown', (e) => {
   activateTab(model.tabs[j].id);
   $(`ftab-${model.tabs[j].id}`)?.focus();
 });
+// Mover a aba (Ctrl+Shift+←/→, menu de contexto e arrasto): anuncia a nova posição.
+function moveTab(id, delta, to = null) {
+  const tab = model.get(id);
+  if (!tab) return;
+  const i = model.tabs.indexOf(tab);
+  if (!model.move(id, to === null ? i + delta : to)) return;
+  renderTabs();
+  persistSoon();
+  $('announce').textContent = tr('tabMoved', { name: tab.name, i: model.tabs.indexOf(tab) + 1, n: model.tabs.length });
+}
+// Arrasto com o mouse (Pointer Events, limiar de 5 px, indicador de inserção, rolagem automática nas bordas). Não há arrasto no toque.
+let tabDrag = null;
+function dragSlot(x) { return insertionSlot([...$('filetabs').children].map((c) => c.getBoundingClientRect()), x); }
+function dragIndicator() {
+  const kids = [...$('filetabs').children];
+  const ind = $('tab-drop');
+  if (!tabDrag?.active || !kids.length) { ind.hidden = true; return; }
+  tabDrag.slot = dragSlot(tabDrag.x);
+  const wr = $('tabwrap').getBoundingClientRect();
+  const lr = $('filetabs').getBoundingClientRect();
+  const edge = tabDrag.slot < kids.length ? kids[tabDrag.slot].getBoundingClientRect().left : kids[kids.length - 1].getBoundingClientRect().right;
+  ind.style.left = `${Math.min(Math.max(edge, lr.left), lr.right) - wr.left}px`;
+  ind.hidden = false;
+}
+function dragLoop() {
+  if (!tabDrag?.active) return;
+  const list = $('filetabs');
+  const r = list.getBoundingClientRect();
+  const step = autoScrollStep(tabDrag.x, r.left, r.right);
+  if (step) { list.scrollLeft += step; updateTabShades(); }
+  dragIndicator();
+  tabDrag.raf = requestAnimationFrame(dragLoop);
+}
+function endTabDrag(commit) {
+  const d = tabDrag;
+  if (!d) return;
+  tabDrag = null;
+  document.removeEventListener('pointermove', onTabDragMove, true);
+  document.removeEventListener('pointerup', onTabDragUp, true);
+  document.removeEventListener('pointercancel', onTabDragCancel, true);
+  document.removeEventListener('keydown', onTabDragKey, true);
+  cancelAnimationFrame(d.raf);
+  document.body.classList.remove('s-tab-dragging');
+  $('tab-drop').hidden = true;
+  $('filetabs').querySelectorAll('.is-dragging').forEach((el) => el.classList.remove('is-dragging'));
+  if (!d.active) return;
+  suppressTabClick = true; // o clique que vem logo depois de soltar não ativa a aba
+  setTimeout(() => { suppressTabClick = false; }, 0);
+  if (commit) moveTab(d.id, 0, targetIndex(model.tabs.findIndex((t) => t.id === d.id), d.slot ?? dragSlot(d.x)));
+}
+function onTabDragMove(e) {
+  const d = tabDrag;
+  if (!d || e.pointerId !== d.pointerId) return;
+  d.x = e.clientX;
+  if (!d.active && pastThreshold(e.clientX - d.startX, e.clientY - d.startY)) {
+    d.active = true;
+    document.body.classList.add('s-tab-dragging');
+    $('filetabs').querySelector(`[data-wrap-id="${d.id}"]`)?.classList.add('is-dragging');
+    d.raf = requestAnimationFrame(dragLoop);
+  }
+  if (d.active) { e.preventDefault(); dragIndicator(); }
+}
+function onTabDragUp(e) { if (tabDrag && e.pointerId === tabDrag.pointerId) endTabDrag(true); }
+function onTabDragCancel(e) { if (tabDrag && e.pointerId === tabDrag.pointerId) endTabDrag(false); }
+function onTabDragKey(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); endTabDrag(false); } }
+$('filetabs').addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'mouse' || e.button !== 0 || tabDrag || model.tabs.length < 2) return;
+  const w = e.target.closest('.s-ftab-wrap');
+  if (!w || e.target.closest('.s-ftab-x')) return;
+  tabDrag = { id: Number(w.dataset.wrapId), pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, x: e.clientX, active: false, slot: null, raf: 0 };
+  document.addEventListener('pointermove', onTabDragMove, true);
+  document.addEventListener('pointerup', onTabDragUp, true);
+  document.addEventListener('pointercancel', onTabDragCancel, true);
+  document.addEventListener('keydown', onTabDragKey, true);
+});
+
+// ---- Menu de contexto da aba, lista ⌄ e botão + ----------------------------------------------------------
+// scriptTabMenuItems(tabId) devolve os itens do menu de uma aba de script (também usado pela lista "abertos na sessão" da pasta).
+function scriptTabMenuItems(tabId) {
+  const tab = model.get(tabId);
+  if (!tab) return [];
+  const i = model.tabs.indexOf(tab);
+  const n = model.tabs.length;
+  const act = (fn) => () => { activateTab(tabId); fn(); };
+  const busy = tabRunning(tabId);
+  return [
+    { arrows: {
+      left: { id: 'tab-move-left', label: tr('tabMoveLeft'), disabled: i <= 0, onSelect: () => moveTab(tabId, -1) },
+      right: { id: 'tab-move-right', label: tr('tabMoveRight'), disabled: i >= n - 1, onSelect: () => moveTab(tabId, 1) },
+    } },
+    { id: 'tab-save', label: tr('tabMenuSave'), onSelect: act(() => saveFile(false)) },
+    { id: 'tab-saveas', label: tr('tabMenuSaveAs'), onSelect: act(() => saveFile(true)) },
+    { id: 'tab-rename', label: tr('tabMenuRename'), onSelect: act(renameTab) },
+    { separator: true },
+    { id: 'tab-close', label: tr('tabMenuClose'), hint: tr('tabMiddleClick'), disabled: busy, disabledTip: tr('fileCloseRunning'), onSelect: () => closeTab(tabId) },
+    { id: 'tab-close-others', label: tr('tabMenuCloseOthers'), disabled: n < 2 || (running && runTabId !== tabId), disabledTip: n < 2 ? '' : tr('fileCloseRunning'), onSelect: () => closeOtherTabs(tabId) },
+  ];
+}
+export { scriptTabMenuItems };
+bindContextMenu($('filetabs'), '.s-ftab-wrap', (wrap) => {
+  const id = Number(wrap.dataset.wrapId);
+  const tab = model.get(id);
+  return tab ? { title: tab.name, items: scriptTabMenuItems(id), returnFocus: wrap.querySelector('.s-ftab') } : null;
+});
+$('tab-add').addEventListener('click', () => { if (model.tabs.length >= LIMITS.maxTabs) { say('fileErr_tooManyTabs', { max: LIMITS.maxTabs }, true); return; } newFile(); });
+$('tab-list').addEventListener('click', () => {
+  openContextMenu({
+    title: tr('tabListTitle'),
+    anchor: $('tab-list'),
+    returnFocus: $('tab-list'),
+    items: model.tabs.map((tab) => {
+      const pc = problemCounts(tab.id);
+      const n = pc.error + pc.warning;
+      return { id: `tab-go-${tab.id}`, label: tab.name, icon: tab.id === model.activeId ? '✓' : '', hint: [model.isModified(tab.id) ? '●' : '', n ? tr('problemsN', { n }) : ''].filter(Boolean).join(' '), onSelect: () => { activateTab(tab.id); $(`ftab-${tab.id}`)?.focus(); } };
+    }),
+  });
+});
 // ---- Pasta (coluna esquerda do computador) ----------------------------------------------
 // Como o "Current Folder" do MATLAB: os scripts da sessão (as abas, guardadas no navegador) e, se o usuário abrir uma pasta
 // do computador (File System Access, só Chromium), os arquivos dela. Clique abre numa aba (readFiles, a mesma infraestrutura
@@ -1377,6 +1727,9 @@ const canPickDir = typeof window.showDirectoryPicker === 'function';
 let dirHandle = null;
 let dirEntries = [];
 let dirErr = '';
+let pickerOpen = 0; // seletores de arquivo/pasta abertos (a atualização automática da lista espera)
+let listing = false;
+let lastList = 0;
 function renderFolderToggle() {
   const c = panes ? panes.isCollapsed() : false;
   const t = $('folder-toggle');
@@ -1433,16 +1786,20 @@ function renderFolder() {
 }
 async function listFolder() {
   dirErr = '';
+  listing = true;
+  lastList = Date.now();
   try {
     const out = [];
     for await (const [name, h] of dirHandle.entries()) if (h.kind === 'file') out.push({ name, handle: h, openable: !!extensionOf(name) });
     out.sort((a, b) => a.name.localeCompare(b.name, lang, { numeric: true, sensitivity: 'base' }));
     dirEntries = out;
   } catch { dirEntries = []; dirErr = 'folderReadErr'; }
+  listing = false;
   renderFolder();
 }
 async function pickFolder() {
   if (!canPickDir) return;
+  pickerOpen++;
   try {
     const h = await window.showDirectoryPicker({ mode: 'readwrite' });
     dirHandle = h;
@@ -1452,7 +1809,7 @@ async function pickFolder() {
     if (e && e.name === 'AbortError') return;
     dirErr = 'folderPickErr';
     renderFolder();
-  }
+  } finally { pickerOpen--; }
 }
 async function openFolderEntry(en) {
   const open = folderTab(en.name);
@@ -1466,6 +1823,93 @@ async function openFolderEntry(en) {
 }
 $('folder-pick').addEventListener('click', pickFolder);
 $('folder-refresh').addEventListener('click', () => { if (dirHandle) listFolder(); });
+
+// Depois de Salvar/Salvar como: se o arquivo gravado está na pasta aberta (dirHandle.resolve), liga a aba a ele e relê a lista.
+async function linkSavedToFolder(tab, handle) {
+  if (!dirHandle || !handle || typeof dirHandle.resolve !== 'function') return;
+  let path = null;
+  try { path = await dirHandle.resolve(handle); } catch { /* sem resolve: a lista só muda ao atualizar */ }
+  const name = folderNameOf(path);
+  if (name === null) {
+    if (tab.rt.folderOf === dirHandle) { tab.rt.folderOf = null; tab.rt.folderName = null; } // gravou em outro lugar: a aba deixa a pasta
+    if (path) await listFolder();
+    return;
+  }
+  tab.rt.folderOf = dirHandle;
+  tab.rt.folderName = name;
+  await listFolder();
+}
+// Ao voltar o foco à janela (alterações feitas fora do Studio): relê a pasta, no máximo a cada 2 s e sem seletor aberto.
+function refreshOnFocus() {
+  if (document.visibilityState === 'hidden') return;
+  if (shouldRefresh({ hasDir: !!dirHandle, busy: pickerOpen > 0 || listing, now: Date.now(), last: lastList })) listFolder();
+}
+window.addEventListener('focus', refreshOnFocus);
+document.addEventListener('visibilitychange', refreshOnFocus);
+
+// Renomear no disco: move(novoNome) quando o handle tem; senão cria o novo, grava o conteúdo e apaga o original.
+async function folderRename(en) {
+  const raw = window.prompt(tr('folderRenamePrompt'), en.name);
+  if (raw === null) return;
+  const r = validateTarget(raw, en.name, dirEntries.map((e) => e.name));
+  if (!r.ok) { if (r.error !== 'same') say(r.error === 'exists' ? 'folderRename_exists' : `fileRename_${r.error}`, { name: r.name || raw }, true); return; }
+  const linked = model.tabs.filter((t) => t.rt.handle && t.rt.folderOf === dirHandle && t.rt.folderName === en.name);
+  const how = renameStrategy(en.handle, en.name, r.name);
+  let handle = en.handle;
+  try {
+    if (how === 'unsupported') throw new Error('unsupported');
+    if (how === 'move') await en.handle.move(r.name);
+    else {
+      const file = await en.handle.getFile();
+      handle = await dirHandle.getFileHandle(r.name, { create: true });
+      try {
+        const w = await handle.createWritable();
+        try { await w.write(file); await w.close(); } catch (e) { await w.abort().catch(() => {}); throw e; }
+        await dirHandle.removeEntry(en.name);
+      } catch (e) { await dirHandle.removeEntry(r.name).catch(() => {}); throw e; } // desfaz a cópia: o original continua
+    }
+  } catch { say('folderRenameErr', { name: en.name }, true); await listFolder(); return; }
+  for (const t of linked) {
+    t.rt.handle = handle;
+    t.rt.folderName = r.name;
+    if (t.name === en.name) model.rename(t.id, r.name); // se outra aba já usa o nome, a aba mantém o dela e só o vínculo muda
+  }
+  await listFolder();
+  renderFiles();
+  persistSoon();
+  say('folderRenamed', { name: en.name, to: r.name });
+}
+// Excluir do disco (permanente, com confirmação). A aba aberta desse arquivo deixa de apontar para o disco e fica
+// marcada como modificada, para o texto não se perder sem aviso.
+async function folderDelete(en) {
+  if (!window.confirm(tr('folderDeleteConfirm', { name: en.name }))) return;
+  try { await dirHandle.removeEntry(en.name); } catch { say('folderDeleteErr', { name: en.name }, true); await listFolder(); return; }
+  let detached = 0;
+  for (const t of model.tabs) {
+    if (!t.rt.handle || t.rt.folderOf !== dirHandle || t.rt.folderName !== en.name) continue;
+    t.rt.handle = null; t.rt.folderOf = null; t.rt.folderName = null;
+    t.savedText = null; // modificada: o arquivo não existe mais
+    detached++;
+  }
+  await listFolder();
+  renderFiles();
+  persistSoon();
+  say(detached ? 'folderDeletedTab' : 'folderDeleted', { name: en.name });
+}
+bindContextMenu($('folder-session'), 'button.s-fitem[data-folder-id]', (t) => {
+  const tab = model.get(Number(t.dataset.folderId));
+  return tab ? { title: tab.name, items: scriptTabMenuItems(tab.id), returnFocus: t } : null;
+});
+bindContextMenu($('folder-disk'), 'button.s-fitem[data-name]', (t) => {
+  const en = dirEntries.find((e) => e.name === t.dataset.name);
+  if (!en || !en.openable) return null; // arquivos que o Studio não abre: sem menu
+  return { title: en.name, returnFocus: t, items: [
+    { id: 'open', label: tr('fileOpen'), onSelect: () => openFolderEntry(en) },
+    { id: 'rename', label: tr('folderMenuRename'), onSelect: () => folderRename(en) },
+    { separator: true },
+    { id: 'delete', label: tr('folderMenuDelete'), danger: true, onSelect: () => folderDelete(en) },
+  ] };
+});
 
 function renderFiles() {
   renderTabs();
@@ -1482,6 +1926,25 @@ function newFile() {
   persistSoon();
   edFocus();
 }
+// Fechar com "Desfazer" (10 s): guarda texto, nome, texto salvo (estado modificado), cursor, vínculo com o arquivo e a posição.
+// Não restaura histórico do editor nem breakpoints.
+function tabSnapshot(tab) {
+  return { index: model.tabs.indexOf(tab), data: { id: tab.id, name: tab.name, text: tab.text, savedText: tab.savedText, cursor: tab.cursor, rt: { handle: tab.rt.handle, folderOf: tab.rt.folderOf, folderName: tab.rt.folderName } } };
+}
+function undoClose(snaps, { placeholder = null, restoreActive = null } = {}) {
+  syncActive();
+  const ph = placeholder && model.get(placeholder);
+  const room = LIMITS.maxTabs - model.tabs.length + (ph && ph.text === '' ? 1 : 0);
+  if (snaps.length > room) { say('fileErr_tooManyTabs', { max: LIMITS.maxTabs }, true); return; }
+  if (ph && ph.text === '') { model.close(ph.id); problemsCache.delete(ph.id); } // a aba vazia criada ao fechar a última
+  try {
+    for (const sn of [...snaps].sort((x, y) => x.index - y.index)) model.insert(sn.data, sn.index, { activate: sn.data.id === restoreActive });
+  } catch (e) { say(errorKey(e), e.params || {}, true); }
+  if (restoreActive && model.get(restoreActive)) model.activate(restoreActive);
+  shown = null;
+  loadActive();
+  persistSoon();
+}
 function closeTab(id = model.activeId) {
   const tab = model.get(id);
   if (!tab) return;
@@ -1489,12 +1952,34 @@ function closeTab(id = model.activeId) {
   if (id === model.activeId) syncActive();
   if (model.isModified(id) && !window.confirm(tr('fileCloseConfirm', { name: tab.name }))) return;
   const wasActive = id === model.activeId;
+  const snap = tabSnapshot(tab);
   model.close(id);
   problemsCache.delete(id);
-  if (!model.tabs.length) model.add({ name: untitledName(), text: '' });
+  let placeholder = null;
+  if (!model.tabs.length) placeholder = model.add({ name: untitledName(), text: '' }).id;
   if (wasActive) { shown = null; loadActive(); } else renderFiles();
   persistSoon();
   if (wasActive) edFocus();
+  sayUndo('tabClosed', { name: snap.data.name }, () => undoClose([snap], { placeholder, restoreActive: wasActive ? id : null }));
+}
+// Fechar outras: uma confirmação (se houver alterações não salvas) e um único "Desfazer" que restaura todas.
+function closeOtherTabs(keepId) {
+  if (!model.get(keepId)) return;
+  if (running && runTabId !== keepId) { say('fileCloseRunning', {}, true); return; }
+  syncActive();
+  const others = model.tabs.filter((t) => t.id !== keepId);
+  if (!others.length) return;
+  const mods = others.filter((t) => model.isModified(t.id));
+  if (mods.length && !window.confirm(mods.length === 1 ? tr('fileCloseConfirm', { name: mods[0].name }) : tr('tabCloseOthersConfirm', { n: mods.length }))) return;
+  const snaps = others.map(tabSnapshot);
+  const prevActive = model.activeId;
+  for (const t of others) { model.close(t.id); problemsCache.delete(t.id); }
+  model.activate(keepId);
+  shown = null;
+  loadActive();
+  persistSoon();
+  edFocus();
+  sayUndo(snaps.length === 1 ? 'tabClosed' : 'tabsClosed', { name: snaps[0].data.name, n: snaps.length }, () => undoClose(snaps, { restoreActive: prevActive }));
 }
 function renameTab() {
   const tab = model.active;
@@ -1518,6 +2003,7 @@ async function saveFile(as) {
   if (!tab) return;
   syncActive();
   const text = tab.text;
+  pickerOpen++;
   try {
     const handle = await saveProject(text, tab.name, as ? null : (tab.rt.handle || null), { types: saveTypes(extensionOf(tab.name)), mime: 'text/plain;charset=utf-8' });
     tab.savedText = text;
@@ -1525,6 +2011,7 @@ async function saveFile(as) {
       tab.rt.handle = handle;
       if (handle.name && handle.name !== tab.name) model.rename(tab.id, handle.name); // nome escolhido no seletor (se válido e único)
     }
+    await linkSavedToFolder(tab, handle);
     renderFiles();
     persistSoon();
     say(handle ? 'fileSaved' : 'fileDownloaded', { name: tab.name });
@@ -1532,7 +2019,7 @@ async function saveFile(as) {
     if (e && e.name === 'AbortError') return;
     tab.rt.handle = null;
     say('fileSaveError', { name: tab.name }, true);
-  }
+  } finally { pickerOpen--; }
 }
 async function readFiles(items) {
   syncActive();
@@ -1554,6 +2041,7 @@ async function readFiles(items) {
 }
 async function openFiles() {
   if (typeof window.showOpenFilePicker === 'function') {
+    pickerOpen++;
     try {
       const handles = await window.showOpenFilePicker({ multiple: true, types: [{ description: tr('fileTypeAll'), accept: { 'text/plain': ['.evls', '.evlm', '.m', '.txt'] } }] });
       await readFiles(await Promise.all(handles.map(async (h) => ({ file: await h.getFile(), handle: h }))));
@@ -1561,7 +2049,7 @@ async function openFiles() {
     } catch (e) {
       if (e && e.name === 'AbortError') return;
       /* sem permissão ou contexto sem seletor: usa o <input> */
-    }
+    } finally { pickerOpen--; }
   }
   $('file-input').value = '';
   $('file-input').click();
