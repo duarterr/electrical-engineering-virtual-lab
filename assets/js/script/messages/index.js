@@ -12,6 +12,7 @@
 import { MESSAGES_PT } from '../errors.js';
 import { RUNTIME_MESSAGES_PT } from '../runtime/errors.js';
 import { SUPPORT_MESSAGES_PT } from '../translate/support-messages.js';
+import { DIAGNOSTIC_MESSAGES_PT } from '../translate/diagnostic-messages.js';
 import { CATALOG_EN } from './catalog-en.js';
 import { CATALOG_ES } from './catalog-es.js';
 import { DETAILS, PHRASES, PHRASE_RULES } from './details.js';
@@ -136,6 +137,19 @@ export function hostMessage(code, params, lang) {
 export const HOST_PT = {
   workerFailed: (p) => `Falha no Worker de execução: ${p.detail}`,
 };
+
+// ---- diagnósticos estáticos -------------------------------------------------------------------------------
+
+export { DIAGNOSTIC_MESSAGES_PT };
+
+/** Mensagem de um diagnóstico estático (`analyze`) `{code, params}` no idioma pedido; código desconhecido: o próprio código. */
+export function localizeDiagnostic(code, params, lang) {
+  const l = normalizeLang(lang);
+  const p = params && typeof params === 'object' ? params : {};
+  const fn = l === 'pt-BR' ? DIAGNOSTIC_MESSAGES_PT[code] : CATALOGS[l].diagnostics[code];
+  if (!fn) return code;
+  try { return fn(p); } catch { return code; }
+}
 
 // ---- avisos ---------------------------------------------------------------------------------------------
 

@@ -18,7 +18,7 @@ import {
 } from '../../assets/vendor/codemirror/index.js';
 import { lookup } from '../../assets/js/script/runtime/registry.js';
 import { createStudioParser } from './editor-language.js';
-import { staticCompletions, wordAt, lintDiagnostics, helpEntry, helpUrl, sectionRanges, sectionAtLine, mapBreakpointPositions, formatChanges } from './editor-core.js';
+import { staticCompletions, wordAt, lintDiagnostics, helpEntry, helpUrl, sectionRanges, sectionAtLine, mapBreakpointPositions, formatChanges, allDiagnostics } from './editor-core.js';
 import { greekQuery, inStringOrComment } from './greek.js';
 import { CM_PHRASES } from './editor-phrases.js';
 
@@ -88,6 +88,11 @@ const themeSpec = {
   '.cm-searchMatch': { backgroundColor: 'color-mix(in srgb, var(--blue, #1264a2) 25%, transparent)' },
   '.cm-searchMatch-selected': { backgroundColor: 'color-mix(in srgb, #e8710a 45%, transparent)' },
   '.cm-diagnostic-error': { borderLeftColor: V('--s-err', '#b3261e') },
+  // Avisos: sublinhado ondulado amarelo; dicas (info): pontilhado discreto
+  '.cm-lintRange-warning': { backgroundImage: 'none', textDecoration: 'underline wavy #c98a00', textUnderlineOffset: '3px' },
+  '.cm-lintRange-info': { backgroundImage: 'none', textDecoration: 'underline dotted', textDecorationColor: V('--muted', '#6b7f8d'), textUnderlineOffset: '3px' },
+  '.cm-diagnostic-warning': { borderLeftColor: '#c98a00' },
+  '.cm-diagnostic-info': { borderLeftColor: V('--muted', '#6b7f8d') },
   '.cm-tooltip-lint': { maxWidth: '30em' },
   '.cm-diagnosticSource': { opacity: '.75' },
   // dica de ajuda (F1) e informação das sugestões
@@ -480,12 +485,18 @@ export function createEditor(o) {
   });
 
   // -- lint
+  const lintRefresh = StateEffect.define(); // pede um novo lint sem mudar o texto (workspace ou filtro de dicas mudou)
   let lastCount = -1;
   const lintExt = linter((view) => {
-    const diags = lintDiagnostics(view.state.doc.toString(), 50, ctx.lang);
-    if (diags.length !== lastCount) { lastCount = diags.length; if (on.onDiagnostics) on.onDiagnostics(diags.length); }
-    return diags.map((d) => ({ from: d.from, to: d.to, severity: 'error', message: d.message, source: `${ctx.tr('lintSource')} · ${ctx.tr('statusCursor', { line: d.line, col: d.col })}` }));
-  }, { delay: 500 });
+    const diags = allDiagnostics(view.state.doc.toString(), {
+      lang: ctx.lang,
+      knownVariables: o.getWorkspace().map((v) => v.name),
+      showInfo: o.getShowInfo ? o.getShowInfo() : true,
+    });
+    const errors = diags.filter((d) => d.severity === 'error').length;
+    if (errors !== lastCount) { lastCount = errors; if (on.onDiagnostics) on.onDiagnostics(errors); }
+    return diags.map((d) => ({ from: d.from, to: d.to, severity: d.severity, message: d.message, source: `${ctx.tr(d.severity === 'error' ? 'lintSource' : 'lintSourceAnalysis')} · ${ctx.tr('statusCursor', { line: d.line, col: d.col })}` }));
+  }, { delay: 500, needsRefresh: (u) => u.transactions.some((t) => t.effects.some((e) => e.is(lintRefresh))) });
 
   const contentAttrs = () => EditorView.contentAttributes.of({
     'aria-label': ctx.tr('editorLabel'),
@@ -703,6 +714,8 @@ export function createEditor(o) {
       if (n < 1 || n > view.state.doc.lines) return;
       view.dispatch({ effects: EditorView.scrollIntoView(view.state.doc.line(n).from, { y: 'nearest', yMargin: 24 }) });
     },
+    /** Refaz o lint (a lista do workspace ou o filtro de dicas mudou). */
+    relint() { view.dispatch({ effects: lintRefresh.of(null) }); },
     setLanguage(lang, tr) {
       ctx.lang = lang;
       ctx.tr = tr;

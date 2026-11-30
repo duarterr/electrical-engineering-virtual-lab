@@ -142,6 +142,19 @@ const host = {
   workerFailed: (p) => `Execution Worker failure: ${p.detail}`,
 };
 
+const example = (p) => (p.dims >= 2 ? `${p.name} = zeros(m, n)` : `${p.name} = zeros(1, n)`);
+
+const diagnostics = {
+  growInLoop: (p) => (p.form === 'end'
+    ? `${q(p.name)} grows on every loop pass (${p.name}(end+1) = ...): the array is reallocated and copied at each step. If the final size is known, preallocate before the loop, for example ${example(p)} or real ${example(p)}.`
+    : `${q(p.name)} is created or extended by indexing inside the loop without preallocation: memory is reallocated at each step. Preallocate before the loop, for example ${example(p)} or real ${example(p)}.`),
+  undefinedBeforeUse: (p) => `${q(p.name)} is not a variable assigned before this point, nor a script or registry function (misspelled?). Reaching this line raises an error.`,
+  shadowsFunction: (p) => (p.name === 'i' || p.name === 'j'
+    ? `${q(p.name)} is also the imaginary unit; after this assignment ${q(p.name)} no longer means the imaginary unit in this script.`
+    : `Assigning to ${q(p.name)} hides the function of the same name: ${p.name}(...) now indexes the variable. Choose another name.`),
+  unusedVariable: (p) => `${q(p.name)} is assigned a value but never read. Remove it, use it, or end the line without ';' to display it.`,
+};
+
 const warnings = {
   'Graphics:decimated': (p) => `series with ${p.decimated} points reduced to ${p.kept} for the plot (the workspace values do not change).`,
   'Graphics:imaginaryIgnored': () => 'the imaginary parts of complex X and/or Y were ignored.',
@@ -150,4 +163,4 @@ const warnings = {
   'MATLAB:nearlySingularMatrix': (p) => `Matrix is singular or badly conditioned; results may be inaccurate. RCOND = ${p.rcond}.`,
 };
 
-export const CATALOG_EN = { syntax, runtime, support, host, warnings };
+export const CATALOG_EN = { syntax, runtime, support, host, warnings, diagnostics };

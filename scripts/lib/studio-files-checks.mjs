@@ -257,14 +257,58 @@ export async function runFilesChecks({ cdp, events, base, lang = 'en', theme = '
     });
 
     await test('corrigir o erro tira o item da lista e o contador da aba; sem erros em nenhum arquivo, o contador volta a 0 e aparece "nenhum problema"', async () => {
-      await setDoc('x = 1;\ny = (2);\n', 0);
+      await setDoc('x = 1;\ny = (2);\ndisp(x + y)\n', 0);
       const gone = await waitFor("![...document.querySelectorAll('#problems-list .s-problem')].some((b) => /example/.test(b.textContent))", 5000);
       const badge = (await tabs()).find((t) => t.name === 'example.evls').err;
       await clickTab('aberto.m');
-      await setDoc('w = 7;\n');
+      await setDoc('w = 7;\ndisp(w)\n');
+      if ((await tabs()).some((t) => t.name === 'filtro.m')) { await clickTab('filtro.m'); await setDoc('disp(1)\n'); await clickTab('aberto.m'); }
       const zero = await waitFor("document.getElementById('problems-count').textContent === '0'", 5000);
       const empty = await ev("!document.getElementById('problems-empty').hidden");
-      return gone && badge === '' && zero && empty ? true : JSON.stringify({ gone, badge, zero, empty });
+      return gone && badge === '' && zero && empty ? true : JSON.stringify({ gone, badge, zero, empty, left: await ev("[...document.querySelectorAll('#problems-list .s-problem')].map((b) => b.textContent)") });
+    });
+
+    await test('Avisos: um script que gera cada diagnóstico aparece no editor (ondulado/pontilhado) e no painel, com ícones e contadores separados; clicar leva à linha', async () => {
+      const SRC = 'n = 5;\nfor k = 1:n\n  y(k) = k;\nend\nsum = 2;\nw = foo + 1;\nunused = 3;\ndisp(w + sum)\n';
+      await setDoc(SRC, 0);
+      if ((await ev("document.getElementById('problems-toggle').getAttribute('aria-expanded')")) !== 'true') await click('problems-toggle');
+      const got = await waitFor("document.querySelectorAll('#problems-list .s-problem-warning').length >= 3 && document.querySelectorAll('#problems-list .s-problem-info').length >= 1", 6000);
+      const items = await ev("[...document.querySelectorAll('#problems-list .s-problem')].map((b) => ({ sev: b.dataset.severity, code: b.dataset.code, line: b.dataset.line, icon: b.querySelector('.s-problem-icon').textContent }))");
+      const codes = [...new Set(items.map((i) => i.code))].sort().join(',');
+      const icons = new Set(items.map((i) => i.icon));
+      const counts = await ev("({ e: document.getElementById('problems-count').textContent, w: document.getElementById('problems-warn').textContent, i: document.getElementById('problems-info').textContent, wHidden: document.getElementById('problems-warn').hidden })");
+      await waitFor(`${SH}.querySelectorAll('.cm-lintRange-warning').length >= 3 && ${SH}.querySelectorAll('.cm-lintRange-info').length >= 1`, 6000);
+      const marks = await ev(`({ warn: ${SH}.querySelectorAll('.cm-lintRange-warning').length, info: ${SH}.querySelectorAll('.cm-lintRange-info').length })`);
+      const deco = await ev(`getComputedStyle(${SH}.querySelector('.cm-lintRange-warning')).textDecorationLine + '|' + getComputedStyle(${SH}.querySelector('.cm-lintRange-warning')).textDecorationStyle`);
+      const goto = items.findIndex((i) => i.code === 'undefinedBeforeUse');
+      await ev(`document.querySelectorAll('#problems-list .s-problem')[${goto}].click(), true`);
+      await sleep(250);
+      const cur = await ev("document.getElementById('st-cursor').textContent");
+      const ok = got && codes === 'growInLoop,shadowsFunction,undefinedBeforeUse,unusedVariable' && icons.size === 2 && counts.e === '0' && counts.w === '3' && Number(counts.i) >= 1 && !counts.wHidden
+        && marks.warn >= 3 && marks.info >= 1 && /underline\|wavy/.test(deco) && /6:1/.test(cur);
+      return ok ? true : JSON.stringify({ got, items, counts, marks, deco, cur });
+    });
+
+    await test('Avisos: ocultar as dicas tira os infos do painel e do editor, é guardado e volta ao reabrir; aviso na aba usa o selo amarelo', async () => {
+      const badge = (await tabs()).find((t) => t.sel);
+      const warnBadge = await ev("document.querySelector('#filetabs .s-ftab[aria-selected=true] .s-ftab-warn')?.textContent || ''");
+      await ev("document.getElementById('problems-info-toggle').click(), true");
+      const hid = await waitFor("document.querySelectorAll('#problems-list .s-problem-info').length === 0 && document.getElementById('problems-info').hidden", 4000);
+      const markGone = await waitFor(`${SH}.querySelectorAll('.cm-lintRange-info').length === 0`, 4000);
+      const stored = await ev("localStorage.getItem('eevl-studio-problems-info')");
+      const stillWarn = await ev("document.querySelectorAll('#problems-list .s-problem-warning').length");
+      await ev("document.getElementById('problems-info-toggle').click(), true");
+      const back = await waitFor("document.querySelectorAll('#problems-list .s-problem-info').length >= 1", 4000);
+      const stored2 = await ev("localStorage.getItem('eevl-studio-problems-info')");
+      const ok = hid && markGone && stored === '0' && stored2 === '1' && stillWarn === 3 && back && warnBadge === '3' && badge.err === '';
+      return ok ? true : JSON.stringify({ hid, markGone, stored, stored2, stillWarn, back, warnBadge, err: badge.err });
+    });
+
+    await test('Avisos: undefinedBeforeUse com a mensagem no idioma da página (en)', async () => {
+      await setDoc('y = foo + 1;\ndisp(y)\n', 0);
+      const has = await waitFor("[...document.querySelectorAll('#problems-list .s-problem')].some((b) => b.dataset.code === 'undefinedBeforeUse')", 6000);
+      const text = await ev("document.querySelector('#problems-list .s-problem[data-code=undefinedBeforeUse]')?.textContent || ''");
+      return has && /not a variable/.test(text) ? true : JSON.stringify({ has, text });
     });
 
     await test('Ctrl+I indenta o arquivo (só indentação) e Ctrl+Z desfaz num único passo', async () => {

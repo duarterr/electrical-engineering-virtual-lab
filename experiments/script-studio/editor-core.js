@@ -6,7 +6,8 @@ import { names as functionNames, lookup } from '../../assets/js/script/runtime/r
 import { helpEntry, helpUrl } from './help-core.js';
 import { sectionRanges, sectionAtLine } from '../../assets/js/script/exec/debug.js';
 import { formatIndentation } from '../../assets/js/script/format.js';
-import { localizeError } from '../../assets/js/script/messages/index.js';
+import { localizeError, localizeDiagnostic } from '../../assets/js/script/messages/index.js';
+import { analyze } from '../../assets/js/script/translate/diagnostics.js';
 
 export { helpEntry, helpUrl, sectionRanges, sectionAtLine };
 
@@ -67,6 +68,32 @@ export function lintDiagnostics(source, limit = 50, lang = 'pt-BR') {
     out.push({ from, to, line: e.loc.line, col: e.loc.col, code: e.code, message: localizeError(e.code, e.params, lang, e.message) });
   }
   return out;
+}
+
+/**
+ * Diagnósticos estáticos (avisos e dicas do `analyze` do tradutor) no mesmo formato de lintDiagnostics, com `severity`
+ * ('warning' | 'info'): [{from, to, line, col, severity, code, message}]. `knownVariables`: nomes do workspace atual
+ * (o editor os informa; `undefinedBeforeUse` não acusa um nome que já existe nele). `showInfo: false` omite as dicas.
+ * Script com erro de sintaxe não tem diagnósticos estáticos (os erros já aparecem).
+ */
+export function staticDiagnostics(source, { lang = 'pt-BR', knownVariables = [], showInfo = true, limit = 50 } = {}) {
+  if (!source.trim()) return [];
+  const n = source.length;
+  const out = [];
+  for (const d of analyze(source, { knownVariables })) {
+    if (d.severity === 'info' && !showInfo) continue;
+    if (out.length >= limit) break;
+    const from = Math.min(d.start, n);
+    const to = Math.min(Math.max(d.end, from + 1), n);
+    out.push({ from, to, line: d.line, col: d.col, severity: d.severity, code: d.code, message: localizeDiagnostic(d.code, d.params, lang) });
+  }
+  return out;
+}
+
+/** Erros de sintaxe (`severity: 'error'`) seguidos dos diagnósticos estáticos; é o que o lint ao vivo e o painel Problemas mostram. */
+export function allDiagnostics(source, opts = {}) {
+  const errs = lintDiagnostics(source, opts.limit ?? 50, opts.lang || 'pt-BR').map((d) => ({ ...d, severity: 'error' }));
+  return errs.length ? errs : staticDiagnostics(source, opts);
 }
 
 /**
