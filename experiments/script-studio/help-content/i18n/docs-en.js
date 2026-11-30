@@ -308,7 +308,17 @@ export const DOCS = {
  "xlim": "Limits of the x axis: xlim([min max]) or xlim(\"auto\").",
  "ylim": "Limits of the y axis: ylim([min max]) or ylim(\"auto\").",
  "text": "Text at data coordinates: text(x, y, \"text\").",
- "drawnow": "No effect (plots are sent to the page in batches); it exists for compatibility."
+ "drawnow": "No effect (plots are sent to the page in batches); it exists for compatibility.",
+ "plot3": "3-D line: plot3(x, y, z[, \"-r\"]), several triples, matrices (one curve per column) and LineWidth, DisplayName, Color, Marker... pairs.",
+ "scatter3": "3-D scatter plot: scatter3(x, y, z[, S[, C]]), with size S (area), color C (a color, values through the colormap or RGB per point) and \"filled\".",
+ "surf": "3-D surface: surf(Z), surf(X, Y, Z[, C]) colored by Z (colormap), with FaceAlpha, EdgeColor, FaceColor, DisplayName pairs.",
+ "mesh": "3-D mesh: mesh(Z), mesh(X, Y, Z[, C]): edges colored by Z, faces in the background color (hidden lines).",
+ "shading": "Surface edges: shading(\"flat\") (no edges), shading(\"interp\") (same as flat) or shading(\"faceted\") (black edges).",
+ "zlabel": "Label of the z axis (3-D axes).",
+ "zlim": "Limits of the z axis: zlim([min max]) or zlim(\"auto\").",
+ "view": "3-D viewpoint: view(az, el) in degrees (default -37.5, 30), view([az el]), view(2) (from above) and view(3).",
+ "colorbar": "Color bar of 3-D axes: colorbar() turns it on, colorbar(\"off\") turns it off.",
+ "colormap": "Color map of 3-D axes: colormap(\"parula\") (default, approximate), \"jet\", \"gray\" or \"viridis\"."
 };
 
 export const FORMS = {
@@ -1559,5 +1569,15 @@ export const FORMS = {
  ],
  "drawnow": [
   "no effect; it exists for MATLAB compatibility"
- ]
+ ],
+ "plot3": ["3-D line: x, y and z of the same length (helix)", "with a line specification and name-value pairs (like plot)", "markers only"],
+ "scatter3": ["3-D scatter points", "area 40 pt², color by value (colormap) and filled markers"],
+ "surf": ["surface over the X, Y grid, colored by Z (approximate parula colormap)", "Z only: x and y are the column and row indices", "translucent and without edges (FaceAlpha, EdgeColor, FaceColor, DisplayName, LineWidth pairs)", "with C: the color comes from another matrix"],
+ "mesh": ["mesh: only edges colored by Z (faces in the background color, hidden lines)", "Z only: x and y are the column and row indices"],
+ "shading": ["no edges on the faces ('interp' is treated as 'flat')", "black edges (the default of surf)"],
+ "zlabel": ["label of the z axis (if omitted and all series have the same simple name, uses the name of the z variable)"],
+ "zlim": ["limits of the z axis", "back to automatic"],
+ "view": ["azimuth 45° and elevation 30° (MATLAB default: -37.5 and 30)", "view from above (az 0, el 90)", "default 3-D view"],
+ "colorbar": ["color bar with the Z scale", "removes the bar"],
+ "colormap": ["color map: 'parula' (default, approximate), 'jet', 'gray' or 'viridis'"]
 };

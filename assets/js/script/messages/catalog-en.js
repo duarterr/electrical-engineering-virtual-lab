@@ -159,6 +159,7 @@ const diagnostics = {
 
 const warnings = {
   'Graphics:decimated': (p) => `series with ${p.decimated} points reduced to ${p.kept} for the plot (the workspace values do not change).`,
+  'Graphics:decimated3': (p) => `surface of ${p.rows}×${p.cols} points reduced to ${p.nr}×${p.nc} for the plot (the workspace values do not change).`,
   'Graphics:imaginaryIgnored': () => 'the imaginary parts of complex X and/or Y were ignored.',
   'EEVL:integral:tolerance': () => 'integral: the tolerance was not met; the result may be inaccurate.',
   'MATLAB:singularMatrix': () => 'Matrix is singular to working precision.',

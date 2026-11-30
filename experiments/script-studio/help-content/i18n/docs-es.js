@@ -308,7 +308,17 @@ export const DOCS = {
  "xlim": "Límites del eje x: xlim([min max]) o xlim(\"auto\").",
  "ylim": "Límites del eje y: ylim([min max]) o ylim(\"auto\").",
  "text": "Texto en las coordenadas de los datos: text(x, y, \"texto\").",
- "drawnow": "Sin efecto (los gráficos se envían a la página por lotes); existe por compatibilidad."
+ "drawnow": "Sin efecto (los gráficos se envían a la página por lotes); existe por compatibilidad.",
+ "plot3": "Línea 3-D: plot3(x, y, z[, \"-r\"]), varios tríos, matrices (una curva por columna) y pares LineWidth, DisplayName, Color, Marker...",
+ "scatter3": "Dispersión 3-D: scatter3(x, y, z[, S[, C]]), con tamaño S (área), color C (un color, valores por el colormap o RGB por punto) y \"filled\".",
+ "surf": "Superficie 3-D: surf(Z), surf(X, Y, Z[, C]) coloreada por Z (colormap), con pares FaceAlpha, EdgeColor, FaceColor, DisplayName.",
+ "mesh": "Malla 3-D: mesh(Z), mesh(X, Y, Z[, C]): aristas coloreadas por Z, caras del color de fondo (líneas ocultas).",
+ "shading": "Bordes de las superficies: shading(\"flat\") (sin bordes), shading(\"interp\") (igual que flat) o shading(\"faceted\") (bordes negros).",
+ "zlabel": "Etiqueta del eje z (ejes 3-D).",
+ "zlim": "Límites del eje z: zlim([min max]) o zlim(\"auto\").",
+ "view": "Punto de vista 3-D: view(az, el) en grados (por defecto -37.5, 30), view([az el]), view(2) (desde arriba) y view(3).",
+ "colorbar": "Barra de colores de los ejes 3-D: colorbar() la activa, colorbar(\"off\") la desactiva.",
+ "colormap": "Mapa de colores de los ejes 3-D: colormap(\"parula\") (por defecto, aproximado), \"jet\", \"gray\" o \"viridis\"."
 };
 
 export const FORMS = {
@@ -1559,5 +1569,15 @@ export const FORMS = {
  ],
  "drawnow": [
   "sin efecto; existe por compatibilidad con MATLAB"
- ]
+ ],
+ "plot3": ["línea 3-D: x, y y z del mismo largo (hélice)", "con especificación de línea y pares nombre-valor (como plot)", "solo marcadores"],
+ "scatter3": ["puntos de dispersión en 3-D", "área 40 pt², color por valor (colormap) y marcadores rellenos"],
+ "surf": ["superficie sobre la malla X, Y, coloreada por Z (colormap parula aproximado)", "solo Z: x e y son los índices de columna y fila", "translúcida y sin bordes (pares FaceAlpha, EdgeColor, FaceColor, DisplayName, LineWidth)", "con C: el color viene de otra matriz"],
+ "mesh": ["malla: solo aristas coloreadas por Z (caras del color de fondo, líneas ocultas)", "solo Z: x e y son los índices de columna y fila"],
+ "shading": ["sin bordes en las caras ('interp' se trata como 'flat')", "bordes negros (el valor por defecto de surf)"],
+ "zlabel": ["etiqueta del eje z (si se omite y todas las series tienen el mismo nombre simple, usa el nombre de la variable z)"],
+ "zlim": ["límites del eje z", "vuelve al automático"],
+ "view": ["acimut 45° y elevación 30° (por defecto de MATLAB: -37.5 y 30)", "vista desde arriba (az 0, el 90)", "vista 3-D por defecto"],
+ "colorbar": ["barra de colores con la escala de Z", "quita la barra"],
+ "colormap": ["mapa de colores: 'parula' (por defecto, aproximado), 'jet', 'gray' o 'viridis'"]
 };

@@ -307,7 +307,17 @@ export const REGISTRY_INDEX = Object.freeze({
     "polar",
     "fill",
     "contour",
-    "contourf"
+    "contourf",
+    "plot3",
+    "scatter3",
+    "surf",
+    "mesh",
+    "shading",
+    "zlabel",
+    "zlim",
+    "view",
+    "colorbar",
+    "colormap"
   ],
   "entries": {
     "zeros": {
@@ -3065,6 +3075,96 @@ export const REGISTRY_INDEX = Object.freeze({
       "example": "contourf([1 2 3; 2 4 6; 3 6 9])",
       "minIn": 1,
       "maxIn": Infinity,
+      "maxOut": 0
+    },
+    "plot3": {
+      "name": "plot3",
+      "aliases": [],
+      "doc": "Linha 3-D: plot3(x, y, z[, \"-r\"]), vários trios, matrizes (uma curva por coluna) e pares LineWidth, DisplayName, Color, Marker...",
+      "example": "plot3(cos(0:0.1:6), sin(0:0.1:6), 0:0.1:6)",
+      "minIn": 3,
+      "maxIn": Infinity,
+      "maxOut": 0
+    },
+    "scatter3": {
+      "name": "scatter3",
+      "aliases": [],
+      "doc": "Dispersão 3-D: scatter3(x, y, z[, S[, C]]), com tamanho S (área), cor C (cor, valores pelo colormap ou RGB por ponto) e \"filled\".",
+      "example": "scatter3([1 2 3], [2 1 3], [3 2 1], 50, [1 2 3], \"filled\")",
+      "minIn": 3,
+      "maxIn": Infinity,
+      "maxOut": 0
+    },
+    "surf": {
+      "name": "surf",
+      "aliases": [],
+      "doc": "Superfície 3-D: surf(Z), surf(X, Y, Z[, C]) com cor por Z (colormap) e pares FaceAlpha, EdgeColor, FaceColor, DisplayName.",
+      "example": "surf([1 2; 3 4])",
+      "minIn": 1,
+      "maxIn": Infinity,
+      "maxOut": 0
+    },
+    "mesh": {
+      "name": "mesh",
+      "aliases": [],
+      "doc": "Malha 3-D: mesh(Z), mesh(X, Y, Z[, C]): arestas coloridas por Z, faces na cor de fundo (linhas ocultas).",
+      "example": "mesh([1 2; 3 4])",
+      "minIn": 1,
+      "maxIn": Infinity,
+      "maxOut": 0
+    },
+    "shading": {
+      "name": "shading",
+      "aliases": [],
+      "doc": "Bordas das superfícies: shading(\"flat\") (sem bordas), shading(\"interp\") (como flat) ou shading(\"faceted\") (bordas pretas).",
+      "example": "shading(\"flat\")",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 0
+    },
+    "zlabel": {
+      "name": "zlabel",
+      "aliases": [],
+      "doc": "Rótulo do eixo z (eixos 3-D).",
+      "example": "zlabel(\"z (m)\")",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 0
+    },
+    "zlim": {
+      "name": "zlim",
+      "aliases": [],
+      "doc": "Limites do eixo z: zlim([min max]) ou zlim(\"auto\").",
+      "example": "zlim([0 1])",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 0
+    },
+    "view": {
+      "name": "view",
+      "aliases": [],
+      "doc": "Ponto de vista 3-D: view(az, el) em graus (padrão -37.5, 30), view([az el]), view(2) (de cima) e view(3).",
+      "example": "view(45, 30)",
+      "minIn": 1,
+      "maxIn": 2,
+      "maxOut": 0
+    },
+    "colorbar": {
+      "name": "colorbar",
+      "aliases": [],
+      "doc": "Barra de cores dos eixos 3-D: colorbar() liga, colorbar(\"off\") desliga.",
+      "example": "colorbar()",
+      "minIn": 0,
+      "maxIn": 1,
+      "maxOut": 0
+    },
+    "colormap": {
+      "name": "colormap",
+      "aliases": [],
+      "doc": "Mapa de cores dos eixos 3-D: colormap(\"parula\") (padrão, aproximado), \"jet\", \"gray\" ou \"viridis\".",
+      "example": "colormap(\"jet\")",
+      "minIn": 1,
+      "maxIn": 1,
       "maxOut": 0
     }
   },

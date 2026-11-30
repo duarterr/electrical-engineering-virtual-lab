@@ -159,6 +159,7 @@ const diagnostics = {
 
 const warnings = {
   'Graphics:decimated': (p) => `la serie con ${p.decimated} puntos se redujo a ${p.kept} para el gráfico (los valores del espacio de trabajo no cambian).`,
+  'Graphics:decimated3': (p) => `la superficie de ${p.rows}×${p.cols} puntos se redujo a ${p.nr}×${p.nc} para el gráfico (los valores del espacio de trabajo no cambian).`,
   'Graphics:imaginaryIgnored': () => 'se ignoraron las partes imaginarias de X y/o Y complejos.',
   'EEVL:integral:tolerance': () => 'integral: no se alcanzó la tolerancia; el resultado puede ser impreciso.',
   'MATLAB:singularMatrix': () => 'Matriz singular con la precisión de trabajo.',

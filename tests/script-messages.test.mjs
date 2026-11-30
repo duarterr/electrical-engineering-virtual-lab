@@ -10,7 +10,7 @@ import { runScript } from './helpers/run-script.mjs';
 const paramsOf = (fn) => [...new Set([...fn.toString().matchAll(/\bp\.(\w+)/g)].map((m) => m[1]))].sort().join(',');
 const holesOf = (s) => [...s.matchAll(/\{(\d+)\}/g)].map((m) => m[1]).sort().join(',');
 // textos que são só código ou idênticos nas línguas
-const SAME_OK = new Set(['use axis([xmin xmax ymin ymax]).', 'use scatter(x, y[, s[, c]]).', 'índice ausente.', 'use text(x, y, "texto").']);
+const SAME_OK = new Set(['use axis([xmin xmax ymin ymax]).', 'use scatter(x, y[, s[, c]]).', 'use scatter3(x, y, z[, S[, C]]).', 'índice ausente.', 'use text(x, y, "texto").']);
 const FOREIGN = /[ãõç]| deve | não | pode |\bpara o\b/i; // marcas de pt-BR que não podem sobrar em en/es
 
 test('catálogo: todo código de erro tem texto em pt-BR, en e es, com os mesmos parâmetros', () => {

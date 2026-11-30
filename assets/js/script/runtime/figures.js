@@ -15,6 +15,7 @@ import { emitWarning } from './io.js';
 
 export const FIGURE_LIMITS = Object.freeze({
   maxFigures: 20, maxAxes: 16, maxTraces: 100, maxTracePoints: 20000, maxBarPoints: 5000, maxFigurePoints: 500000, maxContourCells: 100000,
+  maxSurfFaces: 200, // surf/mesh: faces por direção (201 × 201 vértices); acima, subamostragem com aviso (fn-graphics3d.js)
 });
 /** Número de cores da ordem padrão (a paleta fica na página, por tema; ver docs/SCRIPT-EXECUTION.md). */
 export const PALETTE_SIZE = 7;
@@ -70,6 +71,17 @@ function autoLabels(a) {
   const ex = a.explicit || {};
   const trs = a.traces;
   if (a.polar || a.yright || trs.length === 0) return;
+  if (a.dim3) { // eixos 3-D: x, y e z são coordenadas; cada rótulo vale se todas as séries têm o mesmo nome simples
+    const same = (k) => trs[0][k] && trs.every((t) => t[k] === trs[0][k]);
+    if (!ex.x && !a.xlabel && same('xName')) { a.xlabel = trs[0].xName; a.xlabelAuto = true; }
+    if (!ex.y && !a.ylabel && same('yName')) { a.ylabel = trs[0].yName; a.ylabelAuto = true; }
+    if (!ex.z && !a.zlabel && same('zName')) { a.zlabel = trs[0].zName; a.zlabelAuto = true; }
+    if (!ex.legend && trs.length > 1 && trs.every((t) => t.name || t.zName)) {
+      for (const t of trs) if (!t.name) { t.name = t.zName; t.nameAuto = true; }
+      a.legend.show = true; a.legend.auto = true;
+    }
+    return;
+  }
   if (!ex.x && !a.xlabel && trs[0].xName && trs.every((t) => t.xName === trs[0].xName)) { a.xlabel = trs[0].xName; a.xlabelAuto = true; }
   if (!ex.y && !a.ylabel && trs.length === 1 && trs[0].yName) { a.ylabel = trs[0].yName; a.ylabelAuto = true; }
   if (!ex.legend && trs.length > 1 && trs.every((t) => t.name || t.yName)) {
@@ -91,10 +103,11 @@ function adopt(spec) {
   for (const a of c.axes) { // desfaz os rótulos automáticos da especificação (são recalculados a cada envio)
     if (a.xlabelAuto) a.xlabel = '';
     if (a.ylabelAuto) a.ylabel = '';
+    if (a.zlabelAuto) a.zlabel = '';
     if (a.legend && a.legend.auto) { a.legend.show = false; a.legend.auto = false; }
-    delete a.xlabelAuto; delete a.ylabelAuto;
+    delete a.xlabelAuto; delete a.ylabelAuto; delete a.zlabelAuto;
     for (const t of a.traces || []) if (t.nameAuto) { t.name = ''; delete t.nameAuto; }
-    if (!a.explicit) a.explicit = { x: !!a.xlabel, y: !!a.ylabel, legend: !!(a.legend && (a.legend.show || a.legend.labels)) };
+    if (!a.explicit) a.explicit = { x: !!a.xlabel, y: !!a.ylabel, z: !!a.zlabel, legend: !!(a.legend && (a.legend.show || a.legend.labels)) };
   }
   const cur = Number.isInteger(c.current) && c.axes[c.current] ? c.current : c.axes.length ? c.axes.length - 1 : -1;
   return { id: c.id, sgtitle: typeof c.sgtitle === 'string' ? c.sgtitle : '', cur, axes: c.axes };
@@ -196,8 +209,11 @@ function defaultAxes(cell) {
     // eixos y duplos (yyaxis): `yside` é o lado ativo; `yright` guarda as propriedades do lado direito (null = sem eixo direito).
     // `polar`: eixos polares (polarplot); xlabel/ylabel/limites/escalas não se aplicam.
     yside: 'left', yright: null, polar: false,
-    // o script definiu explicitamente xlabel/ylabel/legend (desliga o rótulo automático daquele item; ver autoLabels)
-    explicit: { x: false, y: false, legend: false },
+    // eixos 3-D (plot3, scatter3, surf, mesh): `dim3` é decidido pela primeira série; `view` {az, el} em graus (null = padrão do MATLAB:
+    // az -37,5 e el 30; view(2) = 0, 90); `colormap` e `colorbar` valem para surf/mesh/scatter3 com cor por valor.
+    dim3: false, zlabel: '', zlim: null, view: null, colormap: 'parula', colorbar: false,
+    // o script definiu explicitamente xlabel/ylabel/zlabel/legend (desliga o rótulo automático daquele item; ver autoLabels)
+    explicit: { x: false, y: false, z: false, legend: false },
   };
 }
 const FULL = { m: 1, n: 1, r0: 0, c0: 0, r1: 0, c1: 0 };
@@ -242,10 +258,19 @@ export const setYLabel = (s) => mutate((a) => { if (a.yside === 'right' && a.yri
 export const setSgtitle = (s) => { const f = curFig(); f.sgtitle = s; touch(f); };
 export const setScale = (xs, ys) => mutate((a) => { if (xs) a.xscale = xs; if (ys) { if (a.yside === 'right' && a.yright) a.yright.yscale = ys; else a.yscale = ys; } });
 export const setXLim = (v) => mutate((a) => { a.xlim = v; if (v) a.tight = false; });
+export const setZLabel = (s) => mutate((a) => { a.zlabel = s; a.explicit.z = true; });
+export const setZLim = (v) => mutate((a) => { a.zlim = v; if (v) a.tight = false; });
+/** view(az, el) em graus; `null` volta ao padrão. */
+export const setView = (az, el) => mutate((a) => { a.view = az === null ? null : { az, el }; });
+export const setColorbar = (on) => mutate((a) => { a.colorbar = on; });
+export const COLORMAPS = ['parula', 'jet', 'gray', 'viridis'];
+export const setColormap = (name) => mutate((a) => { a.colormap = name; });
+/** shading('flat'|'interp'|'faceted'): bordas das superfícies dos eixos atuais (flat e interp sem bordas; faceted, bordas pretas). */
+export const setShading = (mode) => mutate((a) => { for (const t of a.traces) if (t.kind === 'surf') t.edgeColor = mode === 'faceted' ? '#000000' : 'none'; });
 export const setYLim = (v) => mutate((a) => { if (a.yside === 'right' && a.yright) a.yright.ylim = v; else a.ylim = v; if (v) a.tight = false; });
 export const setEqual = (on) => mutate((a) => { a.equal = on; });
-export const setTight = (on) => mutate((a) => { a.tight = on; if (on) { a.xlim = null; a.ylim = null; if (a.yright) a.yright.ylim = null; } });
-export function axisAuto() { mutate((a) => { a.xlim = null; a.ylim = null; if (a.yright) a.yright.ylim = null; a.equal = false; a.tight = false; }); }
+export const setTight = (on) => mutate((a) => { a.tight = on; if (on) { a.xlim = null; a.ylim = null; a.zlim = null; if (a.yright) a.yright.ylim = null; } });
+export function axisAuto() { mutate((a) => { a.xlim = null; a.ylim = null; a.zlim = null; if (a.yright) a.yright.ylim = null; a.equal = false; a.tight = false; }); }
 /** yyaxis('left'|'right'): torna o lado ativo; o direito é criado (vazio) na primeira vez. */
 export function setYSide(side) {
   mutate((a) => {
@@ -334,7 +359,8 @@ export function addSeries(t) {
   const ax = curAxes();
   if (ax.traces.length >= FIGURE_LIMITS.maxTraces) fail('figureLimit', { what: 'séries por eixos', limit: FIGURE_LIMITS.maxTraces });
   const isPolar = t.kind === 'polar';
-  if (ax.traces.length === 0) { ax.polar = isPolar; if (isPolar) ax.grid = { x: true, y: true, minor: false }; } else if (ax.polar !== isPolar) fail('badArgument', { name: isPolar ? 'polarplot' : t.kind, detail: 'eixos polares e cartesianos não podem ser misturados (use hold("off") ou outros eixos).' });
+  if (ax.dim3 && ax.traces.length) fail('badArgument', { name: t.kind, detail: 'eixos 3-D e 2-D não podem ser misturados (use hold("off") ou outros eixos).' });
+  if (ax.traces.length === 0) { ax.dim3 = false; ax.polar = isPolar; if (isPolar) ax.grid = { x: true, y: true, minor: false }; } else if (ax.polar !== isPolar) fail('badArgument', { name: isPolar ? 'polarplot' : t.kind, detail: 'eixos polares e cartesianos não podem ser misturados (use hold("off") ou outros eixos).' });
   if ((isPolar || t.kind === 'contour') && ax.yside === 'right') fail('badArgument', { name: isPolar ? 'polarplot' : t.kind, detail: 'este gráfico não pode usar o eixo y direito (yyaxis).' });
   let { x, y } = t;
   let decimated = 0;
@@ -367,6 +393,50 @@ export function addSeries(t) {
     xName: t.xName ?? null, yName: t.yName ?? null, // nomes simples dos argumentos (rótulos automáticos; ver autoLabels)
   };
   if (!explicit && t.kind !== 'contour') ax.nextColor += 1; // contour usa a escala de cores, não a ordem de cores
+  ax.traces.push(tr);
+  touch(fig);
+  return tr;
+}
+
+/**
+ * Série 3-D (plot3, scatter3, surf, mesh). `t.kind`: 'line3' | 'scatter3' | 'surf' | 'mesh'; `t.x/y/z` são arrays planos de mesmo tamanho
+ * (surf/mesh: por linhas, com `rows` e `cols`); linhas e dispersão acima de maxTracePoints são subamostradas por passo (com aviso).
+ * Campos além dos 2-D: zName, rows, cols, cvals (cor por valor), crgb (cor por ponto), faceColor, edgeColor, faceAlpha.
+ */
+export function addSeries3(t) {
+  const fig = curFig();
+  const ax = curAxes();
+  if (ax.traces.length >= FIGURE_LIMITS.maxTraces) fail('figureLimit', { what: 'séries por eixos', limit: FIGURE_LIMITS.maxTraces });
+  if (ax.traces.length && !ax.dim3) fail('badArgument', { name: t.fname, detail: 'eixos 3-D e 2-D não podem ser misturados (use hold("off") ou outros eixos).' });
+  if (ax.yside === 'right') fail('badArgument', { name: t.fname, detail: 'este gráfico não pode usar o eixo y direito (yyaxis).' });
+  let { x, y, z } = t;
+  let { cvals, crgb, sizes } = t;
+  let decimated = 0;
+  const grid = t.kind === 'surf' || t.kind === 'mesh';
+  if (!grid && y.length > FIGURE_LIMITS.maxTracePoints) {
+    const step = Math.ceil(y.length / FIGURE_LIMITS.maxTracePoints);
+    const n0 = y.length;
+    const keep = (_, i) => i % step === 0 || i === n0 - 1;
+    decimated = n0;
+    x = x.filter(keep); y = y.filter(keep); z = z.filter(keep);
+    if (cvals) cvals = cvals.filter(keep);
+    if (crgb) crgb = crgb.filter(keep);
+    if (sizes) sizes = sizes.filter(keep);
+  } else if (grid) decimated = t.decimated || 0;
+  if (figurePoints(fig) + y.length > FIGURE_LIMITS.maxFigurePoints) fail('figureLimit', { what: 'pontos por figura', limit: FIGURE_LIMITS.maxFigurePoints });
+  if (decimated && !grid) emitWarning(`série com ${decimated} pontos reduzida a ${y.length} para o gráfico (os valores do workspace não mudam).`, 'Graphics:decimated', { decimated, kept: y.length });
+  const explicit = typeof t.color === 'string';
+  const colored = t.kind === 'line3' || (t.kind === 'scatter3' && !cvals && !crgb);
+  ax.dim3 = true;
+  const tr = {
+    kind: t.kind, x, y, z, name: t.name || '', color: explicit ? t.color : null, colorIndex: explicit || !colored ? null : ax.nextColor % PALETTE_SIZE,
+    lineStyle: t.lineStyle ?? '-', lineWidth: t.lineWidth ?? (grid ? 0.5 : 1), marker: t.marker ?? 'none', markerSize: t.markerSize ?? 6,
+    markerFace: t.markerFace ?? null, markerEdge: t.markerEdge ?? null, filled: !!t.filled, sizes: sizes ?? null,
+    rows: t.rows ?? 0, cols: t.cols ?? 0, cvals: cvals ?? null, crgb: crgb ?? null,
+    faceColor: t.faceColor ?? (grid ? 'flat' : null), edgeColor: t.edgeColor ?? (grid ? '#000000' : null), faceAlpha: t.faceAlpha ?? 1,
+    decimated, yside: 'left', xName: t.xName ?? null, yName: t.yName ?? null, zName: t.zName ?? null,
+  };
+  if (!explicit && colored) ax.nextColor += 1;
   ax.traces.push(tr);
   touch(fig);
   return tr;

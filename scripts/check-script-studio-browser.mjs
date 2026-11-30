@@ -3,7 +3,7 @@
 // Sobe um servidor estático do repositório, abre tests/browser/script-exec.html num Chrome headless
 // (Chrome DevTools Protocol, sem dependências) e imprime PASS/FAIL/SKIP de cada teste.
 // Depois da página de execução, abre a página real do Script Studio e verifica o editor CodeMirror
-// (scripts/lib/studio-editor-checks.mjs). Uso: node scripts/check-script-studio-browser.mjs [--only-editor | --only-figures | --only-debug | --only-files | --only-mobile | --only-layout | --only-i18n | --only-ctxmenu | --only-tabs | --only-ws]
+// (scripts/lib/studio-editor-checks.mjs). Uso: node scripts/check-script-studio-browser.mjs [--only-editor | --only-figures | --only-debug | --only-files | --only-mobile | --only-layout | --only-i18n | --only-ctxmenu | --only-tabs | --only-ws | --only-3d]
 // (CHROME=/caminho/do/chrome para escolher o binário)
 import http from 'node:http';
 import net from 'node:net';
@@ -115,7 +115,8 @@ try {
   const onlyWs = process.argv.includes('--only-ws');
   const onlyTabs = process.argv.includes('--only-tabs');
   const onlyCtxMenu = process.argv.includes('--only-ctxmenu');
-  const onlyCtx = onlyCtxMenu || onlyWs || onlyTabs; // qualquer um destes três também pula os demais blocos
+  const only3d = process.argv.includes('--only-3d');
+  const onlyCtx = onlyCtxMenu || onlyWs || onlyTabs || only3d; // qualquer um destes também pula os demais blocos
   const onlyEditor = process.argv.includes('--only-editor') || onlyCtx || onlyFigures || onlyDebug || onlyFiles || onlyMobile || onlyLayout || onlyI18n;
   const fresh = () => cdp('Storage.clearDataForOrigin', { origin: `http://127.0.0.1:${port}`, storageTypes: 'indexeddb,local_storage' }); // a sessão de arquivos persiste entre as páginas
   if (!onlyEditor) await cdp('Page.navigate', { url });
@@ -269,6 +270,17 @@ try {
     const tabFails = tabResults.filter((r) => r.status === 'FAIL').length;
     console.log(`\n${tabResults.length - tabFails} PASS, ${tabFails} FAIL (abas)`);
     if (tabFails) exitCode = 1;
+  }
+  // ---- gráficos 3-D próprios em SVG (surf, mesh, plot3, scatter3, giro, zoom, exportação, CSP) ----
+  if (only3d || !(onlyFigures || onlyDebug || onlyFiles || onlyMobile || onlyLayout || onlyI18n || onlyCtx || process.argv.includes('--only-editor'))) {
+    await fresh();
+    console.log('\nGráficos 3-D do Script Studio (renderizador SVG próprio: surf, mesh, plot3, scatter3, arrasto, zoom, duplo clique, SVG/PNG, CSP):');
+    const { run3dChecks } = await import('./lib/studio-3d-checks.mjs');
+    const r3 = await run3dChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
+    for (const r of r3) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
+    const f3 = r3.filter((r) => r.status === 'FAIL').length;
+    console.log(`\n${r3.length - f3} PASS, ${f3} FAIL (3-D)`);
+    if (f3) exitCode = 1;
   }
   ws.close();
 } catch (e) {

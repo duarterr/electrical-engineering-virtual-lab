@@ -6,7 +6,7 @@
 // A sintaxe de comando existe (regra do MATLAB, ver docs/SCRIPT-GRAMMAR.md, regra 7): `hold on` chama hold('on'), `grid on` grid('on') etc.; os argumentos chegam como texto.
 //
 // Divergências em relação ao MATLAB:
-//  1. Sem handles, propriedades por set/get, eixos duplos, 3-D, imagens, cores por mapa e `subplot` com 'position'.
+//  1. Sem handles, propriedades por set/get, imagens e `subplot` com 'position'. Gráficos 3-D: fn-graphics3d.js.
 //  2. plot(Z) complexo desenha parte real × imaginária (como o MATLAB); plot(x, Z) ignora a parte imaginária, com aviso.
 //  3. Pares nome-valor aceitos: LineWidth, DisplayName, Color, LineStyle, Marker, MarkerSize, MarkerFaceColor, MarkerEdgeColor.
 //     LineSpec: cor (r g b c m y k w), linha (- -- : -.) e marcador (o + * . x s d ^ v > < p h), em qualquer ordem.
@@ -262,6 +262,12 @@ function axisFn(args) {
     return [];
   }
   const M = toMatrix(v);
+  if (M.rows * M.cols === 6 && !M.im) { // eixos 3-D: axis([xmin xmax ymin ymax zmin zmax])
+    const [a0, a1, b0, b1, c0, c1] = M.re;
+    if (![a0, a1, b0, b1, c0, c1].every((t) => !Number.isNaN(t)) || !(a0 < a1) || !(b0 < b1) || !(c0 < c1)) bad('axis', 'cada limite inferior deve ser menor que o superior.');
+    F.setXLim([a0, a1]); F.setYLim([b0, b1]); F.setZLim([c0, c1]);
+    return [];
+  }
   if (M.im || (M.rows * M.cols !== 4)) bad('axis', 'use axis([xmin xmax ymin ymax]).');
   const [x0, x1, y0, y1] = M.re;
   if (![x0, x1, y0, y1].every((t) => !Number.isNaN(t)) || !(x0 < x1) || !(y0 < y1)) bad('axis', 'cada limite inferior deve ser menor que o superior.');

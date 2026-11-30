@@ -156,6 +156,7 @@ export function localizeDiagnostic(code, params, lang) {
 /** Textos pt-BR dos avisos do runtime com mensagem fixa, por identificador (o runtime emite o mesmo texto pt-BR). */
 export const WARNINGS_PT = {
   'Graphics:decimated': (p) => `série com ${p.decimated} pontos reduzida a ${p.kept} para o gráfico (os valores do workspace não mudam).`,
+  'Graphics:decimated3': (p) => `superfície de ${p.rows}×${p.cols} pontos reduzida a ${p.nr}×${p.nc} para o gráfico (os valores do workspace não mudam).`,
   'Graphics:imaginaryIgnored': () => 'as partes imaginárias de X e/ou Y complexos foram ignoradas.',
   'EEVL:integral:tolerance': () => 'integral: a tolerância não foi atingida; o resultado pode ser impreciso.',
   'MATLAB:singularMatrix': () => 'Matriz singular com a precisão de trabalho.',
