@@ -3,6 +3,16 @@
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const KEYS = { ArrowRight: [39], ArrowLeft: [37], ArrowUp: [38], ArrowDown: [40], Home: [36], End: [35], F12: [123], Escape: [27] };
 
+// Capturas opcionais: EEVL_SHOTS=/pasta grava PNGs (Page.captureScreenshot) nos pontos de verificação; sem a variável, nada é gravado.
+async function shot(cdp, name, clip) {
+  const dir = process.env.EEVL_SHOTS;
+  if (!dir) return;
+  const { mkdir, writeFile } = await import('node:fs/promises');
+  await mkdir(dir, { recursive: true });
+  const r = await cdp('Page.captureScreenshot', { format: 'png', ...(clip ? { clip: { ...clip, scale: 1 } } : {}) });
+  await writeFile(`${dir}/${name}.png`, Buffer.from(r.data, 'base64'));
+}
+
 // Pasta do computador simulada (o seletor real não existe em headless): a.evls, b.m e um .pdf (só listado).
 const FAKE_DIR = `window.showDirectoryPicker = async () => {
   const mk = (name, text) => ({ kind: 'file', name, getFile: async () => new File([text], name) });
@@ -92,14 +102,14 @@ export async function runLayoutChecks({ cdp, events, base }) {
       const good = f.x < e.x && e.x < w.x && e.y < c.y && Math.abs(e.x - c.x) < 2 && w.y < g.y && Math.abs(w.x - g.x) < 2 && s.y > c.y + c.h - 1;
       return good && gone && bar.join() === 'files-menu-btn,file-save,greek-editor,fmt-indent' ? true : JSON.stringify({ f, e, c, w, g, s, gone, bar });
     });
-    await test('barra superior: marca à esquerda, Fonte, Ajuda e Configurações à direita, sem botões de execução; #app-strip vazio, oculto e semântico', async () => {
+    await test('barra superior: marca à esquerda, Fonte e Configurações à direita (sem botão de ajuda duplicado), sem botões de execução; #app-strip vazio, oculto e semântico', async () => {
       const r = await ev(`(() => { const x = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return b.x + b.width / 2; };
         const strip = document.getElementById('app-strip'); const top = document.querySelector('.s-top');
         const runIds = ['run', 'fast-run', 'run-section', 'run-selection', 'stop', 'pause', 'continue', 'step-over', 'step-into', 'step-out'];
-        return { font: x('font-size'), help: x('help-top'), set: x('settings-btn'), w: innerWidth, brand: document.querySelector('.s-brand').getBoundingClientRect().right,
+        return { font: x('font-size'), help: ['help-top', 'help-menu', 'help-btn'].filter((i) => document.getElementById(i)), set: x('settings-btn'), w: innerWidth, brand: document.querySelector('.s-brand').getBoundingClientRect().right,
           inTop: runIds.filter((id) => top.contains(document.getElementById(id) )).filter((id) => document.getElementById(id).getClientRects().length > 0),
           strip: [strip.tagName, strip.hidden, strip.children.length, strip.textContent.trim(), strip.getAttribute('aria-label'), getComputedStyle(strip).display], sw: document.documentElement.scrollWidth <= innerWidth }; })()`);
-      return r.font > r.w * 0.7 && r.help > r.font && r.set > r.help && r.brand < r.font && r.inTop.length === 0 && r.sw
+      return r.font > r.w * 0.7 && r.help.length === 0 && r.set > r.font && r.brand < r.font && r.inTop.length === 0 && r.sw
         && r.strip.join() === 'NAV,true,0,,Aplicativos,none' ? true : JSON.stringify(r);
     });
     await test('barra do editor: ⋯ Arquivo, Salvar, π e Indentar à esquerda; Run, Fast Run, Run Section, Run Selection e Stop centralizados; "?" à direita; sem dica de teclas visível', async () => {
@@ -110,11 +120,12 @@ export async function runLayoutChecks({ cdp, events, base }) {
         const hint = document.getElementById('tab-hint').getBoundingClientRect();
         return { h: { x: h.x, r: h.right, y: h.y, b: h.bottom }, o, hint: [hint.width, hint.height], tip: document.getElementById('help-cursor').dataset.tip, greek: document.getElementById('greek-editor').textContent,
           lbl: [document.getElementById('run').textContent.trim(), document.getElementById('fast-run').textContent.trim()] }; })()`);
+      await shot(cdp, 'desktop-barra-editor', { x: 0, y: 0, width: 1366, height: 140 });
       const o = r.o; const ids = Object.keys(o);
       const order = o['files-menu-btn'].r <= o['file-save'].x + 1 && o['file-save'].r <= o['greek-editor'].x + 1 && o['greek-editor'].x < o['fmt-indent'].x && o['fmt-indent'].r < o.run.x && o.run.r <= o['fast-run'].x + 1 && o['fast-run'].r <= o['run-section'].x + 1 && o['run-section'].r <= o['run-selection'].x + 1 && o['run-selection'].r <= o.stop.x + 1 && o.stop.r < o['help-cursor'].x;
       const mid = (o.run.x + o.stop.r) / 2; const hmid = (r.h.x + r.h.r) / 2;
       const sized = ids.every((i) => o[i].in && o[i].w >= 36 && o[i].h >= 36);
-      return order && Math.abs(mid - hmid) < 30 && sized && r.hint[0] <= 1 && /F1/.test(r.tip) && /Tab recua/.test(r.tip) && r.greek === 'π' && r.lbl.join() === 'Run,Fast Run' ? true : JSON.stringify(r);
+      return order && Math.abs(mid - hmid) < 30 && sized && Math.abs(o['help-cursor'].r - (r.h.r - 10)) < 12 && r.hint[0] <= 1 && /F1/.test(r.tip) && /Tab recua/.test(r.tip) && r.greek === 'π' && r.lbl.join() === 'Run,Fast Run' ? true : JSON.stringify(r);
     });
     await test('menu ⋯ Arquivo: aria-haspopup/expanded, itens com texto e atalho, Esc devolve o foco, Novo age; a pasta não tem mais a barra de arquivos', async () => {
       const gone = await ev("!document.getElementById('folder-bar') && !document.getElementById('files-pop') && !document.getElementById('file-new')");

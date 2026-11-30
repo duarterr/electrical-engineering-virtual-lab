@@ -66,7 +66,8 @@ test('index.html: divisórias acessíveis (role=separator, tabindex, aria-orient
     assert.match(m[0], /aria-orientation="(vertical|horizontal)"/);
     assert.match(m[0], /data-m-aria="split\w+"/);
   }
-  for (const id of ['panel-folder', 'folder-disk', 'folder-pick', 'folder-pick-big', 'folder-other', 'font-size', 'help-top', 'bp-clear-all']) assert.match(html, new RegExp(`id="${id}"`), id);
+  for (const id of ['panel-folder', 'folder-disk', 'folder-pick', 'folder-pick-big', 'folder-other', 'font-size', 'help-cursor', 'bp-clear-all']) assert.match(html, new RegExp(`id="${id}"`), id);
+  assert.equal((html.match(/id="help-(top|menu|btn|cursor)"/g) || []).length, 1, 'um único botão de ajuda (#help-cursor); sem #help-top, #help-menu e #help-btn');
   assert.ok(!/id="bp-toggle"/.test(html) && !/id="bp-clear"/.test(html), 'botões Breakpoint/Limpar breakpoints removidos');
   assert.equal((html.match(/<option value="(small|medium|large|xlarge)"/g) || []).length, 4);
 });

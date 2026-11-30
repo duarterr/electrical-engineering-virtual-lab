@@ -129,25 +129,27 @@ function openMenu(m) {
   const first = menuItems(m)[0];
   if (first) first.focus();
 }
-// Celular: uma única linha de botões. ⋯ Arquivo, Salvar e π sobem para a barra principal (entre Stop e configurações); Indentar e a
-// ajuda sob o cursor ("?") ficam no menu Arquivo (nove botões de 44 px não cabem em 390 px). Na tela larga tudo volta à barra do editor.
+// Celular: uma única linha de botões na ordem do computador, sem os não aplicáveis (Indentar, Run Selection): ⋯ Arquivo, Salvar, π,
+// Run, Fast Run, Run Section, Stop, "?" (ajuda), Configurações. Na tela larga ⋯/Salvar/π/Indentar voltam à barra do editor (à
+// esquerda) e o "?" à extremidade direita dela.
 function placeLiteControls() {
   const lite = narrowMq.matches;
   const top = document.querySelector('.s-top'), bar = document.querySelector('.s-editor-bar');
   const greek = $('greek-editor'), help = $('help-cursor'), indent = $('fmt-indent'), filesBtn = $('files-menu-btn'), saveBtn = $('file-save');
-  const font = $('font-field'), helpTop = $('help-top'), mainBar = $('main-bar'), dbgBar = $('dbg-bar'), topCenter = $('top-center');
+  const font = $('font-field'), mainBar = $('main-bar'), dbgBar = $('dbg-bar'), topCenter = $('top-center');
+  const prefs = top.querySelector('.s-prefs');
   if (lite) {
-    const prefs = top.querySelector('.s-prefs');
-    for (const el of [filesBtn, saveBtn, greek]) if (el.parentNode !== prefs.parentNode) prefs.parentNode.insertBefore(el, prefs); // ⋯ Arquivo, Salvar, π
-    if (font.parentNode !== $('settings-pop')) $('settings-pop').insertBefore(font, $('help-menu')); // a fonte vai ao menu de configurações
     if (mainBar.parentNode !== topCenter) topCenter.append(mainBar, dbgBar); // execução e passos na barra superior
+    for (const el of [filesBtn, saveBtn, greek]) if (el.parentNode !== topCenter) topCenter.insertBefore(el, mainBar); // ⋯, Salvar, π antes do Run
+    if (help.parentNode !== prefs.parentNode) prefs.parentNode.insertBefore(help, prefs); // "?" logo antes de Configurações
+    if (font.parentNode !== $('settings-pop')) $('settings-pop').append(font); // a fonte vai ao menu de configurações
   } else {
     // Computador: barra do editor, à esquerda: ⋯ Arquivo, Salvar, π, Indentar.
     if ([filesBtn, saveBtn, greek].some((el) => el.parentNode !== bar)) bar.append(filesBtn, saveBtn, greek, indent);
     if (help.parentNode !== $('ed-right')) $('ed-right').append(help); // "?" à direita da barra do editor
     // Computador: a execução (Run ... Stop e a depuração) fica no meio da barra do editor.
     if (mainBar.parentNode !== $('ed-center')) $('ed-center').append(mainBar, dbgBar);
-    if (font.parentNode !== helpTop.parentNode) helpTop.parentNode.insertBefore(font, helpTop);
+    if (font.parentNode !== prefs.parentNode) prefs.parentNode.insertBefore(font, prefs);
   }
 }
 function syncMenuRoles() {
@@ -2213,8 +2215,6 @@ function fileMenuItems() {
     { id: 'rename', label: tr('fileMenuRename'), onSelect: renameTab },
     { id: 'duplicate', label: tr('folderMenuDuplicate'), onSelect: () => duplicateTab(model.activeId) },
   ];
-  if (liteUi()) items.push({ id: 'help', label: tr('helpCursorBtn'), disabled: !cm, onSelect: () => { if (cm) { cm.showHelp(); cm.focus(); } } });
-  if (liteUi()) items.push({ id: 'indent', label: tr('fmtIndent'), hint: 'Ctrl+I', disabled: !cm, onSelect: () => { if (cm) { cm.format(); cm.focus(); } } });
   items.push({ separator: true }, { id: 'close', label: tr('fileClose'), hint: 'Alt+W', onSelect: () => closeTab() });
   return items;
 }
@@ -2464,7 +2464,6 @@ async function mountEditor(tab) {
     mountedFor = tab;
     onBreakpoints(cm.getBreakpointList()); // breakpoints restaurados da sessão: o editor nasce com eles e não avisa
     cmHost.hidden = false;
-    $('help-cursor').hidden = false;
     $('fmt-indent').disabled = false;
     return;
   } catch (err) {
@@ -2477,7 +2476,9 @@ async function mountEditor(tab) {
   lineCount = 0;
   rebuildGutter();
 }
-$('help-cursor').addEventListener('click', () => { if (cm) { cm.showHelp(); cm.focus(); } });
+// "?" único: abre help.html em nova aba, na função sob o cursor quando é do registro (help.html#nome); senão, a página inicial.
+// F1 continua mostrando a ajuda rápida no editor.
+$('help-cursor').addEventListener('click', () => window.open(helpUrl(cm ? cm.helpWord() : null), '_blank', 'noopener'));
 document.querySelector('.skip').addEventListener('click', (e) => { if (cm) { e.preventDefault(); cm.focus(); } });
 // Tema do site: a troca vem de outra aba (storage) ou do sistema; o editor segue as variáveis de cor sozinho.
 window.addEventListener('storage', (e) => { if (e.key === 'eevl-theme') applyTheme(); });
