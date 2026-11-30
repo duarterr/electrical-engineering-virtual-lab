@@ -35,7 +35,9 @@ A linguagem do Script Studio parte do MATLAB/Octave, mas faz modificações deli
 5. **Declarações são opcionais.** Um script sem declarações funciona. Declarar acrescenta verificação e desempenho, não é condição para executar.
 6. **Erro em vez de resultado silencioso.** Quando uma operação não pode produzir o tipo esperado, o resultado é um erro com a linha e a correção sugerida, não um `NaN` nem uma mudança de tipo escondida.
 7. **Compatibilidade com MATLAB é preferência, não obrigação.** A sintaxe e as convenções do MATLAB/Octave são mantidas sempre que não contrariam os requisitos anteriores. Cada divergência fica documentada, com a mensagem de erro indicando a forma correta.
-8. **Sem ambiguidade sintática.** Cada trecho de código tem uma única leitura possível. Por isso não há sintaxe de comando (`hold on`), e as palavras-chave de declaração só valem no início da instrução.
+8. **Sem ambiguidade sintática.** Cada trecho de código tem uma única leitura possível, decidida pelo texto e pelos nomes já atribuídos antes. A sintaxe de comando (`hold on`) segue a regra do MATLAB e só vale para um nome que não é variável naquele ponto (revisão de 30/11/2026, ver abaixo); as palavras-chave de declaração só valem no início da instrução.
+
+**Decisão revisada (30/11/2026): sintaxe de comando.** A decisão anterior recusava `hold on`, `format long` e semelhantes com o erro `commandSyntax` e a sugestão da forma de função, em nome do requisito 8. O autor reverteu: scripts do MATLAB devem rodar sem adaptação, e o que não roda nos exemplos é corrigido no aplicativo, não no exemplo. A ambiguidade que motivava a recusa (`a -1` expressão ou comando?) é resolvida como no MATLAB, de forma estática e documentada: um nome que já é variável naquele ponto do texto (atribuído antes, variável de `for`, parâmetro ou saída da função, declarado, ou existente no workspace da sessão) nunca inicia um comando; um nome que não é variável e é seguido de espaço e de texto que não começa com `=` nem `(` é um comando, e o operador colado ao argumento (`a -1`) conta como argumento, enquanto `a - 1` é expressão. O caso ambíguo (`x -1` com `x` desconhecido) ganha o aviso `commandAmbiguous` no painel Problemas e, se executado, o erro `undefinedFunction` explica que foi lido como comando. Não há erro `commandSyntax` (removido). Detalhes: SCRIPT-GRAMMAR.md (regra 7), SCRIPT-RUNTIME.md ("Gráficos") e SCRIPT-EXECUTION.md ("Diagnósticos").
 
 **Padrões atuais** (requisito 3):
 
@@ -589,7 +591,7 @@ Decisões a fechar antes do parser. Elas definem o que os testes verificam.
 | Literais de matriz | Espaço ou vírgula separa colunas, `;` ou quebra de linha separa linhas; `[1 -2]` tem dois elementos, `[1 - 2]` tem um | Regra do MATLAB |
 | Comentários | `%`, blocos `%{ ... %}`, seções `%%` | `#` não é comentário |
 | Continuação | `...` no fim da linha |  |
-| Sintaxe de comando | Não suportada (`hold on` → `hold("on")`) | Erro com sugestão da forma correta |
+| Sintaxe de comando | Suportada como no MATLAB: `hold on`, `format long`, `clear a b`, `axis equal`, `disp hello` (regra em SCRIPT-GRAMMAR.md, regra 7). Só quando o nome não é variável naquele ponto; `x -1` com `x` desconhecido é comando e tem aviso próprio (`commandAmbiguous`) | Mesma regra do MATLAB |
 | Variável ou função | Regra estática | Seção 6 |
 | Funções | Funções locais no fim do script; `nargin` e `nargout`; múltiplos retornos; bloco `arguments` |  |
 | Funções anônimas | Capturam as variáveis por valor no momento da criação; handles com `@f` |  |

@@ -15,7 +15,7 @@ export const fold = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').toL
 
 /**
  * Reconhece o comando `help` da Command Window. Devolve null se a linha não é um pedido de ajuda
- * (então vai ao runtime, que dá o erro de sintaxe de comando de sempre), ou {name} com name = null para `help` sozinho.
+ * (então vai ao tradutor e ao runtime; num script `help sin` é sintaxe de comando e dá função não definida), ou {name} com name = null para `help` sozinho.
  * Aceita: help, help nome, help(), help("nome"), help('nome'), com `;` final opcional.
  */
 export function parseHelpCommand(line) {

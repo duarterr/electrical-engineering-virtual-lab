@@ -77,7 +77,7 @@ Consulte estes documentos antes de propor mudanças:
 
 O site pode ser hospedado como conteúdo estático no GitHub Pages; o fluxo de contribuição não faz merge automaticamente. O Service Worker mantém o shell e armazena recursos visitados sob demanda. A PWA é opcional e o navegador pode remover dados em cache.
 
-Plotly 2.35.2 (só traços SVG; sem gráficos 3-D, que exigiriam WebGL) e KaTeX são distribuídos localmente; veja as licenças em `assets/vendor/`. O código original do portal está sob licença MIT ([LICENSE](LICENSE)); preserve atribuições e licenças dos materiais fornecidos.
+Plotly 2.35.2 (só traços SVG; o 3-D do Script Studio usa renderizador SVG próprio, sem WebGL) e KaTeX são distribuídos localmente; veja as licenças em `assets/vendor/`. O código original do portal está sob licença MIT ([LICENSE](LICENSE)); preserve atribuições e licenças dos materiais fornecidos.
 
 Interpretador MATLAB/Octave, sistema genérico de projetos e motor genérico de simulação são propostas futuras, ainda não implementadas. Consulte [ROADMAP.md](ROADMAP.md) para o escopo planejado.
 

@@ -60,6 +60,9 @@ test('exemplos dão o mesmo resultado nos dois modos (Run e Fast Run)', async ()
 });
 
 test('afirmações da ajuda sobre `help` em scripts: erro de comando e função não definida', async () => {
-  assert.equal((await runScript('help sin')).error.code, 'commandSyntax');
+  // `help sin` é sintaxe de comando = `help('sin')`: lida como chamada, que não existe dentro de um script.
+  const cmd = (await runScript('help sin')).error;
+  assert.equal(cmd.code, 'undefinedFunction');
+  assert.match(cmd.message, /sintaxe de comando/);
   assert.equal((await runScript('help("sin")')).error.code, 'undefinedFunction');
 });

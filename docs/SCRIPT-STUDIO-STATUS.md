@@ -38,8 +38,8 @@ Registro de passagem de trabalho. As regras continuam em [AGENTS.md](../AGENTS.m
 **Técnicas (não bloqueiam o uso)**
 - Fase 5: crescimento com capacidade reservada (muda o contrato do tipo matriz), painel de desempenho, especialização de funções por tipo (§6.2).
 - Diagnóstico `intDivision` (a análise de tipos não sabe se um quociente é inteiro).
-- Linguagem: tipo `string`, arrays N-D, tipos inteiros do MATLAB (`int8`…`uint64`), sintaxe de comando (`hold on`; hoje `hold('on')`).
-- Gráficos: sem 3-D (Plotly 3-D usa WebGL/regl e exigiria `unsafe-eval`), sem handles de figura, `histogram` usa a regra de Scott em vez do 'auto' do MATLAB, `contourf` só com níveis equidistantes, `errorbar` só vetores. Janela nova e PNG não foram testados com os tipos de #67.
+- Linguagem: tipo `string`, arrays N-D, tipos inteiros do MATLAB (`int8`…`uint64`), (a sintaxe de comando `hold on` foi implementada em 30/11/2026).
+- Gráficos 3-D (renderizador SVG próprio, sem `unsafe-eval`): sem iluminação, `surfc`, `contour3`, `waterfall`, `trisurf`; oclusão aproximada pelo algoritmo do pintor; `surf`/`mesh` acima de 200×200 faces são subamostrados (aviso); 200×200 leva cerca de 0,2-0,3 s por quadro completo (arrasto usa LOD); parula aproximada; em figuras mistas os eixos 2-D não têm datatip fixo por clique. Gráficos 2-D: sem handles de figura, `histogram` usa a regra de Scott em vez do 'auto' do MATLAB, `contourf` só com níveis equidistantes, `errorbar` só vetores. Janela nova e PNG não foram testados com os tipos de #67.
 - `p2-rlocus-roots-k5`: o `rlocus` do pacote control do Octave 10.2 falha; sem referência.
 - Casos `stat-histcounts-*` e `stat-norminv-broadcast` sem referência (`histcounts` não existe no Octave 10.2; o `norminv` do Octave não faz broadcasting).
 - O checador de navegador completo, de uma vez, pode passar de 30 min em máquina lenta; rode por partes: `node scripts/check-script-studio-browser.mjs --only-editor` (inclui depuração), `--only-figures`, `--only-files`, `--only-mobile`, `--only-layout`, `--only-i18n`, e sem flag para a parte de execução.

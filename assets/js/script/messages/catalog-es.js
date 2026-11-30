@@ -31,7 +31,6 @@ const syntax = {
   strayKeyword: (p) => `'${p.word}' sin bloque correspondiente.`,
   reservedWord: (p) => `'${p.word}' es una palabra reservada (uso futuro) y no puede ser nombre de variable o función.`,
   unsupportedKeyword: (p) => `'${p.word}' todavía no es compatible en esta versión.`,
-  commandSyntax: (p) => `La sintaxis de comando no es compatible. Use la forma de función: ${p.suggestion}.`,
   cellNotSupported: () => 'Las celdas y las llaves {...} quedan fuera de esta versión.',
   dynamicFieldNotSupported: () => 'El campo dinámico x.(nombre) no es compatible en esta versión.',
   invalidAssignTarget: () => 'Lado izquierdo no válido en la asignación: use una variable, un índice o un campo.',
@@ -73,7 +72,9 @@ const runtime = {
   declClass: (p, t) => `${q(p.name)} se declaró ${p.decl}, pero recibió ${t(p.got)}.`,
   declSize: (p) => `${q(p.name)} tiene tamaño fijo ${dims(p.r, p.c)}, pero recibió ${dims(p.r2, p.c2)}. Para permitir otro tamaño, declare con varsize.`,
   declRedeclared: (p) => `${q(p.name)} ya se declaró como ${p.old}; no se puede declarar de nuevo como ${p.decl}.`,
-  undefinedFunction: (p) => `Función o variable ${q(p.name)} no definida.`,
+  undefinedFunction: (p) => `Función o variable ${q(p.name)} no definida.${p.command === undefined ? '' : p.ambiguous
+    ? ` ${q(p.command)} se leyó como sintaxis de comando porque ${q(p.name)} no es una variable en este punto; si quería una expresión, defina ${q(p.name)} antes o ponga un espacio después del operador.`
+    : ` ${q(p.command)} se leyó como sintaxis de comando: una llamada a ${q(p.name)} con argumentos de texto.`}`,
   tooManyInputs: (p) => `${q(p.name)} acepta como máximo ${p.max} argumento(s) de entrada.`,
   tooFewInputs: (p) => `${q(p.name)} requiere al menos ${p.min} argumento(s) de entrada.`,
   tooManyOutputs: (p) => `${q(p.name)} devuelve como máximo ${p.max} valor(es).`,
@@ -149,6 +150,7 @@ const diagnostics = {
     ? `${q(p.name)} crece en cada vuelta del bucle (${p.name}(end+1) = ...): el vector se reasigna y se copia en cada paso. Si el tamaño final es conocido, preasigne antes del bucle, por ejemplo ${example(p)} o real ${example(p)}.`
     : `${q(p.name)} se crea o se amplía por indexación dentro del bucle sin preasignación: la memoria se reasigna en cada paso. Preasigne antes del bucle, por ejemplo ${example(p)} o real ${example(p)}.`),
   undefinedBeforeUse: (p) => `${q(p.name)} no es una variable asignada antes de este punto ni una función del script o del registro (¿nombre mal escrito?). Llegar a esta línea produce un error.`,
+  commandAmbiguous: (p) => `${q(p.text)} se lee como sintaxis de comando, ${p.name}('...'), porque ${q(p.name)} no es una variable en este punto. Si quería una expresión, defina ${q(p.name)} antes o ponga un espacio después del operador (por ejemplo ${p.name} - 1).`,
   shadowsFunction: (p) => (p.name === 'i' || p.name === 'j'
     ? `${q(p.name)} también es la unidad imaginaria; tras esta asignación ${q(p.name)} deja de ser la unidad imaginaria en este script.`
     : `Asignar a ${q(p.name)} oculta la función del mismo nombre: ${p.name}(...) pasa a indexar la variable. Elija otro nombre.`),
@@ -157,6 +159,7 @@ const diagnostics = {
 
 const warnings = {
   'Graphics:decimated': (p) => `la serie con ${p.decimated} puntos se redujo a ${p.kept} para el gráfico (los valores del espacio de trabajo no cambian).`,
+  'Graphics:decimated3': (p) => `la superficie de ${p.rows}×${p.cols} puntos se redujo a ${p.nr}×${p.nc} para el gráfico (los valores del espacio de trabajo no cambian).`,
   'Graphics:imaginaryIgnored': () => 'se ignoraron las partes imaginarias de X y/o Y complejos.',
   'EEVL:integral:tolerance': () => 'integral: no se alcanzó la tolerancia; el resultado puede ser impreciso.',
   'MATLAB:singularMatrix': () => 'Matriz singular con la precisión de trabajo.',

@@ -1,4 +1,4 @@
-// Function Registry do Script Studio: polinômios, sinais e funções numéricas sobre o core (polynomial.js, residue.js, signal.js, eigen.js): roots, poly, polyval, polyfit, polyder, polyint, conv, deconv, residue, fft, ifft, fftshift, ifftshift, filter, unwrap, xcorr, freqz, janelas (hamming, hann, blackman), std, var, median, mode, trapz, cumtrapz, diff, interp1, logspace, meshgrid.
+// Function Registry do Script Studio: polinômios, sinais e funções numéricas sobre o core (polynomial.js, residue.js, signal.js, eigen.js): roots, poly, polyval, polyfit, polyder, polyint, conv, deconv, residue, fft, ifft, fftshift, ifftshift, filter, butter, filtfilt, unwrap, xcorr, freqz, janelas (hamming, hann, blackman), std, var, median, mode, trapz, cumtrapz, diff, interp1, logspace, meshgrid.
 // Módulo ESM puro. Formato das entradas e utilitários em fnlib.js; ver o comentário inicial de registry.js.
 //
 // O core trabalha com vetores JS; aqui ficam os adaptadores: orientação linha/coluna do MATLAB, operação por coluna em
@@ -65,13 +65,27 @@
 //     complexo (retClass 'alwaysComplex'), w real. a não é normalizada por a(1). Sem 'whole', sem a frequência de amostragem
 //     fs (w sai em rad/amostra) e sem filtros em seções (SOS) ou sys. Sem argumentos de saída é um gráfico no MATLAB: o
 //     Script Studio dá erro até a fase 7 (campo plotsWithoutOutput do registro, ver registry.js).
+// 21. [b, a] = butter(n, Wn[, tipo][, 's']) (core/signal.js butter): protótipo analógico de Butterworth (polos -exp(jπm/2n), sem zeros),
+//     transformação de banda (lp2lp/lp2hp/lp2bp/lp2bs em zpk) e, no caso digital, bilinear com pré-distorção ω = 4·tan(πWn/2) (Wn
+//     normalizado à frequência de Nyquist, em (0, 1)); 's' dá o filtro analógico (Wn em rad/s, > 0). Tipos 'low' (padrão com
+//     escalar), 'high', 'bandpass' (padrão com [W1 W2], ordem 2n) e 'stop'; 'bandpass'/'stop' exigem [W1 W2] com W1 < W2. b e a
+//     saem em linha, a(1) = 1. Só 1 ou 2 saídas: [z, p, k] NÃO é suportado, porque o tipo da 1ª saída dependeria de nargout
+//     (b real contra z complexo) e o tipo do resultado só pode depender dos tipos dos argumentos; use roots(b), roots(a). Sem a
+//     forma [A, B, C, D]. n inteiro de 1 a 500. Referência: scipy.signal.butter (mesma convenção), erro relativo ≤ 5e-15 nos
+//     casos testados; casos marcados para o Octave em tests/script-studio/octave/cases.mjs.
+// 22. y = filtfilt(b, a, x) (core/signal.js filtfilt): fase zero, só real. Reflexão ímpar de 3·(max(length(a), length(b)) - 1) amostras
+//     em cada borda (convenção do MATLAB; o scipy usa 3·max(...)) e estado inicial de regime zi = lfilter_zi (sistema
+//     (I - Aᵀ)zi = b(2:end) - a(2:end)b(1)) vezes a primeira amostra do sinal estendido, nas duas passagens: é a variante simples
+//     do scipy, não o método de Gustafsson completo do MATLAB (que escolhe condições iniciais que igualam as duas passagens). x deve ter MAIS
+//     amostras que o padlen (senão erro); matriz filtra por coluna; sem o argumento 'padtype'/'padlen' e sem SOS. a com soma zero
+//     (polo em z = 1) dá erro.
 
 import { fail } from './errors.js';
 import { makeMatrix, canon, toRealScalar, numelOf, isComplex, complexScalar, limits } from './value.js';
 import { numeric, build, bad, dimArg, defaultDim, isEmptyArg, entry } from './fnlib.js';
 import { aberth, polyFromRoots, polyder as corePolyder, polyint as corePolyint, polyfit as corePolyfit, deconv as coreDeconv } from '../../core/polynomial.js';
 import { residue as coreResidue } from '../../core/residue.js';
-import { fft as coreFft, ifft as coreIfft, lfilter, xcorr as coreXcorr, freqz as coreFreqz, hamming as coreHamming, hann as coreHann, blackman as coreBlackman } from '../../core/signal.js';
+import { fft as coreFft, ifft as coreIfft, lfilter, filtfilt as coreFiltfilt, butter as coreButter, xcorr as coreXcorr, freqz as coreFreqz, hamming as coreHamming, hann as coreHann, blackman as coreBlackman } from '../../core/signal.js';
 import { eigvals } from '../../core/eigen.js';
 
 export const ENTRIES = [];
@@ -499,6 +513,60 @@ function filter(args, nargout) {
     }
   }
   return nargout > 1 ? [canon(y), canon(zf)] : [canon(y)];
+}
+
+// ---- butter, filtfilt -----------------------------------------------------------------------------
+
+/** Linha 1×N com os coeficientes (butter devolve polinômios em linha, como o MATLAB e o Octave). */
+function butterFn(args, nargout) {
+  const fname = 'butter';
+  const n = toRealScalar(args[0], 'n');
+  if (!Number.isInteger(n) || n < 1 || n > 500) bad(fname, 'n deve ser um inteiro entre 1 e 500.');
+  const W = vectorArg(args[1], fname, 'Wn');
+  needReal(W, fname, 'Wn'); needFinite(W, fname, 'Wn');
+  if (len(W) !== 1 && len(W) !== 2) bad(fname, 'Wn deve ser um escalar ou um vetor [W1 W2].');
+  let type, analog = false;
+  for (let k = 2; k < args.length; k++) {
+    if (!isStr(args[k])) bad(fname, "os argumentos opcionais devem ser texto: 'low', 'high', 'bandpass', 'stop' ou 's'.");
+    const t = args[k].toLowerCase();
+    if (t === 's') analog = true;
+    else if (['low', 'high', 'bandpass', 'stop'].includes(t)) {
+      if (type) bad(fname, 'o tipo do filtro foi dado duas vezes.');
+      type = t;
+    } else bad(fname, `opção desconhecida '${args[k]}': use 'low', 'high', 'bandpass', 'stop' ou 's'.`);
+  }
+  const wv = Array.from(W.re);
+  const bandType = type === 'bandpass' || type === 'stop' || (!type && wv.length === 2);
+  if (bandType && wv.length !== 2) bad(fname, `o tipo '${type}' exige Wn = [W1 W2].`);
+  if (!bandType && wv.length !== 1) bad(fname, `o tipo '${type || 'low'}' exige Wn escalar.`);
+  if (wv.length === 2 && !(wv[0] < wv[1])) bad(fname, 'Wn deve ser crescente: W1 < W2.');
+  if (analog && !wv.every((v) => v > 0)) bad(fname, 'Wn (analógico) deve ser positivo, em rad/s.');
+  if (!analog && !wv.every((v) => v > 0 && v < 1)) bad(fname, 'Wn digital deve estar em (0, 1), normalizado pela frequência de Nyquist.');
+  const r = core(fname, () => coreButter(n, len(W) === 1 ? W.re[0] : [W.re[0], W.re[1]], { type, analog }));
+  return [build(1, r.b.length, Float64Array.from(r.b)), build(1, r.a.length, Float64Array.from(r.a))].slice(0, Math.max(nargout, 1));
+}
+
+function filtfiltFn(args) {
+  const fname = 'filtfilt';
+  const B = vectorArg(args[0], fname, 'b');
+  const A = vectorArg(args[1], fname, 'a');
+  const X = numeric(args[2], fname);
+  for (const [m, w] of [[B, 'b'], [A, 'a'], [X, 'x']]) { needReal(m, fname, w); needFinite(m, fname, w); }
+  if (len(B) === 0 || len(A) === 0) bad(fname, 'b e a não podem ser vazios.');
+  if (A.re[0] === 0) bad(fname, 'o primeiro coeficiente de a deve ser diferente de zero.');
+  const dim = defaultDim(X);
+  const L = layout(X, dim);
+  const out = alloc(X.rows, X.cols);
+  const b = Array.from(B.re), a = Array.from(A.re);
+  for (let s = 0; s < L.slices; s++) {
+    const off = L.off(s);
+    const x = Array.from({ length: L.count }, (_, p) => X.re[off + p * L.step]);
+    const padlen = 3 * (Math.max(b.length, a.length) - 1);
+    if (x.length <= padlen) bad(fname, `x deve ter mais de ${padlen} amostras (3 vezes a ordem do filtro); recebido ${x.length}.`);
+    const y = core(fname, () => coreFiltfilt(b, a, x));
+    for (let p = 0; p < L.count; p++) out.re[off + p * L.step] = y[p];
+  }
+  return [canon(out)];
 }
 
 function unwrap(args) {
@@ -1019,6 +1087,16 @@ ENTRIES.push(
     example: 'filter(1, [1 -0.5], [1 0 0 0])',
   }),
   entry({
+    name: 'butter', fn: butterFn, minIn: 2, maxIn: 4, maxOut: 2, retClass: 'alwaysReal', onComplex: 'error',
+    doc: "Filtro de Butterworth: [b, a] = butter(n, Wn) passa-baixas digital de ordem n, com Wn em (0, 1) normalizado pela frequência de Nyquist; butter(n, Wn, 'high'), butter(n, [W1 W2]) (passa-faixa, ordem 2n), butter(n, [W1 W2], 'stop'); butter(n, Wn, 's') é o filtro analógico (Wn em rad/s). Protótipo analógico, transformação de banda e bilinear com pré-distorção.",
+    example: '[b, a] = butter(2, 0.2)',
+  }),
+  entry({
+    name: 'filtfilt', fn: filtfiltFn, minIn: 3, maxIn: 3, retClass: 'realToReal', onComplex: 'error',
+    doc: 'Filtragem de fase zero: y = filtfilt(b, a, x) filtra para frente e para trás (resposta |H|²), com reflexão ímpar de 3·(max(length(a), length(b)) - 1) amostras nas bordas e condições iniciais de regime. x precisa de mais amostras que isso; matriz: por coluna.',
+    example: 'filtfilt(1, [1 -0.5], [1 2 3 4 5 6 7])',
+  }),
+  entry({
     name: 'unwrap', fn: unwrap, minIn: 1, maxIn: 3, retClass: 'realToReal', onComplex: 'error',
     doc: 'Remove saltos de fase maiores que cutoff (padrão π) somando múltiplos de 2π, por coluna.',
     example: 'unwrap([0 3 6 9])',
@@ -1117,4 +1195,5 @@ export const SAMPLES = {
   mode: [rowV(1, 2, 2)], trapz: [rowV(1, 2, 3)], cumtrapz: [rowV(1, 2, 3)], diff: [rowV(1, 4, 9)],
   interp1: [rowV(1, 2, 3), rowV(10, 20, 30), 2.5], logspace: [0, 2, 3], meshgrid: [rowV(1, 2, 3)],
   xcorr: [rowV(1, 2, 3)], freqz: [rowV(1, 1), 1, 8],
+  butter: [2, 0.2], filtfilt: [1, rowV(1, -0.5), rowV(1, 2, 3, 4, 5, 6, 7)],
 };

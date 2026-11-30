@@ -602,6 +602,16 @@ def('signals', 'filter', [
   ['[y, zf] = filter(num, den, x, zi)', 'usa o estado inicial zi e devolve o estado final'],
   ['[y, zf] = filter(num, den, x, [], dim)', 'ao longo da dimensão dim'],
 ]);
+def('signals', 'butter', [
+  ['[b, a] = butter(2, 0.2)', 'passa-baixas digital de Butterworth de ordem 2; Wn em (0, 1), normalizado pela frequência de Nyquist'],
+  ["[b, a] = butter(3, 0.4, 'high')", 'passa-altas'],
+  ['[b, a] = butter(2, [0.1 0.3])', 'passa-faixa (ordem 2·n = 4)'],
+  ["[b, a] = butter(2, [0.1 0.3], 'stop')", 'rejeita-faixa'],
+  ["[b, a] = butter(4, 1000, 's')", 'filtro analógico: Wn em rad/s, b e a em potências de s'],
+]);
+def('signals', 'filtfilt', [
+  ['y = filtfilt(num, den, x)', 'filtragem de fase zero (para frente e para trás), com reflexão ímpar nas bordas; matriz: por coluna'],
+]);
 def('signals', 'unwrap', [
   ['f = unwrap(phi)', 'remove saltos de fase maiores que π (soma múltiplos de 2π)'],
   ['f = unwrap(phi, cutoff)', 'com outro limite de salto'],
@@ -737,21 +747,26 @@ def('control', 'bode', [
   ['[mag, fase, wv] = bode(G)', 'módulo absoluto, fase em graus e frequências (com saídas, não desenha)'],
   ['bode(G)', 'sem saída, desenha módulo (dB) e fase em dois subplots, com frequência logarítmica'],
   ['[mag, fase, wv] = bode(G, w)', 'nas frequências w (rad/s)'],
+  ['bode(G, Gc)', 'vários sistemas no mesmo gráfico (uma cor por sistema; legenda com os nomes das variáveis, ou G1, G2... se o argumento não for uma variável)'],
+  ["bode(G, 'r', Gc, 'k--', w)", 'com especificação de linha (cor, estilo) por sistema e as frequências w (rad/s) de todos'],
 ]);
 def('control', 'nyquist', [
   ['[re, im, wn] = nyquist(G)', 'parte real e imaginária de G(jw) para w > 0 (colunas)'],
   ['nyquist(G)', 'sem saída, desenha a curva (com o ramo w < 0 espelhado) e o ponto -1'],
   ['[re, im, wn] = nyquist(G, w)', 'nas frequências w (rad/s)'],
+  ['nyquist(G, Gc)', 'vários sistemas no mesmo gráfico (uma curva e uma entrada de legenda por sistema)'],
 ]);
 def('control', 'nichols', [
   ['[mag, fase, wn] = nichols(G)', 'módulo absoluto e fase em graus (os dados de bode)'],
   ['nichols(G)', 'sem saída, desenha o gráfico de Nichols (ganho em dB × fase)'],
   ['[mag, fase, wn] = nichols(G, w)', 'nas frequências w (rad/s)'],
+  ['nichols(G, Gc)', 'vários sistemas no mesmo gráfico'],
 ]);
 def('control', 'pzmap', [
   ['[pp, zz] = pzmap(G)', 'polos e zeros de um sistema SISO (colunas complexas)'],
   ['pzmap(G)', 'sem saída, desenha o mapa de polos (x) e zeros (o)'],
   ['pp = pzmap(G)', 'só os polos'],
+  ['pzmap(G, Gc)', 'vários sistemas no mesmo mapa (uma cor por sistema)'],
 ]);
 def('control', 'rlocus', [
   ['[rr, kk] = rlocus(G)', 'polos de malha fechada 1 + K·G = 0: rr(:, j) para o ganho kk(j), um ramo por linha; grade de ganhos automática'],
@@ -768,12 +783,15 @@ def('control', 'step', [
   ['[y, ty] = step(G, 5)', 'até o instante final 5 s'],
   ['[y, ty] = step(G, t)', 'nos instantes de um vetor t'],
   ['[y, ty, xs] = step(Gss)', 'também a trajetória dos estados'],
+  ['step(G, Gc)', 'vários sistemas no mesmo gráfico (legenda automática com os nomes); sistema discreto: degraus, horizonte pela dinâmica (5τ)'],
+  ['step(G, Gc, 5)', 'instante final 5 s (ou vetor t) para todos'],
 ]);
 def('control', 'impulse', [
   ['[y, ty] = impulse(G)', 'resposta ao impulso unitário (com saídas, não desenha)'],
   ['impulse(G)', 'sem saída, desenha a resposta ao impulso'],
   ['[y, ty] = impulse(G, 5)', 'até o instante final 5 s'],
   ['[y, ty] = impulse(G, t)', 'nos instantes de um vetor t'],
+  ['impulse(G, Gc)', 'vários sistemas no mesmo gráfico (legenda automática com os nomes)'],
 ]);
 def('control', 'lsim', [
   ['[y, ty] = lsim(G, u, t)', 'simulação com entrada arbitrária u nos instantes t (uniformes)'],
@@ -911,7 +929,7 @@ def('env', 'assert', [
 ]);
 
 // ---- gráficos (painel Figuras) --------------------------------------------------------------------------
-// Sem sintaxe de comando: hold("on"), grid("on"), close("all"). Ver docs/SCRIPT-RUNTIME.md ("Gráficos").
+// Também vale a sintaxe de comando (hold on, grid on, close all): é a mesma chamada. Ver docs/SCRIPT-RUNTIME.md ("Gráficos").
 def('graphics', 'plot', [
   ['plot(y)', 'y contra o índice 1, 2, 3...; matriz: uma linha por coluna; complexo: parte real × imaginária'],
   ['plot(t, u)', 'u contra t'],
@@ -937,6 +955,8 @@ def('graphics', 'bar', [
 def('graphics', 'scatter', [
   ['scatter(x, y)', 'pontos de dispersão'],
   ["scatter(x, y, 50, 'r', 'filled')", 'com área 50, cor vermelha e marcadores preenchidos'],
+  ["scatter(x, y, 36, x, 'filled')", 'com cor por valor: o quarto argumento (um valor por ponto) escolhe a cor num mapa de cores (aproxima o parula), do mínimo ao máximo'],
+  ["scatter(x, y, 36, [0 0.5 1], 'filled')", 'com uma cor RGB por ponto: matriz n×3 (ou [r g b] para todos), valores de 0 a 1'],
 ]);
 def('graphics', 'area', [['area(t, abs(u))', 'curva com a área até o eixo x preenchida']]);
 def('graphics', 'histogram', [
@@ -978,6 +998,47 @@ def('graphics', 'contourf', [
   ['[X, Y] = meshgrid(-2:0.5:2); Z = X.^2 + Y.^2; contourf(X, Y, Z)', 'regiões entre níveis preenchidas'],
   ['[X, Y] = meshgrid(-2:0.5:2); Z = X.^2 + Y.^2; contourf(X, Y, Z, 6)', 'com 6 faixas (níveis equidistantes)'],
 ]);
+// 3-D (renderizador próprio em SVG; docs/SCRIPT-RUNTIME.md, "Gráficos 3-D"). Arraste gira, roda dá zoom, duplo clique volta à vista inicial.
+def('graphics', 'plot3', [
+  ['plot3(cos(t), sin(t), t)', 'linha 3-D: x, y e z do mesmo comprimento (hélice)'],
+  ["plot3(cos(t), sin(t), t, '-r', 'LineWidth', 2)", 'com especificação de linha e pares nome-valor (como plot)'],
+  ["plot3(x, y, x.*y, 'o')", 'só marcadores'],
+]);
+def('graphics', 'scatter3', [
+  ['scatter3(x, y, x.*y)', 'pontos de dispersão em 3-D'],
+  ["scatter3(x, y, x.*y, 40, x.*y, 'filled')", 'área 40 pt², cor por valor (colormap) e marcadores preenchidos'],
+]);
+def('graphics', 'surf', [
+  ['[X, Y] = meshgrid(-2:0.25:2); Z = X.^2 - Y.^2; surf(X, Y, Z)', 'superfície sobre a grade X, Y, com cor por Z (colormap parula aproximado)'],
+  ['surf([1 2 3; 2 4 6; 3 6 9])', 'só Z: x e y são os índices de coluna e linha'],
+  ["[X, Y] = meshgrid(-2:0.25:2); surf(X, Y, X.*Y, 'FaceAlpha', 0.7, 'EdgeColor', 'none')", 'translúcida e sem bordas (pares FaceAlpha, EdgeColor, FaceColor, DisplayName, LineWidth)'],
+  ['[X, Y] = meshgrid(-2:0.25:2); surf(X, Y, X.*Y, X.^2)', 'com C: a cor vem de outra matriz'],
+]);
+def('graphics', 'mesh', [
+  ['[X, Y] = meshgrid(-2:0.25:2); mesh(X, Y, X.*Y)', 'malha: só arestas coloridas por Z (faces na cor de fundo, linhas ocultas)'],
+  ['mesh([1 2 3; 2 4 6; 3 6 9])', 'só Z: x e y são os índices de coluna e linha'],
+]);
+def('graphics', 'shading', [
+  ["[X, Y] = meshgrid(-2:0.1:2); surf(X, Y, X.*Y); shading('flat')", "sem bordas nas faces ('interp' é tratado como 'flat')"],
+  ["[X, Y] = meshgrid(-2:0.5:2); surf(X, Y, X.*Y); shading('faceted')", 'bordas pretas (o padrão de surf)'],
+]);
+def('graphics', 'zlabel', [["plot3(x, y, x.*y); zlabel('z (m)')", 'rótulo do eixo z (se omitido e todas as séries tiverem o mesmo nome simples, usa o nome da variável z)']]);
+def('graphics', 'zlim', [
+  ['plot3(x, y, x.*y); zlim([0 10])', 'limites do eixo z'],
+  ["plot3(x, y, x.*y); zlim([0 10]); zlim('auto')", 'volta ao automático'],
+]);
+def('graphics', 'view', [
+  ['plot3(cos(t), sin(t), t); view(45, 30)', 'azimute 45° e elevação 30° (padrão do MATLAB: -37,5 e 30)'],
+  ['plot3(cos(t), sin(t), t); view(2)', 'vista de cima (az 0, el 90)'],
+  ['plot3(cos(t), sin(t), t); view(3)', 'vista 3-D padrão'],
+]);
+def('graphics', 'colorbar', [
+  ['[X, Y] = meshgrid(-2:0.25:2); surf(X, Y, X.*Y); colorbar()', 'barra de cores com a escala de Z'],
+  ["colorbar('off')", 'remove a barra'],
+]);
+def('graphics', 'colormap', [
+  ["[X, Y] = meshgrid(-2:0.25:2); surf(X, Y, X.*Y); colormap('jet')", "mapa de cores: 'parula' (padrão, aproximado), 'jet', 'gray' ou 'viridis'"],
+]);
 def('graphics', 'figure', [
   ['figure()', 'cria uma nova figura (próximo número livre) e a torna atual'],
   ['figure(2)', 'torna a figura 2 a atual (cria se não existir)'],
@@ -992,9 +1053,10 @@ def('graphics', 'close', [
   ["close('all')", 'fecha todas as figuras'],
 ]);
 def('graphics', 'hold', [
-  ["hold('on')", 'os próximos gráficos se somam aos eixos atuais (não existe a forma de comando "hold on")'],
+  ["hold('on')", 'os próximos gráficos se somam aos eixos atuais (equivale à sintaxe de comando "hold on")'],
   ["hold('off')", 'o próximo plot substitui o conteúdo dos eixos'],
   ['hold()', 'alterna'],
+  ["hold('on'); bode(Gc)", 'os gráficos automáticos (bode, step, nyquist...) também se somam, como o plot'],
 ]);
 def('graphics', 'subplot', [
   ['subplot(2, 1, 1)', 'grade 2×1: torna atual o primeiro eixo (posições contadas por linhas)'],
@@ -1044,11 +1106,11 @@ const RELATED_GROUPS = [
   ['sprintf', 'fprintf', 'num2str', 'mat2str'], ['disp', 'print'], ['tic', 'toc'], ['error', 'warning', 'assert'],
   ['det', 'inv', 'pinv', 'rank'], ['lu', 'qr', 'chol', 'svd', 'eig'], ['expm', 'logm', 'sqrtm'], ['null', 'orth'],
   ['roots', 'poly', 'polyval', 'polyfit'], ['polyder', 'polyint'], ['conv', 'deconv'], ['deconv', 'residue'],
-  ['fft', 'ifft'], ['xcorr', 'freqz', 'filter'], ['unique', 'sort'], ['fftshift', 'ifftshift'], ['hamming', 'hann', 'blackman'], ['trapz', 'cumtrapz', 'diff'],
+  ['fft', 'ifft'], ['xcorr', 'freqz', 'filter'], ['butter', 'filtfilt', 'filter', 'freqz'], ['unique', 'sort'], ['fftshift', 'ifftshift'], ['hamming', 'hann', 'blackman'], ['trapz', 'cumtrapz', 'diff'],
   ['ode45', 'ode23'], ['fzero', 'fminsearch', 'fminbnd', 'integral'], ['tf', 'zpk', 'ss'], ['tfdata', 'zpkdata', 'ssdata'],
   ['series', 'parallel', 'feedback'], ['pole', 'zero', 'damp'], ['isct', 'isdt'], ['step', 'impulse', 'lsim', 'initial'],
   ['step', 'stepinfo'], ['bode', 'freqresp', 'evalfr', 'margin'], ['bode', 'nyquist', 'nichols'], ['pole', 'zero', 'pzmap'], ['rlocus', 'pzmap'], ['c2d', 'd2c'], ['ctrb', 'obsv'], ['place', 'acker'],
-  ['plot', 'semilogx', 'semilogy', 'loglog', 'stem', 'stairs', 'bar', 'scatter', 'area'], ['histogram', 'hist', 'bar'], ['errorbar', 'plot'], ['polarplot', 'polar'], ['yyaxis', 'plot', 'ylabel'], ['fill', 'area'], ['contour', 'contourf', 'meshgrid'], ['figure', 'gcf', 'clf', 'cla', 'close'], ['hold', 'subplot', 'grid', 'axis'], ['title', 'xlabel', 'ylabel', 'sgtitle', 'legend', 'text'], ['xlim', 'ylim', 'axis'],
+  ['plot', 'semilogx', 'semilogy', 'loglog', 'stem', 'stairs', 'bar', 'scatter', 'area'], ['histogram', 'hist', 'bar'], ['errorbar', 'plot'], ['polarplot', 'polar'], ['yyaxis', 'plot', 'ylabel'], ['fill', 'area'], ['contour', 'contourf', 'meshgrid'], ['plot3', 'scatter3', 'surf', 'mesh'], ['surf', 'mesh', 'shading', 'colormap', 'colorbar', 'meshgrid'], ['view', 'zlabel', 'zlim', 'plot3'], ['figure', 'gcf', 'clf', 'cla', 'close'], ['hold', 'subplot', 'grid', 'axis'], ['title', 'xlabel', 'ylabel', 'sgtitle', 'legend', 'text'], ['xlim', 'ylim', 'axis'],
   ['lyap', 'dlyap'], ['care', 'dare'], ['lqr', 'dlqr'], ['lqe', 'dlqe'], ['pi', 'π'], ['i', 'j'], ['isstable', 'order'],
 ];
 for (const group of RELATED_GROUPS) {

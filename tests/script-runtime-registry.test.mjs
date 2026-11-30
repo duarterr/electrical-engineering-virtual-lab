@@ -568,6 +568,8 @@ test('todas as entradas funcionam via callFunction com valores básicos', () => 
     ylim: [fromRows([[0, 1]])], text: [1, 2, 'a'], drawnow: [],
     errorbar: [1, 0.1], yyaxis: ['left'], polar: [0, 1], fill: [fromRows([[0, 1, 1]]), fromRows([[0, 0, 1]]), 'r'],
     contour: [fromRows([[1, 2], [3, 4]])], contourf: [fromRows([[1, 2], [3, 4]])],
+    plot3: [1, 2, 3], scatter3: [1, 2, 3], surf: [fromRows([[1, 2], [3, 4]])], mesh: [fromRows([[1, 2], [3, 4]])], shading: ['flat'], zlabel: ['z'],
+    zlim: [fromRows([[0, 1]])], view: [2], colorbar: [], colormap: ['jet'],
   });
   Object.assign(sample, LINALG_SAMPLES, SIGNAL_SAMPLES, CONTROL_SAMPLES, STATS_SAMPLES, SPECIAL_SAMPLES);
   for (const n of names()) {

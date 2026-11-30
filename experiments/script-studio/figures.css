@@ -63,4 +63,16 @@
 .s-figwin-msg{border-top:0;font-size:13px;padding:10px 14px}
 @media (forced-colors:active){.s-fig-overlay{background:Canvas}.s-fig-ov-box{border:2px solid CanvasText}.s-fig-btn[aria-pressed=true]{outline:2px solid Highlight}}
 /* Celular: alvos de toque de 44 px (depois da regra base do botão, que tem a mesma especificidade) */
+/* Eixos 3-D (renderizador próprio em SVG, figure-3d.js): célula por eixos, arrastar gira, roda dá zoom; tudo só com classes (CSP) */
+.s-fig-plot.is-3d{position:relative;overflow:hidden}
+.s-fig3d-root{position:absolute;left:0;right:0;bottom:0;top:0}
+.s-fig3d-sg{position:absolute;top:0;left:0;right:0;height:30px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:600;color:var(--ink);pointer-events:none}
+.s-fig3d-cell{position:absolute;overflow:hidden}
+.s-fig3d-2d{position:absolute;left:0;right:0;top:0;bottom:0}
+.s-fig3d{position:relative;width:100%;height:100%;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.s-fig3d.is-drag{cursor:grabbing}
+.s-fig3d>svg{display:block;width:100%;height:100%}
+.s-fig3d-tip{position:absolute;z-index:2;pointer-events:none;padding:3px 7px;border:1px solid var(--blue);border-radius:4px;background:var(--paper);color:var(--ink);font:12px/1.35 system-ui,sans-serif;white-space:pre;box-shadow:0 2px 6px rgba(0,0,0,.18)}
+.s-fig3d-dot{position:absolute;z-index:1;pointer-events:none;width:12px;height:12px;margin:-6px 0 0 -6px;border:2px solid var(--blue);border-radius:50%;box-sizing:border-box}
+@media (forced-colors:active){.s-fig3d-tip{border-color:CanvasText;background:Canvas;color:CanvasText}.s-fig3d-dot{border-color:Highlight}}
 @media (max-width:820px){.s-fig-btn{min-width:44px;min-height:44px}}

@@ -3,10 +3,10 @@
 // Módulo ESM puro. Formato das entradas e utilitários em fnlib.js; o estado e a decimação estão em figures.js.
 //
 // Todas têm efeitos (pure: false) e, exceto `figure` e `gcf`, maxOut 0: `h = plot(...)` é `noOutput` (sem handles de gráficos).
-// A sintaxe de comando NÃO existe: `hold on`, `grid on` e `close all` são `commandSyntax`; use hold('on'), grid('on'), close('all').
+// A sintaxe de comando existe (regra do MATLAB, ver docs/SCRIPT-GRAMMAR.md, regra 7): `hold on` chama hold('on'), `grid on` grid('on') etc.; os argumentos chegam como texto.
 //
 // Divergências em relação ao MATLAB:
-//  1. Sem handles, propriedades por set/get, eixos duplos, 3-D, imagens, cores por mapa e `subplot` com 'position'.
+//  1. Sem handles, propriedades por set/get, imagens e `subplot` com 'position'. Gráficos 3-D: fn-graphics3d.js.
 //  2. plot(Z) complexo desenha parte real × imaginária (como o MATLAB); plot(x, Z) ignora a parte imaginária, com aviso.
 //  3. Pares nome-valor aceitos: LineWidth, DisplayName, Color, LineStyle, Marker, MarkerSize, MarkerFaceColor, MarkerEdgeColor.
 //     LineSpec: cor (r g b c m y k w), linha (- -- : -.) e marcador (o + * . x s d ^ v > < p h), em qualquer ordem.
@@ -22,7 +22,9 @@
 //     xlabel = x comum a todas as séries; ylabel = y da série única; legenda = nomes (y ou DisplayName) quando há mais de uma série e todas
 //     têm nome. plot(y), matriz Y, y complexo, bar/scatter etc., eixos polares e yyaxis não geram rótulos. Explícitos (antes ou depois)
 //     e legend('off') prevalecem. title não é automático. Os automáticos levam xlabelAuto/ylabelAuto/legend.auto/nameAuto.
-//  8. scatter: s escalar ou vetor (área em pontos², padrão 36), c cor (letra, nome ou [r g b]); sem cor por valor; 'filled' preenche.
+//  8. scatter: s escalar ou vetor (área em pontos², padrão 36), c cor (letra, nome ou [r g b] 1×3),
+//     vetor de n valores (cor por valor: mapa de cores aproximando o parula do MATLAB, escala de min a max de C, sem colorbar) ou matriz n×3 de RGB
+//     (uma cor por ponto); um 1×3 é sempre uma cor única, mesmo com 3 pontos (como o MATLAB); 'filled' preenche.
 
 import { fail } from './errors.js';
 import { isMatrix, toMatrix, sizeOf } from './value.js';
@@ -260,6 +262,12 @@ function axisFn(args) {
     return [];
   }
   const M = toMatrix(v);
+  if (M.rows * M.cols === 6 && !M.im) { // eixos 3-D: axis([xmin xmax ymin ymax zmin zmax])
+    const [a0, a1, b0, b1, c0, c1] = M.re;
+    if (![a0, a1, b0, b1, c0, c1].every((t) => !Number.isNaN(t)) || !(a0 < a1) || !(b0 < b1) || !(c0 < c1)) bad('axis', 'cada limite inferior deve ser menor que o superior.');
+    F.setXLim([a0, a1]); F.setYLim([b0, b1]); F.setZLim([c0, c1]);
+    return [];
+  }
   if (M.im || (M.rows * M.cols !== 4)) bad('axis', 'use axis([xmin xmax ymin ymax]).');
   const [x0, x1, y0, y1] = M.re;
   if (![x0, x1, y0, y1].every((t) => !Number.isNaN(t)) || !(x0 < x1) || !(y0 < y1)) bad('axis', 'cada limite inferior deve ser menor que o superior.');
@@ -331,6 +339,31 @@ function barFn(args) {
   if (barmode) F.curAxes().barmode = barmode;
   return [];
 }
+/**
+ * Cor de scatter(x, y, s, C) com C numérico (como o MATLAB): vetor de n valores (cor por valor, mapa de cores da página, escala de
+ * min a max de C) ou matriz n×3 de RGB em [0, 1] (uma cor por ponto). Um 1×3 já foi tratado como cor única (RGB), mesmo com n = 3.
+ */
+function scatterColors(c, n) {
+  if (!isMatrix(c) || c.im) bad('scatter', 'C deve ser um texto de cor, um vetor [r g b], um vetor com um valor por ponto ou uma matriz n×3 de RGB.');
+  const { rows, cols, re } = c;
+  if (cols === 3 && rows === n) {
+    const pointColors = [];
+    for (let i = 0; i < n; i++) {
+      const r = re[i]; const g = re[rows + i]; const b = re[2 * rows + i];
+      if (![r, g, b].every((v) => v >= 0 && v <= 1)) bad('scatter', 'as cores RGB (matriz n×3) devem estar entre 0 e 1.');
+      pointColors.push(`#${hex2(r)}${hex2(g)}${hex2(b)}`);
+    }
+    return { pointColors };
+  }
+  if ((rows === 1 || cols === 1) && rows * cols === n) {
+    const cvalues = Array.from(re);
+    const fin = cvalues.filter(Number.isFinite);
+    let cmin = fin.length ? Math.min(...fin) : 0; let cmax = fin.length ? Math.max(...fin) : 1;
+    if (cmax === cmin) cmax = cmin + 1;
+    return { cvalues, cmin, cmax };
+  }
+  return bad('scatter', `C deve ter um valor por ponto (${n}) ou ser uma matriz ${n}×3 de RGB; recebeu ${rows}×${cols}.`);
+}
 function scatterFn(args) {
   const filled = args.some((a) => typeof a === 'string' && a.toLowerCase() === 'filled');
   const a2 = args.filter((a) => !(typeof a === 'string' && a.toLowerCase() === 'filled'));
@@ -338,6 +371,8 @@ function scatterFn(args) {
   if (end < 0) end = a2.length;
   const props = parseProps(a2.slice(end), 'scatter');
   const body = a2.slice(0, end);
+  // scatter(x, y, 'g'): cor em texto no lugar de s vale como c (como o MATLAB); s fica no padrão
+  if (typeof body[2] === 'string' && body.length === 3) body.splice(2, 0, undefined);
   if (body.length < 2) bad('scatter', 'use scatter(x, y[, s[, c]]).');
   const [xv, yv] = body;
   const [[x, y]] = pairs(xv, yv, 'scatter');
@@ -349,10 +384,13 @@ function scatterFn(args) {
     props.markerSize = Math.sqrt(s.length === 1 ? s[0] : 36);
     if (sizes) sizes = sizes.map((v) => Math.sqrt(v));
   }
-  let color = null;
-  if (body[3] !== undefined) color = colorValue(body[3], 'scatter');
+  let color = null; let byColor = {};
+  if (body[3] !== undefined) {
+    if (typeof body[3] === 'string' || (isMatrix(body[3]) && body[3].rows * body[3].cols === 3 && body[3].rows === 1 && !body[3].im)) color = colorValue(body[3], 'scatter');
+    else byColor = scatterColors(body[3], y.length);
+  }
   F.beginPlot();
-  F.addSeries({ kind: 'scatter', x, y, marker: 'o', lineStyle: 'none', filled, sizes, ...(color ? { color } : {}), ...props });
+  F.addSeries({ kind: 'scatter', x, y, marker: 'o', lineStyle: 'none', filled, sizes, ...(color ? { color } : {}), ...byColor, ...props });
   return [];
 }
 function textFn(args) {
@@ -369,7 +407,7 @@ G('gcf', () => [F.gcf()], { minIn: 0, maxIn: 0, maxOut: 1, retKind: 'double', re
 G('clf', () => { F.clf(); return []; }, { minIn: 0, maxIn: 0, doc: 'Limpa a figura atual (todos os eixos).', example: 'clf()' });
 G('cla', () => { F.cla(); return []; }, { minIn: 0, maxIn: 0, doc: 'Limpa os eixos atuais.', example: 'cla()' });
 G('close', closeFn, { minIn: 0, maxIn: 1, doc: 'Fecha a figura atual, a figura n ou todas: close(), close(n), close("all").', example: 'close("all")' });
-G('hold', holdFn, { minIn: 0, maxIn: 1, doc: 'Mantém (hold("on")) ou não (hold("off")) o conteúdo dos eixos nos próximos gráficos; sem argumento alterna. Não há sintaxe de comando: escreva hold("on").', example: 'hold("on")' });
+G('hold', holdFn, { minIn: 0, maxIn: 1, doc: 'Mantém (hold("on")) ou não (hold("off")) o conteúdo dos eixos nos próximos gráficos; sem argumento alterna. Também vale a sintaxe de comando: hold on, hold off.', example: 'hold("on")' });
 G('subplot', subplotFn, { minIn: 1, maxIn: 3, doc: 'Divide a figura em m×n eixos e torna o p-ésimo (contado por linhas) o atual: subplot(m, n, p); p pode ser um vetor.', example: 'subplot(2, 1, 1)' });
 G('plot', (a, _n, _io, _d, names) => { drawLines('plot', a, undefined, names); return []; }, { minIn: 1, maxIn: Infinity, doc: 'Gráfico de linhas: plot(y), plot(x, y), plot(x, y, "-r"), vários pares, e pares LineWidth, DisplayName, Color, LineStyle, Marker, MarkerSize.', example: 'plot(0:5, (0:5).^2, "o--r")' });
 G('semilogx', (a, _n, _io, _d, names) => { drawLines('semilogx', a, ['log', null], names); return []; }, { minIn: 1, maxIn: Infinity, doc: 'Como plot com eixo x logarítmico.', example: 'semilogx([1 10 100], [1 2 3])' });
@@ -378,7 +416,7 @@ G('loglog', (a, _n, _io, _d, names) => { drawLines('loglog', a, ['log', 'log'], 
 G('stem', stemFn, { minIn: 1, maxIn: Infinity, doc: 'Haste e marcador por amostra (sinais discretos): stem(y), stem(x, y), "filled".', example: 'stem(0:4, [1 0 2 0 1])' });
 G('stairs', stairsFn, { minIn: 1, maxIn: Infinity, doc: 'Gráfico em degraus (o valor se mantém até a próxima amostra).', example: 'stairs(0:4, [1 3 2 4 1])' });
 G('bar', barFn, { minIn: 1, maxIn: Infinity, doc: 'Gráfico de barras: bar(y), bar(x, y), bar(x, y, largura), "stacked"; matriz vira uma série por coluna.', example: 'bar([3 1 4 1 5])' });
-G('scatter', scatterFn, { minIn: 2, maxIn: Infinity, doc: 'Dispersão: scatter(x, y), com tamanho s (área), cor c e "filled".', example: 'scatter([1 2 3], [2 1 3], 50, "r", "filled")' });
+G('scatter', scatterFn, { minIn: 2, maxIn: Infinity, doc: 'Dispersão: scatter(x, y), com tamanho s (área), cor c (texto, [r g b], vetor de valores por ponto ou matriz n×3 de RGB) e "filled".', example: 'scatter([1 2 3], [2 1 3], 50, "r", "filled")' });
 G('area', areaFn, { minIn: 1, maxIn: Infinity, doc: 'Curva com a área até o eixo x preenchida: area(y), area(x, y).', example: 'area(0:4, [1 3 2 4 1])' });
 G('title', (a) => { F.setTitle(text(a[0], 'title', 'o título')); return []; }, { minIn: 1, maxIn: 1, doc: 'Título dos eixos atuais.', example: 'title("Resposta")' });
 G('xlabel', (a) => { F.setXLabel(text(a[0], 'xlabel', 'o rótulo')); return []; }, { minIn: 1, maxIn: 1, doc: 'Rótulo do eixo x.', example: 'xlabel("t (s)")' });

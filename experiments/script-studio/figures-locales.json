@@ -79,7 +79,12 @@
   "pinMenuTitle": "Datatip",
   "pinMenuLabel": "Menu do datatip",
   "pinDelete": "Excluir datatip",
-  "pinDeleteAll": "Excluir todos os datatips"
+  "pinDeleteAll": "Excluir todos os datatips",
+  "hint3d": "Arraste para girar, roda ou pinça para o zoom, duplo clique restaura a vista; com o foco no gráfico, as setas giram e + e − dão zoom. Passe o mouse num ponto para ver x, y e z; com o modo datatip ligado, clique para fixar.",
+  "fig3dCanvas": "Gráfico 3-D da figura {n}",
+  "fig3dView": "Vista 3-D: azimute {az}°, elevação {el}°, zoom {zoom}×.",
+  "fig3dReset": "Vista inicial restaurada.",
+  "pinned3": "Datatip fixado: x {x}, y {y}, z {z}."
  },
  "en": {
   "figsTitle": "Figures",
@@ -161,7 +166,12 @@
   "pinMenuTitle": "Datatip",
   "pinMenuLabel": "Datatip menu",
   "pinDelete": "Delete datatip",
-  "pinDeleteAll": "Delete all datatips"
+  "pinDeleteAll": "Delete all datatips",
+  "hint3d": "Drag to rotate, wheel or pinch to zoom, double-click to restore the view; with the plot focused, arrow keys rotate and + and − zoom. Hover a point to see x, y and z; with datatip mode on, click to pin.",
+  "fig3dCanvas": "3-D plot of figure {n}",
+  "fig3dView": "3-D view: azimuth {az}°, elevation {el}°, zoom {zoom}×.",
+  "fig3dReset": "Initial view restored.",
+  "pinned3": "Datatip pinned: x {x}, y {y}, z {z}."
  },
  "es": {
   "figsTitle": "Figuras",
@@ -243,6 +253,11 @@
   "pinMenuTitle": "Datatip",
   "pinMenuLabel": "Menú del datatip",
   "pinDelete": "Eliminar datatip",
-  "pinDeleteAll": "Eliminar todos los datatips"
+  "pinDeleteAll": "Eliminar todos los datatips",
+  "hint3d": "Arrastre para girar, rueda o pellizco para el zoom, doble clic restaura la vista; con el foco en el gráfico, las flechas giran y + y − dan zoom. Pase el ratón por un punto para ver x, y y z; con el modo datatip activado, haga clic para fijarlo.",
+  "fig3dCanvas": "Gráfico 3-D de la figura {n}",
+  "fig3dView": "Vista 3-D: acimut {az}°, elevación {el}°, zoom {zoom}×.",
+  "fig3dReset": "Vista inicial restaurada.",
+  "pinned3": "Datatip fijado: x {x}, y {y}, z {z}."
  }
 }

@@ -167,6 +167,8 @@ export const DOCS = {
  "fftshift": "Mueve la componente de frecuencia cero al centro (vector: el propio eje; matriz: las dos dimensiones, o solo dim).",
  "ifftshift": "Inversa de fftshift.",
  "filter": "Filtro digital y = filter(b, a, x) (forma directa II transpuesta) en la primera dimensión no singleton; [y, zf] = filter(b, a, x, zi) usa y devuelve el estado.",
+ "butter": "Filtro de Butterworth: [b, a] = butter(n, Wn) pasa-bajas digital de orden n, con Wn en (0, 1) normalizado por la frecuencia de Nyquist; butter(n, Wn, 'high'), butter(n, [W1 W2]) (pasa-banda, orden 2n), butter(n, [W1 W2], 'stop'); butter(n, Wn, 's') es el filtro analógico (Wn en rad/s). Prototipo analógico, transformación de banda y bilineal con pre-distorsión.",
+ "filtfilt": "Filtrado de fase cero: y = filtfilt(b, a, x) filtra hacia adelante y hacia atrás (respuesta |H|²), con reflexión impar de 3·(max(length(a), length(b)) - 1) muestras en los bordes y condiciones iniciales de régimen. x necesita más muestras que eso; matriz: por columna.",
  "unwrap": "Elimina saltos de fase mayores que cutoff (por defecto π) sumando múltiplos de 2π, por columna.",
  "hamming": "Ventana de Hamming de N puntos (columna); 'periodic' opcional (por defecto 'symmetric').",
  "hann": "Ventana de Hann de N puntos (columna, extremos nulos en la forma simétrica); 'periodic' opcional.",
@@ -277,7 +279,7 @@ export const DOCS = {
  "clf": "Limpia la figura actual (todos los ejes).",
  "cla": "Limpia los ejes actuales.",
  "close": "Cierra la figura actual, la figura n o todas: close(), close(n), close(\"all\").",
- "hold": "Mantiene (hold(\"on\")) o no (hold(\"off\")) el contenido de los ejes en los siguientes gráficos; sin argumento alterna. No hay sintaxis de comando: escriba hold(\"on\").",
+ "hold": "Mantiene (hold(\"on\")) o no (hold(\"off\")) el contenido de los ejes en los siguientes gráficos; sin argumento alterna. También vale la sintaxis de comando: hold on, hold off.",
  "subplot": "Divide la figura en m×n ejes y hace que el p-ésimo (contado por filas) sea el actual: subplot(m, n, p); p puede ser un vector.",
  "plot": "Gráfico de líneas: plot(y), plot(x, y), plot(x, y, \"-r\"), varios pares, y pares LineWidth, DisplayName, Color, LineStyle, Marker, MarkerSize.",
  "semilogx": "Como plot con eje x logarítmico.",
@@ -286,13 +288,13 @@ export const DOCS = {
  "stem": "Tallo y marcador por muestra (señales discretas): stem(y), stem(x, y), \"filled\".",
  "stairs": "Gráfico en escalones (el valor se mantiene hasta la siguiente muestra).",
  "bar": "Gráfico de barras: bar(y), bar(x, y), bar(x, y, ancho), \"stacked\"; una matriz pasa a ser una serie por columna.",
- "scatter": "Dispersión: scatter(x, y), con tamaño s (área), color c y \"filled\".",
+ "scatter": "Dispersión: scatter(x, y), con tamaño s (área), color c (texto, [r g b], un vector de valores por punto o una matriz n×3 de RGB) y \"filled\".",
  "area": "Curva con el área hasta el eje x rellena: area(y), area(x, y).",
  "histogram": "Histograma: histogram(x), histogram(x, nbins), histogram(x, edges), con \"Normalization\" (count, probability, pdf...) y \"BinWidth\".",
  "errorbar": "Línea con barras de error: errorbar(y, err), errorbar(x, y, err), errorbar(x, y, neg, pos), con especificación de línea.",
  "polarplot": "Gráfico en coordenadas polares: polarplot(theta, rho[, \"-r\"]) con theta en radianes; polarplot(rho) usa ángulos de 0 a 2π.",
  "polar": "Nombre heredado de polarplot (MATLAB no lo recomienda desde R2016a): polar(theta, rho[, \"-r\"]).",
- "yyaxis": "Ejes y duales: yyaxis(\"right\") o yyaxis(\"left\") elige el lado en que actúan los próximos plot, ylabel y ylim. No hay sintaxis de comando.",
+ "yyaxis": "Ejes y duales: yyaxis(\"right\") o yyaxis(\"left\") elige el lado en que actúan los próximos plot, ylabel y ylim. También vale la sintaxis de comando: yyaxis right.",
  "fill": "Polígono relleno: fill(x, y, color), con \"FaceAlpha\" y \"EdgeColor\"; matrices: un polígono por columna.",
  "contour": "Curvas de nivel: contour(Z), contour(X, Y, Z), con un número n o un vector de niveles (contour(X, Y, Z, n)).",
  "contourf": "Curvas de nivel rellenas: contourf(Z), contourf(X, Y, Z[, n]); niveles equidistantes.",
@@ -306,7 +308,17 @@ export const DOCS = {
  "xlim": "Límites del eje x: xlim([min max]) o xlim(\"auto\").",
  "ylim": "Límites del eje y: ylim([min max]) o ylim(\"auto\").",
  "text": "Texto en las coordenadas de los datos: text(x, y, \"texto\").",
- "drawnow": "Sin efecto (los gráficos se envían a la página por lotes); existe por compatibilidad."
+ "drawnow": "Sin efecto (los gráficos se envían a la página por lotes); existe por compatibilidad.",
+ "plot3": "Línea 3-D: plot3(x, y, z[, \"-r\"]), varios tríos, matrices (una curva por columna) y pares LineWidth, DisplayName, Color, Marker...",
+ "scatter3": "Dispersión 3-D: scatter3(x, y, z[, S[, C]]), con tamaño S (área), color C (un color, valores por el colormap o RGB por punto) y \"filled\".",
+ "surf": "Superficie 3-D: surf(Z), surf(X, Y, Z[, C]) coloreada por Z (colormap), con pares FaceAlpha, EdgeColor, FaceColor, DisplayName.",
+ "mesh": "Malla 3-D: mesh(Z), mesh(X, Y, Z[, C]): aristas coloreadas por Z, caras del color de fondo (líneas ocultas).",
+ "shading": "Bordes de las superficies: shading(\"flat\") (sin bordes), shading(\"interp\") (igual que flat) o shading(\"faceted\") (bordes negros).",
+ "zlabel": "Etiqueta del eje z (ejes 3-D).",
+ "zlim": "Límites del eje z: zlim([min max]) o zlim(\"auto\").",
+ "view": "Punto de vista 3-D: view(az, el) en grados (por defecto -37.5, 30), view([az el]), view(2) (desde arriba) y view(3).",
+ "colorbar": "Barra de colores de los ejes 3-D: colorbar() la activa, colorbar(\"off\") la desactiva.",
+ "colormap": "Mapa de colores de los ejes 3-D: colormap(\"parula\") (por defecto, aproximado), \"jet\", \"gray\" o \"viridis\"."
 };
 
 export const FORMS = {
@@ -934,6 +946,16 @@ export const FORMS = {
   "usa el estado inicial zi y devuelve el estado final",
   "a lo largo de la dimensión dim"
  ],
+ "butter": [
+  "pasa-bajas digital de Butterworth de orden 2; Wn en (0, 1), normalizado por la frecuencia de Nyquist",
+  "pasa-altas",
+  "pasa-banda (orden 2·n = 4)",
+  "rechaza-banda",
+  "filtro analógico: Wn en rad/s, b y a en potencias de s"
+ ],
+ "filtfilt": [
+  "filtrado de fase cero (hacia adelante y hacia atrás), con reflexión impar en los bordes; matriz: por columna"
+ ],
  "unwrap": [
   "elimina saltos de fase mayores que π (suma múltiplos de 2π)",
   "con otro umbral de salto",
@@ -1215,22 +1237,27 @@ export const FORMS = {
  "bode": [
   "módulo absoluto, fase en grados y frecuencias (con salidas, no dibuja)",
   "sin salida, dibuja módulo (dB) y fase en dos subplots, con frecuencia logarítmica",
-  "en las frecuencias w (rad/s)"
+  "en las frecuencias w (rad/s)",
+  "varios sistemas en el mismo gráfico (un color por sistema; la leyenda usa los nombres de las variables, o G1, G2... si el argumento no es una variable)",
+  "con especificación de línea (color, estilo) por sistema y las frecuencias w (rad/s) de todos"
  ],
  "nyquist": [
   "parte real e imaginaria de G(jw) para w > 0 (columnas)",
   "sin salida, dibuja la curva (con la rama w < 0 reflejada) y el punto -1",
-  "en las frecuencias w (rad/s)"
+  "en las frecuencias w (rad/s)",
+  "varios sistemas en el mismo gráfico (una curva y una entrada de leyenda por sistema)"
  ],
  "nichols": [
   "módulo absoluto y fase en grados (los datos de bode)",
   "sin salida, dibuja el gráfico de Nichols (ganancia en dB × fase)",
-  "en las frecuencias w (rad/s)"
+  "en las frecuencias w (rad/s)",
+  "varios sistemas en el mismo gráfico"
  ],
  "pzmap": [
   "polos y ceros de un sistema SISO (columnas complejas)",
   "sin salida, dibuja el mapa de polos (x) y ceros (o)",
-  "solo los polos"
+  "solo los polos",
+  "varios sistemas en el mismo mapa (un color por sistema)"
  ],
  "rlocus": [
   "polos de lazo cerrado 1 + K·G = 0: rr(:, j) para la ganancia kk(j), una rama por fila; malla de ganancias automática",
@@ -1246,13 +1273,16 @@ export const FORMS = {
   "sin salida, dibuja la respuesta al escalón",
   "hasta el instante final 5 s",
   "en los instantes de un vector t",
-  "también la trayectoria de los estados"
+  "también la trayectoria de los estados",
+  "varios sistemas en el mismo gráfico (leyenda automática con los nombres); sistema discreto: escalones, horizonte según la dinámica (5τ)",
+  "instante final 5 s (o un vector t) para todos"
  ],
  "impulse": [
   "respuesta al impulso unitario (con salidas, no dibuja)",
   "sin salida, dibuja la respuesta al impulso",
   "hasta el instante final 5 s",
-  "en los instantes de un vector t"
+  "en los instantes de un vector t",
+  "varios sistemas en el mismo gráfico (leyenda automática con los nombres)"
  ],
  "lsim": [
   "simulación con entrada arbitraria u en los instantes t (uniformes)",
@@ -1406,9 +1436,10 @@ export const FORMS = {
   "cierra todas las figuras"
  ],
  "hold": [
-  "los siguientes gráficos se suman a los ejes actuales (no existe la forma de comando \"hold on\")",
+  "los siguientes gráficos se suman a los ejes actuales (equivale a la sintaxis de comando \"hold on\")",
   "el siguiente plot reemplaza el contenido de los ejes",
-  "alterna"
+  "alterna",
+  "los gráficos automáticos (bode, step, nyquist...) también se suman, como plot"
  ],
  "subplot": [
   "cuadrícula 2×1: hace actual el primer eje (posiciones contadas por filas)",
@@ -1447,7 +1478,9 @@ export const FORMS = {
  ],
  "scatter": [
   "puntos de dispersión",
-  "con área 50, color rojo y marcadores rellenos"
+  "con área 50, color rojo y marcadores rellenos",
+  "con color por valor: el cuarto argumento (un valor por punto) elige el color en un mapa de colores (aproxima parula), de su mínimo a su máximo",
+  "con un color RGB por punto: matriz n×3 (o [r g b] para todos), valores de 0 a 1"
  ],
  "area": [
   "curva con el área hasta el eje x rellena"
@@ -1536,5 +1569,15 @@ export const FORMS = {
  ],
  "drawnow": [
   "sin efecto; existe por compatibilidad con MATLAB"
- ]
+ ],
+ "plot3": ["línea 3-D: x, y y z del mismo largo (hélice)", "con especificación de línea y pares nombre-valor (como plot)", "solo marcadores"],
+ "scatter3": ["puntos de dispersión en 3-D", "área 40 pt², color por valor (colormap) y marcadores rellenos"],
+ "surf": ["superficie sobre la malla X, Y, coloreada por Z (colormap parula aproximado)", "solo Z: x e y son los índices de columna y fila", "translúcida y sin bordes (pares FaceAlpha, EdgeColor, FaceColor, DisplayName, LineWidth)", "con C: el color viene de otra matriz"],
+ "mesh": ["malla: solo aristas coloreadas por Z (caras del color de fondo, líneas ocultas)", "solo Z: x e y son los índices de columna y fila"],
+ "shading": ["sin bordes en las caras ('interp' se trata como 'flat')", "bordes negros (el valor por defecto de surf)"],
+ "zlabel": ["etiqueta del eje z (si se omite y todas las series tienen el mismo nombre simple, usa el nombre de la variable z)"],
+ "zlim": ["límites del eje z", "vuelve al automático"],
+ "view": ["acimut 45° y elevación 30° (por defecto de MATLAB: -37.5 y 30)", "vista desde arriba (az 0, el 90)", "vista 3-D por defecto"],
+ "colorbar": ["barra de colores con la escala de Z", "quita la barra"],
+ "colormap": ["mapa de colores: 'parula' (por defecto, aproximado), 'jet', 'gray' o 'viridis'"]
 };
