@@ -10,6 +10,7 @@ import { initLayout } from './layout.js';
 import { FONT_SIZES, FONT_KEY, parseFont } from './layout-core.js';
 import { createTabs, validateName, uniqueName, extensionOf, decodeFileBytes, FilesError, LIMITS, DEFAULT_EXTENSION } from './files-core.js';
 import { createFilesStore } from './files-store.js';
+import { showUndo } from './undo-toast.js';
 import { allDiagnostics } from './editor-core.js';
 import { saveProject } from '../../assets/js/project-files.js';
 const figures = createFigurePanel(); // painel Figuras (figures.js): recebe as mensagens `fig` do Worker
@@ -1242,6 +1243,10 @@ function renderFileMsg() {
   el.textContent = fileMsg ? tr(fileMsg.key, fileMsg.params) : '';
   el.classList.toggle('is-error', !!(fileMsg && fileMsg.error));
   flashToast(el, fileMsg && fileMsg.error ? 8000 : 3500);
+}
+// Mensagem com "Desfazer" por 10 s (undo-toast.js): uma pendente por vez. Menu de contexto: ver context-menu.js (partes 2-5).
+function sayUndo(key, params, onUndo) {
+  showUndo({ text: tr(key, params), onUndo, undoLabel: tr('undo'), announce: (x) => { $('announce').textContent = x; } });
 }
 const errorKey = (e) => (e instanceof FilesError ? `fileErr_${e.code}` : 'fileErr_generic');
 
