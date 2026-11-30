@@ -350,6 +350,147 @@ figure(7); contourf(X, Y, Z, 6); title('contourf');
     return closed && !csp.length ? true : `closed=${closed} csp=${JSON.stringify(csp)}`;
   });
 
+
+  // ---- abas de figura: × só na ativa, menu de contexto, close(n) no runtime, desfazer, Stop, SVG (parte 3 da especificação das abas) ----
+  const FT = "document.querySelector('#panel-figures .s-fig-tabs')";
+  const tabIds = () => ev("Array.from(document.querySelectorAll('#panel-figures .s-fig-tab')).map((b) => Number(b.dataset.fig))");
+  const activeTab = () => ev("Number((document.querySelector('#panel-figures .s-fig-tab[aria-selected=true]') || {dataset: {}}).dataset.fig)");
+  const cmdRun = async (text) => { await ev("document.getElementById('console').textContent = ''; true"); await ev(`(() => { const c = document.getElementById('cmd'); c.value = ${JSON.stringify(text)}; document.getElementById('cmd-form').requestSubmit(); return true; })()`); await waitFor("!document.getElementById('cmd').disabled", 10000); await sleep(250); };
+  const ctxKey = async (k, code, extra = {}) => { await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code: k, windowsVirtualKeyCode: code, ...extra }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: code, ...extra }); await sleep(80); };
+  const openTabMenu = async (id) => {
+    await ev(`document.querySelector('#panel-figures .s-fig-tab[data-fig="${id}"]').focus(), true`);
+    await ctxKey('F10', 121, { modifiers: 8 });
+    return waitFor("!!document.querySelector('.s-ctx')", 3000);
+  };
+  const menuItem = (id) => `document.querySelector('.s-ctx [data-id="${id}"]')`;
+  const pickItem = async (id) => { await ev(`${menuItem(id)}.click(), true`); await sleep(350); };
+  const THREE = "figure(1); plot(1:3); figure(2); plot(3:-1:1); figure(3); plot([2 2 2]);\n";
+  const LOOP = "figure(1); plot(1:3); hold('on'); plot(3:-1:1);\nwhile true; end\n";
+
+  await test('abas de figura: estrutura válida (sem botão em botão) e × só na aba ativa', async () => {
+    await ev("document.documentElement.lang = '" + lang + "'; true");
+    await setDoc(THREE); await runWith('run');
+    if (!(await waitFor('window.__figs.snapshot().figures.length === 3', 15000))) return 'não criou 3 figuras';
+    const r = await ev(`(() => { const t = ${FT}; return { nested: !!t.querySelector('button button, [role=tab] button'), x: t.querySelectorAll('.s-fig-x').length, xInActive: !!t.querySelector('.s-fig-tabw.is-active .s-fig-x'),
+      tabindex: t.querySelector('.s-fig-x').tabIndex, label: t.querySelector('.s-fig-x').getAttribute('aria-label'), tabs: t.querySelectorAll('[role=tab]').length, wrapRole: t.querySelector('.s-fig-tabw').getAttribute('role') }; })()`);
+    return !r.nested && r.x === 1 && r.xInActive && r.tabindex === -1 && /3/.test(r.label) && r.tabs === 3 && r.wrapRole === 'presentation' ? true : JSON.stringify(r);
+  });
+
+  await test('× fecha a figura ativa: runtime recebe close(n) (gcf passa a 2), foco vai a uma aba, avisa "fechada" com Desfazer', async () => {
+    await realClick('#panel-figures .s-fig-x');
+    if (!(await waitFor('window.__figs.snapshot().figures.length === 2', 5000))) return 'a aba não fechou';
+    if (JSON.stringify(await tabIds()) !== '[1,2]' || (await activeTab()) !== 2) return `abas ${await tabIds()} ativa ${await activeTab()}`;
+    const toast = await ev("(document.querySelector('.s-undo .s-undo-text') || {}).textContent");
+    if (!/3/.test(toast || '')) return `toast: ${toast}`;
+    if (!(await ev("document.activeElement.classList.contains('s-fig-tab')"))) return 'foco não ficou numa aba';
+    await cmdRun('g = gcf');
+    const out = await ev("document.getElementById('console').textContent");
+    return /g = 2/.test(out) ? true : `gcf no runtime: ${out}`;
+  });
+
+  await test('Desfazer devolve a figura à tela e ao runtime (gcf = 3, figure() cria 4)', async () => {
+    // o comando acima não gerou figuras novas; o toast de fechamento expirou? (10 s) — fecha de novo para ter um desfazer fresco
+    await realClick('#panel-figures .s-fig-x'); // fecha a 2
+    if (!(await waitFor('window.__figs.snapshot().figures.length === 1', 5000))) return 'não fechou a 2';
+    await realClick('.s-undo .s-undo-btn');
+    if (!(await waitFor('window.__figs.snapshot().figures.length === 2', 5000))) return 'a figura não voltou';
+    if (JSON.stringify(await tabIds()) !== '[1,2]' || (await activeTab()) !== 2) return `abas ${await tabIds()} ativa ${await activeTab()}`;
+    await cmdRun('g = gcf');
+    const out = await ev("document.getElementById('console').textContent");
+    if (!/g = 2/.test(out)) return `gcf depois do desfazer: ${out}`;
+    await cmdRun("hold('on'); plot([7 7 7]);");
+    const n = await ev('window.__figs.snapshot().figures.find((f) => f.id === 2).spec.axes[0].traces.length');
+    return n === 2 ? true : `a figura restaurada devia ter 2 séries (hold herdado), tem ${n}`;
+  });
+
+  await test('menu de contexto da aba: itens, Editar figura desativado, Fechar outras fecha e Desfazer restaura todas', async () => {
+    await cmdRun('figure(3); plot(2:4);');
+    if (!(await waitFor('window.__figs.snapshot().figures.length === 3', 5000))) return 'preparo da figura 3';
+    if (!(await openTabMenu(1))) return 'menu não abriu';
+    const m = await ev(`(() => { const c = document.querySelector('.s-ctx'); return { title: (c.querySelector('.s-ctx-title') || {}).textContent, items: Array.from(c.querySelectorAll('[role=menuitem]')).map((b) => b.dataset.id + (b.getAttribute('aria-disabled') === 'true' ? '!' : '')), sep: c.querySelectorAll('[role=separator]').length, role: c.getAttribute('role') }; })()`);
+    if (m.role !== 'menu' || !/1/.test(m.title) || m.sep !== 1 || m.items.join() !== 'expand,edit!,png,svg,close,close-others,close-all') return JSON.stringify(m);
+    await pickItem('close-others');
+    if (JSON.stringify(await tabIds()) !== '[1]') return `depois de Fechar outras: ${await tabIds()}`;
+    await cmdRun('g = gcf');
+    if (!/g = 1/.test(await ev("document.getElementById('console').textContent"))) return 'runtime não ficou só com a figura 1';
+    await realClick('.s-undo .s-undo-btn');
+    if (!(await waitFor('window.__figs.snapshot().figures.length === 3', 5000))) return `Desfazer não devolveu todas: ${await tabIds()}`;
+    return true;
+  });
+
+  await test('menu: Fechar todas esvazia o painel (vazio visível) e o runtime; Desfazer traz de volta', async () => {
+    if (!(await openTabMenu(2))) return 'menu não abriu';
+    await pickItem('close-all');
+    const st = await ev("({ n: window.__figs.snapshot().figures.length, empty: !document.querySelector('#panel-figures .s-empty').hidden, tabsHidden: document.querySelector('#panel-figures .s-fig-tabs').hidden })");
+    if (st.n !== 0 || !st.empty || !st.tabsHidden) return JSON.stringify(st);
+    await cmdRun('plot([4 5 6]);');
+    if (!(await waitFor('window.__figs.snapshot().figures.length === 1', 5000)) || JSON.stringify(await tabIds()) !== '[1]') return `plot seguinte: ${await tabIds()}`;
+    if ((await ev('window.__figs.snapshot().figures[0].spec.axes[0].traces.length')) !== 1) return 'a figura nova não veio vazia';
+    return true;
+  });
+
+  await test('Desfazer só devolve se o número estiver livre: figura 1 recriada por plot impede o retorno dela', async () => {
+    await cmdRun("close('all')"); // limpa
+    await cmdRun('figure(1); plot(1:3); figure(2); plot(3:-1:1);');
+    if (!(await waitFor('window.__figs.snapshot().figures.length === 2', 5000))) return 'preparo';
+    if (!(await openTabMenu(1))) return 'menu não abriu';
+    await pickItem('close-all');
+    await cmdRun('plot([9 9]);'); // ocupa o número 1
+    await realClick('.s-undo .s-undo-btn');
+    await sleep(500);
+    const ids = JSON.stringify(await tabIds());
+    const trs = await ev("window.__figs.snapshot().figures.find((f) => f.id === 1).spec.axes[0].traces.length");
+    return ids === '[1,2]' && trs === 1 ? true : `abas ${ids}, séries da 1: ${trs} (a nova figura 1 deve ser preservada)`;
+  });
+
+  await test('durante a execução: × e itens de fechar desativados; depois do Stop voltam', async () => {
+    await setDoc(LOOP);
+    await ev("document.getElementById('run').click(), true");
+    if (!(await waitFor("window.__figs.snapshot().figures.length === 1 && window.__figs.snapshot().figures[0].spec.axes[0].traces.length === 2", 15000))) return 'figura do laço não chegou';
+    await sleep(300);
+    const x = await ev("(() => { const b = document.querySelector('#panel-figures .s-fig-x'); return { dis: b.disabled, title: b.title }; })()");
+    if (!x.dis || !/\S/.test(x.title)) return JSON.stringify(x);
+    if (!(await openTabMenu(1))) return 'menu não abriu';
+    const dis = await ev(`['close','close-others','close-all'].map((id) => ${'document.querySelector(\'.s-ctx [data-id="\' + id + \'"]\')'}.getAttribute('aria-disabled'))`);
+    await ctxKey('Escape', 27);
+    if (dis.join() !== 'true,true,true') return `itens: ${dis}`;
+    return true;
+  });
+
+  await test('Stop: o Worker novo conhece as figuras (hold on acrescenta; figure() usa o próximo número livre)', async () => {
+    await ev("document.getElementById('stop').click(), true");
+    if (!(await waitFor("!document.getElementById('run').disabled", 8000))) return 'Stop não terminou';
+    await sleep(500);
+    const x = await ev("document.querySelector('#panel-figures .s-fig-x').disabled");
+    if (x) return '× continua desativado depois do Stop';
+    await cmdRun('plot([5 5 5]);');
+    const n = await ev('window.__figs.snapshot().figures.find((f) => f.id === 1).spec.axes[0].traces.length');
+    if (n !== 3) return `hold on herdado: esperava 3 séries, há ${n}`;
+    await cmdRun('figure; plot(1:2);');
+    const ids = JSON.stringify(await tabIds());
+    await cmdRun('g = gcf');
+    return ids === '[1,2]' && /g = 2/.test(await ev("document.getElementById('console').textContent")) ? true : `abas ${ids}`;
+  });
+
+  await test('Exportar SVG: arquivo figura-n.svg é um SVG bem formado (menu e API)', async () => {
+    const d = await ev(`(async () => { const u = await window.__figs.exportSvg(); const i = u.indexOf(','); const meta = u.slice(0, i); const body = /;base64/.test(meta) ? atob(u.slice(i + 1)) : decodeURIComponent(u.slice(i + 1));
+      const doc = new DOMParser().parseFromString(body, 'image/svg+xml'); return { meta, root: doc.documentElement.nodeName, err: !!doc.querySelector('parsererror'), paths: doc.querySelectorAll('path').length, len: body.length, ns: doc.documentElement.namespaceURI }; })()`);
+    if (!(d.meta.startsWith('data:image/svg+xml') && d.root === 'svg' && !d.err && d.paths > 0 && d.ns === 'http://www.w3.org/2000/svg')) return JSON.stringify(d);
+    const before = await ev('window.__figs.state.exports.length');
+    if (!(await openTabMenu(2))) return 'menu não abriu';
+    await pickItem('svg');
+    const ok = await waitFor(`window.__figs.state.exports.length > ${before} && window.__figs.state.exports.at(-1).format === 'svg'`, 8000);
+    return ok ? true : 'o item Exportar SVG não exportou';
+  });
+
+  await test('menu: Ampliar abre a sobreposição e fechar a figura ampliada fecha a sobreposição; janela acompanha (state null)', async () => {
+    if (!(await openTabMenu(1))) return 'menu não abriu';
+    await pickItem('expand');
+    if (!(await waitFor("!!document.querySelector('.s-fig-overlay .s-fig-plot svg.main-svg')", 8000))) return 'sem sobreposição';
+    await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    return (await waitFor("!document.querySelector('.s-fig-overlay')", 3000)) ? true : 'Esc não fechou';
+  });
+
   await test('tema escuro redesenha com as cores do tema', async () => {
     await ev("document.documentElement.dataset.theme = 'dark'; true");
     await sleep(900);

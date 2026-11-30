@@ -748,6 +748,7 @@ function setRunningUi() {
   cmd.disabled = running;
   cmd.title = running ? tr('cmdBusy') : '';
   layout.setAttribute('aria-busy', String(running));
+  figures.refreshBusy();
 }
 function ensureSession() {
   if (session) return session;
@@ -758,6 +759,12 @@ function ensureSession() {
   });
   return session;
 }
+// Abas de figura: fechar = close(n) no runtime (host.js); desativado durante a execução. Desfazer: ver figures.js.
+figures.setRuntime({
+  isRunning: () => running,
+  closeFigures: (ids) => (session ? session.closeFigures(ids) : true),
+  restoreFigure: (spec) => (session ? session.restoreFigure(spec) : false),
+});
 function startRun(kind, source, mode = 'debug', extra = {}) {
   if (running) return;
   syncActive();

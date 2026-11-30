@@ -8,6 +8,9 @@
 import { DEFAULT_THEME } from './figures-plot.js';
 import { createFigureView, createToolbar, el, readTheme, currentLang, makeTr, loadLocales, registerPlotlyLocales } from './figure-view.js';
 import { ensureFigureSprite } from './figure-icons.js';
+import { bindContextMenu } from './context-menu.js';
+import { showUndo } from './undo-toast.js';
+import { FIGURE_LIMITS } from '../../assets/js/script/runtime/figures.js';
 
 const PLOTLY_URL = new URL('../../assets/vendor/plotly-2.35.2.min.js', import.meta.url).href;
 /** Canal (BroadcastChannel) entre o Studio e as janelas das figuras; protocolo em docs/SCRIPT-EXECUTION.md. */
@@ -74,6 +77,10 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
   const state = { renders: 0, exports: [], errors: [] };
   const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(FIGURE_CHANNEL) : null;
   const watchers = new Map(); // id da figura -> Set de janelas (wid) que a acompanham
+  // Ligação com o runtime (app.js: setRuntime): {isRunning(), closeFigures(ids), restoreFigure(spec)}. Sem ela, fechar só mexe na página.
+  let runtime = null;
+  const busy = () => !!(runtime && runtime.isRunning());
+  let shownBusy = false; // estado de execução que as abas mostram (refreshBusy só redesenha quando muda)
 
   // ---- DOM
   const panel = el('section', 's-panel s-figs-panel', { id: 'panel-figures', role: 'tabpanel', 'aria-labelledby': 'tab-figures' });
@@ -155,8 +162,12 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
 
   function renderTabs() {
     tabs.textContent = '';
+    const running = busy(); shownBusy = running;
     for (const f of [...figs.values()].sort((a, b) => a.id - b.id)) {
-      const b = el('button', 's-fig-tab', { type: 'button', role: 'tab', 'aria-selected': String(f.id === active), tabindex: f.id === active ? '0' : '-1', 'data-fig': String(f.id) });
+      const on = f.id === active;
+      // Contêiner + dois botões irmãos (botão dentro de botão é inválido); o × só existe na aba ativa e fica fora da ordem de Tab.
+      const w = el('div', `s-fig-tabw${on ? ' is-active' : ''}`, { role: 'presentation', 'data-figwrap': String(f.id) });
+      const b = el('button', 's-fig-tab', { type: 'button', role: 'tab', 'aria-selected': String(on), tabindex: on ? '0' : '-1', 'data-fig': String(f.id) });
       b.textContent = tr('figTab', { n: f.id });
       b.addEventListener('click', () => select(f.id));
       b.addEventListener('keydown', (e) => {
@@ -164,11 +175,84 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
         const j = e.key === 'ArrowRight' ? (i + 1) % ids.length : e.key === 'ArrowLeft' ? (i + ids.length - 1) % ids.length : -1;
         if (j >= 0) { e.preventDefault(); select(ids[j]); tabs.querySelector(`[data-fig="${ids[j]}"]`)?.focus(); }
       });
-      tabs.appendChild(b);
+      w.appendChild(b);
+      if (on) {
+        const x = el('button', 's-fig-x', { type: 'button', tabindex: '-1', 'aria-label': tr('figCloseTab', { n: f.id }), 'data-figclose': String(f.id) });
+        x.textContent = '\u00d7';
+        x.disabled = running;
+        x.title = running ? tr('figBusyTip') : tr('figCloseTab', { n: f.id });
+        x.addEventListener('click', () => closeByUser([f.id]));
+        w.appendChild(x);
+      }
+      tabs.appendChild(w);
     }
     empty.hidden = figs.size > 0;
     tabs.hidden = figs.size === 0;
     refreshTools();
+  }
+
+  // ---- fechar figuras pela aba (close(n) no runtime) e desfazer por 10 s
+  /** Itens do menu de contexto da aba da figura `id` (título: "Figura n"). */
+  function tabMenuItems(id) {
+    const running = busy();
+    const tip = running ? tr('figBusyTip') : undefined;
+    const others = [...figs.keys()].filter((i) => i !== id);
+    return [
+      { id: 'expand', label: tr('expand'), onSelect: () => { select(id); openOverlay(id); } },
+      { id: 'edit', label: tr('figMenuEdit'), hint: tr('figSoon'), disabled: true, disabledTip: tr('figSoon'), onSelect() {} },
+      { id: 'png', label: tr('exportPng'), onSelect: () => { select(id); exportPng(id).catch((e) => state.errors.push(String(e))); } },
+      { id: 'svg', label: tr('figMenuSvg'), onSelect: () => { select(id); exportSvg(id).catch((e) => state.errors.push(String(e))); } },
+      { separator: true },
+      { id: 'close', label: tr('figMenuClose'), disabled: running, disabledTip: tip, onSelect: () => closeByUser([id]) },
+      { id: 'close-others', label: tr('figMenuCloseOthers'), disabled: running || !others.length, disabledTip: tip, onSelect: () => closeByUser(others) },
+      { id: 'close-all', label: tr('figMenuCloseAll'), disabled: running, disabledTip: tip, onSelect: () => closeByUser([...figs.keys()]) },
+    ];
+  }
+  bindContextMenu(tabs, '.s-fig-tabw', (target) => {
+    const id = Number(target.dataset.figwrap);
+    if (!figs.has(id)) return null;
+    return { title: tr('figTab', { n: id }), label: tr('figMenuLabel', { n: id }), items: tabMenuItems(id), returnFocus: target.querySelector('.s-fig-tab') };
+  });
+
+  function closeByUser(list) {
+    if (busy()) { announce(tr('figBusyTip')); return false; }
+    const ids = list.filter((i) => figs.has(i)).sort((a, b) => a - b);
+    if (!ids.length) return false;
+    const all = [...figs.keys()].sort((a, b) => a - b);
+    const saved = ids.map((i) => { const f = figs.get(i); return { id: i, spec: f.spec, pins: f.pins.map((p) => ({ ...p })), gridOverride: f.gridOverride }; });
+    const wasActive = ids.includes(active); const was = active;
+    const rest = all.filter((i) => !ids.includes(i));
+    for (const i of ids) drop(i);
+    if (runtime) runtime.closeFigures(ids);
+    if (wasActive) active = rest.find((i) => i > was) ?? rest[rest.length - 1] ?? 0;
+    showActive(); renderTabs(); renderNote();
+    if (figs.has(active)) figs.get(active).draw();
+    for (const i of ids) if (watchers.has(i)) postState(i);
+    tabs.querySelector('.s-fig-tab[aria-selected=true]')?.focus();
+    showUndo({
+      text: ids.length === 1 ? tr('figClosedUndo', { n: ids[0] }) : tr('figClosedManyUndo', { count: ids.length }),
+      undoLabel: tr('figUndo'), announce, onUndo: () => undoClose(saved),
+    });
+    return true;
+  }
+  function undoClose(saved) {
+    if (busy()) { toast(tr('figUndoBusy')); announce(tr('figUndoBusy')); return; }
+    const back = [];
+    for (const s of saved) {
+      if (figs.has(s.id) || figs.size >= FIGURE_LIMITS.maxFigures) continue;
+      if (runtime && !runtime.restoreFigure(s.spec)) continue;
+      const f = makeView(s.id, s.spec); f.pins = s.pins; f.gridOverride = s.gridOverride;
+      back.push(s.id);
+    }
+    if (!back.length) { toast(tr('figUndoTaken')); announce(tr('figUndoTaken')); return; }
+    active = back[0];
+    showActive(); renderTabs(); renderNote();
+    figs.get(active).draw();
+    for (const i of back) if (watchers.has(i)) postState(i);
+    const msg = back.length === 1 ? tr('figRestored', { n: back[0] }) : tr('figRestoredMany', { count: back.length });
+    announce(back.length < saved.length ? `${msg} ${tr('figUndoSome')}` : msg);
+    if (back.length < saved.length) toast(tr('figUndoSome'));
+    tabs.querySelector('.s-fig-tab[aria-selected=true]')?.focus();
   }
 
   function renderNote() {
@@ -189,6 +273,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
 
   function clearPins(f = figs.get(active)) { if (f && f.pins.length) { f.clearPins(); refreshTools(); } }
   function exportPng(id = active) { const f = figs.get(id); return f ? f.exportPng() : Promise.resolve(null); }
+  function exportSvg(id = active) { const f = figs.get(id); return f ? f.exportSvg() : Promise.resolve(null); }
 
   // ---- sobreposição "expandir": a mesma <div> da figura é levada para uma caixa que ocupa a janela (estado, zoom e datatips preservados)
   function openOverlay(id = active) {
@@ -283,6 +368,14 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
     try { plotly && plotly.purge(f.div); } catch { /* ignora */ }
     f.div.remove(); figs.delete(id);
   }
+  function makeView(id, spec) {
+    const div = el('div', 's-fig-plot', { role: 'img', 'aria-label': tr('figCanvas', { n: id }), 'data-fig': String(id) });
+    div.hidden = true; body.appendChild(div);
+    const f = createFigureView(ctx, id, spec, div);
+    f.wanted = () => f.id === active || (overlay && overlay.f === f);
+    figs.set(id, f);
+    return f;
+  }
   function apply(msg) {
     if (!msg || msg.type !== 'fig') return;
     let touched = null;
@@ -290,13 +383,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
     for (const op of msg.ops || []) {
       if (op.op === 'reset') { for (const id of [...figs.keys()]) { gone.add(id); drop(id); } active = 0; } else if (op.op === 'close') { gone.add(op.id); drop(op.id); announce(tr('closed', { n: op.id })); if (active === op.id) active = 0; } else if (op.op === 'set') {
         let f = figs.get(op.id);
-        if (!f) {
-          const div = el('div', 's-fig-plot', { role: 'img', 'aria-label': tr('figCanvas', { n: op.id }), 'data-fig': String(op.id) });
-          div.hidden = true; body.appendChild(div);
-          f = createFigureView(ctx, op.id, op.spec, div);
-          f.wanted = () => f.id === active || (overlay && overlay.f === f);
-          figs.set(op.id, f);
-        } else f.setSpec(op.spec);
+        if (!f) makeView(op.id, op.spec); else f.setSpec(op.spec);
         set.add(op.id);
         touched = op.id;
         announce(tr('updated', { n: op.id }));
@@ -334,7 +421,12 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
   renderTabs();
 
   const api = {
-    apply, exportPng, select, clearPins, ready, state, panel, navTab, openOverlay, closeOverlay, openWindow,
+    apply, exportPng, exportSvg, select, closeFigures: closeByUser, tabMenuItems,
+    /** Liga o painel ao runtime (app.js): {isRunning(), closeFigures(ids), restoreFigure(spec)}. */
+    setRuntime: (r) => { runtime = r; renderTabs(); },
+    /** Reavalia o que depende de haver execução (× das abas, menu). */
+    refreshBusy: () => { if (busy() !== shownBusy) renderTabs(); },
+ clearPins, ready, state, panel, navTab, openOverlay, closeOverlay, openWindow,
     setTipMode: (on) => { if (tipMode !== !!on) toggleTipMode(); },
     /** Estado para testes e depuração: figuras, aba ativa, datatips, modo datatip, grade efetiva. */
     snapshot: () => ({ active, tipMode, overlay: overlay ? overlay.f.id : 0, figures: [...figs.values()].map((f) => ({ id: f.id, pins: f.pins.map((p) => ({ ...p })), rendered: f.rendered, grid: f.grid(), gridOverride: f.gridOverride, spec: f.spec })) }),

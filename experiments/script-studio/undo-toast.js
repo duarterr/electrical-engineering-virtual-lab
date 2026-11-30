@@ -35,7 +35,13 @@ const slot = createUndoSlot();
 let node = null;
 
 function host() {
-  return document.querySelector('.s-toasts') || document.body;
+  // .s-toasts mora no painel do editor, que no celular fica display:none quando outro painel (Figuras, Workspace...) está aberto:
+  // nesse caso usa um contêiner próprio no <body> (mesmo estilo, posição fixa), senão o Desfazer ficaria invisível.
+  const t = document.querySelector('.s-toasts');
+  if (t && t.getClientRects().length) return t;
+  let g = document.getElementById('s-toasts-global');
+  if (!g) { g = document.createElement('div'); g.id = 's-toasts-global'; g.className = 's-toasts'; document.body.appendChild(g); }
+  return g;
 }
 
 export function dismissUndo() { slot.clear(); }
