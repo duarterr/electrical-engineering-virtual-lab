@@ -57,7 +57,7 @@ export class Frame {
 }
 
 /** Funções de gráfico que recebem os nomes dos argumentos (rótulos automáticos de eixos e legenda). */
-const LABEL_FNS = new Set(['plot', 'semilogx', 'semilogy', 'loglog', 'stem', 'stairs', 'errorbar']);
+const LABEL_FNS = new Set(['plot', 'semilogx', 'semilogy', 'loglog', 'stem', 'stairs', 'errorbar', 'plot3', 'scatter3', 'surf', 'mesh']);
 
 export class Gen {
   constructor(info, source) {

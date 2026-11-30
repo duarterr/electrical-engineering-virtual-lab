@@ -978,6 +978,47 @@ def('graphics', 'contourf', [
   ['[X, Y] = meshgrid(-2:0.5:2); Z = X.^2 + Y.^2; contourf(X, Y, Z)', 'regiões entre níveis preenchidas'],
   ['[X, Y] = meshgrid(-2:0.5:2); Z = X.^2 + Y.^2; contourf(X, Y, Z, 6)', 'com 6 faixas (níveis equidistantes)'],
 ]);
+// 3-D (renderizador próprio em SVG; docs/SCRIPT-RUNTIME.md, "Gráficos 3-D"). Arraste gira, roda dá zoom, duplo clique volta à vista inicial.
+def('graphics', 'plot3', [
+  ['plot3(cos(t), sin(t), t)', 'linha 3-D: x, y e z do mesmo comprimento (hélice)'],
+  ["plot3(cos(t), sin(t), t, '-r', 'LineWidth', 2)", 'com especificação de linha e pares nome-valor (como plot)'],
+  ["plot3(x, y, x.*y, 'o')", 'só marcadores'],
+]);
+def('graphics', 'scatter3', [
+  ['scatter3(x, y, x.*y)', 'pontos de dispersão em 3-D'],
+  ["scatter3(x, y, x.*y, 40, x.*y, 'filled')", 'área 40 pt², cor por valor (colormap) e marcadores preenchidos'],
+]);
+def('graphics', 'surf', [
+  ['[X, Y] = meshgrid(-2:0.25:2); Z = X.^2 - Y.^2; surf(X, Y, Z)', 'superfície sobre a grade X, Y, com cor por Z (colormap parula aproximado)'],
+  ['surf([1 2 3; 2 4 6; 3 6 9])', 'só Z: x e y são os índices de coluna e linha'],
+  ["[X, Y] = meshgrid(-2:0.25:2); surf(X, Y, X.*Y, 'FaceAlpha', 0.7, 'EdgeColor', 'none')", 'translúcida e sem bordas (pares FaceAlpha, EdgeColor, FaceColor, DisplayName, LineWidth)'],
+  ['[X, Y] = meshgrid(-2:0.25:2); surf(X, Y, X.*Y, X.^2)', 'com C: a cor vem de outra matriz'],
+]);
+def('graphics', 'mesh', [
+  ['[X, Y] = meshgrid(-2:0.25:2); mesh(X, Y, X.*Y)', 'malha: só arestas coloridas por Z (faces na cor de fundo, linhas ocultas)'],
+  ['mesh([1 2 3; 2 4 6; 3 6 9])', 'só Z: x e y são os índices de coluna e linha'],
+]);
+def('graphics', 'shading', [
+  ["[X, Y] = meshgrid(-2:0.1:2); surf(X, Y, X.*Y); shading('flat')", "sem bordas nas faces ('interp' é tratado como 'flat')"],
+  ["[X, Y] = meshgrid(-2:0.5:2); surf(X, Y, X.*Y); shading('faceted')", 'bordas pretas (o padrão de surf)'],
+]);
+def('graphics', 'zlabel', [["plot3(x, y, x.*y); zlabel('z (m)')", 'rótulo do eixo z (se omitido e todas as séries tiverem o mesmo nome simples, usa o nome da variável z)']]);
+def('graphics', 'zlim', [
+  ['plot3(x, y, x.*y); zlim([0 10])', 'limites do eixo z'],
+  ["plot3(x, y, x.*y); zlim([0 10]); zlim('auto')", 'volta ao automático'],
+]);
+def('graphics', 'view', [
+  ['plot3(cos(t), sin(t), t); view(45, 30)', 'azimute 45° e elevação 30° (padrão do MATLAB: -37,5 e 30)'],
+  ['plot3(cos(t), sin(t), t); view(2)', 'vista de cima (az 0, el 90)'],
+  ['plot3(cos(t), sin(t), t); view(3)', 'vista 3-D padrão'],
+]);
+def('graphics', 'colorbar', [
+  ['[X, Y] = meshgrid(-2:0.25:2); surf(X, Y, X.*Y); colorbar()', 'barra de cores com a escala de Z'],
+  ["colorbar('off')", 'remove a barra'],
+]);
+def('graphics', 'colormap', [
+  ["[X, Y] = meshgrid(-2:0.25:2); surf(X, Y, X.*Y); colormap('jet')", "mapa de cores: 'parula' (padrão, aproximado), 'jet', 'gray' ou 'viridis'"],
+]);
 def('graphics', 'figure', [
   ['figure()', 'cria uma nova figura (próximo número livre) e a torna atual'],
   ['figure(2)', 'torna a figura 2 a atual (cria se não existir)'],
@@ -1048,7 +1089,7 @@ const RELATED_GROUPS = [
   ['ode45', 'ode23'], ['fzero', 'fminsearch', 'fminbnd', 'integral'], ['tf', 'zpk', 'ss'], ['tfdata', 'zpkdata', 'ssdata'],
   ['series', 'parallel', 'feedback'], ['pole', 'zero', 'damp'], ['isct', 'isdt'], ['step', 'impulse', 'lsim', 'initial'],
   ['step', 'stepinfo'], ['bode', 'freqresp', 'evalfr', 'margin'], ['bode', 'nyquist', 'nichols'], ['pole', 'zero', 'pzmap'], ['rlocus', 'pzmap'], ['c2d', 'd2c'], ['ctrb', 'obsv'], ['place', 'acker'],
-  ['plot', 'semilogx', 'semilogy', 'loglog', 'stem', 'stairs', 'bar', 'scatter', 'area'], ['histogram', 'hist', 'bar'], ['errorbar', 'plot'], ['polarplot', 'polar'], ['yyaxis', 'plot', 'ylabel'], ['fill', 'area'], ['contour', 'contourf', 'meshgrid'], ['figure', 'gcf', 'clf', 'cla', 'close'], ['hold', 'subplot', 'grid', 'axis'], ['title', 'xlabel', 'ylabel', 'sgtitle', 'legend', 'text'], ['xlim', 'ylim', 'axis'],
+  ['plot', 'semilogx', 'semilogy', 'loglog', 'stem', 'stairs', 'bar', 'scatter', 'area'], ['histogram', 'hist', 'bar'], ['errorbar', 'plot'], ['polarplot', 'polar'], ['yyaxis', 'plot', 'ylabel'], ['fill', 'area'], ['contour', 'contourf', 'meshgrid'], ['plot3', 'scatter3', 'surf', 'mesh'], ['surf', 'mesh', 'shading', 'colormap', 'colorbar', 'meshgrid'], ['view', 'zlabel', 'zlim', 'plot3'], ['figure', 'gcf', 'clf', 'cla', 'close'], ['hold', 'subplot', 'grid', 'axis'], ['title', 'xlabel', 'ylabel', 'sgtitle', 'legend', 'text'], ['xlim', 'ylim', 'axis'],
   ['lyap', 'dlyap'], ['care', 'dare'], ['lqr', 'dlqr'], ['lqe', 'dlqe'], ['pi', 'π'], ['i', 'j'], ['isstable', 'order'],
 ];
 for (const group of RELATED_GROUPS) {

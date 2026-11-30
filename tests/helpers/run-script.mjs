@@ -31,6 +31,7 @@ export async function runScript(source, { mode = 'debug', format = 'short', lang
     rt,
   });
   rt.resetRandom(0);
+  rt.resetFigures(); // cada Run do editor recomeça sem figuras (como o Worker)
   if (mode === 'fast') conductor.runFast(() => { mod.main(rt, env, conductor.io); });
   else {
     const gen = mod.main(rt, env, conductor.io);

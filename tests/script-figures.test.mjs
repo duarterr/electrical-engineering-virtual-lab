@@ -347,6 +347,6 @@ test('contour e contourf: grade, níveis (automáticos, n, vetor), erros e limit
   assert.deepEqual(hold.traces.map((q) => q.kind), ['contour', 'line']);
 });
 
-test('3-D não existe: surf, mesh e plot3 são funções indefinidas', async () => {
-  for (const f of ['surf(1:3)', 'mesh(1:3)', 'plot3(1:3, 1:3, 1:3)']) assert.equal((await run(`${f};`)).error.code, 'undefinedFunction', f);
+test('3-D: contour3 e surfc continuam indefinidas (fora do escopo; ver tests/script-figures3d.test.mjs)', async () => {
+  for (const f of ['contour3(1:3)', 'surfc(1:3)', 'meshc(1:3)']) assert.equal((await run(`${f};`)).error.code, 'undefinedFunction', f);
 });
