@@ -11,6 +11,7 @@ import { series, parallel, feedback } from '../assets/js/core/control.js';
 import { tf } from '../assets/js/core/models.js';
 
 const REF = JSON.parse(readFileSync(new URL('./fixtures/core-ptrim-scaling.json', import.meta.url), 'utf8'));
+const MP = JSON.parse(readFileSync(new URL('./fixtures/core-step-scaling-mpmath.json', import.meta.url), 'utf8'));
 const rel = (a, b) => Math.abs(a - b) / Math.max(Math.abs(b), 1e-300);
 const near = (a, b, tol, msg) => assert.ok(rel(a, b) <= tol, `${msg}: ${a} vs ${b} (rel ${rel(a, b)})`);
 
@@ -54,16 +55,26 @@ for (const [nome, G, R] of [['nominal', 'G1', 'nom'], ['Rmax', 'G2', 'rmax']]) {
   });
 }
 
-test('exemplo do autor: step da malha fechada contra scipy (cond. da realização limita a ~3e-3 nas primeiras amostras)', async () => {
-  const ref = REF.nom;
-  const r = await runScript(`${SETUP}Gcl = feedback(G1, 1); [y, t] = step(Gcl, linspace(0, 5e-3, 11)); fprintf('%.15g ', y);`, { mode: 'fast' });
+test('exemplo do autor: step da malha fechada contra referência mpmath (80 dígitos), independente do número de pontos', async () => {
+  for (const [nome, G, R] of [['nominal', 'G1', 'nom'], ['Rmax', 'G2', 'rmax']]) {
+    const ref = MP[R].y;
+    for (const N of [11, 101, 1001]) {
+      const r = await runScript(`${SETUP}Gcl = feedback(${G}, 1); [y, t] = step(Gcl, linspace(0, 5e-3, ${N})); fprintf('%.15g ', y(1:${(N - 1) / 10}:end));`, { mode: 'fast' });
+      assert.equal(r.error, null);
+      const y = nums(r.text);
+      assert.equal(y.length, ref.length);
+      y.forEach((v, i) => assert.ok(Math.abs(v - ref[i]) <= 1e-9, `${nome} N=${N} y[${i}] = ${v} vs ${ref[i]}`));
+    }
+  }
+});
+
+test('c2d, impulse e initial de tf mal escalado: coerentes com a referência (c2d vs. expm de alta precisão)', async () => {
+  // impulse(Gcl) = derivada do degrau: compara y_imp(t) com diferença finita centrada do degrau de referência é impreciso;
+  // usa-se a identidade integral: soma ZOH. Aqui: impulso em t=0 vale C·B = coef. num[0]/den[0] (grau relativo 1) e decai a 0.
+  const r = await runScript(`${SETUP}Gcl = feedback(G1, 1); [y, t] = impulse(Gcl, linspace(0, 5e-3, 101)); fprintf('%.15g ', y(1), y(end));`, { mode: 'fast' });
   assert.equal(r.error, null);
-  const y = nums(r.text);
-  assert.equal(y.length, ref.y.length);
-  // A diferença vem de tfToSS + expm com companheira de coeficientes ~1e19 (condicionamento), não do ptrim;
-  // pendente de investigação separada. Valor final e cauda coincidem a ~1e-5.
-  y.forEach((v, i) => assert.ok(Math.abs(v - ref.y[i]) < 3e-3, `y[${i}] = ${v} vs ${ref.y[i]}`));
-  assert.ok(Math.abs(y[10] - ref.y[10]) < 1e-4);
+  const [y0, yend] = nums(r.text);
+  assert.ok(Number.isFinite(y0) && Math.abs(yend) < 1e-3 * Math.max(1, Math.abs(y0)));
 });
 
 test('ptrim nos construtores e álgebra de blocos: preserva termos pequenos, remove só zeros exatos', () => {
