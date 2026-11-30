@@ -210,6 +210,12 @@ disponíveis para qualquer aplicativo. Seguem as convenções acima, validam as 
 
 **polynomial.js**
 
+- `ptrim(p, rel = 0)` remove só os zeros **exatos** à esquerda (como o `tf` do MATLAB/Octave). Até a
+  correção removia coeficientes líderes ≤ `1e-14·max|p|`, o que apagava termos legítimos em tf mal
+  escalados (L·C ≈ 5e-8 ao lado de 3e7) e mudava a ordem do sistema; a tolerância virou opt-in
+  (`rel > 0`). Efeito em `tf`, `series`, `parallel`, `feedback`, `pdeg`, `plead`, `ss2tf`, `zpk2tf`.
+  `roots` é exceção documentada: só trata como zero líder ≤ `1e-30·max|p|` (raízes ≥ 1e30 não são
+  calculáveis pelo método de Aberth); `roots([1e-16 1 2])` agora dá −1e16 e −2 (antes só −2).
 - `polyfit(x, y, n, {normalize})` → `{p, S, mu}`, como `[p,S,mu] = polyfit(x,y,n)`: mínimos
   quadrados de grau `n` pela Vandermonde resolvida por QR (sem equações normais), coeficientes
   em ordem decrescente. `S = {R, df, normr, rcond, illConditioned}`; `illConditioned` é `true`
