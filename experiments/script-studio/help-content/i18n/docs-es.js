@@ -1497,10 +1497,10 @@ export const FORMS = {
   "título de los ejes actuales"
  ],
  "xlabel": [
-  "etiqueta del eje x"
+  "etiqueta del eje x (si se omite, usa el nombre de la variable x dada a plot)"
  ],
  "ylabel": [
-  "etiqueta del eje y"
+  "etiqueta del eje y (si se omite y hay una sola serie, usa el nombre de la variable y)"
  ],
  "sgtitle": [
   "título general de la figura, sobre los subplots"
@@ -1508,11 +1508,11 @@ export const FORMS = {
  "legend": [
   "nombres de las series, en el orden en que se dibujaron",
   "muestra la leyenda (usa DisplayName o data1, data2...)",
-  "oculta la leyenda",
+  "oculta la leyenda (sin legend, más de una serie con nombre de variable o DisplayName recibe leyenda automática)",
   "posición: best, north, south, east, west, northeast, northwest, southeast, southwest"
  ],
  "grid": [
-  "activa la cuadrícula",
+  "activa la cuadrícula (ya viene activada en ejes nuevos; en MATLAB empieza desactivada)",
   "desactiva la cuadrícula",
   "activa la cuadrícula, con la secundaria",
   "alterna"

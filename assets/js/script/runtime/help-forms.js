@@ -1002,17 +1002,17 @@ def('graphics', 'subplot', [
   ['subplot(2, 2, [3 4])', 'eixo que ocupa as posições 3 e 4'],
 ]);
 def('graphics', 'title', [["title('Resposta ao degrau')", 'título dos eixos atuais']]);
-def('graphics', 'xlabel', [["xlabel('t (s)')", 'rótulo do eixo x']]);
-def('graphics', 'ylabel', [["ylabel('v (V)')", 'rótulo do eixo y']]);
+def('graphics', 'xlabel', [["xlabel('t (s)')", 'rótulo do eixo x (se omitido, usa o nome da variável x do plot)']]);
+def('graphics', 'ylabel', [["ylabel('v (V)')", 'rótulo do eixo y (se omitido e houver uma só série, usa o nome da variável y)']]);
 def('graphics', 'sgtitle', [["sgtitle('Análise completa')", 'título geral da figura, sobre os subplots']]);
 def('graphics', 'legend', [
   ["legend('u', 'y')", 'nomes das séries, na ordem em que foram desenhadas'],
   ["legend('show')", 'mostra a legenda (usa DisplayName ou data1, data2...)'],
-  ["legend('off')", 'esconde a legenda'],
+  ["legend('off')", 'esconde a legenda (sem legend, mais de uma série com nome de variável ou DisplayName ganha legenda automática)'],
   ["legend('u', 'y', 'Location', 'northwest')", 'posição: best, north, south, east, west, northeast, northwest, southeast, southwest'],
 ]);
 def('graphics', 'grid', [
-  ["grid('on')", 'liga a grade'],
+  ["grid('on')", 'liga a grade (já vem ligada em eixos novos; no MATLAB começa desligada)'],
   ["grid('off')", 'desliga a grade'],
   ["grid('minor')", 'liga a grade, com a secundária'],
   ['grid()', 'alterna'],

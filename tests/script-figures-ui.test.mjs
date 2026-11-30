@@ -32,7 +32,7 @@ test('paletas: sete cores por tema, como o runtime espera', () => {
 });
 
 test('buildPlot: subplots, escalas log, grade, legenda, limites, datatips fixos e só traços SVG', async () => {
-  const spec = await specOf("subplot(2, 1, 1); semilogx([1 10 100], [1 2 3], 'o-'); grid('on'); title('A'); xlabel('f'); legend('s'); xlim([1 100]);\nsubplot(2, 1, 2); stem([1 2 3]); bar([1 2 3]); hold('on'); stairs([3 2 1]);");
+  const spec = await specOf("subplot(2, 1, 1); semilogx([1 10 100], [1 2 3], 'o-'); grid('on'); title('A'); xlabel('f'); legend('s'); xlim([1 100]);\nsubplot(2, 1, 2); stem([1 2 3]); bar([1 2 3]); hold('on'); stairs([3 2 1]); grid('off');");
   const { data, layout } = buildPlot(spec, { pins: [{ axes: 0, x: 10, y: 2 }], rev: '3' });
   assert.ok(data.every((t) => t.type === 'scatter' || t.type === 'bar'), 'só scatter e bar (SVG)');
   assert.equal(layout.xaxis.type, 'log'); assert.deepEqual(layout.xaxis.range, [0, 2]);
@@ -95,7 +95,7 @@ test('figures.js: sem eval, Function, innerHTML, atributo style nem <style>; Plo
 });
 
 test('grade da figura: gridState e gridOverride só mudam a visualização (o spec do runtime não é tocado)', async () => {
-  const spec = await specOf("subplot(2, 1, 1); plot([1 2 3]); grid('on'); subplot(2, 1, 2); plot([3 2 1]);");
+  const spec = await specOf("subplot(2, 1, 1); plot([1 2 3]); grid('on'); subplot(2, 1, 2); plot([3 2 1]); grid('off');");
   const before = JSON.stringify(spec);
   assert.equal(gridState(spec), true); assert.equal(gridState(spec, 'off'), false); assert.equal(gridState(spec, 'on'), true);
   const off = buildPlot(spec, { gridOverride: 'off' }).layout; const on = buildPlot(spec, { gridOverride: 'on' }).layout; const none = buildPlot(spec).layout;
@@ -103,12 +103,12 @@ test('grade da figura: gridState e gridOverride só mudam a visualização (o sp
   assert.deepEqual([on.xaxis.showgrid, on.yaxis.showgrid, on.xaxis2.showgrid, on.yaxis2.showgrid], [true, true, true, true]);
   assert.deepEqual([none.xaxis.showgrid, none.xaxis2.showgrid], [true, false]);
   assert.equal(JSON.stringify(spec), before);
-  const bare = await specOf('plot([1 2 3]);');
+  const bare = await specOf("plot([1 2 3]); grid('off');");
   assert.equal(gridState(bare), false);
 });
 
 test('figure-view: nova especificação do script cancela a grade do botão e descarta datatips de eixos que sumiram', async () => {
-  const two = await specOf('subplot(2, 1, 1); plot([1 2 3]); subplot(2, 1, 2); plot([3 2 1]);');
+  const two = await specOf("subplot(2, 1, 1); plot([1 2 3]); grid('off'); subplot(2, 1, 2); plot([3 2 1]); grid('off');");
   const one = await specOf('plot([1 2 3]); grid("on");');
   const ctx = { tr: (k) => k, announce() {}, num: String, tipMode: () => true, getPlotly: async () => { throw new Error('sem Plotly'); }, onError() {} };
   const v = createFigureView(ctx, 1, two, {});
