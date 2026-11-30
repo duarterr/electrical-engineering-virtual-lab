@@ -23,7 +23,8 @@ async function specOf(src) {
 const shown = (layoutData) => layoutData.data.filter((t) => t.showlegend).length;
 
 test('legenda: legendState/legendAvailable e a sobreposição só mudam a visualização (o spec não é tocado)', async () => {
-  const named = await specOf("plot([1 2 3], 'DisplayName', 'a'); hold('on'); plot([3 2 1], 'DisplayName', 'b');");
+  // Uma série com nome: sem legenda automática (ela exige mais de uma série), mas a legenda pode ser ligada pelo menu.
+  const named = await specOf("plot([1 2 3], 'DisplayName', 'a');");
   const shownByScript = await specOf("plot([1 2 3]); hold('on'); plot([3 2 1]); legend('a', 'b');");
   const bare = await specOf('plot([1 2 3]);');
   const before = JSON.stringify(named);
@@ -32,7 +33,7 @@ test('legenda: legendState/legendAvailable e a sobreposição só mudam a visual
   const off = buildPlot(shownByScript, { legendOverride: 'off' }); const none = buildPlot(shownByScript); const on = buildPlot(named, { legendOverride: 'on' });
   assert.equal(off.layout.showlegend, false); assert.equal(shown(off), 0);
   assert.equal(none.layout.showlegend, true); assert.equal(shown(none), 2);
-  assert.equal(on.layout.showlegend, true); assert.equal(shown(on), 2);
+  assert.equal(on.layout.showlegend, true); assert.equal(shown(on), 1);
   assert.equal(buildPlot(named).layout.showlegend, false);
   assert.equal(JSON.stringify(named), before);
 });
