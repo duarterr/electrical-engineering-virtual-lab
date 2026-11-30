@@ -246,6 +246,10 @@ one('elementary', 'fix', 'y = fix(x)', 'arredonda em direção a zero');
 one('elementary', 'sign', 'y = sign(x)', 'sinal: -1, 0 ou 1; para complexo, z./abs(z)');
 one('elementary', 'mod', 'r = mod(x, m)', 'resto da divisão com o sinal do divisor; mod(x, 0) = x');
 one('elementary', 'rem', 'r = rem(x, m)', 'resto da divisão com o sinal do dividendo; rem(x, 0) = NaN');
+def('elementary', 'idivide', [
+  ['q = idivide(a, b)', 'quociente inteiro de a por b, truncado em direção a zero (opção padrão \'fix\'); a e b inteiros'],
+  ["q = idivide(a, b, 'floor')", "opt (aqui 'floor'): 'fix' (para zero), 'floor' (-Inf), 'ceil' (+Inf) ou 'round' (mais próximo, metades se afastam de zero); b = 0 é erro"],
+]);
 one('elementary', 'hypot', 'h = hypot(x, y)', 'hipotenusa sqrt(x^2 + y^2) sem estouro intermediário; sempre real');
 one('elementary', 'nthroot', 'r = nthroot(x, n)', 'raiz n-ésima real; x negativo exige n inteiro ímpar');
 
@@ -989,7 +993,7 @@ const RELATED_GROUPS = [
   ['sqrt', 'complexsqrt'], ['log', 'complexlog'], ['log10', 'complexlog10'], ['log2', 'complexlog2'],
   ['power', 'complexpower'], ['asin', 'complexasin'], ['acos', 'complexacos'], ['acosh', 'complexacosh'],
   ['atanh', 'complexatanh'], ['sin', 'cos', 'tan'], ['asin', 'acos', 'atan', 'atan2'], ['sinh', 'cosh', 'tanh'],
-  ['asinh', 'acosh', 'atanh'], ['mod', 'rem'], ['round', 'floor', 'ceil', 'fix'], ['real', 'imag', 'conj', 'angle', 'abs'],
+  ['asinh', 'acosh', 'atanh'], ['mod', 'rem', 'idivide'], ['round', 'floor', 'ceil', 'fix'], ['real', 'imag', 'conj', 'angle', 'abs'],
   ['max', 'min'], ['sum', 'cumsum'], ['prod', 'cumprod'], ['mean', 'median', 'mode'], ['std', 'var'],
   ['quantile', 'prctile', 'iqr', 'median'], ['range', 'bounds', 'iqr', 'mad'], ['skewness', 'kurtosis'], ['mad', 'std', 'var'], ['zscore', 'mean', 'std'],
   ['cummax', 'cummin', 'cumsum'], ['movmean', 'mean'], ['cov', 'corrcoef'], ['histcounts', 'hist'], ['erf', 'erfc', 'erfinv', 'erfcinv'],

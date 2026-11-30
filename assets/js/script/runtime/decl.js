@@ -9,6 +9,10 @@
 // Decisões (para confirmação do autor):
 //  - `int`: double real com todos os elementos inteiros. NaN, Inf e -Inf NÃO são inteiros (erro).
 //    `[]` é aceito (vácuo). Lógico e texto não são aceitos.
+//  - `int` aceita |v| <= 2^53 - 1 (9007199254740991). 2^53 é REJEITADO de propósito: nele 2^53 + 1 == 2^53 em double,
+//    então um contador que chegasse lá pararia em silêncio; rejeitando 2^53 o estouro vira erro declClass "fora da
+//    faixa exata de inteiros (±2^53)". Vale em atribuição inteira, indexada e em matrizes, nos dois modos.
+//    `class(x)` de uma variável `int` continua 'double': `int` é uma restrição, não uma classe.
 //  - `real`: double real. Lógico e texto são ERRO (a declaração violada é sempre erro, seção 8 item 9;
 //    converter true em 1 mudaria a classe sem aviso). Complexo é erro.
 //  - `complex`: double real ou complexo; real é convertido para complexo com parte imaginária 0
@@ -25,6 +29,9 @@ import { fail } from './errors.js';
 import {
   classOf, isComplex, sizeOf, describe, makeMatrix, complexScalar,
 } from './value.js';
+
+/** Maior |v| aceito por `int`: 2^53 - 1. Em 2^53 o próximo inteiro já não existe (2^53 + 1 == 2^53), então `c = c + 1` ficaria parado sem erro. */
+export const INT_MAX = 9007199254740991;
 
 export const TYPE_NAMES = Object.freeze(['int', 'real', 'complex', 'bool', 'char', 'sys']);
 
@@ -65,6 +72,13 @@ function allIntegers(v) {
   return true;
 }
 
+function outOfExactRange(v) {
+  if (typeof v === 'number') return Math.abs(v) > INT_MAX;
+  const re = v.re;
+  for (let k = 0; k < re.length; k++) if (Math.abs(re[k]) > INT_MAX) return true;
+  return false;
+}
+
 function hasNonFinite(v) {
   if (typeof v === 'number') return !Number.isFinite(v);
   const re = v.re;
@@ -80,6 +94,7 @@ function checkClass(decl, value) {
       if (cls !== 'double' || isComplex(value)) return classError(decl, describe(value));
       if (hasNonFinite(value)) return classError(decl, 'um valor real com NaN ou Inf (não inteiro)');
       if (!allIntegers(value)) return classError(decl, 'um valor real não inteiro');
+      if (outOfExactRange(value)) return classError(decl, 'um valor fora da faixa exata de inteiros (±2^53); o limite aceito é 2^53 - 1');
       return value;
     case 'real':
       if (cls !== 'double' || isComplex(value)) return classError(decl, describe(value));

@@ -83,12 +83,14 @@ export function summarizeValue(v) {
 }
 
 /** Entrada de `ws` para uma variável: valor completo (cópia) ou resumo (acima de 1e6 elementos). */
-export function wsEntry(name, value) {
-  if (elementCount(value) > MAX_FULL_ELEMENTS) return { name, value: null, summary: summarizeValue(value) };
+export function wsEntry(name, value, decl) {
+  // `decl`: registro de declaração; só `int` é informado à UI (coluna de tipo e exibição sem notação científica).
+  const extra = decl && decl.typeName === 'int' ? { decl: 'int' } : {};
+  if (elementCount(value) > MAX_FULL_ELEMENTS) return { name, value: null, summary: summarizeValue(value), ...extra };
   const copy = snapshotValue(value);
   // valor opaco (função, com closures): não é clonável; a UI recebe só o resumo (`class`, `text`)
   if (copy === null && value !== null) return { name, value: null, summary: summarizeValue(value) };
-  return { name, value: copy, summary: null };
+  return { name, value: copy, summary: null, ...extra };
 }
 
 // ---- erros -----------------------------------------------------------------------------------
@@ -246,12 +248,13 @@ export class Conductor {
         self.send({ type: 'out', text: s.endsWith('\n') ? s : `${s}\n`, kind: 'warning' });
       },
       display(name, value) {
-        self.io.write(formatValue(value, { name, format: self.format, lang: self.lang }));
+        const d = self.decls[name];
+        self.io.write(formatValue(value, { name, format: self.format, lang: self.lang, asInt: !!d && d.typeName === 'int' }));
         self.io.publish(name, value);
       },
       publish(name, value) {
         self.pending.delete(name); // a última publicação vale e ocupa a última posição
-        self.pending.set(name, wsEntry(name, value));
+        self.pending.set(name, wsEntry(name, value, self.decls[name]));
         if (self.timeFlush) self.#tickFlush();
       },
       setFormat(f) {
@@ -337,7 +340,7 @@ export class Conductor {
   frameVars(index) {
     const f = this.frames[this.frames.length - 1 - index];
     if (!f) return [];
-    if (f.kind === 'script') return Object.keys(this.env).map((k) => wsEntry(k, this.env[k]));
+    if (f.kind === 'script') return Object.keys(this.env).map((k) => wsEntry(k, this.env[k], this.decls[k]));
     const vals = f.getter();
     const out = [];
     f.names.forEach((n, i) => { if (vals[i] !== undefined) out.push(wsEntry(n, vals[i])); });
