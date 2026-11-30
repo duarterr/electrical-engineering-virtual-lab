@@ -46,11 +46,13 @@ const fmtOpts = (s) => ({ format: s.format() || 'short', lang: s.lang() || 'pt-B
 const isBlock = (v) => isMatrix(v) && v.rows * v.cols > 1;
 
 /** Texto de print/disp para vários argumentos (regra no cabeçalho). Termina com '\n'. */
-export function printText(args, opts) {
+export function printText(args, opts, decls) {
   let out = '';
   let line = '';
-  for (const v of args) {
-    const text = formatDisp(v, opts);
+  for (let i = 0; i < args.length; i++) {
+    const v = args[i];
+    const d = decls && decls[i];
+    const text = formatDisp(v, d && d.typeName === 'int' ? { ...opts, asInt: true } : opts);
     if (isBlock(v)) {
       if (line !== '') { out += `${line}\n`; line = ''; }
       out += `${text}\n`;
@@ -77,9 +79,9 @@ const FORMATS = { short: 'short', long: 'long', shorteng: 'shortEng', longeng: '
 
 // ---- implementações ----------------------------------------------------------------------------
 
-const show = (name) => (args) => {
+const show = (name) => (args, nargout, io, decls) => {
   const s = needSession(name);
-  writeOutput(printText(args, fmtOpts(s)));
+  writeOutput(printText(args, fmtOpts(s), decls));
   return [];
 };
 

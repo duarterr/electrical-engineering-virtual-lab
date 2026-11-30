@@ -164,14 +164,14 @@ function floorLog10(x) {
 }
 
 /** Escolhe o modo de exibição para o conjunto de valores (partes reais e imaginárias). */
-function decide(values, spec, scalar) {
+function decide(values, spec, scalar, intLimit = INT_LIMIT) {
   let nonInt = false;
   let mx = 0;
   let mn = Infinity;
   let inRange = true;
   for (const x of values) {
     if (!Number.isFinite(x)) continue;
-    if (!Number.isInteger(x) || Math.abs(x) >= INT_LIMIT) nonInt = true;
+    if (!Number.isInteger(x) || Math.abs(x) >= intLimit) nonInt = true;
     const a = Math.abs(x);
     if (a !== 0) {
       if (a > mx) mx = a;
@@ -221,10 +221,10 @@ function complexText(fr, fi, re, im) {
   return `${fr(re)} ${neg ? '-' : '+'} ${fi(Math.abs(im))}i`;
 }
 
-function scalarBody(m, spec) {
+function scalarBody(m, spec, intLimit) {
   const re = m.re[0];
   if (!m.im || !hasImag(m)) {
-    const f = makeFormatter(decide([re], spec, true));
+    const f = makeFormatter(decide([re], spec, true, intLimit));
     return f(re);
   }
   const im = m.im[0];
@@ -232,9 +232,9 @@ function scalarBody(m, spec) {
   return complexText(f, f, re, im);
 }
 
-function matrixBody(m, spec, texts, width) {
+function matrixBody(m, spec, texts, width, intLimit) {
   const complex = hasImag(m);
-  const d = decide(complex ? parts(m) : m.re, spec, false);
+  const d = decide(complex ? parts(m) : m.re, spec, false, intLimit);
   const f = makeFormatter(d);
   const { rows, cols } = m;
   const cell = new Array(rows * cols);
@@ -419,7 +419,9 @@ function body(value, o, forDisp) {
   const spec = FORMATS[o.format];
   if (!spec) throw new RangeError(`formato desconhecido: ${o.format}`);
   const texts = TEXTS[resolveLang(o.lang)];
-  if (typeof value === 'number') return { text: makeFormatter(decide([value], spec, true))(value), scalar: true };
+  // `asInt`: variável declarada `int` (real, inteira): sem notação científica nem escala, até 2^53.
+  const intLimit = o.asInt ? Infinity : INT_LIMIT;
+  if (typeof value === 'number') return { text: makeFormatter(decide([value], spec, true, intLimit))(value), scalar: true };
   if (typeof value === 'boolean') return { text: value ? '1' : '0', scalar: true };
   if (typeof value === 'string') {
     if (forDisp) return { text: value, scalar: true };
@@ -433,9 +435,9 @@ function body(value, o, forDisp) {
     }
     if (n === 1) {
       if (value.logical) return { text: value.re[0] !== 0 ? '1' : '0', scalar: true };
-      return { text: scalarBody(value, spec), scalar: true };
+      return { text: scalarBody(value, spec, intLimit), scalar: true };
     }
-    return { text: matrixBody(value, spec, texts, o.width), scalar: false };
+    return { text: matrixBody(value, spec, texts, o.width, intLimit), scalar: false };
   }
   if (value && value.type === 'sys' && value.core) return { text: sysBody(value, spec, o.lang), scalar: false };
   const t = value && value.type === 'sys' ? texts.sys : value && value.type === 'function' ? texts.fn : `<${(value && value.type) || typeof value}>`;
@@ -443,13 +445,13 @@ function body(value, o, forDisp) {
 }
 
 /** Exibição implícita (`x = ...`). Ver o cabeçalho do arquivo para as regras. */
-export function formatValue(value, { format = 'short', name, width = 80, lang = 'pt-BR' } = {}) {
-  const { text, scalar } = body(value, { format, width, lang }, false);
+export function formatValue(value, { format = 'short', name, width = 80, lang = 'pt-BR', asInt = false } = {}) {
+  const { text, scalar } = body(value, { format, width, lang, asInt }, false);
   if (name === undefined || name === null) return text;
   return scalar ? `${name} = ${text}` : `${name} =\n${text}`;
 }
 
 /** `disp`/`print`: sem nome, texto sem aspas, [] vira ''. */
-export function formatDisp(value, { format = 'short', width = 80, lang = 'pt-BR' } = {}) {
-  return body(value, { format, width, lang }, true).text;
+export function formatDisp(value, { format = 'short', width = 80, lang = 'pt-BR', asInt = false } = {}) {
+  return body(value, { format, width, lang, asInt }, true).text;
 }

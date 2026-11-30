@@ -101,7 +101,7 @@ function restore(snapshot) {
   send({ type: 'restored', names: Object.keys(session.env) });
   // A interface substitui o painel do workspace pelo estado restaurado (o que a execução interrompida
   // publicou deixa de valer).
-  send({ type: 'ws', replace: true, vars: Object.keys(session.env).map((n) => wsEntry(n, session.env[n])) });
+  send({ type: 'ws', replace: true, vars: Object.keys(session.env).map((n) => wsEntry(n, session.env[n], session.decls[n])) });
 }
 
 // ---- tradução ----
