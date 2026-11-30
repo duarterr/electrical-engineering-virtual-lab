@@ -1,11 +1,12 @@
 // Núcleo da ajuda do Script Studio, sem DOM (usado por help.js e pela Command Window de app.js).
-// Junta o Function Registry (doc, example, aliases) com as formas de uso de help-forms.js.
-import { lookup, names as functionNames } from '../../assets/js/script/runtime/registry.js';
+// Junta o índice gerado do Function Registry (doc, example, aliases; registry-index.js, sem imports, para que a
+// página de ajuda não carregue o runtime) com as formas de uso de help-forms.js.
+import { indexLookup as lookup, indexNames as functionNames } from '../../assets/js/script/runtime/registry-index.js';
 import { HELP_FORMS, HELP_PRELUDE, CATEGORIES } from '../../assets/js/script/runtime/help-forms.js';
 
-import { HELP_I18N, helpLang } from './help-content/i18n/index.js';
+import { HELP_I18N, helpLang, loadHelpLang, isHelpLangLoaded } from './help-content/i18n/index.js';
 
-export { HELP_PRELUDE, CATEGORIES };
+export { HELP_PRELUDE, CATEGORIES, loadHelpLang, isHelpLangLoaded };
 
 const NAME_RE = /^[\p{L}_][\p{L}\p{N}_]*$/u;
 

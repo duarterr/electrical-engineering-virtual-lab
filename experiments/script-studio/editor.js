@@ -18,7 +18,7 @@ import {
 } from '../../assets/vendor/codemirror/index.js';
 import { lookup } from '../../assets/js/script/runtime/registry.js';
 import { createStudioParser } from './editor-language.js';
-import { staticCompletions, wordAt, lintDiagnostics, helpEntry, helpUrl, sectionRanges, sectionAtLine, mapBreakpointPositions, formatChanges, allDiagnostics } from './editor-core.js';
+import { staticCompletions, wordAt, lintDiagnostics, helpEntry, helpUrl, loadHelpLang, isHelpLangLoaded, sectionRanges, sectionAtLine, mapBreakpointPositions, formatChanges, allDiagnostics } from './editor-core.js';
 import { greekQuery, inStringOrComment } from './greek.js';
 import { CM_PHRASES } from './editor-phrases.js';
 
@@ -392,7 +392,8 @@ export function createEditor(o) {
       const opt = { label: e.label, type: kindType[e.kind] };
       if (e.kind === 'function') {
         opt.detail = e.detail;
-        opt.info = () => { const h = helpEntry(e.name, ctx.lang); return h ? helpNode(h, ctx, true) : null; };
+        const info = () => { const h = helpEntry(e.name, ctx.lang); return h ? helpNode(h, ctx, true) : null; };
+        opt.info = () => (isHelpLangLoaded(ctx.lang) ? info() : loadHelpLang(ctx.lang).then(info)); // en/es: baixa o texto na primeira vez
       } else opt.detail = tr(e.kind === 'keyword' ? 'cmpKeyword' : e.kind === 'type' ? 'cmpType' : 'cmpConstant');
       options.push(opt);
     }
@@ -436,7 +437,9 @@ export function createEditor(o) {
       if (on.onOpenHelp) on.onOpenHelp(found.word);
       return true;
     }
-    view.dispatch({ effects: setHelp.of({ pos: found.from, end: found.to, word: found.word }), selection: moveTo ? { anchor: pos } : undefined });
+    const show = () => view.dispatch({ effects: setHelp.of({ pos: found.from, end: found.to, word: found.word }), selection: moveTo ? { anchor: pos } : undefined });
+    if (isHelpLangLoaded(ctx.lang)) show();
+    else loadHelpLang(ctx.lang).then(() => { try { show(); } catch { /* editor destruído */ } }); // en/es: o texto sai no idioma certo já na primeira vez
     return true;
   }
   const f1Key = (view) => showHelpAt(view, view.state.selection.main.head);

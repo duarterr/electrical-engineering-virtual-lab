@@ -31,6 +31,12 @@ body.help{font-size:14px;line-height:1.55;min-height:100vh}
 .h-section{margin-bottom:34px}
 .h-section>h2{font-size:26px;letter-spacing:-.5px;margin:0 0 12px;padding-bottom:6px;border-bottom:2px solid var(--blue)}
 .h-topic,.h-fn{margin:0 0 22px;padding:14px 16px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+/* Desenha só o que está na tela: artigos de função e de tutorial/linguagem não gastam layout nem pintura
+   enquanto estão fora da área visível. `auto` na contain-intrinsic-size guarda a altura já medida, para a
+   barra de rolagem não pular. Ctrl+F e âncoras (#nome) continuam funcionando, pois o navegador ativa o
+   conteúdo pulado nesses casos. Na impressão, tudo volta a ser renderizado (ver @media print, no fim). */
+.h-fn,.h-topic{content-visibility:auto;contain-intrinsic-size:auto 240px}
+.h-topic{contain-intrinsic-size:auto 320px}
 .h-topic:target,.h-fn:target,.h-fn:has(.h-alias-anchor:target){border-color:var(--blue);box-shadow:0 0 0 3px color-mix(in srgb,var(--blue) 30%,transparent)}
 .h-topic h3,.h-fn h3{margin:0 0 6px;font-size:19px;line-height:1.3}
 .h-fn h3 a{font-family:var(--s-mono)}
@@ -85,3 +91,4 @@ body.help{font-size:14px;line-height:1.55;min-height:100vh}
   .h-search input{min-height:44px}
 }
 @media (forced-colors:active){.h-copy.is-copied,.h-toc a[aria-current]{outline:2px solid Highlight}}
+@media print{.h-fn,.h-topic{content-visibility:visible;contain-intrinsic-size:none}}
