@@ -69,6 +69,7 @@ Consulte estes documentos antes de propor mudanças:
 - [docs/API.md](docs/API.md) — APIs atuais dos modelos e módulos.
 - [docs/LANGUAGE.md](docs/LANGUAGE.md) — proposta de linguagem futura; não há intérprete implementado.
 - [docs/I18N.md](docs/I18N.md) — idiomas, seleção e contratos de tradução.
+  O conteúdo do Script Studio (mensagens de erro e ajuda) em en e es é tradução automática, aguardando revisão humana.
 - [docs/VALIDATION.md](docs/VALIDATION.md) — critérios e evidências científicas.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — fluxo de contribuição.
 

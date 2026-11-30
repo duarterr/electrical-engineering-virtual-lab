@@ -6,6 +6,7 @@ import { names as functionNames, lookup } from '../../assets/js/script/runtime/r
 import { helpEntry, helpUrl } from './help-core.js';
 import { sectionRanges, sectionAtLine } from '../../assets/js/script/exec/debug.js';
 import { formatIndentation } from '../../assets/js/script/format.js';
+import { localizeError } from '../../assets/js/script/messages/index.js';
 
 export { helpEntry, helpUrl, sectionRanges, sectionAtLine };
 
@@ -51,9 +52,9 @@ export function wordAt(text, pos) {
 
 /**
  * Diagnósticos de sintaxe do parser do Studio: [{from, to, line, col, code, message}], posições em unidades UTF-16 (as
- * mesmas do CodeMirror). `message` é a do console (pt-BR por enquanto, como lá). Intervalos vazios viram 1 caractere.
+ * mesmas do CodeMirror). `message` é a do console, no idioma `lang` (pt-BR, en ou es). Intervalos vazios viram 1 caractere.
  */
-export function lintDiagnostics(source, limit = 50) {
+export function lintDiagnostics(source, limit = 50, lang = 'pt-BR') {
   if (!source.trim()) return [];
   let errors;
   try { errors = parse(source).errors; } catch { return []; }
@@ -63,7 +64,7 @@ export function lintDiagnostics(source, limit = 50) {
     let from = Math.min(e.loc.start, n);
     let to = Math.min(Math.max(e.loc.end, from), n);
     if (to === from) { if (from < n && source[from] !== '\n') to = from + 1; else if (from > 0) { from -= 1; to = from + 1; } }
-    out.push({ from, to, line: e.loc.line, col: e.loc.col, code: e.code, message: e.message });
+    out.push({ from, to, line: e.loc.line, col: e.loc.col, code: e.code, message: localizeError(e.code, e.params, lang, e.message) });
   }
   return out;
 }

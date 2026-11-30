@@ -320,7 +320,7 @@ function helpNode(entry, ctx, compact) {
   root.append(forms);
   if (!compact) {
     if (entry.related.length) root.append(el('p', 's-help-note', `${tr('helpConsoleSee')} ${entry.related.join(', ')}`));
-    if (lang !== 'pt-BR') root.append(el('p', 's-help-note', tr('helpPtOnly')));
+    if (lang !== 'pt-BR') root.append(el('p', 's-help-note', tr('helpMachineNote')));
     const p = el('p', 's-help-hint');
     const a = el('a', '', `help.html#${entry.name}`);
     a.href = helpUrl(entry.name);
@@ -387,7 +387,7 @@ export function createEditor(o) {
       const opt = { label: e.label, type: kindType[e.kind] };
       if (e.kind === 'function') {
         opt.detail = e.detail;
-        opt.info = () => { const h = helpEntry(e.name); return h ? helpNode(h, ctx, true) : null; };
+        opt.info = () => { const h = helpEntry(e.name, ctx.lang); return h ? helpNode(h, ctx, true) : null; };
       } else opt.detail = tr(e.kind === 'keyword' ? 'cmpKeyword' : e.kind === 'type' ? 'cmpType' : 'cmpConstant');
       options.push(opt);
     }
@@ -447,7 +447,7 @@ export function createEditor(o) {
         dom.setAttribute('role', 'dialog');
         dom.setAttribute('aria-label', ctx.tr('helpPanelLabel', { name: h.word }));
         const { tr } = ctx;
-        const entry = helpEntry(h.word);
+        const entry = helpEntry(h.word, ctx.lang);
         let announce = '';
         if (entry) {
           dom.append(helpNode(entry, ctx, false));
@@ -482,7 +482,7 @@ export function createEditor(o) {
   // -- lint
   let lastCount = -1;
   const lintExt = linter((view) => {
-    const diags = lintDiagnostics(view.state.doc.toString());
+    const diags = lintDiagnostics(view.state.doc.toString(), 50, ctx.lang);
     if (diags.length !== lastCount) { lastCount = diags.length; if (on.onDiagnostics) on.onDiagnostics(diags.length); }
     return diags.map((d) => ({ from: d.from, to: d.to, severity: 'error', message: d.message, source: `${ctx.tr('lintSource')} · ${ctx.tr('statusCursor', { line: d.line, col: d.col })}` }));
   }, { delay: 500 });

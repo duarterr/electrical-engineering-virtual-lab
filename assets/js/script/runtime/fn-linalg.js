@@ -232,7 +232,7 @@ function inv(args) {
     throw e;
   }
   if (Number.isNaN(rcond) || rcond < EPS) {
-    emitWarning(`Matriz singular ou mal condicionada; os resultados podem ser imprecisos. RCOND = ${fmtRcond(rcond)}.`, 'MATLAB:nearlySingularMatrix');
+    emitWarning(`Matriz singular ou mal condicionada; os resultados podem ser imprecisos. RCOND = ${fmtRcond(rcond)}.`, 'MATLAB:nearlySingularMatrix', { rcond: fmtRcond(rcond) });
   }
   return [build(n, n, out.re, out.im)];
 }

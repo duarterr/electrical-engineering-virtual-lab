@@ -14,6 +14,8 @@
 // - Console: no máximo 10 000 linhas; as mais antigas são descartadas. Cada mensagem `out` recebe
 //   `dropped` (total de linhas descartadas desde o último clc) e, se > 0, `notice` (texto traduzido).
 
+import { hostMessage } from '../messages/index.js';
+
 export const MAX_CONSOLE_LINES = 10000;
 export const LONG_RUN_SECONDS = 10;
 
@@ -126,7 +128,7 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
     clearLong();
     emit({
       type: 'error',
-      error: { code: 'workerFailed', params: { detail: String(detail) }, message: `Falha no Worker de execução: ${detail}`, line: null, func: null },
+      error: { code: 'workerFailed', params: { detail: String(detail) }, message: hostMessage('workerFailed', { detail: String(detail) }, lang), line: null, func: null },
     });
     emit({ type: 'done', stats: { ms: 0, statements: 0, ok: false } });
   }
@@ -167,7 +169,7 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
     killFast();
     emit({
       type: 'error',
-      error: { code: 'workerFailed', params: { detail: String(detail) }, message: `Falha no Worker de execução: ${detail}`, line: null, func: null },
+      error: { code: 'workerFailed', params: { detail: String(detail) }, message: hostMessage('workerFailed', { detail: String(detail) }, lang), line: null, func: null },
     });
     emit({ type: 'done', stats: { ms: 0, statements: 0, ok: false } });
   }

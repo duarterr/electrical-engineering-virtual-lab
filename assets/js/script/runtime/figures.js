@@ -240,7 +240,7 @@ export function addSeries(t) {
     } else ({ x, y, decimated } = decimate(x, y));
   } else if (!DECIMABLE.has(t.kind) && y.length > FIGURE_LIMITS.maxBarPoints) fail('figureLimit', { what: `pontos em ${t.kind}`, limit: FIGURE_LIMITS.maxBarPoints });
   if (figurePoints(fig) + y.length > FIGURE_LIMITS.maxFigurePoints) fail('figureLimit', { what: 'pontos por figura', limit: FIGURE_LIMITS.maxFigurePoints });
-  if (decimated) emitWarning(`série com ${decimated} pontos reduzida a ${y.length} para o gráfico (os valores do workspace não mudam).`, 'Graphics:decimated');
+  if (decimated) emitWarning(`série com ${decimated} pontos reduzida a ${y.length} para o gráfico (os valores do workspace não mudam).`, 'Graphics:decimated', { decimated, kept: y.length });
   const explicit = typeof t.color === 'string';
   const tr = {
     kind: t.kind, x, y, name: t.name || '', color: explicit ? t.color : null, colorIndex: explicit ? null : ax.nextColor % PALETTE_SIZE,

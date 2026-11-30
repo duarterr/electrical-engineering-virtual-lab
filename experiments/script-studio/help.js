@@ -2,7 +2,7 @@
 // (via help-core.js), de help-forms.js e de help-content/*: nenhuma lista de funções é mantida à mão aqui.
 // A página não executa código do usuário. Sem scripts nem estilos inline (CSP).
 import { allEntries, helpEntry, searchText, matchesQuery, fold, CATEGORIES, HELP_PRELUDE } from './help-core.js';
-import { SECTIONS } from './help-content/index.js';
+import { localizedSections } from './help-content/index.js';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const $ = (id) => document.getElementById(id);
@@ -25,7 +25,8 @@ function pickLanguage() {
 }
 let lang = pickLanguage();
 let locales = {};
-let outputs = {};
+let outputsBase = {};
+let outputsLang = {}; // en/es: só o que difere do pt-BR (mensagens de erro no idioma da página)
 function tr(key, params = {}) {
   const raw = locales[lang]?.[key] ?? locales.en?.[key] ?? key;
   return raw.replace(/\{(\w+)\}/g, (m, p) => (p in params ? String(params[p]) : m));
@@ -120,7 +121,7 @@ function renderBlock(b) {
   }
   if (b.k === 'code') {
     const wrap = el('div', { className: 'h-example' }, codeBlock(b.code));
-    const o = outputs[b.id];
+    const o = outputsLang[b.id] ?? outputsBase[b.id];
     if (o) {
       if (o.out.trim()) wrap.append(el('div', { className: 'h-out' }, el('span', { className: 'h-out-label', text: tr('helpOutput') }), el('pre', { className: 'h-output', text: o.out.replace(/\n+$/, '') })));
       if (o.error) wrap.append(el('p', { className: 'h-err' }, `${tr('helpErrorLabel')} (${tr('helpErrorLine', { line: o.error.line ?? '?' })}): ${o.error.message}`));
@@ -163,7 +164,8 @@ function build() {
   toc.replaceChildren();
   items = [];
   groups = [];
-  const entries = allEntries();
+  const entries = allEntries(lang);
+  const SECTIONS = localizedSections(lang);
 
   for (const sec of SECTIONS) {
     const section = el('section', { className: 'h-section', id: sec.id, 'aria-labelledby': `${sec.id}-h` }, el('h2', { id: `${sec.id}-h`, text: sec.title }));
@@ -253,7 +255,7 @@ function syncLocation(scroll) {
   let node = document.getElementById(id);
   if (!node) {
     // Nome inexistente: tenta como nome alternativo e, por fim, deixa a busca com o nome.
-    const e = helpEntry(id);
+    const e = helpEntry(id, lang);
     if (e) node = document.getElementById(e.name);
   }
   if (!node) return;
@@ -297,10 +299,16 @@ function applyLanguage() {
   notice.hidden = lang === 'pt-BR';
   notice.textContent = lang === 'pt-BR' ? '' : tr('helpNotice');
 }
-$('language').addEventListener('change', (e) => {
+async function loadOutputsLang() {
+  outputsLang = {};
+  if (lang === 'pt-BR') return;
+  try { outputsLang = await (await fetch(`help-content/outputs.${lang}.json`)).json(); } catch { outputsLang = {}; }
+}
+$('language').addEventListener('change', async (e) => {
   lang = e.target.value;
   store.set('eevl-language', lang);
   const y = window.scrollY;
+  await loadOutputsLang();
   applyLanguage();
   build();
   applyFilter();
@@ -310,7 +318,8 @@ $('language').addEventListener('change', (e) => {
 
 (async function init() {
   try { locales = await (await fetch('locales.json')).json(); } catch { locales = { en: {} }; }
-  try { outputs = await (await fetch('help-content/outputs.json')).json(); } catch { outputs = {}; }
+  try { outputsBase = await (await fetch('help-content/outputs.json')).json(); } catch { outputsBase = {}; }
+  await loadOutputsLang();
   applyLanguage();
   build();
   applyFilter();

@@ -20,8 +20,8 @@ export function writeOutput(text) {
 }
 
 /** Emite um aviso. */
-export function emitWarning(message, identifier = '') {
-  const w = { identifier, message };
+export function emitWarning(message, identifier = '', params = null) {
+  const w = params ? { identifier, message, params } : { identifier, message };
   if (warningSink) warningSink(w); else warnBuffer.push(w);
 }
 

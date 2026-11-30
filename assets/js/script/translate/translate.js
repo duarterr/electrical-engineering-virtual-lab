@@ -20,6 +20,7 @@ import { validateGenerated } from './validate.js';
 import { EMITTED_RT } from './codegen-debug.js';
 import { generateFast, scriptNameCollision, EMITTED_RT_FAST } from './codegen-fast.js';
 import { makeCompileError } from './support.js';
+import { localizeError } from '../messages/index.js';
 
 const IS_NODE = typeof process !== 'undefined' && !!(process.versions && process.versions.node);
 
@@ -56,7 +57,12 @@ function astDepth(root) {
 export function translate(source, options = {}) {
   const { mode = 'debug', knownVariables = [], name = 'script' } = options;
   const doValidate = options.validate === undefined ? IS_NODE : !!options.validate;
-  const fail = (errors) => ({ ok: false, code: null, errors, sections: [], functions: [], name });
+  const lang = options.lang;
+  // `options.lang` (pt-BR, en, es) escolhe o idioma da mensagem; código, parâmetros e posição não mudam.
+  const localized = (errors) => (lang && lang !== 'pt-BR'
+    ? errors.map((e) => (e && e.code ? { ...e, message: localizeError(e.code, e.params, lang, e.message) } : e))
+    : errors);
+  const fail = (errors) => ({ ok: false, code: null, errors: localized(errors), sections: [], functions: [], name });
 
   if (mode !== 'debug' && mode !== 'fast') return fail([makeCompileError('unsupportedMode', { mode }, null)]);
 

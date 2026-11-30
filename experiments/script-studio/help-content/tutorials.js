@@ -1,4 +1,4 @@
-// Tutoriais da ajuda do Script Studio (pt-BR; sem tradução revisada por enquanto). Dados puros, fora do HTML.
+// Tutoriais da ajuda do Script Studio (pt-BR; en e es em help-content/i18n, tradução automática não revisada). Dados puros, fora do HTML.
 // Mesmos blocos de language.js. Todo bloco `code` é executado pelos testes (modo de depuração e rápido) e a saída
 // mostrada vem de help-content/outputs.json (gerada pelo runtime real; ver scripts/build-help-outputs.mjs).
 // `mode: 'debug'` marca exemplos cuja saída depende da exibição implícita (atribuição sem `;`), que só o Run faz.

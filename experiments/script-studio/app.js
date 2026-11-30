@@ -90,6 +90,7 @@ function applyLanguage() {
   // A dica de teclas saiu da barra do editor: fica no texto acessível do editor e na dica do botão "?".
   $('help-cursor').dataset.tip = `${tr('helpCursorTip')}. ${$('tab-hint').textContent}`;
   if (cm) cm.setLanguage(lang, tr);
+  scheduleProblems(0);
   buildPalette();
   renderStatus();
   renderWorkspace();
@@ -865,7 +866,7 @@ function handleMessage(msg) {
     default: break; // snapshot e outros: sem efeito na interface
   }
 }
-// Mensagem do erro: os códigos da depuração têm tradução própria (a do Worker é só pt-BR); os demais usam a do Worker.
+// Mensagem do erro: os códigos da depuração têm tradução própria (a do Worker já sai no idioma da página, via assets/js/script/messages); os demais usam a do Worker.
 function errorText(e) {
   const key = `err_${e.code}`;
   if (dict[key] || locales.en?.[key]) return tr(key, e.params || {});
@@ -1152,10 +1153,10 @@ function runHelpCommand({ name, invalid }) {
     return;
   }
   if (invalid) { consoleAppend(`${tr('helpInvalidName', { name })}\n`, 's-err'); return; }
-  const entry = helpEntry(name);
+  const entry = helpEntry(name, lang);
   if (!entry) { consoleAppend(formatNotFound(name, helpLabels()), 's-err'); return; }
   consoleAppend(formatHelpText(entry, helpLabels()));
-  if (lang !== 'pt-BR') consoleAppend(`${tr('helpPtOnly')}\n`, 's-dropped');
+  if (lang !== 'pt-BR') consoleAppend(`${tr('helpMachineNote')}\n`, 's-dropped');
   consoleAppend(`${tr('helpConsoleFull')}\n`);
   consoleAppendLink(helpUrl(entry.name), `help.html#${entry.name}`);
 }
@@ -1597,7 +1598,7 @@ function scheduleProblems(delay = 300) {
     for (const tab of model.tabs) {
       const text = tab.id === model.activeId && shown === tab ? edGet() : tab.text;
       const c = problemsCache.get(tab.id);
-      if (!c || c.text !== text) problemsCache.set(tab.id, { text, items: lintDiagnostics(text) });
+      if (!c || c.text !== text || c.lang !== lang) problemsCache.set(tab.id, { text, lang, items: lintDiagnostics(text, 50, lang) });
     }
     renderTabs();
     renderProblems();
