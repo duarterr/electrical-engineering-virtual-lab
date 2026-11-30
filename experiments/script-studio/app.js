@@ -12,6 +12,8 @@ import { createTabs, validateName, uniqueName, extensionOf, decodeFileBytes, Fil
 import { createFilesStore } from './files-store.js';
 import { showUndo } from './undo-toast.js';
 import { openContextMenu, closeContextMenu, bindContextMenu } from './context-menu.js';
+import { EXAMPLES } from './examples.js';
+import { planOpenExample, exampleMenuItems } from './examples-core.js';
 import { keepExtension, baseName, pastThreshold, insertionSlot, targetIndex, autoScrollStep, scrollToReveal } from './tabs-core.js';
 import { validateTarget, renameStrategy, folderNameOf, shouldRefresh, copyName, folderView, isDirHandle, restoreAction, canRelink } from './folder-core.js';
 import { createFolderStore } from './folder-store.js';
@@ -2215,6 +2217,7 @@ function fileMenuItems() {
     { id: 'rename', label: tr('fileMenuRename'), onSelect: renameTab },
     { id: 'duplicate', label: tr('folderMenuDuplicate'), onSelect: () => duplicateTab(model.activeId) },
   ];
+  if (EXAMPLES.length) items.push({ separator: true }, { id: 'examples', label: tr('exMenuFile'), icon: '\u25B8', onSelect: () => openExamplesMenu(filesBtn) });
   items.push({ separator: true }, { id: 'close', label: tr('fileClose'), hint: 'Alt+W', onSelect: () => closeTab() });
   return items;
 }
@@ -2222,6 +2225,40 @@ function openFileMenu({ focusFirst = true } = {}) {
   syncActive();
   filesBtn.setAttribute('aria-expanded', 'true');
   openContextMenu({ title: model.active ? model.active.name : '', label: tr('fileMenu'), items: fileMenuItems(), anchor: filesBtn, returnFocus: filesBtn, focusFirst, onClose: () => filesBtn.setAttribute('aria-expanded', 'false') });
+}
+// ---- Exemplos (examples.js; lógica em examples-core.js) ----
+// Computador: botão em #app-strip. Celular: "Exemplos…" no menu ⋯ Arquivo (a faixa fica oculta). O exemplo abre numa aba nova
+// com o nome do arquivo, no idioma da interface, sem vínculo com o disco, não modificada; não executa sozinho.
+function openExample(id) {
+  const ex = EXAMPLES.find((e) => e.id === id);
+  if (!ex) return;
+  syncActive();
+  const plan = planOpenExample(model.tabs, ex, lang, LIMITS.maxTabs);
+  if (plan.action === 'full') { say('fileErr_tooManyTabs', { max: plan.max }, true); return; }
+  if (plan.action === 'activate') {
+    activateTab(plan.id, true);
+    say('exActivated', { name: model.get(plan.id).name });
+    return;
+  }
+  try { model.add({ name: plan.name, text: plan.text, saved: true }); } catch (e) { say(errorKey(e), e.params || {}, true); return; }
+  loadActive();
+  persistSoon();
+  edFocus();
+  say('exOpened', { name: model.active.name });
+}
+function openExamplesMenu(anchor, { focusFirst = true } = {}) {
+  const btn = $('examples-btn');
+  const items = exampleMenuItems(EXAMPLES, lang).map((it) => ({ ...it, onSelect: () => openExample(it.exampleId) }));
+  if (anchor === btn) btn.setAttribute('aria-expanded', 'true');
+  openContextMenu({ title: '', label: tr('exMenuLabel'), items, anchor, returnFocus: anchor, focusFirst, onClose: () => btn.setAttribute('aria-expanded', 'false') });
+}
+$('app-strip').hidden = EXAMPLES.length === 0;
+{
+  const exBtn = $('examples-btn');
+  let wasOpen = false;
+  document.addEventListener('pointerdown', (e) => { wasOpen = !!e.target.closest?.('#examples-btn') && exBtn.getAttribute('aria-expanded') === 'true'; }, true);
+  exBtn.addEventListener('click', () => { const was = wasOpen; wasOpen = false; if (!was) openExamplesMenu(exBtn); });
+  exBtn.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (exBtn.getAttribute('aria-expanded') !== 'true') openExamplesMenu(exBtn); } });
 }
 let filesWasOpen = false; // o pointerdown fora do menu (inclusive neste botão) já o fechou: o clique seguinte só alterna
 document.addEventListener('pointerdown', (e) => { filesWasOpen = !!e.target.closest?.('#files-menu-btn') && filesBtn.getAttribute('aria-expanded') === 'true'; }, true);

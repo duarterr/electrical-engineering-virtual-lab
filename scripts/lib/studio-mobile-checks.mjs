@@ -278,6 +278,20 @@ export async function runMobileChecks({ cdp, events, base }) {
       const cont = await waitFor("!document.getElementById('run').disabled", 8000);
       return vis && cont ? true : JSON.stringify({ vis, cont });
     });
+    await test('celular: faixa de apps oculta; "Exemplos…" no menu ⋯ Arquivo abre a lista (itens de 44 px) e o exemplo abre numa aba nova', async () => {
+      await ev("document.getElementById('files-menu-btn').click(), true");
+      if (!(await waitFor("!!document.querySelector('.s-ctx [data-id=examples]')", 3000))) return 'sem "Exemplos…" no ⋯';
+      await shot(cdp, 'celular-menu-arquivo-exemplos');
+      const strip = await ev("getComputedStyle(document.getElementById('app-strip')).display");
+      await ev("document.querySelector('.s-ctx [data-id=examples]').click(), true");
+      if (!(await waitFor("!!document.querySelector('.s-ctx [data-id^=ex-]')", 3000))) return 'a lista não abriu';
+      const r = await ev("(() => { const it = [...document.querySelectorAll('.s-ctx [role=menuitem]')]; const m = document.querySelector('.s-ctx').getBoundingClientRect(); return { n: it.length, h: Math.min(...it.map((i) => i.getBoundingClientRect().height)), inside: m.left >= 0 && m.right <= innerWidth && m.bottom <= innerHeight, label: document.querySelector('.s-ctx').getAttribute('aria-label') }; })()");
+      await shot(cdp, 'celular-lista-exemplos');
+      const before = await ev("document.querySelectorAll('.s-ftab').length");
+      await ev("document.querySelector('.s-ctx [data-id^=ex-]').click(), true");
+      const ok = await waitFor("document.querySelectorAll('.s-ftab').length > " + before, 3000);
+      return strip === 'none' && r.n >= 1 && r.h >= 43.5 && r.inside && r.label && ok ? true : JSON.stringify({ strip, r, ok });
+    });
   } catch (e) { record('celular: breakpoint salvo / largura', false, e.message); }
 
   // ---------------- desktop ----------------

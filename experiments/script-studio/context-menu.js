@@ -24,6 +24,7 @@
 //     checked (booleano) torna o item uma alternância: role="menuitemcheckbox", aria-checked e o sinal ✓ na coluna do ícone.
 //   Separador:  { separator: true }
 //   Setas:      { arrows: { left: Item, right: Item } }  (uma linha com dois botões ← e →; ←/→ alternam entre eles)
+//     detail (opcional): segunda linha em texto menor sob o rótulo (ex.: resumo); tip: dica (title) do item.
 //     icon é texto curto (ex.: "←"); no grupo de setas o padrão é ← e →. hint é texto à direita (ex.: "botão do meio").
 //     Item desativado não é focável (as setas o pulam); disabledTip vira o title (dica ao passar o mouse).
 //     onSelect() roda DEPOIS de o menu fechar e de o foco voltar à origem (pode mover o foco depois).
@@ -128,7 +129,9 @@ function makeButton(item, { arrow = false, defaultIcon = '' } = {}) {
   if (icon || toggle) { const i = document.createElement('span'); i.className = 's-ctx-icon'; i.setAttribute('aria-hidden', 'true'); i.textContent = icon; b.append(i); }
   if (arrow) b.setAttribute('aria-label', item.label || '');
   if (!arrow) { const l = document.createElement('span'); l.className = 's-ctx-label'; l.textContent = item.label || ''; b.append(l); }
+  if (item.detail && !arrow) { const d = document.createElement('span'); d.className = 's-ctx-detail'; d.textContent = item.detail; b.append(d); b.classList.add('has-detail'); }
   if (item.hint) { const h = document.createElement('span'); h.className = 's-ctx-hint'; h.textContent = item.hint; b.append(h); }
+  if (item.tip && !item.disabled) b.title = item.tip;
   if (item.disabled) { b.setAttribute('aria-disabled', 'true'); b.classList.add('is-disabled'); }
   if (item.disabled && item.disabledTip) b.title = item.disabledTip;
   else if (arrow && item.label) b.title = item.label;
