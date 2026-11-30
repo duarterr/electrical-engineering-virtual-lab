@@ -418,7 +418,7 @@ body.s-tab-dragging,body.s-tab-dragging *{cursor:grabbing!important;user-select:
   .s-ws-head{justify-content:space-between;flex-wrap:nowrap}
   .s-ws-head .s-btn{min-height:30px;min-width:30px;padding:2px 8px}
   .s-bp-clearall{margin:6px 10px}
-  #folder-note:empty,.s-folder-empty .s-empty:empty{display:none}
+  .s-folder-empty .s-empty:empty{display:none}
 }
 /* Acima de 1280 px os botões de depuração flutuam à direita de Stop (a execução continua centrada); abaixo, entram na linha. */
 @media (min-width:1281px){
