@@ -1,0 +1,178 @@
+// Verificações da lista de arquivos da pasta do computador do Script Studio (menu de contexto, renomear/excluir no disco, efeitos
+// nas abas, atualização automática) em Chrome real. O File System Access é SIMULADO na página (pasta em memória com
+// entries, getFileHandle, removeEntry, resolve, createWritable e, opcionalmente, move). Chamado por check-script-studio-browser.mjs
+// (--only-files). Ferramenta de desenvolvimento; não faz parte de `npm test`.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const FAKE_FSA = `(() => {
+  class H { constructor(dir, name, data) { this.kind = 'file'; this.name = name; this.dir = dir; this.data = data; }
+    async getFile() { return new File([this.data], this.name, { type: 'text/plain' }); }
+    async createWritable() { const h = this; let buf = ''; return { async write(x) { buf += typeof x === 'string' ? x : await x.text(); }, async close() { h.data = buf; }, async abort() {} }; }
+    async isSameEntry(o) { return o === this; } }
+  class D { constructor(name) { this.kind = 'directory'; this.name = name; this.map = new Map(); }
+    async *entries() { for (const [n, h] of [...this.map]) yield [n, h]; }
+    async getFileHandle(n, o) { if (!this.map.has(n)) { if (!(o && o.create)) throw new DOMException('x', 'NotFoundError'); this.map.set(n, new H(this, n, '')); } return this.map.get(n); }
+    async removeEntry(n) { if (!this.map.delete(n)) throw new DOMException('x', 'NotFoundError'); }
+    async resolve(h) { return h.dir === this && this.map.get(h.name) === h ? [h.name] : null; }
+    put(n, data) { const h = new H(this, n, data); this.map.set(n, h); return h; } }
+  const dir = new D('proj'), other = new D('fora');
+  dir.put('a.evls', 'a = 1;\\n'); dir.put('b.m', 'b = 2;\\n'); dir.put('notas.pdf', '%PDF');
+  window.__dir = dir; window.__other = other; window.__saveTo = 'dir'; window.__saveName = 'novo.evls'; window.__log = [];
+  window.__useMove = (on) => { if (on) H.prototype.move = async function (n) { if (this.dir.map.has(n)) throw new DOMException('x', 'InvalidModificationError'); this.dir.map.delete(this.name); this.name = n; this.dir.map.set(n, this); window.__log.push('move'); }; else delete H.prototype.move; };
+  window.__useMove(true);
+  window.__files = (d) => [...(d || dir).map.keys()];
+  Object.defineProperty(window, 'showDirectoryPicker', { value: async () => dir, configurable: true, writable: true });
+  Object.defineProperty(window, 'showSaveFilePicker', { value: async () => { const d = window.__saveTo === 'dir' ? dir : other; return d.put(window.__saveName, ''); }, configurable: true, writable: true });
+  Object.defineProperty(window, 'showOpenFilePicker', { value: undefined, configurable: true, writable: true });
+})();`;
+
+export async function runFolderChecks({ cdp, events, base, shot }) {
+  const results = [];
+  const record = (name, ok, detail = '') => results.push({ name, status: ok ? 'PASS' : 'FAIL', detail: ok ? '' : String(detail) });
+  const test = async (name, fn) => { try { const r = await fn(); record(name, r === undefined || r === true, r); } catch (e) { record(name, false, (e && e.message) || e); } };
+  const ev = async (expression) => {
+    const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+    return r.result.value;
+  };
+  const waitFor = async (expr, ms = 6000) => {
+    const t0 = Date.now();
+    for (;;) { let v; try { v = await ev(expr); } catch { v = false; } if (v) return v; if (Date.now() - t0 > ms) return false; await sleep(80); }
+  };
+  const diskNames = () => ev("[...document.querySelectorAll('#folder-disk li')].map((l) => l.textContent.replace('●', '').trim())");
+  const tabs = () => ev("[...document.querySelectorAll('#filetabs .s-ftab')].map((t) => ({ name: t.querySelector('.s-ftab-name').textContent, sel: t.getAttribute('aria-selected') === 'true', mod: !!t.querySelector('.s-ftab-mod') }))");
+  const status = () => ev("document.getElementById('files-status').textContent");
+  const ctx = (sel) => ev(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return 'sem elemento'; const r = el.getBoundingClientRect(); const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 10, clientY: r.top + 5, button: 2 }); el.dispatchEvent(e); return e.defaultPrevented; })()`);
+  const menu = () => ev("(() => { const m = document.querySelector('.s-ctx'); return m ? { title: m.querySelector('.s-ctx-title')?.textContent, items: [...m.querySelectorAll('[role=menuitem]')].map((i) => ({ id: i.dataset.id, label: i.querySelector('.s-ctx-label')?.textContent, dis: i.getAttribute('aria-disabled') === 'true' })) } : null; })()");
+  const pick = (id) => ev(`document.querySelector('.s-ctx [data-id=${JSON.stringify(id).slice(1, -1)}]').click(), true`);
+  const rowSel = (name) => `#folder-disk button[data-name="${name}"]`;
+
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','pt-BR');localStorage.setItem('eevl-theme','light');window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI);});
+    window.__confirm=true;window.__prompt=null;window.__asked=[];window.confirm=function(m){window.__asked.push(m);return window.__confirm;};window.prompt=function(m,d){return window.__prompt===null?d:window.__prompt;};${FAKE_FSA}` });
+  events.length = 0;
+  const url = `${base}/experiments/script-studio/index.html`;
+  await cdp('Storage.clearDataForOrigin', { origin: new URL(url).origin, storageTypes: 'indexeddb,local_storage' });
+  await cdp('Page.navigate', { url });
+  if (!(await waitFor("document.body.dataset.ready === '1'", 20000))) { record('pasta: a página monta', false, 'não montou'); return results; }
+
+  await test('Abrir pasta lista os arquivos; o que o Studio não abre aparece sem menu', async () => {
+    await ev("document.getElementById('folder-pick').click(), true");
+    if (!(await waitFor("document.querySelectorAll('#folder-disk li').length === 3"))) return JSON.stringify(await diskNames());
+    const pdf = await ev("(() => { const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true }); document.querySelector('#folder-disk .s-fitem-other').dispatchEvent(e); return [e.defaultPrevented, !!document.querySelector('.s-ctx')]; })()");
+    return pdf[0] === false && pdf[1] === false ? true : JSON.stringify(pdf);
+  });
+
+  await test('botão direito num arquivo: título = nome; Abrir, Renomear…, separador, Excluir do disco…', async () => {
+    const prevented = await ctx(rowSel('a.evls'));
+    const m = await menu();
+    const sep = await ev("!!document.querySelector('.s-ctx [role=separator]')");
+    if (shot) await shot('menu-pasta-disco');
+    const ok = prevented === true && m && m.title === 'a.evls' && m.items.map((i) => i.label).join('|') === 'Abrir|Renomear…|Excluir do disco…' && sep;
+    return ok ? true : JSON.stringify({ prevented, m, sep });
+  });
+
+  await test('Abrir (menu) abre o arquivo numa aba ligada à pasta; Esc volta o foco ao item', async () => {
+    await pick('open');
+    if (!(await waitFor("[...document.querySelectorAll('#filetabs .s-ftab-name')].some((n) => n.textContent === 'a.evls')"))) return 'aba não abriu';
+    await ctx(rowSel('b.m')); for (const type of ['rawKeyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await sleep(150);
+    const f = await ev("document.activeElement && document.activeElement.dataset.name");
+    const cur = await ev(`document.querySelector(${JSON.stringify(rowSel('a.evls'))}).getAttribute('aria-current')`);
+    return f === 'b.m' && cur === 'true' ? true : JSON.stringify({ f: String(f), cur });
+  });
+
+  await test('Renomear no disco com move(): arquivo e aba aberta passam ao novo nome, sem virar modificada', async () => {
+    await ev("window.__prompt = 'zeta', window.__log = [], true");
+    await ctx(rowSel('a.evls')); await pick('rename');
+    if (!(await waitFor("window.__files().includes('zeta.evls')"))) return JSON.stringify(await ev('window.__files()'));
+    await waitFor("[...document.querySelectorAll('#folder-disk li')].some((l) => l.textContent.includes('zeta.evls'))");
+    const t = await tabs();
+    const files = await ev('window.__files()');
+    const log = await ev('window.__log');
+    const cur = await ev(`document.querySelector(${JSON.stringify(rowSel('zeta.evls'))}).getAttribute('aria-current')`);
+    const ok = !files.includes('a.evls') && log.join() === 'move' && t.some((x) => x.name === 'zeta.evls' && x.sel && !x.mod) && cur === 'true' && /zeta/.test(await status());
+    return ok ? true : JSON.stringify({ files, log, t, cur });
+  });
+
+  await test('Renomear sem move() (cópia + removeEntry) preserva o conteúdo e atualiza a aba', async () => {
+    await ev("window.__useMove(false), window.__prompt = 'copia', window.__log = [], true");
+    await ctx(rowSel('zeta.evls')); await pick('rename');
+    if (!(await waitFor("window.__files().includes('copia.evls')"))) return JSON.stringify(await ev('window.__files()'));
+    const files = await ev('window.__files()');
+    const data = await ev("window.__dir.map.get('copia.evls').data");
+    await waitFor("[...document.querySelectorAll('#filetabs .s-ftab-name')].some((n) => n.textContent === 'copia.evls')");
+    const t = await tabs();
+    return !files.includes('zeta.evls') && data === 'a = 1;\n' && t.some((x) => x.name === 'copia.evls' && !x.mod) ? true : JSON.stringify({ files, data, t });
+  });
+
+  await test('Renomear para nome já existente, inválido, ou só mudando a caixa sem move() é recusado; o disco não muda', async () => {
+    const before = JSON.stringify(await ev('window.__files()'));
+    const out = [];
+    for (const n of ['b.m', 'x/y']) { await ev(`window.__prompt = ${JSON.stringify(n)}, true`); await ctx(rowSel('copia.evls')); await pick('rename'); await sleep(250); out.push(await status()); }
+    await ev("window.__prompt = 'COPIA.evls', true"); await ctx(rowSel('copia.evls')); await pick('rename'); await sleep(300); out.push(await status());
+    const after = JSON.stringify(await ev('window.__files()'));
+    await ev('window.__prompt = null, true');
+    return before === after && /b\.m/.test(out[0]) && /\//.test(out[1]) && /disco/.test(out[2]) ? true : JSON.stringify({ before, after, out });
+  });
+
+  await test('Excluir do disco pede confirmação (cancelar não apaga); confirmar apaga, desliga a aba e a marca modificada', async () => {
+    await ev("window.__useMove(true), window.__confirm = false, window.__asked = [], true");
+    await ctx(rowSel('copia.evls')); await pick('delete');
+    await sleep(250);
+    const kept = (await ev('window.__files()')).includes('copia.evls');
+    await ev('window.__confirm = true, true');
+    await ctx(rowSel('copia.evls')); await pick('delete');
+    if (!(await waitFor("!window.__files().includes('copia.evls')"))) return 'não apagou';
+    await waitFor("![...document.querySelectorAll('#folder-disk li')].some((l) => l.textContent.includes('copia.evls'))");
+    const asked = await ev('window.__asked');
+    const t = await tabs();
+    const detached = await ev("(async () => { await new Promise((r) => setTimeout(r, 100)); return !document.querySelector('#folder-disk [aria-current=true]'); })()");
+    const st = await status();
+    const ok = kept && /Excluir permanentemente copia\.evls do disco\? Esta ação não pode ser desfeita\./.test(asked.join('')) && t.some((x) => x.name === 'copia.evls' && x.mod) && detached && /excluído/.test(st);
+    return ok ? true : JSON.stringify({ kept, asked, t, detached, st });
+  });
+
+  await test('Salvar como dentro da pasta lista o arquivo novo e liga a aba; fora da pasta não lista', async () => {
+    await ev("window.__saveTo = 'dir', window.__saveName = 'gravado.evls', true");
+    await ev("document.getElementById('file-saveas').click(), true");
+    if (!(await waitFor("[...document.querySelectorAll('#folder-disk li')].some((l) => l.textContent.includes('gravado.evls'))"))) return 'lista não atualizou: ' + JSON.stringify(await diskNames());
+    const cur = await ev(`document.querySelector(${JSON.stringify(rowSel('gravado.evls'))}).getAttribute('aria-current')`);
+    await ev("window.__saveTo = 'other', window.__saveName = 'longe.evls', true");
+    await ev("document.getElementById('file-saveas').click(), true");
+    await waitFor("window.__files(window.__other).includes('longe.evls')");
+    await sleep(300);
+    const names = await diskNames();
+    const cur2 = await ev("!!document.querySelector('#folder-disk [aria-current=true]')");
+    return cur === 'true' && !names.some((n) => n.includes('longe')) && cur2 === false ? true : JSON.stringify({ cur, names, cur2 });
+  });
+
+  await test('voltar o foco relê a pasta, no máximo uma vez a cada 2 s', async () => {
+    await sleep(2200);
+    await ev("window.__dir.put('externo1.evls', 'e'), true");
+    await ev("window.dispatchEvent(new Event('focus')), true");
+    const first = await waitFor("[...document.querySelectorAll('#folder-disk li')].some((l) => l.textContent.includes('externo1.evls'))", 3000);
+    await ev("window.__dir.put('externo2.evls', 'e'), true");
+    await ev("window.dispatchEvent(new Event('focus')), true");
+    await sleep(500);
+    const early = (await diskNames()).some((n) => n.includes('externo2'));
+    await sleep(1800);
+    await ev("window.dispatchEvent(new Event('focus')), true");
+    const later = await waitFor("[...document.querySelectorAll('#folder-disk li')].some((l) => l.textContent.includes('externo2.evls'))", 3000);
+    return first && !early && later ? true : JSON.stringify({ first, early, later });
+  });
+
+  await test('lista da sessão: mesmo menu da aba (Salvar, Salvar como…, Renomear…, Fechar, Fechar outras)', async () => {
+    const prevented = await ctx('#folder-session button.s-fitem');
+    const m = await menu();
+    if (shot) await shot('menu-pasta-sessao');
+    const ok = prevented === true && m && m.items.map((i) => i.label).join('|') === 'Salvar|Salvar como…|Renomear…|Fechar|Fechar outras';
+    if (!ok) return JSON.stringify({ prevented, m });
+    await pick('closeothers');
+    await waitFor("document.querySelectorAll('#filetabs .s-ftab').length === 1");
+    return (await tabs()).length === 1 ? true : 'Fechar outras não fechou';
+  });
+
+  const csp = await ev('window.__csp');
+  record('pasta: 0 violações da CSP', !csp.length, JSON.stringify(csp));
+  return results;
+}

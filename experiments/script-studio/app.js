@@ -11,6 +11,8 @@ import { FONT_SIZES, FONT_KEY, parseFont } from './layout-core.js';
 import { createTabs, validateName, uniqueName, extensionOf, decodeFileBytes, FilesError, LIMITS, DEFAULT_EXTENSION } from './files-core.js';
 import { createFilesStore } from './files-store.js';
 import { showUndo } from './undo-toast.js';
+import { bindContextMenu } from './context-menu.js';
+import { validateTarget, renameStrategy, folderNameOf, shouldRefresh } from './folder-core.js';
 import { allDiagnostics } from './editor-core.js';
 import { saveProject } from '../../assets/js/project-files.js';
 const figures = createFigurePanel(); // painel Figuras (figures.js): recebe as mensagens `fig` do Worker
@@ -1382,6 +1384,9 @@ const canPickDir = typeof window.showDirectoryPicker === 'function';
 let dirHandle = null;
 let dirEntries = [];
 let dirErr = '';
+let pickerOpen = 0; // seletores de arquivo/pasta abertos (a atualização automática da lista espera)
+let listing = false;
+let lastList = 0;
 function renderFolderToggle() {
   const c = panes ? panes.isCollapsed() : false;
   const t = $('folder-toggle');
@@ -1438,16 +1443,20 @@ function renderFolder() {
 }
 async function listFolder() {
   dirErr = '';
+  listing = true;
+  lastList = Date.now();
   try {
     const out = [];
     for await (const [name, h] of dirHandle.entries()) if (h.kind === 'file') out.push({ name, handle: h, openable: !!extensionOf(name) });
     out.sort((a, b) => a.name.localeCompare(b.name, lang, { numeric: true, sensitivity: 'base' }));
     dirEntries = out;
   } catch { dirEntries = []; dirErr = 'folderReadErr'; }
+  listing = false;
   renderFolder();
 }
 async function pickFolder() {
   if (!canPickDir) return;
+  pickerOpen++;
   try {
     const h = await window.showDirectoryPicker({ mode: 'readwrite' });
     dirHandle = h;
@@ -1457,7 +1466,7 @@ async function pickFolder() {
     if (e && e.name === 'AbortError') return;
     dirErr = 'folderPickErr';
     renderFolder();
-  }
+  } finally { pickerOpen--; }
 }
 async function openFolderEntry(en) {
   const open = folderTab(en.name);
@@ -1471,6 +1480,108 @@ async function openFolderEntry(en) {
 }
 $('folder-pick').addEventListener('click', pickFolder);
 $('folder-refresh').addEventListener('click', () => { if (dirHandle) listFolder(); });
+
+// Depois de Salvar/Salvar como: se o arquivo gravado está na pasta aberta (dirHandle.resolve), liga a aba a ele e relê a lista.
+async function linkSavedToFolder(tab, handle) {
+  if (!dirHandle || !handle || typeof dirHandle.resolve !== 'function') return;
+  let path = null;
+  try { path = await dirHandle.resolve(handle); } catch { /* sem resolve: a lista só muda ao atualizar */ }
+  const name = folderNameOf(path);
+  if (name === null) {
+    if (tab.rt.folderOf === dirHandle) { tab.rt.folderOf = null; tab.rt.folderName = null; } // gravou em outro lugar: a aba deixa a pasta
+    if (path) await listFolder();
+    return;
+  }
+  tab.rt.folderOf = dirHandle;
+  tab.rt.folderName = name;
+  await listFolder();
+}
+// Ao voltar o foco à janela (alterações feitas fora do Studio): relê a pasta, no máximo a cada 2 s e sem seletor aberto.
+function refreshOnFocus() {
+  if (document.visibilityState === 'hidden') return;
+  if (shouldRefresh({ hasDir: !!dirHandle, busy: pickerOpen > 0 || listing, now: Date.now(), last: lastList })) listFolder();
+}
+window.addEventListener('focus', refreshOnFocus);
+document.addEventListener('visibilitychange', refreshOnFocus);
+
+// Renomear no disco: move(novoNome) quando o handle tem; senão cria o novo, grava o conteúdo e apaga o original.
+async function folderRename(en) {
+  const raw = window.prompt(tr('folderRenamePrompt'), en.name);
+  if (raw === null) return;
+  const r = validateTarget(raw, en.name, dirEntries.map((e) => e.name));
+  if (!r.ok) { if (r.error !== 'same') say(r.error === 'exists' ? 'folderRename_exists' : `fileRename_${r.error}`, { name: r.name || raw }, true); return; }
+  const linked = model.tabs.filter((t) => t.rt.handle && t.rt.folderOf === dirHandle && t.rt.folderName === en.name);
+  const how = renameStrategy(en.handle, en.name, r.name);
+  let handle = en.handle;
+  try {
+    if (how === 'unsupported') throw new Error('unsupported');
+    if (how === 'move') await en.handle.move(r.name);
+    else {
+      const file = await en.handle.getFile();
+      handle = await dirHandle.getFileHandle(r.name, { create: true });
+      try {
+        const w = await handle.createWritable();
+        try { await w.write(file); await w.close(); } catch (e) { await w.abort().catch(() => {}); throw e; }
+        await dirHandle.removeEntry(en.name);
+      } catch (e) { await dirHandle.removeEntry(r.name).catch(() => {}); throw e; } // desfaz a cópia: o original continua
+    }
+  } catch { say('folderRenameErr', { name: en.name }, true); await listFolder(); return; }
+  for (const t of linked) {
+    t.rt.handle = handle;
+    t.rt.folderName = r.name;
+    if (t.name === en.name) model.rename(t.id, r.name); // se outra aba já usa o nome, a aba mantém o dela e só o vínculo muda
+  }
+  await listFolder();
+  renderFiles();
+  persistSoon();
+  say('folderRenamed', { name: en.name, to: r.name });
+}
+// Excluir do disco (permanente, com confirmação). A aba aberta desse arquivo deixa de apontar para o disco e fica
+// marcada como modificada, para o texto não se perder sem aviso.
+async function folderDelete(en) {
+  if (!window.confirm(tr('folderDeleteConfirm', { name: en.name }))) return;
+  try { await dirHandle.removeEntry(en.name); } catch { say('folderDeleteErr', { name: en.name }, true); await listFolder(); return; }
+  let detached = 0;
+  for (const t of model.tabs) {
+    if (!t.rt.handle || t.rt.folderOf !== dirHandle || t.rt.folderName !== en.name) continue;
+    t.rt.handle = null; t.rt.folderOf = null; t.rt.folderName = null;
+    t.savedText = null; // modificada: o arquivo não existe mais
+    detached++;
+  }
+  await listFolder();
+  renderFiles();
+  persistSoon();
+  say(detached ? 'folderDeletedTab' : 'folderDeleted', { name: en.name });
+}
+// scriptTabMenuItems: versão mínima da parte 4; a parte 2 substitui
+function scriptTabMenuItems(tabId) {
+  const tab = model.get(tabId);
+  const onTab = (fn) => () => { activateTab(tabId); fn(); };
+  const busy = running && tabId === runTabId;
+  return [
+    { id: 'save', label: tr('fileSave'), onSelect: onTab(() => saveFile(false)) },
+    { id: 'saveas', label: tr('fileSaveAs'), onSelect: onTab(() => saveFile(true)) },
+    { id: 'rename', label: tr('folderMenuRename'), onSelect: onTab(renameTab) },
+    { separator: true },
+    { id: 'close', label: tr('fileClose'), hint: tr('folderMenuCloseHint'), disabled: busy, disabledTip: busy ? tr('fileCloseRunning') : undefined, onSelect: () => closeTab(tabId) },
+    { id: 'closeothers', label: tr('folderMenuCloseOthers'), disabled: model.tabs.length < 2, onSelect: () => { activateTab(tabId); for (const t of model.tabs.filter((x) => x !== tab)) closeTab(t.id); } },
+  ];
+}
+// ---- fim do bloco scriptTabMenuItems ----
+bindContextMenu($('folder-session'), 'button.s-fitem[data-folder-id]', (t) => {
+  const tab = model.get(Number(t.dataset.folderId));
+  return tab ? { title: tab.name, items: scriptTabMenuItems(tab.id), returnFocus: t } : null;
+});
+bindContextMenu($('folder-disk'), 'button.s-fitem[data-name]', (t) => {
+  const en = dirEntries.find((e) => e.name === t.dataset.name);
+  if (!en || !en.openable) return null; // arquivos que o Studio não abre: sem menu
+  return { title: en.name, returnFocus: t, items: [
+    { id: 'open', label: tr('fileOpen'), onSelect: () => openFolderEntry(en) },
+    { id: 'rename', label: tr('folderMenuRename'), onSelect: () => folderRename(en) },
+    { separator: true },
+    { id: 'delete', label: tr('folderMenuDelete'), danger: true, onSelect: () => folderDelete(en) },
+  ] };
+});
 
 function renderFiles() {
   renderTabs();
@@ -1523,6 +1634,7 @@ async function saveFile(as) {
   if (!tab) return;
   syncActive();
   const text = tab.text;
+  pickerOpen++;
   try {
     const handle = await saveProject(text, tab.name, as ? null : (tab.rt.handle || null), { types: saveTypes(extensionOf(tab.name)), mime: 'text/plain;charset=utf-8' });
     tab.savedText = text;
@@ -1530,6 +1642,7 @@ async function saveFile(as) {
       tab.rt.handle = handle;
       if (handle.name && handle.name !== tab.name) model.rename(tab.id, handle.name); // nome escolhido no seletor (se válido e único)
     }
+    await linkSavedToFolder(tab, handle);
     renderFiles();
     persistSoon();
     say(handle ? 'fileSaved' : 'fileDownloaded', { name: tab.name });
@@ -1537,7 +1650,7 @@ async function saveFile(as) {
     if (e && e.name === 'AbortError') return;
     tab.rt.handle = null;
     say('fileSaveError', { name: tab.name }, true);
-  }
+  } finally { pickerOpen--; }
 }
 async function readFiles(items) {
   syncActive();
@@ -1559,6 +1672,7 @@ async function readFiles(items) {
 }
 async function openFiles() {
   if (typeof window.showOpenFilePicker === 'function') {
+    pickerOpen++;
     try {
       const handles = await window.showOpenFilePicker({ multiple: true, types: [{ description: tr('fileTypeAll'), accept: { 'text/plain': ['.evls', '.evlm', '.m', '.txt'] } }] });
       await readFiles(await Promise.all(handles.map(async (h) => ({ file: await h.getFile(), handle: h }))));
@@ -1566,7 +1680,7 @@ async function openFiles() {
     } catch (e) {
       if (e && e.name === 'AbortError') return;
       /* sem permissão ou contexto sem seletor: usa o <input> */
-    }
+    } finally { pickerOpen--; }
   }
   $('file-input').value = '';
   $('file-input').click();
