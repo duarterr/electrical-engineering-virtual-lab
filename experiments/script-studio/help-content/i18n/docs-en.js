@@ -287,6 +287,14 @@ export const DOCS = {
  "bar": "Bar chart: bar(y), bar(x, y), bar(x, y, width), \"stacked\"; a matrix becomes one series per column.",
  "scatter": "Scatter plot: scatter(x, y), with size s (area), color c and \"filled\".",
  "area": "Curve with the area down to the x axis filled: area(y), area(x, y).",
+ "histogram": "Histogram: histogram(x), histogram(x, nbins), histogram(x, edges), with \"Normalization\" (count, probability, pdf...) and \"BinWidth\".",
+ "errorbar": "Line with error bars: errorbar(y, err), errorbar(x, y, err), errorbar(x, y, neg, pos), with a line specification.",
+ "polarplot": "Plot in polar coordinates: polarplot(theta, rho[, \"-r\"]) with theta in radians; polarplot(rho) uses angles from 0 to 2π.",
+ "polar": "Legacy name of polarplot (MATLAB has not recommended it since R2016a): polar(theta, rho[, \"-r\"]).",
+ "yyaxis": "Dual y axes: yyaxis(\"right\") or yyaxis(\"left\") chooses the side where the next plot, ylabel and ylim act. There is no command syntax.",
+ "fill": "Filled polygon: fill(x, y, color), with \"FaceAlpha\" and \"EdgeColor\"; matrices: one polygon per column.",
+ "contour": "Contour lines: contour(Z), contour(X, Y, Z), with a number n or a vector of levels (contour(X, Y, Z, n)).",
+ "contourf": "Filled contours: contourf(Z), contourf(X, Y, Z[, n]); equally spaced levels.",
  "title": "Title of the current axes.",
  "xlabel": "Label of the x axis.",
  "ylabel": "Label of the y axis.",
@@ -1439,6 +1447,47 @@ export const FORMS = {
  ],
  "area": [
   "curve with the area down to the x axis filled"
+ ],
+ "histogram": [
+  "histogram of the data (number of bins by Scott's rule, not MATLAB's \"auto\")",
+  "with 5 bins",
+  "with the given bin edges",
+  "normalization: 'count' (default), 'probability', 'pdf', 'countdensity', 'cumcount' or 'cdf'",
+  "bins of width 2, starting at the data minimum"
+ ],
+ "errorbar": [
+  "y against the index, with symmetric error bars",
+  "symmetric bars of the same size (scalar) at every point",
+  "symmetric bars per point",
+  "different bars downward and upward",
+  "with a line specification and name-value pairs (as in plot)"
+ ],
+ "polarplot": [
+  "curve in polar coordinates (theta in radians, rho)",
+  "with a line specification",
+  "rho only: evenly spaced angles from 0 to 2π"
+ ],
+ "polar": [
+  "legacy name of polarplot (accepted for compatibility)"
+ ],
+ "yyaxis": [
+  "right y axis for the second curve",
+  "each side has its own label (ylabel, ylim and scale act on the active side)",
+  "back to the left side"
+ ],
+ "fill": [
+  "polygon filled with the given color",
+  "band around a curve, translucent and without outline"
+ ],
+ "contour": [
+  "contour lines of Z over the X, Y grid",
+  "Z only: x and y are the column and row indices",
+  "with 8 equally spaced levels",
+  "with the given levels"
+ ],
+ "contourf": [
+  "regions between levels filled",
+  "with 6 bands (equally spaced levels)"
  ],
  "title": [
   "title of the current axes"
