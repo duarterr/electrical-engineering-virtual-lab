@@ -87,6 +87,8 @@ function applyLanguage() {
   renderFolderToggle();
   for (const n of ['folder', 'right', 'console', 'ws']) $(`split-${n}`).dataset.tip = tr('splitTip');
   $('tab-hint').textContent = tr(cm ? 'tabHintCm' : 'tabHint');
+  // A dica de teclas saiu da barra do editor: fica no texto acessível do editor e na dica do botão "?".
+  $('help-cursor').dataset.tip = `${tr('helpCursorTip')}. ${$('tab-hint').textContent}`;
   if (cm) cm.setLanguage(lang, tr);
   buildPalette();
   renderStatus();
@@ -120,26 +122,29 @@ function openMenu(m) {
   const first = menuItems(m)[0];
   if (first) first.focus();
 }
-// Celular: uma única linha de botões. α, "?" e o menu da pasta sobem para a barra principal (entre Stop e configurações) e
+// Celular: uma única linha de botões. π, "?" e o menu da pasta sobem para a barra principal (entre Stop e configurações) e
 // "Indentar" vai para o menu da pasta; na tela larga tudo volta à ordem original da barra do editor.
 const FILE_BTNS = ['file-new', 'file-open', 'file-save', 'file-saveas', 'file-rename', 'file-close'].map((id) => $(id));
 function placeLiteControls() {
   const lite = narrowMq.matches;
-  const top = document.querySelector('.s-top'), bar = document.querySelector('.s-editor-bar'), head = document.querySelector('.s-editor-head');
+  const top = document.querySelector('.s-top'), bar = document.querySelector('.s-editor-bar');
   const greek = $('greek-editor'), help = $('help-cursor'), indent = $('fmt-indent'), files = document.querySelector('.s-files-menu'), pop = $('files-pop');
-  const font = $('font-field'), helpTop = $('help-top');
+  const font = $('font-field'), helpTop = $('help-top'), mainBar = $('main-bar'), dbgBar = $('dbg-bar'), topCenter = $('top-center');
   if (lite) {
     const prefs = top.querySelector('.s-prefs');
     for (const el of [greek, help, files]) if (el.parentNode !== prefs.parentNode) prefs.parentNode.insertBefore(el, prefs);
     pop.prepend(...FILE_BTNS); // comandos de arquivo no menu da pasta (ordem: Novo ... Fechar, Indentar)
     if (indent.parentNode !== pop) pop.insertBefore(indent, $('file-close').nextSibling);
     if (font.parentNode !== $('settings-pop')) $('settings-pop').insertBefore(font, $('help-menu')); // a fonte vai ao menu de configurações
+    if (mainBar.parentNode !== topCenter) topCenter.append(mainBar, dbgBar); // execução e passos na barra superior
   } else {
     if (greek.parentNode !== bar) bar.insertBefore(greek, bar.firstChild);
-    if (indent.parentNode !== bar) { indent.removeAttribute('role'); bar.insertBefore(indent, help); }
-    if (help.parentNode !== bar) bar.append(help);
-    if (files.parentNode !== head) head.insertBefore(files, $('tab-hint'));
-    // Computador: Novo, Abrir, Salvar, Salvar como, Renomear e Fechar ficam no topo da pasta; a fonte, na barra superior.
+    if (indent.parentNode !== bar) { indent.removeAttribute('role'); bar.append(indent); }
+    if (help.parentNode !== $('ed-right')) $('ed-right').append(help); // "?" à direita da barra do editor
+    if (files.parentNode !== document.querySelector('.s-editor-head')) document.querySelector('.s-editor-head').append(files);
+    // Computador: a execução (Run ... Stop e a depuração) fica no meio da barra do editor.
+    if (mainBar.parentNode !== $('ed-center')) $('ed-center').append(mainBar, dbgBar);
+    // Computador: Novo, Abrir, Salvar, Salvar como, Renomear e Fechar ficam na barra da pasta (vertical com a pasta recolhida).
     const fb = $('folder-bar');
     for (const b of FILE_BTNS) { b.removeAttribute('role'); if (b.parentNode !== fb) fb.append(b); }
     if (font.parentNode !== helpTop.parentNode) helpTop.parentNode.insertBefore(font, helpTop);

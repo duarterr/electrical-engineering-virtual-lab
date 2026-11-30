@@ -63,7 +63,7 @@ export async function runMobileChecks({ cdp, events, base }) {
       if (errs.length) return `erros: ${errs.map((e) => e.params.entry?.text || e.params.exceptionDetails?.text).join('; ')}`;
       return w[0] <= w[1] ? true : `rolagem horizontal ${w}`;
     });
-    await test('celular: uma única linha de botões (Run, Fast Run, Run Section, Stop | α, ?, pasta, configurações), sem logo, sem rolagem horizontal em 390 e 360 px', async () => {
+    await test('celular: uma única linha de botões (Run, Fast Run, Run Section, Stop | π, ?, pasta, configurações), sem logo, sem rolagem horizontal em 390 e 360 px', async () => {
       const order = ['run', 'fast-run', 'run-section', 'stop', 'greek-editor', 'help-cursor', 'files-menu-btn', 'settings-btn'];
       for (const w of [390, 360]) {
         await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: 844, deviceScaleFactor: 3, mobile: true });
@@ -77,6 +77,8 @@ export async function runMobileChecks({ cdp, events, base }) {
         if (r.small.length) return `${w}px: alvos < 44 px ${r.small}`;
         if (r.sw > r.cw || r.topSw > r.topCw) return `${w}px: rolagem horizontal ${JSON.stringify([r.sw, r.cw, r.topSw, r.topCw])}`;
         if (r.lang !== 0 || r.brand !== 0) return `${w}px: idioma/logo visíveis`;
+        const extra = await ev(`({ pi: document.getElementById('greek-editor').textContent, aria: document.getElementById('greek-editor').getAttribute('aria-label'), cmd: document.getElementById('greek-cmd').textContent, strip: getComputedStyle(document.getElementById('app-strip')).display, inTop: document.getElementById('main-bar').parentElement.id })`);
+        if (extra.pi !== 'π' || extra.cmd !== 'π' || extra.aria !== 'Letras gregas' || extra.strip !== 'none' || extra.inTop !== 'top-center') return `${w}px: π/faixa de apps/barra de execução ${JSON.stringify(extra)}`;
       }
       await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
       await sleep(250);

@@ -277,12 +277,13 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
 
 /* ---- Layout de computador (> 820 px): barra superior, pasta | centro | direita, divisórias e rodapé ---- */
 @media (min-width:821px){
-  /* Barra superior: marca à esquerda, execução ao centro, Fonte, Ajuda e Configurações à direita. As três zonas se alargam
-     igualmente (base 0), então a execução fica no centro e os botões de depuração aparecem à direita dela sem deslocar Stop. */
+  /* Barra superior: marca à esquerda, no centro o espaço reservado a mini aplicativos (#app-strip, oculto até haver itens) e,
+     à direita, Fonte, Ajuda e Configurações. A execução (Run ... Stop, depuração) fica no meio da barra do editor. */
   .s-top{flex-wrap:wrap;gap:6px 12px;padding:6px 12px}
   .s-brand{flex:1 1 0;min-width:max-content}
-  .s-top-center{flex:0 0 auto;position:relative;display:flex;align-items:center;gap:8px}
-  .s-top-center .s-main-bar{margin-left:0}
+  .s-top-center{display:none}
+  .s-app-strip{flex:2 1 0;min-width:0;display:flex;align-items:center;justify-content:center;gap:8px}
+  .s-app-strip[hidden]{display:none}
   .s-top-right{flex:1 1 0;min-width:max-content;display:flex;align-items:center;justify-content:flex-end;gap:8px}
   .s-top-right .s-prefs{margin-left:0}
   #font-field{display:flex;align-items:center;gap:6px}
@@ -363,3 +364,31 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
   .s-font select{min-height:44px;width:100%}
 }
 @media (forced-colors:active){.s-split::after{background:CanvasText}.s-fitem[aria-current=true]{outline:2px solid Highlight}}
+
+/* ---- Barra do editor (computador): esquerda = π e Indentar; meio = execução e depuração; direita = "?" ---- */
+@media (min-width:821px){
+  .s-editor-head{container-type:inline-size;flex-wrap:wrap;gap:4px 8px;padding:5px 10px}
+  .s-editor-head h2{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+  .s-hint{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;margin:0}
+  .s-ed-left{flex:1 1 0;min-width:max-content;justify-content:flex-start}
+  .s-ed-right{flex:1 1 0;min-width:40px;display:flex;justify-content:flex-end}
+  .s-ed-center{flex:0 0 auto;position:relative;display:flex;align-items:center;gap:8px}
+  .s-ed-center .s-main-bar{margin-left:0;flex-wrap:nowrap}
+  .s-ed-center .s-dbg-bar{border-left:0;padding-left:0;flex-wrap:nowrap;white-space:nowrap}
+  /* Depuração: não desloca Run...Stop. Larga: à direita de Stop; estreita: flutua logo abaixo do meio da barra. */
+  .s-ed-center .s-dbg-bar{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:4px;z-index:20;padding:4px;background:var(--paper);border:1px solid var(--blue);border-radius:8px;box-shadow:0 6px 20px #0004}
+  .s-ed-center .s-dbg-bar[hidden]{display:none}
+  .s-ed-right #help-cursor[hidden]{display:none}
+  /* Coluna central estreita: só ícones (o nome acessível continua nos botões). */
+  @container (max-width:640px){
+    .s-ed-center .s-lbl-show{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0)}
+  }
+  @container (min-width:900px){
+    .s-ed-center .s-dbg-bar{top:50%;left:100%;transform:translateY(-50%);margin:0 0 0 8px;padding:0;background:none;border:0;box-shadow:none}
+  }
+
+  /* Pasta recolhida: o ">" e, abaixo, os botões de arquivo na vertical */
+  .s-layout.folder-collapsed .s-folder-panel{overflow-y:auto}
+  .s-layout.folder-collapsed .s-folder-bar{flex-direction:column;flex-wrap:nowrap;align-items:center;gap:6px;padding:8px 0;border-bottom:0;flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden}
+  .s-layout.folder-collapsed .s-folder-bar .s-btn{width:38px;min-width:38px;min-height:40px;padding:4px}
+}

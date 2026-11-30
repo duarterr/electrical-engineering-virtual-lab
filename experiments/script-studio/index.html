@@ -42,8 +42,9 @@
 
 <header class="s-top">
   <div class="s-brand"><img src="../../logoEEVL.svg" alt="" width="28" height="28"><span class="s-brand-text"><strong>EEVL</strong> <span data-m="brand">Script Studio</span></span> <span class="s-badge" data-m="experimental">Experimental</span></div>
-  <div class="s-top-center">
-    <div class="s-bar s-main-bar" role="toolbar" data-m-aria="mainBar" aria-label="Barra principal">
+  <nav class="s-app-strip" id="app-strip" hidden data-m-aria="appStrip" aria-label="Aplicativos"></nav>
+  <div class="s-top-center" id="top-center">
+    <div class="s-bar s-main-bar" id="main-bar" role="toolbar" data-m-aria="mainBar" aria-label="Barra principal">
       <button type="button" id="run" class="s-btn s-primary" data-m-tip="runTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-run"/></svg><span class="s-lbl s-lbl-show" data-m="run"></span></button>
       <button type="button" id="fast-run" class="s-btn" data-m-tip="fastRunTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-fast"/></svg><span class="s-lbl s-lbl-show" data-m="fastRun"></span></button>
       <button type="button" id="run-section" class="s-btn" data-m-tip="runSectionTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-section"/></svg><span class="s-lbl" data-m="runSection"></span></button>
@@ -83,8 +84,8 @@
       <h2 id="folder-title" data-m="folderTitle">Pasta</h2>
       <button type="button" class="s-btn s-folder-toggle" id="folder-toggle" aria-expanded="true" aria-controls="folder-body" data-m-tip="folderCollapseTip" data-m-aria="folderCollapse" aria-label="Recolher a pasta"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-chev-l"/></svg></button>
     </div>
+    <div class="s-bar s-folder-bar" id="folder-bar" role="toolbar" aria-orientation="horizontal" data-m-aria="filesBar" aria-label="Arquivos"></div>
     <div class="s-folder-body" id="folder-body">
-      <div class="s-bar s-folder-bar" id="folder-bar" role="toolbar" data-m-aria="filesBar" aria-label="Arquivos"></div>
       <div class="s-folder-sec">
         <h3 data-m="folderSession">Scripts da sessão</h3>
         <ul class="s-flist" id="folder-session" data-m-aria="folderSession" aria-label="Scripts da sessão"></ul>
@@ -105,9 +106,12 @@
   <section class="s-panel s-editor-panel" id="panel-editor" role="tabpanel" aria-labelledby="tab-editor">
     <div class="s-panel-head s-editor-head">
       <h2 data-m="editorTitle">Editor de script</h2>
-      <div class="s-bar s-editor-bar" role="toolbar" data-m-aria="editorBar" aria-label="Barra do editor">
-        <button type="button" class="s-btn s-greek-btn" id="greek-editor" aria-haspopup="true" aria-expanded="false" aria-controls="greek-palette" data-greek-for="editor" data-m-aria="greekButton" data-m-tip="greekButtonTip" aria-label="Letras gregas">α</button>
+      <div class="s-bar s-editor-bar s-ed-left" role="toolbar" data-m-aria="editorBar" aria-label="Barra do editor">
+        <button type="button" class="s-btn s-greek-btn" id="greek-editor" aria-haspopup="true" aria-expanded="false" aria-controls="greek-palette" data-greek-for="editor" data-m-aria="greekButton" data-m-tip="greekButtonTip" aria-label="Letras gregas">π</button>
         <button type="button" id="fmt-indent" class="s-btn" disabled data-m-tip="fmtIndentTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-indent"/></svg><span class="s-lbl" data-m="fmtIndent"></span></button>
+      </div>
+      <div class="s-ed-center" id="ed-center"></div>
+      <div class="s-ed-right" id="ed-right">
         <button type="button" id="help-cursor" class="s-btn" hidden data-m-tip="helpCursorTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-help"/></svg><span class="s-lbl" data-m="helpCursorBtn"></span></button>
       </div>
       <div class="s-menu s-files-menu">
@@ -157,7 +161,7 @@
     <form class="s-cmd" id="cmd-form" autocomplete="off">
       <label for="cmd" class="s-prompt" aria-hidden="true">&gt;&gt;</label>
       <input type="text" id="cmd" class="s-cmd-input" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" data-m-aria="cmdLabel" data-m-placeholder="cmdPlaceholder" aria-label="Linha de comando">
-      <button type="button" class="s-btn s-greek-btn" id="greek-cmd" aria-haspopup="true" aria-expanded="false" aria-controls="greek-palette" data-greek-for="cmd" data-m-aria="greekButton" data-m-tip="greekButtonTip" aria-label="Letras gregas">α</button>
+      <button type="button" class="s-btn s-greek-btn" id="greek-cmd" aria-haspopup="true" aria-expanded="false" aria-controls="greek-palette" data-greek-for="cmd" data-m-aria="greekButton" data-m-tip="greekButtonTip" aria-label="Letras gregas">π</button>
     </form>
     <div class="s-live" id="copy-status" role="status"></div>
   </section>

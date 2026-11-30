@@ -166,7 +166,7 @@ export async function runEditorChecks({ cdp, events, base, lang = 'en', theme = 
     return open && d1 === 'α' && d2 === 'A\\b\n' ? true : `d1=${JSON.stringify(d1)} d2=${JSON.stringify(d2)} aberto=${open}`;
   });
 
-  await test('paleta de letras gregas (botão α) insere no CodeMirror e devolve o foco ao editor', async () => {
+  await test('paleta de letras gregas (botão π) insere no CodeMirror e devolve o foco ao editor', async () => {
     await setDoc('');
     await ev("document.getElementById('greek-editor').click(), true");
     await sleep(100);

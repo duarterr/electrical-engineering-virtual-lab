@@ -15,7 +15,7 @@
 | `assets/js/script/exec/conductor.js` | Condutor: consome o gerador, linha atual, pausa/passo, lotes de saída, objeto `io`, erros |
 | `assets/js/script/exec/runtime-worker.js` | Worker de sessão: traduz, carrega o módulo emitido por Blob URL, neutraliza capacidades, mantém o workspace |
 | `assets/js/script/exec/host.js` | API da página: `createSession` |
-| `experiments/script-studio/` | Página experimental: editor CodeMirror 6, Command Window, workspace, botão `α` |
+| `experiments/script-studio/` | Página experimental: editor CodeMirror 6, Command Window, workspace, botão `π` |
 
 ## Código gerado (modo de depuração)
 
