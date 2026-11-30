@@ -246,6 +246,23 @@ disponíveis para qualquer aplicativo. Seguem as convenções acima, validam as 
   incluído), ou `n` pode ser um vetor de ≥ 2 frequências em rad/amostra. `a` padrão `[1]` e **não** é
   normalizada por `a[0]`. `h` é `{re, im}[]`; polo exato sobre a frequência avaliada dá ±Inf/NaN (IEEE).
   Sem `'whole'`, frequência de amostragem nem filtros em seções.
+- `lfilterZi(b, a)` → `zi`: estado inicial de regime para degrau unitário (`scipy.signal.lfilter_zi`),
+  solução de `(I − Aᵀ)·zi = b[1:] − a[1:]·b[0]` (A: companheira de `a/a[0]`) por `msolve`. Erro se `Σa = 0`.
+- `filtfilt(b, a, x, {padlen})` → `y`: fase zero (`scipy.signal.filtfilt`, `padtype='odd'`). Reflexão ímpar
+  (`2·x[0] − x[padlen…1]`, `2·x[N−1] − x[N−2…N−1−padlen]`), filtragem direta com `zi·x_ext[0]`, inversão, nova
+  filtragem com `zi·y[último]` e inversão. `padlen` padrão `3·(max(length(a), length(b)) − 1)` (MATLAB; o scipy usa
+  `3·max(…)`); exige `length(x) > padlen`. Variante simples (zi de regime), não o método de Gustafsson completo.
+  Só real. Resposta efetiva `|H(e^{jω})|²`, ordem dobrada.
+- `butter(n, Wn, {type, analog})` → `{b, a, z, p, k}`: Butterworth como `scipy.signal.butter`/MATLAB/Octave.
+  Protótipo analógico `p_m = −exp(jπm/2n)`, `m = −n+1, −n+3, …, n−1` (sem zeros, ganho 1); transformação de banda
+  em zpk (`lp2lp`: `p·ω₀`; `lp2hp`: `ω₀/p` com `n` zeros em 0; `lp2bp`: `p·B/2 ± √((p·B/2)² − ω₀²)`, `ω₀ = √(ω₁ω₂)`,
+  `B = ω₂ − ω₁`; `lp2bs`: idem a partir de `(B/2)/p`, com `n` zeros em ±jω₀); no caso digital, pré-distorção
+  `ω = 4·tan(π·Wn/2)` (`fs = 2`, `Wn` normalizado por Nyquist, `0 < Wn < 1`) e bilinear `z = (4 + s)/(4 − s)` com zeros
+  extras em `z = −1`. `type`: `'low'` (padrão com escalar), `'high'`, `'bandpass'` (padrão com `[W1, W2]`) e `'stop'`;
+  faixa e rejeita-faixa têm ordem `2n`. `analog: true`: `Wn` em rad/s (`> 0`), `b` e `a` em potências de s.
+  `b = k·poly(z)`, `a = poly(p)` (maior potência primeiro, `a[0] = 1`); `z`, `p` em pares `[re, im]`. `n` de 1 a 500.
+  Conferido contra o scipy 1.18 em 94 casos (erro relativo ≤ 5·10⁻¹⁵ nos coeficientes). Coeficientes de ordem alta
+  e `Wn` pequeno são mal condicionados na forma polinomial (como no MATLAB, que recomenda SOS para n > 6 aprox.).
 
 ## LT: simulators/power-systems/transmission-line/model.js
 
@@ -294,7 +311,7 @@ TypeError/RangeError. `det` e `cdet` não têm a opção (devolvem 0 só para pi
 | control.js | tf2ss, c2d (ZOH; A balanceada por similaridade diagonal antes do expm, como balance/ssbal), pade, makeFR, bisect, margins; ★ss2tf, series, parallel, feedback, dcgain, evalTF, d2c (`d2c(sys, 'zoh'\|'tustin')`, `sys` = `{A,B,C,D,dt}` MIMO ou `{num,den,dt}` SISO, `dt > 0`; ZOH usa Γ = ∫e^{Aτ}dτ e funciona com integrador) |
 | numeric.js | logspace (n≥2, como o SISO); ★linspace, trapz, cumtrapz, simpson, quad (Simpson adaptativo em intervalo finito), cumsum, sum, mean, median, std (N−1), quantile/percentile (linear/type 7), ★quantileSorted (método 5 do MATLAB/Octave ou 7), histogram (contagens e bordas), norm, diff, interp1, interp2 (saturação nas bordas) |
 | special.js | erf, erfc (aproximação de Cody), qfunc, ndtr (CDF normal padrão), ndtri (inversa), normalInterval; ★erfinv, ★erfcinv, ★gamma, ★gammaln, ★beta, ★betaln, ★factorial, ★nchoosek |
-| signal.js | fft, ifft (vetores reais/complexos; saída em `{re,im}`), filter/lfilter (DF-II transposta; `{y,zf}`); ★fftshift, ifftshift, hamming, hann, blackman, xcorr, freqz (ver acima) |
+| signal.js | fft, ifft (vetores reais/complexos; saída em `{re,im}`), filter/lfilter (DF-II transposta; `{y,zf}`); ★lfilterZi, filtfilt, butter, fftshift, ifftshift, hamming, hann, blackman, xcorr, freqz (ver acima) |
 | random.js | mulberry32 (uniforme reproduzível em [0,1)), createRandom(seed) com `uniform()` e `normal(mean,std)` (Box–Muller) |
 | quantization.js | `quantize`: quantização uniforme com saturação, níveis ou bits e arredondamento configurável. |
 | rounding.js | `round`, `floor`, `ceil`, `fix`: arredondamento de escalares reais ou complexos, vetores e matrizes, componente a componente. |

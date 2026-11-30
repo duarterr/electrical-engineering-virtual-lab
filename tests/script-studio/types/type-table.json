@@ -489,6 +489,12 @@
       "double real scalar | double real scalar": ["rs","rr","rc","e00","e10","ls","lr","chs","ch","ch0"],
       "double real | double real (shape depends on values)": ["rs,rs","rs,ls","rr,rs","rr,ls","rc,rs","rc,ls","rm,rs","rm,ls","e00,rs","e00,ls","e10,rs","e10,ls","ls,rs","ls,ls","lr,rs","lr,ls","lm,rs","lm,ls","chs,rs","chs,ls","ch,rs","ch,ls","ch0,rs","ch0,ls"]
     },
+    "butter": {
+      "double real (shape depends on values)": ["rs,rr","ls,rs"]
+    },
+    "butter/n2": {
+      "double real | double real (shape depends on values)": ["ls,rs"]
+    },
     "c2d": {
       "sys real column": ["sy,rs"],
       "sys real matrix": ["sx,rs"],
@@ -980,6 +986,9 @@
       "double real matrix": ["rr,rr,lm","ls,rr,lm","rs,rr,rm","rr,ls,rm","chs,ch,lm","chs,rs,rm","ch,chs,rm","ls,ls,lm","rc,lr,lm"],
       "double real row": ["rc,ch,ch","rs,rr,ch","ch,rs,ch","rr,chs,lr","ch,ls,ch","rc,lr,rr","chs,rc,lr","lr,chs,ch"],
       "double real scalar": ["ch,ls,ls","rr,ls,rs","lr,rs,chs","rs,rc,ls","ls,rr,ls","ls,lr,chs","chs,rs,ls","ch,rs,ls","lr,chs,chs","ls,ch,ls","rr,ch,ls","rs,lr,chs","ch,rr,rs"]
+    },
+    "filtfilt": {
+      "double real (shape depends on values)": ["rs,rc,e00","ls,chs,chs","chs,ch,ch0","chs,ls,chs","rr,rs,e00","rs,ls,ch0","rr,chs,ch0","chs,ls,rs"]
     },
     "find": {
       "double real (shape depends on values)": ["rs","rr","rc","rm","e00","e10","cs","cr","cc","cm","ce","ls","lr","lm","chs","ch","ch0","rs,rs","rs,ls","rr,rs","rr,ls","rc,rs","rc,ls","rm,rs","rm,ls","e00,rs","e00,ls","e10,rs","e10,ls","cs,rs","cs,ls","cr,rs","cr,ls","cc,rs","cc,ls","cm,rs","cm,ls","ce,rs","ce,ls","ls,rs","ls,ls","lr,rs","lr,ls","lm,rs","lm,ls","chs,rs","chs,ls","ch,rs","ch,ls","ch0,rs","ch0,ls"]

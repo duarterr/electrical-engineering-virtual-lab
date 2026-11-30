@@ -554,6 +554,9 @@ const FUNCTION_SPECS = {
   // kind does too); class and complexity follow the argument types. A scalar second argument is maxlag, a vector one is y.
   xcorr: { variants: [{ args: [ANY], nargouts: [1, 2], shapeFree: true }, { args: [ANY, ANY], nargouts: [1, 2], shapeFree: true }, { args: [ANY, ANY, ANY], nargouts: [1, 2], shapeFree: true }, { args: [ANY, ANY, ANY, CHR], nargouts: [1, 2], shapeFree: true }] },
   freqz: { variants: [{ args: [ANY], nargouts: [1, 2], shapeFree: true }, { args: [ANY, ANY], nargouts: [1, 2], shapeFree: true }, { args: [ANY, ANY, ANY], nargouts: [1, 2], shapeFree: true }] },
+  // butter(n, Wn[, type][, 's']): the length of b and a (n+1 or 2n+1) follows the VALUES (n, numel(Wn), type); filtfilt keeps the shape of x.
+  butter: { variants: [{ args: [ANY, ANY], nargouts: [1, 2], shapeFree: true }, { args: [ANY, ANY, CHR], nargouts: [1, 2], shapeFree: true }, { args: [ANY, ANY, CHR, CHR], nargouts: [1, 2], shapeFree: true }] },
+  filtfilt: { variants: [{ args: [ANY, ANY, ANY], shapeFree: true }] },
   polyfit: { variants: [{ args: [ANY, ANY, DIM], shapeFree: true }] },
   // Statistics along a dimension: the dimension is a value (std/var take [] as the weight placeholder).
   std: { variants: [{ args: [ANY], nargouts: [1, 2] }, { args: [ANY, ANY], nargouts: [1, 2] }, { args: [ANY, ANY, DIM], shapeFree: true, nargouts: [1, 2] }] },
