@@ -112,8 +112,8 @@ export function declCheck(decl, value) {
 }
 
 /** Exibição implícita dentro de funções: só no console, nunca no workspace (seção 9, item 4). */
-export function displayLocal(io, name, value) {
-  io.write(formatValue(value, { name, format: io.format, lang: io.lang }));
+export function displayLocal(io, name, value, decl) {
+  io.write(formatValue(value, { name, format: io.format, lang: io.lang, asInt: !!decl && decl.typeName === 'int' }));
 }
 
 /** `&&` e `||`: operando escalar (lógico, número, texto de 1 caractere); senão erro. Devolve boolean do JS. */
@@ -330,7 +330,7 @@ export const elapsedText = (seconds) => `Elapsed time is ${Number(seconds).toFix
  *   tic, rng, fprintf          -> valor descartado, devolve [];
  *   demais                     -> as saídas (o código gerado atribui a primeira a `ans`).
  */
-export function callStmt(name, args, io) {
+export function callStmt(name, args, io, decls) {
   const e = lookup(name);
   if (!e) return fail('undefinedFunction', { name });
   // Funções que desenham quando chamadas sem saída (bode, step, nyquist, hist...).
@@ -338,7 +338,7 @@ export function callStmt(name, args, io) {
   if (e.maxOut === 0) {
     if (args.length < e.minIn) rtFail('tooFewInputs', { name: e.name, min: e.minIn });
     if (args.length > e.maxIn) rtFail('tooManyInputs', { name: e.name, max: e.maxIn });
-    e.fn(args, 0, io);
+    e.fn(args, 0, io, decls);
     return [];
   }
   const outs = callFunction(name, args, 1);

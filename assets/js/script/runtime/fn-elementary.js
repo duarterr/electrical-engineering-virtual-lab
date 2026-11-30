@@ -251,6 +251,43 @@ function real2(name, kernel) {
   };
 }
 
+// idivide: divisão inteira exata de inteiros (double com valores inteiros). Usa o resto de `%` (exato em JS) para não
+// perder precisão perto de 2^53: (a - r) / b é o quociente truncado, sempre representável.
+const IDIVIDE_OPTS = ['fix', 'floor', 'ceil', 'round'];
+
+function idivideScalar(a, b, opt) {
+  if (!Number.isInteger(a) || !Number.isInteger(b)) {
+    return bad('idivide', 'os dois argumentos devem ser números inteiros (sem NaN, Inf nem frações).');
+  }
+  if (b === 0) return bad('idivide', 'divisão por zero (o quociente inteiro não existe; não há saturação como nos tipos inteiros do MATLAB).');
+  const r = a % b;
+  const q = (a - r) / b; // fix
+  let out = q;
+  if (r !== 0) {
+    const neg = (a < 0) !== (b < 0); // quociente exato negativo
+    if (opt === 'floor') out = neg ? q - 1 : q;
+    else if (opt === 'ceil') out = neg ? q : q + 1;
+    else if (opt === 'round' && 2 * Math.abs(r) >= Math.abs(b)) out = neg ? q - 1 : q + 1;
+  }
+  return out === 0 ? 0 : out;
+}
+
+function idivideFn(args) {
+  let opt = 'fix';
+  if (args.length === 3) {
+    if (typeof args[2] !== 'string' || !IDIVIDE_OPTS.includes(args[2])) {
+      return bad('idivide', "a opção deve ser 'fix', 'floor', 'ceil' ou 'round'.");
+    }
+    opt = args[2];
+  }
+  const [a, b] = args;
+  if (typeof a === 'number' && typeof b === 'number') return [idivideScalar(a, b, opt)];
+  const A = numeric(a, 'idivide');
+  const B = numeric(b, 'idivide');
+  if (A.im || B.im) return bad('idivide', 'não é definida para argumentos complexos.');
+  return [zip(A, B, 'idivide', false, (ka, kb, k, out) => { out.re[k] = idivideScalar(A.re[ka], B.re[kb], opt); })];
+}
+
 function hypotFn(args) {
   const [a, b] = args;
   if (typeof a === 'number' && typeof b === 'number') return [Math.hypot(a, b)];
@@ -329,6 +366,11 @@ mk('sign', { doc: 'Sinal: -1, 0 ou 1; para complexo, z./abs(z) (0 em 0).', examp
 add({
   name: 'rem', fn: real2('rem', remScalar), minIn: 2, maxIn: 2, onComplex: 'error',
   doc: 'Resto da divisão com o sinal do dividendo; rem(x, 0) = NaN. Compare mod (sinal do divisor).', example: 'rem(-7, 3)',
+});
+add({
+  name: 'idivide', fn: idivideFn, minIn: 2, maxIn: 3, onComplex: 'error',
+  doc: "Divisão inteira de inteiros: idivide(a, b, opt), opt = 'fix' (padrão, para zero), 'floor', 'ceil' ou 'round' (metades se afastam de zero), com broadcasting. a e b devem ser inteiros; b = 0 é erro.",
+  example: "idivide(7, 2, 'floor')",
 });
 add({
   name: 'hypot', fn: hypotFn, minIn: 2, maxIn: 2, onComplex: 'real',

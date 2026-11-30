@@ -88,6 +88,7 @@ export const LANGUAGE = {
         { k: 'code', id: 'lang-types-1', mode: 'debug', code: 'real x = [1 2 3]\nbool ok = true\nchar nome = \'RLC\'\ncomplex z = 3 + 4i\nvarsize real v = [1 2 3];\nv = [v 4 5]' },
         { k: 'code', id: 'lang-types-2', code: 'real x = [1 2 3];\nx = [1 2 3 4]', error: 'declSize' },
         { k: 'code', id: 'lang-types-3', code: 'int n = 3;\nn = 2.5', error: 'declClass' },
+        { k: 'p', t: '`int` é uma restrição sobre um `double`, não uma classe: `class(x)` de uma variável `int` continua `\'double\'` (como no MATLAB e no Octave, onde não existe tipo `int`). A variável aceita só valores inteiros com módulo até 2^53 - 1 (9007199254740991); NaN, Inf, frações e valores maiores dão erro, nos dois modos. 2^53 também é rejeitado: nele 2^53 + 1 é igual a 2^53, e um contador pararia sem aviso. Variáveis `int` aparecem como inteiros (sem notação científica) em `x`, em `disp(x)`/`print(x)` e no Workspace, que mostra `int` na coluna de tipo. Para dividir inteiros, use `idivide(a, b, opt)`.' },
         { k: 'p', t: 'As palavras `int`, `real`, `complex`, `bool`, `char` e `sys` só são declaração quando seguidas de um nome; `real(z)` e `char(65)` continuam sendo chamadas de função.' },
       ],
     },

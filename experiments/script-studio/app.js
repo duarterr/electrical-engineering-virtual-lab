@@ -629,8 +629,12 @@ $('copy').addEventListener('click', async () => {
 
 // ---- Workspace ---------------------------------------------------------------------
 const wsVars = new Map(); // name -> {value, summary}
-const nf = (v) => { try { return formatDisp(v, { format: currentFormat, lang }).trim(); } catch { return String(v); } };
-function describe({ value, summary }) {
+const nf = (v, asInt = false) => { try { return formatDisp(v, { format: currentFormat, lang, asInt }).trim(); } catch { return String(v); } };
+function describe({ value, summary, decl }) {
+  const d = describeBase({ value, summary }, (v) => nf(v, decl === 'int'));
+  return decl === 'int' && d.cls === tr('classDouble') ? { ...d, cls: 'int' } : d; // `int` é restrição; class(x) segue 'double'
+}
+function describeBase({ value, summary }, nf) {
   const times = '×';
   if (value === null || value === undefined) {
     const s = summary || {};
@@ -828,7 +832,7 @@ function handleMessage(msg) {
     case 'out': consoleAppend(msg.text, msg.kind === 'warning' ? 's-warn' : undefined); break; // aviso: classe própria (sem estilo inline, por causa da CSP)
     case 'ws':
       if (msg.replace) wsVars.clear(); // estado restaurado depois de um Stop
-      for (const v of msg.vars || []) wsVars.set(v.name, { value: v.value, summary: v.summary });
+      for (const v of msg.vars || []) wsVars.set(v.name, { value: v.value, summary: v.summary, decl: v.decl });
       renderWorkspace();
       markChanged('workspace');
       break;
@@ -1044,7 +1048,7 @@ function renderStack() {
 }
 function renderFrameVars() {
   const vars = new Map();
-  if (pauseInfo) for (const v of pauseInfo.vars) vars.set(v.name, { value: v.value, summary: v.summary });
+  if (pauseInfo) for (const v of pauseInfo.vars) vars.set(v.name, { value: v.value, summary: v.summary, decl: v.decl });
   const n = fillVarRows($('dbg-vars-body'), vars);
   $('dbg-vars-empty').hidden = n > 0;
   $('dbg-vars-table').hidden = n === 0;

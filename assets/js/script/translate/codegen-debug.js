@@ -121,17 +121,27 @@ export class Gen {
   display(name) {
     if (!this.implicitDisplay) return;
     if (this.frame.kind === 'script') this.emit(`io.display(${str(name)}, ${this.varRef(name)});`);
-    else this.emit(`rt.displayLocal(io, ${str(name)}, ${this.varRef(name)});`);
+    else this.emit(`rt.displayLocal(io, ${str(name)}, ${this.varRef(name)}${this.declRef(name) ? `, ${this.declRef(name)}` : ''});`);
   }
 
   // ---- expressões ----------------------------------------------------------------------------------
   /** Chamada do registro: nargout 0 = instrução (callStmt); literal >= 1 = valor; dinâmico (anônima) = callAuto. */
-  regCall(name, argsJs, nargoutJs) {
-    if (nargoutJs === '0') return `rt.callStmt(${str(name)}, ${argsJs}, io)`;
+  regCall(name, argsJs, nargoutJs, argNodes) {
+    if (nargoutJs === '0') return `rt.callStmt(${str(name)}, ${argsJs}, io${this.intHints(name, argNodes)})`;
     if (!/^\d+$/.test(nargoutJs)) return `rt.callAuto(${str(name)}, ${argsJs}, ${nargoutJs}, io)`;
     const e = lookup(name);
     if (e && e.maxOut === 0) return `rt.callValue(${str(name)}, ${argsJs}, ${nargoutJs})`;
     return `rt.callFunction(${str(name)}, ${argsJs}, ${nargoutJs})`;
+  }
+
+  /**
+   * disp/print com variável como argumento: passa o registro de declaração de cada argumento (ou null), para
+   * exibir `int` como inteiro (sem notação científica). Só emite quando algum argumento é variável.
+   */
+  intHints(name, argNodes) {
+    if ((name !== 'disp' && name !== 'print') || !argNodes) return '';
+    const refs = argNodes.map((a) => (a.type === 'Ident' && this.info.ident.get(a) === 'var' && this.declRef(a.name)) || 'null');
+    return refs.some((r) => r !== 'null') ? `, [${refs.join(', ')}]` : '';
   }
 
   userCall(name, argsJs, nargoutJs) { return `(yield* uf_${mangle(name)}(rt, io, ${nargoutJs}, ${argsJs}))`; }
@@ -247,7 +257,7 @@ export class Gen {
     }
     const args = n.args.map((a) => this.arg(a)).join(', ');
     if (kind === 'func') return this.userCall(n.callee.name, `[${args}]`, nargoutJs);
-    return this.regCall(n.callee.name, `[${args}]`, nargoutJs);
+    return this.regCall(n.callee.name, `[${args}]`, nargoutJs, n.args);
   }
 
   anon(n) {

@@ -91,6 +91,13 @@ export const cases = [
   { id: 'fn-sin-cos', octave: '[sin(1+1i) cos(2-3i)]', run: (rt) => rt.horzcat(rt.callFunction('sin', [rt.complexScalar(1, 1)])[0], rt.callFunction('cos', [rt.complexScalar(2, -3)])[0]) },
   { id: 'fn-angle', octave: 'angle([1i -1 1-1i])', run: (rt) => rt.callFunction('angle', [M(rt, [[0, -1, 1]], [[1, 0, -1]])])[0] },
   { id: 'fn-mod', octave: 'mod([5.5 -7 3 0.3], [-2 3 -3 0.1])', run: (rt) => rt.callFunction('mod', [M(rt, [[5.5, -7, 3, 0.3]]), M(rt, [[-2, 3, -3, 0.1]])])[0] },
+  // idivide 'fix' (padrão do MATLAB): o Octave 10.2.0 arredonda -7/2 para -4 e -7/-2 para 4 (diverge de fix(-3.5) = -3 do
+  // MATLAB); a referência é fix() sobre doubles, calculada pelo Octave, e não o idivide do Octave.
+  { id: 'fn-idivide-fix-ref', tier: 'P2', octave: 'fix([7 -7 7 -7 8 -9 0] ./ [2 2 -2 -2 4 3 5])', run: (rt) => rt.callFunction('idivide', [M(rt, [[7, -7, 7, -7, 8, -9, 0]]), M(rt, [[2, 2, -2, -2, 4, 3, 5]]), 'fix'])[0] },
+  { id: 'fn-idivide-floor', tier: 'P2', octave: "double(idivide(int32([7 -7 7 -7 8 -9 0]), int32([2 2 -2 -2 4 3 5]), 'floor'))", run: (rt) => rt.callFunction('idivide', [M(rt, [[7, -7, 7, -7, 8, -9, 0]]), M(rt, [[2, 2, -2, -2, 4, 3, 5]]), 'floor'])[0] },
+  { id: 'fn-idivide-ceil', tier: 'P2', octave: "double(idivide(int32([7 -7 7 -7 8 -9 0]), int32([2 2 -2 -2 4 3 5]), 'ceil'))", run: (rt) => rt.callFunction('idivide', [M(rt, [[7, -7, 7, -7, 8, -9, 0]]), M(rt, [[2, 2, -2, -2, 4, 3, 5]]), 'ceil'])[0] },
+  { id: 'fn-idivide-round', tier: 'P2', octave: "double(idivide(int32([7 -7 7 -7 8 -9 0]), int32([2 2 -2 -2 4 3 5]), 'round'))", run: (rt) => rt.callFunction('idivide', [M(rt, [[7, -7, 7, -7, 8, -9, 0]]), M(rt, [[2, 2, -2, -2, 4, 3, 5]]), 'round'])[0] },
+  { id: 'fn-idivide-default-ref', tier: 'P2', octave: 'fix([7 -7 5] ./ 2)', run: (rt) => rt.callFunction('idivide', [M(rt, [[7, -7, 5]]), 2])[0] },
   { id: 'fn-round', octave: 'round([2.5 -2.5 0.49999999999999994 1.5])', run: (rt) => rt.callFunction('round', [M(rt, [[2.5, -2.5, 0.49999999999999994, 1.5]])])[0] },
   { id: 'fn-sum-cols', octave: 'sum([1 2 3; 4 5 6])', run: (rt) => rt.callFunction('sum', [M(rt, [[1, 2, 3], [4, 5, 6]])])[0] },
   { id: 'fn-sum-dim2', octave: 'sum([1 2 3; 4 5 6], 2)', run: (rt) => rt.callFunction('sum', [M(rt, [[1, 2, 3], [4, 5, 6]]), 2])[0] },
