@@ -309,12 +309,13 @@ export function setLegend({ labels, show, location }) {
 // ---- séries ----------------------------------------------------------------------------------------------
 
 /** Reduz uma linha acima de maxTracePoints preservando o envelope (mínimo e máximo de cada faixa, mais NaN). */
-export function decimate(x, y, maxPts = FIGURE_LIMITS.maxTracePoints) {
+export function decimate(x, y, maxPts = FIGURE_LIMITS.maxTracePoints, indices = null) {
   const n = y.length;
   if (n <= maxPts) return { x, y, decimated: 0 };
   const buckets = Math.floor(maxPts / 2);
   const size = n / buckets;
   const ox = [x[0]]; const oy = [y[0]];
+  if (indices) indices.push(0);
   for (let b = 0; b < buckets; b++) {
     const lo = Math.max(1, Math.floor(b * size)); const hi = Math.min(n - 1, Math.floor((b + 1) * size));
     let imin = -1; let imax = -1; let nan = -1;
@@ -325,9 +326,10 @@ export function decimate(x, y, maxPts = FIGURE_LIMITS.maxTracePoints) {
       if (imax < 0 || v > y[imax]) imax = i;
     }
     const keep = [imin, imax, nan].filter((i) => i >= 0).sort((p, q) => p - q);
-    for (const i of keep.filter((v, k) => k === 0 || v !== keep[k - 1])) { ox.push(x[i]); oy.push(y[i]); }
+    for (const i of keep.filter((v, k) => k === 0 || v !== keep[k - 1])) { ox.push(x[i]); oy.push(y[i]); if (indices) indices.push(i); }
   }
   ox.push(x[n - 1]); oy.push(y[n - 1]);
+  if (indices) indices.push(n - 1);
   return { x: ox, y: oy, decimated: n };
 }
 
@@ -352,7 +354,7 @@ export function beginPlot() {
 
 /**
  * Acrescenta uma série aos eixos atuais. t = {kind, x, y, name, color, lineStyle, lineWidth, marker, markerSize, markerFace,
- * markerEdge, filled, sizes, baseline, barWidth, shape}. Ordem de cores, decimação e limites.
+ * markerEdge, filled, sizes, baseline, barWidth, shape, dataTips:[{label, unit?, values}]}. Ordem de cores, decimação e limites.
  */
 export function addSeries(t) {
   const fig = curFig();
@@ -363,6 +365,11 @@ export function addSeries(t) {
   if (ax.traces.length === 0) { ax.dim3 = false; ax.polar = isPolar; if (isPolar) ax.grid = { x: true, y: true, minor: false }; } else if (ax.polar !== isPolar) fail('badArgument', { name: isPolar ? 'polarplot' : t.kind, detail: 'eixos polares e cartesianos não podem ser misturados (use hold("off") ou outros eixos).' });
   if ((isPolar || t.kind === 'contour') && ax.yside === 'right') fail('badArgument', { name: isPolar ? 'polarplot' : t.kind, detail: 'este gráfico não pode usar o eixo y direito (yyaxis).' });
   let { x, y } = t;
+  let dataTips = t.dataTips ?? null;
+  if (dataTips !== null && (!Array.isArray(dataTips) || dataTips.length > 16 || dataTips.some((d) =>
+    !d || typeof d.label !== 'string' || (d.unit !== undefined && typeof d.unit !== 'string') ||
+    !Array.isArray(d.values) || d.values.length !== y.length ||
+    d.values.some((v) => typeof v !== 'number' && typeof v !== 'string')))) bad(t.kind, 'metadados por ponto inválidos.');
   let decimated = 0;
   if (t.kind === 'contour') {
     if (x.length * y.length > FIGURE_LIMITS.maxContourCells) fail('figureLimit', { what: 'células em contour', limit: FIGURE_LIMITS.maxContourCells });
@@ -372,16 +379,21 @@ export function addSeries(t) {
     } else if (t.kind === 'scatter') {
       const step = Math.ceil(y.length / FIGURE_LIMITS.maxTracePoints);
       x = x.filter((_, i) => i % step === 0); y = y.filter((_, i) => i % step === 0);
+      if (dataTips) dataTips = dataTips.map((d) => ({ ...d, values: d.values.filter((_, i) => i % step === 0) }));
       if (t.cvalues) t = { ...t, cvalues: t.cvalues.filter((_, i) => i % step === 0) };
       if (t.pointColors) t = { ...t, pointColors: t.pointColors.filter((_, i) => i % step === 0) };
       decimated = t.y.length;
-    } else ({ x, y, decimated } = decimate(x, y));
+    } else {
+      const indices = [];
+      ({ x, y, decimated } = decimate(x, y, FIGURE_LIMITS.maxTracePoints, indices));
+      if (dataTips) dataTips = dataTips.map((d) => ({ ...d, values: indices.map((i) => d.values[i]) }));
+    }
   } else if (!DECIMABLE.has(t.kind) && y.length > FIGURE_LIMITS.maxBarPoints) fail('figureLimit', { what: `pontos em ${t.kind}`, limit: FIGURE_LIMITS.maxBarPoints });
   if (figurePoints(fig) + (t.kind === 'contour' ? x.length * y.length : y.length) > FIGURE_LIMITS.maxFigurePoints) fail('figureLimit', { what: 'pontos por figura', limit: FIGURE_LIMITS.maxFigurePoints });
   if (decimated) emitWarning(`série com ${decimated} pontos reduzida a ${y.length} para o gráfico (os valores do workspace não mudam).`, 'Graphics:decimated', { decimated, kept: y.length });
   const explicit = typeof t.color === 'string';
   const tr = {
-    kind: t.kind, x, y, name: t.name || '', color: explicit ? t.color : null, colorIndex: explicit ? null : ax.nextColor % PALETTE_SIZE,
+    kind: t.kind, x, y, dataTips, name: t.name || '', color: explicit ? t.color : null, colorIndex: explicit ? null : ax.nextColor % PALETTE_SIZE,
     lineStyle: t.lineStyle ?? '-', lineWidth: t.lineWidth ?? 1, marker: t.marker ?? 'none', markerSize: t.markerSize ?? 6,
     markerFace: t.markerFace ?? null, markerEdge: t.markerEdge ?? null, filled: !!t.filled, sizes: t.sizes ?? null,
     baseline: t.baseline ?? 0, barWidth: t.barWidth ?? null, shape: t.shape ?? null, decimated,

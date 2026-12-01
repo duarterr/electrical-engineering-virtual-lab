@@ -9,6 +9,21 @@ trabalhar no Studio.
 **Baseline conferido:** `b96e73f` (PR #90, inclui `c2dm` e conversões compartilhadas). Página experimental disponível em:
 <https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/script-studio/> (ajuda em `help.html`).
 
+## Alteração em desenvolvimento: datatips paramétricos
+
+`rlocus`: K, coordenadas do polo, ζ, ωₙ, τ e sobressinal estimado de segunda ordem.
+`bode`/`margin`: módulo linear no gráfico em dB. `nyquist`/`nichols`: frequência.
+Contrato e limites em [SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md#datatips-de-gráficos-paramétricos),
+metadados e pins em [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md#figuras).
+Testes novos: `tests/script-parametric-datatips.test.mjs` (analíticos, Run/Fast Run,
+discreto, redução de pontos, restauração e apresentação de datatip fixo).
+Verificação em Node 24.22.3: `npm test` sem falhas (2 testes ignorados e 12 TODO
+preexistentes); os 7 testes específicos também passam. A verificação de figuras
+no navegador foi tentada, mas o Chromium deste ambiente não tem executável
+(`/usr/lib/chromium/chromium` ausente). Os cenários de hover/clique em Run e Fast
+Run foram acrescentados ao checador; execução em navegador permanece pendente.
+
+
 ## O que foi entregue
 
 ### 01/12/2026 (PRs #83-#90)

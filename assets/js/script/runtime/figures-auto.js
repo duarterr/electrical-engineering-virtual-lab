@@ -3,6 +3,7 @@
 // com a própria função do registro e desenha por figures.js. Chamado por rt.callStmt (translate/support.js).
 // Estilo MATLAB: títulos e rótulos em inglês (como o MATLAB); a interface da página é que é traduzida.
 
+import { poleCharacteristics } from '../../core/analysis.js';
 import { fail } from './errors.js';
 import { lookup, callFunction } from './registry.js';
 import { toMatrix, rowVector } from './value.js';
@@ -95,7 +96,7 @@ function bodeLike(args, name, withMargin, names) {
     const wv = col(w);
     sub(2, 1, 1);
     if (k === 0) { base = baseCount(); nameOld(); }
-    line(wv, db(col(mag)), sysOpts(systems, k, base));
+    line(wv, db(col(mag)), { ...sysOpts(systems, k, base), dataTips: [{ label: 'Linear gain', values: col(mag) }] });
     F.setScale('log', null);
     sub(2, 1, 2);
     line(wv, col(ph), sysOpts(systems, k, base, false));
@@ -111,7 +112,7 @@ function marginPlot(args) {
   fresh();
   const wv = col(w);
   sub(2, 1, 1);
-  line(wv, db(col(mag)));
+  line(wv, db(col(mag)), { dataTips: [{ label: 'Linear gain', values: col(mag) }] });
   F.setScale('log', null);
   frame('Bode Diagram', '', 'Magnitude (dB)');
   sub(2, 1, 2);
@@ -160,12 +161,12 @@ function nyquist(args, names) {
   const multi = systems.length > 1 || held;
   const base = held ? F.curAxes().traces.filter((t) => t.lineStyle !== '--' && t.marker !== '+').length : 0;
   systems.forEach((s, k) => {
-    const [re, im] = callFunction('nyquist', [s.sys, ...extra], 3);
+    const [re, im, w] = callFunction('nyquist', [s.sys, ...extra], 3);
     const x = col(re); const y = col(im);
     const o = sysOpts(systems, k, base);
     // um só sistema: legenda ω > 0, ω < 0, -1 (como antes); vários: uma entrada por sistema (o ramo ω < 0 e o ponto -1 ficam fora da legenda)
-    line(x, y, multi ? o : { ...o, name: 'ω > 0' });
-    F.addSeries({ kind: 'line', x: x.slice().reverse(), y: y.map((v) => -v).reverse(), lineStyle: '--', name: multi ? o.name : 'ω < 0', ...(multi ? { noLegend: true } : {}), ...(o.color ? { color: o.color } : {}) });
+    line(x, y, { ...(multi ? o : { ...o, name: 'ω > 0' }), dataTips: [{ label: 'ω', unit: 'rad/s', values: col(w) }] });
+    F.addSeries({ kind: 'line', x: x.slice().reverse(), y: y.map((v) => -v).reverse(), dataTips: [{ label: 'ω', unit: 'rad/s', values: col(w).map((v) => -v).reverse() }], lineStyle: '--', name: multi ? o.name : 'ω < 0', ...(multi ? { noLegend: true } : {}), ...(o.color ? { color: o.color } : {}) });
     sameColorAsPrev();
   });
   if (!F.curAxes().traces.some((t) => t.marker === '+' && t.name === '-1')) {
@@ -181,8 +182,8 @@ function nichols(args, names) {
   nameOld();
   const base = baseCount();
   systems.forEach((s, k) => {
-    const [mag, ph] = callFunction('nichols', [s.sys, ...extra], 3);
-    line(unwrapDeg(col(ph)), db(col(mag)), sysOpts(systems, k, base));
+    const [mag, ph, w] = callFunction('nichols', [s.sys, ...extra], 3);
+    line(unwrapDeg(col(ph)), db(col(mag)), { ...sysOpts(systems, k, base), dataTips: [{ label: 'ω', unit: 'rad/s', values: col(w) }] });
   });
   frame('Nichols Chart', 'Open-Loop Phase (deg)', 'Open-Loop Gain (dB)');
 }
@@ -213,14 +214,22 @@ function pzmap(args, names) {
 }
 
 function rlocus(args) {
-  const [r] = callFunction('rlocus', args, 2);
+  const [r, gains] = callFunction('rlocus', args, 2);
   const [p, z] = callFunction('pzmap', [args[0]], 2);
   fresh();
   const R = toMatrix(r);
+  const kv = col(gains);
   for (let i = 0; i < R.rows; i++) {
     const x = []; const y = [];
     for (let j = 0; j < R.cols; j++) { x.push(R.re[j * R.rows + i]); y.push(R.im ? R.im[j * R.rows + i] : 0); }
-    F.addSeries({ kind: 'line', x, y, color: '#1264a2' });
+    const modes = x.map((re, j) => poleCharacteristics(re, y[j], args[0].Ts > 0 ? args[0].Ts : 0));
+    F.addSeries({ kind: 'line', x, y, color: '#1264a2', dataTips: [
+      { label: 'K', values: kv },
+      { label: 'ζ', values: modes.map((m) => Number.isFinite(m.zeta) ? m.zeta : 'undefined') },
+      { label: 'ωₙ', unit: 'rad/s', values: modes.map((m) => Number.isFinite(m.wn) ? m.wn : 'undefined') },
+      { label: 'τ', unit: 's', values: modes.map((m) => m.tau ?? m.status) },
+      { label: 'Overshoot (2nd order)', unit: '%', values: modes.map((m) => m.overshoot ?? 'not applicable') },
+    ] });
   }
   markers(cplx(p), cplx(z));
   frame('Root Locus', 'Real Axis', 'Imaginary Axis');
