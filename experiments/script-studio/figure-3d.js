@@ -176,6 +176,12 @@ export function createAxes3dView(host, o) {
     renderNow(lod = 1) { cancelAnimationFrame(raf); raf = 0; want = 0; paint(lod); return stats.lastMs; },
     resize() { schedule(1); },
     camera: camNow, reset, key, viewText,
+    /** Consulta visual da Tela de anotações, sem depender do rAF da aba do professor. */
+    hoverAt(point) {
+      const r = root.getBoundingClientRect();
+      const inside = point && point.x >= r.left && point.x <= r.right && point.y >= r.top && point.y <= r.bottom;
+      showTip(inside ? hitAt({ clientX: point.x, clientY: point.y }) : null);
+    },
     /** Cena na posição de um ponto de dados, para testes (pixel dentro da <div>). */
     project(x, y, z) { return scene ? scene.project(scene.norm(x, 'x'), scene.norm(y, 'y'), scene.norm(z, 'z')) : null; },
     scene: () => scene,

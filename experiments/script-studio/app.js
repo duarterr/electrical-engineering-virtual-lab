@@ -1,3 +1,4 @@
+import { createSizePicker } from './size-picker.js';
 // EEVL Script Studio · fase 3: interface mínima (console, workspace, editor).
 // Página experimental. O editor é o CodeMirror 6 (editor.js, num ShadowRoot); o <textarea> abaixo é a reserva usada se o
 // CodeMirror não carregar. Sem scripts nem estilos inline (CSP).
@@ -21,6 +22,8 @@ import { menuPlan, valueLiteral, validateVarName, plotKind, cmdDisplay, cmdClear
 import { allDiagnostics } from './editor-core.js';
 import { needsFiles, prepareRunFiles, createFileWriter, downloadText } from './files-io.js';
 import { saveProject } from '../../assets/js/project-files.js';
+import { createPresenterControls } from './presenter-host.js';
+import { createMirrorCapture } from './presenter-mirror.js';
 const figures = createFigurePanel(); // painel Figuras (figures.js): recebe as mensagens `fig` do Worker
 document.getElementById('col-right').append(figures.panel); // computador: Figuras na coluna direita, abaixo do Workspace (no celular a coluna é transparente)
 
@@ -78,6 +81,7 @@ const formatSel = $('format');
 const cmHost = $('cm-host');
 // Controlador do CodeMirror (editor.js) ou null quando o editor é o <textarea> de reserva.
 let cm = null;
+let fontPicker = null;
 let panes = null; // divisórias e pasta recolhível (layout.js)
 const edGet = () => (cm ? cm.getValue() : editor.value);
 const edFocus = () => { if (cm) cm.focus(); else editor.focus(); };
@@ -93,6 +97,7 @@ function applyLanguage() {
   for (const b of document.querySelectorAll('.s-greek-btn')) b.setAttribute('aria-label', tr('greekButton'));
   $('language').value = lang;
   $('font-size').value = fontKey;
+  fontPicker?.setValue(fontKey);
   renderFolderToggle();
   for (const n of ['folder', 'right', 'console', 'ws']) $(`split-${n}`).dataset.tip = tr('splitTip');
   $('tab-hint').textContent = tr(cm ? 'tabHintCm' : 'tabHint');
@@ -141,6 +146,7 @@ function placeLiteControls() {
   const greek = $('greek-editor'), help = $('help-cursor'), indent = $('fmt-indent'), filesBtn = $('files-menu-btn'), saveBtn = $('file-save');
   const font = $('font-field'), mainBar = $('main-bar'), dbgBar = $('dbg-bar'), topCenter = $('top-center');
   const prefs = top.querySelector('.s-prefs');
+  if (font.parentNode !== $('settings-pop')) $('settings-pop').append(font);
   if (lite) {
     if (mainBar.parentNode !== topCenter) topCenter.append(mainBar, dbgBar); // execução e passos na barra superior
     for (const el of [filesBtn, saveBtn, greek]) if (el.parentNode !== topCenter) topCenter.insertBefore(el, mainBar); // ⋯, Salvar, π antes do Run
@@ -152,7 +158,6 @@ function placeLiteControls() {
     if (help.parentNode !== $('ed-right')) $('ed-right').append(help); // "?" à direita da barra do editor
     // Computador: a execução (Run ... Stop e a depuração) fica no meio da barra do editor.
     if (mainBar.parentNode !== $('ed-center')) $('ed-center').append(mainBar, dbgBar);
-    if (font.parentNode !== prefs.parentNode) prefs.parentNode.insertBefore(font, prefs);
   }
 }
 function syncMenuRoles() {
@@ -2485,12 +2490,14 @@ async function initFiles() {
 // ---- Inicialização -----------------------------------------------------------------
 $('font-size').addEventListener('change', (e) => {
   fontKey = parseFont(e.target.value);
+  fontPicker?.setValue(fontKey);
   store.set(FONT_KEY, fontKey);
   applyFont();
   if (cm) cm.refresh(); // a altura da linha muda: o CodeMirror remede
   panes?.refresh();
   $('announce').textContent = tr('fontChanged', { size: tr(FONT_LABEL[fontKey]) });
 });
+fontPicker = createSizePicker({button:$('font-size-button'),options:['small','medium','large','xlarge'].map(value=>({value,label:()=>tr(FONT_LABEL[value])})),value:fontKey,label:()=>tr('fontLabel'),onChange(value){$('font-size').value=value;$('font-size').dispatchEvent(new Event('change',{bubbles:true}));}});
 $('language').addEventListener('change', (e) => {
   const prevSample = dict.sample;
   lang = e.target.value;
@@ -2571,5 +2578,22 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyThe
   updateCursor();
   persistSoon();
   await restoreFolder();
+  let presenterMirror = null;
+  window.__presenterHost = createPresenterControls({
+    button: $('presenter-btn'),
+    onHover: (point) => { figures.plotView()?.hoverAt(point); },
+    announce: (text) => { $('announce').textContent = text; },
+    getSource: ({ mirror = false } = {}) => {
+      const presentation = cm ? cm.getPresentation() : {
+        text: editor.value,
+        selections: [{ anchor: editor.selectionStart || 0, head: editor.selectionEnd || 0 }],
+        scroll: { anchor: 0, offset: editor.scrollTop / lineHeightPx(), left: editor.scrollLeft / (lineHeightPx() * 0.5) },
+      };
+      return { document: { id: String(model.activeId), name: model.active?.name || '', ...presentation },
+        figure: figures.plotView(), consoleText: consoleEl.textContent,
+        lang, theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
+        mirror: mirror ? (presenterMirror ||= createMirrorCapture()).capture() : null };
+    },
+  });
   document.body.dataset.ready = '1';
 })();

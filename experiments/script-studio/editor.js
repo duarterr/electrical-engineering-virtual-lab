@@ -668,10 +668,25 @@ export function createEditor(o) {
   const observer = new MutationObserver(() => view.dispatch({ effects: darkComp.reconfigure(EditorView.darkTheme.of(isDark())) }));
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
+  function getPresentation() {
+    const top = view.scrollDOM.scrollTop;
+    const block = view.lineBlockAtHeight(top);
+    return {
+      text: view.state.doc.toString(),
+      selections: view.state.selection.ranges.map(({ anchor, head }) => ({ anchor, head })),
+      scroll: {
+        anchor: block.from,
+        offset: (top - block.top) / view.defaultLineHeight,
+        left: view.scrollDOM.scrollLeft / view.defaultCharacterWidth,
+      },
+    };
+  }
+
   return {
     kind: 'codemirror',
     view,
     shadow,
+    getPresentation,
     getValue: () => view.state.doc.toString(),
     setValue(text) {
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, annotations: Transaction.addToHistory.of(false), selection: { anchor: 0 } });
