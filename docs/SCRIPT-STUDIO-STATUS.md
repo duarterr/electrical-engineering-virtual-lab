@@ -9,6 +9,25 @@ trabalhar no Studio.
 **Baseline conferido:** `b96e73f` (PR #90, inclui `c2dm` e conversões compartilhadas). Página experimental disponível em:
 <https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/script-studio/> (ajuda em `help.html`).
 
+## Correção após a PR #96: atualização do cache
+
+Branch `fix/studio-apps-eraser-cache`, baseada em `ee88fb5` (PR #96 integrada).
+Relato: Apps mostrava `appsMenu`/`appsMenuTip` e a borracha não funcionava.
+O site publicado envia `Cache-Control: max-age=600`; os testes anteriores usavam
+`no-store`, sem testar atualização com recursos antigos ainda frescos no cache.
+A versão 1.1.57 identifica as URLs dos pontos de entrada, módulos de apresentação
+e recursos alterados; traduções também pedem revalidação. O checador agora preenche
+o cache com um ponto de entrada antigo, traduções sem Apps e ferramentas anteriores,
+confirma que permanecem no cache e só então abre a versão nova. Também verifica
+exclusão e Desfazer por mouse real na Tela de anotações **embutida**, além da janela
+separada já coberta. A borracha com arquivos atuais passou em ambos os contextos;
+a atribuição da falha relatada à mistura de módulos é uma hipótese apoiada pelo
+cache e pelos rótulos da imagem, não uma captura do navegador do usuário.
+
+Validação: Node 26.13.1, suíte geral com 5.267 aprovações e nenhuma falha
+(2 ignorados, 12 TODO); testes específicos 21/21. Edge 158.0.4370.45:
+apresentador com cache antigo e prévia embutida 34/34, layout 24/24.
+
 ## Alteração local: ampliar o painel de figuras
 
 Branch `feat/figures-panel-expand`, baseada em `527bf73` (PR #95).

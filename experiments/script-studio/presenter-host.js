@@ -1,8 +1,8 @@
 // The teacher owns the presentation state. Projection windows never execute scripts.
-import { createPresenterHost } from './presenter-channel.js';
-import { presenterIcon } from './presenter-icons.js';
-import { requestScreenPlacement, placeOnScreen } from './presenter-screens.js';
-import { toolPreferences } from './presenter-annotations-core.js';
+import { createPresenterHost } from './presenter-channel.js?v=1.1.57';
+import { presenterIcon } from './presenter-icons.js?v=1.1.57';
+import { requestScreenPlacement, placeOnScreen } from './presenter-screens.js?v=1.1.57';
+import { toolPreferences } from './presenter-annotations-core.js?v=1.1.57';
 
 const TEXT = {
   'pt-BR': { open: 'Modo do apresentador', preview: 'Tela de anotações', openWindow: 'Abrir projeção', closeWindow: 'Fechar projeção', close: 'Fechar tela de anotações', notice: 'Mova a janela de projeção para o segundo monitor. As anotações ficam na memória desta aba; fechar ou recarregar o professor encerra a sessão.', blocked: 'O navegador bloqueou a projeção. Permita a janela e tente novamente.', unsupported: 'Este navegador não oferece a comunicação local necessária.', invalid: 'Não foi possível sincronizar este conteúdo; a última vista foi preservada.', connected: 'Projeção conectada', waiting: 'Aguardando a projeção', disconnected: 'Projeção desconectada' },
@@ -142,7 +142,7 @@ export function createPresenterControls({ button, getSource, onHover = () => {},
     const session = ensureHost()?.session;
     if (!session) return null;
     if (popup && !popup.closed) { popup.focus(); refresh(true); return popup; }
-    const url = new URL('presenter.html', import.meta.url); url.searchParams.set('session', session);
+    const url = new URL('presenter.html?v=1.1.57', import.meta.url); url.searchParams.set('session', session);
     const placement = requestScreenPlacement();
     try { popup = window.open(url.href, `eevl-presenter-${session}`, 'popup=yes,width=1440,height=960'); } catch { popup = null; }
     const opened = popup;
@@ -153,7 +153,7 @@ export function createPresenterControls({ button, getSource, onHover = () => {},
   function preview() {
     const session = ensureHost()?.session;
     if (!session) return;
-    const url = new URL('presenter.html', import.meta.url); url.searchParams.set('session', session); url.searchParams.set('preview', '1');
+    const url = new URL('presenter.html?v=1.1.57', import.meta.url); url.searchParams.set('session', session); url.searchParams.set('preview', '1');
     if (frame.src !== url.href) frame.src = url.href;
     if (!dialog.open) dialog.showModal();
     refresh(true);

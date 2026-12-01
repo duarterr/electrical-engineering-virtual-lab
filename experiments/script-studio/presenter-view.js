@@ -1,8 +1,8 @@
 // Passive projection: the Studio owns execution and the authoritative session state.
-import { createPresenterClient } from './presenter-channel.js';
-import { createAnnotations } from './presenter-annotations.js';
-import { presenterText } from './presenter-locales.js';
-import { presenterIcon } from './presenter-icons.js';
+import { createPresenterClient } from './presenter-channel.js?v=1.1.57';
+import { createAnnotations } from './presenter-annotations.js?v=1.1.57';
+import { presenterText } from './presenter-locales.js?v=1.1.57';
+import { presenterIcon } from './presenter-icons.js?v=1.1.57';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);

@@ -1,6 +1,6 @@
 // Captures visible application DOM, including CodeMirror's rendered ShadowRoot.
 // File handles, listeners and JavaScript execution state are never copied.
-import { HTML_TAGS, SVG_TAGS, safeAttribute, safeUrl, validMirror } from './presenter-mirror-core.js';
+import { HTML_TAGS, SVG_TAGS, safeAttribute, safeUrl, validMirror } from './presenter-mirror-core.js?v=1.1.57';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const rewriteStates = css => css.replace(/:hover\b/g, '.mirror-hover').replace(/:focus-visible\b/g, '.mirror-focus-visible').replace(/:focus\b/g, '.mirror-focus').replace(/:active\b/g, '.mirror-active');

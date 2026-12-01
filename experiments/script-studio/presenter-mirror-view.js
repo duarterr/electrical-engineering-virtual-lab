@@ -1,4 +1,4 @@
-import { applyMirror } from './presenter-mirror.js';
+import { applyMirror } from './presenter-mirror.js?v=1.1.57';
 const session = new URLSearchParams(location.search).get('session');
 let revision = -1;
 let cursor = null;

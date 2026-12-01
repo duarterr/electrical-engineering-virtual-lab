@@ -11,9 +11,22 @@ import { fileURLToPath } from 'node:url';
 
 const root = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml' };
+let legacyCacheProbe = false;
+const legacyAssets = {
+  '/experiments/script-studio/app.js': ['text/javascript', 'window.__legacyStudioLoaded=true;'],
+  '/experiments/script-studio/presenter-annotations-core.js': ['text/javascript', "export const TOOLS=['pointer','pen'];"],
+  '/experiments/script-studio/locales.json': ['application/json', JSON.stringify({'pt-BR':{exMenu:'Exemplos'},en:{exMenu:'Examples'},es:{exMenu:'Ejemplos'}})]
+};
 const server = http.createServer(async (req, res) => {
   try {
-    const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+    const requestUrl = new URL(req.url, 'http://localhost');
+    const pathname = decodeURIComponent(requestUrl.pathname);
+    if (pathname === '/cache-warm.html') {
+      res.writeHead(200, {'content-type':'text/html','cache-control':'no-store'}).end(`<script type="module">import '/experiments/script-studio/app.js';import '/experiments/script-studio/presenter-annotations-core.js';await fetch('/experiments/script-studio/locales.json');window.__cachePrimed=true;</script>`);return;
+    }
+    if (legacyCacheProbe && !requestUrl.search && legacyAssets[pathname]) {
+      const [type, body] = legacyAssets[pathname];res.writeHead(200, {'content-type':type,'cache-control':'public,max-age=600'}).end(body);return;
+    }
     const file = await realpath(resolve(root, `.${pathname.endsWith('/') ? pathname + 'index.html' : pathname}`));
     const rel = relative(root, file);
     if (rel.startsWith('..') || isAbsolute(rel) || !(await stat(file)).isFile()) { res.writeHead(404).end(); return; }
@@ -64,9 +77,20 @@ try {
   const targets = await wait(async () => { if (browserFailure) throw browserFailure; try { return await json('/json/list'); } catch { return null; } }, `DevTools não respondeu: ${browserErr.slice(0, 400)}`);
   const teacher = await connect(targets.find(t => t.type === 'page'));
   await teacher.cdp('Page.addScriptToEvaluateOnNewDocument', {source:`localStorage.setItem('eevl-language','pt-BR');localStorage.setItem('eevl-theme','light');window.__csp=[];document.addEventListener('securitypolicyviolation',e=>window.__csp.push(e.effectiveDirective+' '+e.blockedURI));`});
+  if (!process.env.PRESENTER_BASE) {
+  legacyCacheProbe = true;
+  await teacher.cdp('Page.navigate', {url:`${base}/cache-warm.html`});
+  await wait(()=>teacher.ev('window.__cachePrimed && window.__legacyStudioLoaded'),'old release HTTP cache primed');
+  legacyCacheProbe = false;
+  assert(await teacher.ev("(async()=>{const a=await(await fetch('/experiments/script-studio/app.js')).text(),l=await(await fetch('/experiments/script-studio/locales.json')).json();return a.includes('__legacyStudioLoaded')&&!l['pt-BR'].appsMenu})()"),'legacy resources not retained in fresh HTTP cache');
+  }
   await teacher.cdp('Page.navigate', {url:`${base}/experiments/script-studio/`});
   await wait(() => teacher.ev("document.body?.dataset.ready === '1' && !!window.__presenterHost && !!document.querySelector('#cm-host')?.shadowRoot?.querySelector('.cm-editor')"), 'Studio e host');
   console.log(`Navegador: ${(await json('/json/version')).Browser}`);
+  if (!process.env.PRESENTER_BASE) await check('new release bypasses fresh cached app, translations and annotation modules', async () => {
+    assert(await teacher.ev("document.querySelector('#apps-btn').textContent.trim()==='Apps' && document.querySelector('#apps-btn').getAttribute('data-tooltip')!=='appsMenuTip'"),'stale Apps translations');
+    assert(await teacher.ev('!window.__legacyStudioLoaded'),'cached app entry executed');
+  });
   await check('Apps is beside Examples and opens SisoApp in a separate tab', async () => {
     assert(await teacher.ev("(()=>{const e=document.querySelector('#examples-btn').getBoundingClientRect(),a=document.querySelector('#apps-btn').getBoundingClientRect();return a.left>=e.right&&Math.abs(a.top-e.top)<2})()"),'Apps position');
     const text=await teacher.ev("document.querySelector('#cm-host').shadowRoot.querySelector('.cm-content').textContent");
@@ -306,6 +330,23 @@ try {
       await wait(()=>projection.ev(`JSON.stringify(window.__presenter.snapshot().state.annotations.screen)===${JSON.stringify(before)}`),'undo deletion');
     }
     await shot(projection,'borracha-anotacoes');
+  });
+  await check('eraser works through the embedded annotation screen with real mouse input', async () => {
+    await teacher.cdp('Page.bringToFront');
+    await teacher.ev('window.__presenterHost.preview();true');
+    await wait(()=>teacher.ev("document.querySelector('#presenter-preview iframe')?.contentWindow?.__presenter?.snapshot().status==='connected'"),'embedded preview connected');
+    await teacher.ev("document.querySelector('#presenter-preview iframe').contentDocument.querySelector('[data-annotation-action=eraser]').click();true");
+    await wait(()=>teacher.ev("document.querySelector('#presenter-preview iframe').contentWindow.__presenter.snapshot().state.toolPrefs.tool==='eraser'"),'embedded eraser selected');
+    const before=await teacher.ev('window.__presenterHost.snapshot().state.annotations.screen');
+    const hit=await teacher.ev("(()=>{const f=document.querySelector('#presenter-preview iframe'),d=f.contentDocument,p=d.querySelector('.presenter-annotation-surface'),r=p.getBoundingClientRect(),s=f.contentWindow.__presenter.snapshot().state.annotations.screen,i=s.findIndex(a=>a.type==='line'),a=s[i],x=r.left+(a.points[0].x+a.points[1].x)/2*r.width,y=r.top+(a.points[0].y+a.points[1].y)/2*r.height,e=d.elementFromPoint(x,y)?.closest('[data-annotation-index]'),fr=f.getBoundingClientRect();return {x:fr.left+x,y:fr.top+y,index:e?+e.dataset.annotationIndex:-1}})()");
+    assert(hit.index>=0,'embedded hit area missing');
+    await teacher.cdp('Input.dispatchMouseEvent',{type:'mousePressed',x:hit.x,y:hit.y,button:'left',buttons:1,clickCount:1});
+    await teacher.cdp('Input.dispatchMouseEvent',{type:'mouseReleased',x:hit.x,y:hit.y,button:'left',buttons:0,clickCount:1});
+    const expected=JSON.stringify(before.filter((_,i)=>i!==hit.index));
+    await wait(()=>audience.ev(`JSON.stringify(window.__presenter.snapshot().state.annotations.screen)===${JSON.stringify(expected)}`),'embedded deletion mirrored');
+    await teacher.ev("document.querySelector('#presenter-preview iframe').contentDocument.querySelector('[data-annotation-action=undo]').click();true");
+    await wait(()=>teacher.ev(`JSON.stringify(window.__presenterHost.snapshot().state.annotations.screen)===${JSON.stringify(JSON.stringify(before))}`),'embedded undo');
+    await teacher.ev("document.querySelector('#presenter-preview').close();true");
   });
   await check('limpar e desfazer usam histórico do professor', async () => {
     const count = await teacher.ev("(()=>{const s=window.__presenterHost.snapshot().state;return s.annotations[s.annotationContext].length})()");

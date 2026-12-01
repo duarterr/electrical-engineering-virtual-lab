@@ -1,6 +1,6 @@
 // Validation shared by the presenter transport. All received content is data.
-import { validMirror } from './presenter-mirror-core.js';
-import { COLORS, TOOLS, TEXT_SIZES } from './presenter-annotations-core.js';
+import { validMirror } from './presenter-mirror-core.js?v=1.1.57';
+import { COLORS, TOOLS, TEXT_SIZES } from './presenter-annotations-core.js?v=1.1.57';
 const object = x => x !== null && typeof x === 'object' && !Array.isArray(x);
 const integer = x => Number.isSafeInteger(x) && x >= 0;
 const exact = (o, keys) => object(o) && Object.keys(o).length === keys.length && keys.every(k => Object.hasOwn(o, k));
