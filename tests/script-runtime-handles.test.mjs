@@ -17,9 +17,9 @@ const colTimes = (v) => Array.from(v.re);
 
 // Referências do GNU Octave 8.4 (octave-cli), valores com 10-15 dígitos; tolerâncias documentadas em cada teste.
 
-test('metadados: 5 funções, impuras, nomes únicos', () => {
+test('metadados: funções com handle, impuras, nomes únicos', () => {
   assert.equal(new Set(names()).size, names().length);
-  for (const n of ['ode45', 'ode23', 'fzero', 'integral', 'fminsearch', 'fminbnd']) {
+  for (const n of ['ode45', 'ode23', 'fzero', 'fsolve', 'integral', 'fminsearch', 'fminbnd']) {
     const e = lookup(n);
     assert.ok(e, n);
     assert.equal(e.pure, false, n);
@@ -29,6 +29,7 @@ test('metadados: 5 funções, impuras, nomes únicos', () => {
   }
   assert.equal(lookup('ode45').maxOut, 2);
   assert.equal(lookup('fzero').maxOut, 3);
+  assert.equal(lookup('fsolve').maxOut, 3);
 });
 
 test('ode45 escalar: y(1) de y\'=-2y (Octave 0.1353352836, tol 1e-6 com RelTol/AbsTol apertados)', () => {
@@ -87,7 +88,7 @@ test('ode45 com uma saída devolve t; erros de entrada', () => {
 test('erros da função do usuário atravessam sem alteração', () => {
   const boom = new ScriptError('userError', { message: 'falhou' });
   const f = { type: 'function', callSync: () => { throw boom; } };
-  for (const [name, args] of [['ode45', [f, R([[0, 1]]), 1]], ['fzero', [f, 1]], ['integral', [f, 0, 1]], ['fminsearch', [f, 1]], ['fminbnd', [f, 0, 1]]]) {
+  for (const [name, args] of [['ode45', [f, R([[0, 1]]), 1]], ['fzero', [f, 1]], ['fsolve', [f, 1]], ['integral', [f, 0, 1]], ['fminsearch', [f, 1]], ['fminbnd', [f, 0, 1]]]) {
     assert.equal(err(() => call(name, args, 1)), boom, name);
   }
 });
@@ -113,6 +114,43 @@ test('fzero: opções, erros e função que devolve valor de matriz 1×1', () =>
   assert.equal(err(() => call('fzero', [fn((x) => x), R([[1, 2, 3]])], 1)).code, 'badArgument');
   assert.equal(err(() => call('fzero', [fn(() => R([[1, 2]])), 1], 1)).code, 'scalarRequired');
   assert.equal(err(() => call('fzero', [fn((x) => x), 1, 'TolX', -1], 1)).code, 'badArgument');
+});
+
+test('fsolve: sistema 2×2, forma de x0/fval e três saídas', () => {
+  const F = fn((x) => R([[x.re[0] ** 2 + x.re[1] ** 2 - 5], [x.re[0] - x.re[1] - 1]]));
+  const [x, fval, flag] = call('fsolve', [F, R([[1.5], [0.5]]), 'TolFun', 1e-12, 'LineSearch', true], 3);
+  assert.deepEqual([x.rows, x.cols], [2, 1]);
+  assert.deepEqual([fval.rows, fval.cols], [2, 1]);
+  near(x.re[0], 2, 1e-9);
+  near(x.re[1], 1, 1e-9);
+  near(fval.re[0], 0, 1e-10);
+  near(fval.re[1], 0, 1e-10);
+  assert.equal(flag, 1);
+});
+
+test('fsolve: preserva x0 linha, aceita Jacobian e DiffType', () => {
+  let seen = null;
+  const F = fn((x) => { seen = [x.rows, x.cols]; return R([[x.re[0] ** 2 - 4, x.re[1] - 3]]); });
+  const J = fn((x) => R([[2 * x.re[0], 0], [0, 1]]));
+  const [x, fval, flag] = call('fsolve', [F, R([[1, 0]]), 'Jacobian', J, 'DiffType', 'central'], 3);
+  assert.deepEqual(seen, [1, 2]);
+  assert.deepEqual([x.rows, x.cols], [1, 2]);
+  assert.deepEqual([fval.rows, fval.cols], [1, 2]);
+  near(x.re[0], 2, 1e-10);
+  near(x.re[1], 3, 1e-10);
+  assert.equal(flag, 1);
+});
+
+test('fsolve: escalar e erros de contrato/opções', () => {
+  const [x, fval, flag] = call('fsolve', [fn((x) => x * x - 2), 1], 3);
+  near(x, Math.SQRT2, 1e-8);
+  near(fval, 0, 1e-8);
+  assert.equal(flag, 1);
+  assert.equal(err(() => call('fsolve', [fn(() => R([[1, 2]])), 1])).code, 'badArgument');
+  assert.equal(err(() => call('fsolve', [fn((x) => x), complexScalar(1, 1)])).code, 'badArgument');
+  assert.equal(err(() => call('fsolve', [fn((x) => x), 1, 'Foo', 1])).code, 'badArgument');
+  assert.equal(err(() => call('fsolve', [fn((x) => x), 1, 'DiffType', 'bad'])).code, 'badArgument');
+  assert.equal(err(() => call('fsolve', [fn((x) => x), 1], 4)).code, 'tooManyOutputs');
 });
 
 test('integral: valores do Octave (tol 1e-9) e sinal', () => {

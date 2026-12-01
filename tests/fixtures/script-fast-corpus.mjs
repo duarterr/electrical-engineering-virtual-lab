@@ -63,6 +63,7 @@ export const CORPUS = [
   ['ode45 with anonymous', '[t, y] = ode45(@(t, y) -2 * y, [0 1], 1); n = numel(t); yend = y(end);'],
   ['ode45 with user function', '[t, y] = ode45(@dec, [0 1], 1); yend = y(end);\nfunction dy = dec(t, y)\n  dy = -y;\nend\n'],
   ['fzero integral fminsearch', 'r = fzero(@(x) x^2 - 2, [0 2]); q = integral(@(x) x.^2, 0, 3); m = fminsearch(@(x) (x - 3)^2, 0);'],
+  ['fsolve system', '[z, fv, fl] = fsolve(@(x) [x(1)^2 + x(2)^2 - 5; x(1) - x(2) - 1], [1.5; 0.5]); ok = fl == 1 && norm(fv) < 1e-7;'],
   ['fzero with user function', 'r = fzero(@root, [0 3]);\nfunction y = root(x)\n  y = x^3 - 8;\nend\n'],
   ['error undefined variable', 'a = 1;\nb = a + c;\n'],
   ['error undefined function', 'a = 1;\nb = nosuchfn(a);\n'],

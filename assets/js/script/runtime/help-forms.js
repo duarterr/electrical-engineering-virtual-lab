@@ -669,6 +669,12 @@ def('solvers', 'fzero', [
   ['[x, fval, exitflag] = fzero(@(x) cos(x) - x, 0.5)', 'também devolve f(x) e o indicador de saída'],
   ['x = fzero(@(x) cos(x) - x, 0.5, "TolX", 1e-12)', 'opções em pares: "TolX", "MaxIter", "MaxFunEvals"'],
 ]);
+def('solvers', 'fsolve', [
+  ['x = fsolve(@(x) x.^2 - 2, 1)', 'resolve f(x) = 0 para uma incógnita a partir de x0'],
+  ['x = fsolve(@(x) [x(1)^2 + x(2)^2 - 5; x(1) - x(2) - 1], [1.5; 0.5])', 'resolve um sistema não linear quadrado F(x) = 0; x mantém o formato de x0'],
+  ['[x, fval, exitflag] = fsolve(@(x) [x(1)^2 + x(2)^2 - 5; x(1) - x(2) - 1], [1.5; 0.5])', 'também devolve F(x) final e o indicador de saída'],
+  ['x = fsolve(@(x) [x(1)^2 - 4; x(2) - 3], [1; 0], "TolFun", 1e-10, "DiffType", "central", "LineSearch", 1)', 'opções em pares: "TolFun", "TolX", "MaxIter", "DiffType", "LineSearch", "Jacobian"'],
+]);
 def('solvers', 'integral', [
   ['q = integral(@(x) x.^2, 0, 1)', 'integral definida (Simpson adaptativo)'],
   ['[q, errbnd] = integral(@(x) x.^2, 0, 1)', 'também devolve uma estimativa do erro'],
@@ -1144,7 +1150,7 @@ const RELATED_GROUPS = [
   ['det', 'inv', 'pinv', 'rank'], ['lu', 'qr', 'chol', 'svd', 'eig'], ['expm', 'logm', 'sqrtm'], ['null', 'orth'],
   ['roots', 'poly', 'polyval', 'polyfit'], ['polyder', 'polyint'], ['conv', 'deconv'], ['deconv', 'residue'],
   ['fft', 'ifft'], ['xcorr', 'freqz', 'filter'], ['butter', 'filtfilt', 'filter', 'freqz'], ['unique', 'sort'], ['fftshift', 'ifftshift'], ['hamming', 'hann', 'blackman'], ['trapz', 'cumtrapz', 'diff'],
-  ['ode45', 'ode23'], ['fzero', 'fminsearch', 'fminbnd', 'integral'], ['tf', 'zpk', 'ss'], ['tfdata', 'zpkdata', 'ssdata'],
+  ['ode45', 'ode23'], ['fzero', 'fsolve', 'fminsearch', 'fminbnd', 'integral'], ['tf', 'zpk', 'ss'], ['tfdata', 'zpkdata', 'ssdata'],
   ['series', 'parallel', 'feedback'], ['pole', 'zero', 'damp'], ['isct', 'isdt'], ['step', 'impulse', 'lsim', 'initial'],
   ['step', 'stepinfo'], ['bode', 'freqresp', 'evalfr', 'margin'], ['bode', 'nyquist', 'nichols'], ['pole', 'zero', 'pzmap'], ['rlocus', 'pzmap'], ['c2d', 'd2c'], ['ctrb', 'obsv'], ['place', 'acker'],
   ['plot', 'semilogx', 'semilogy', 'loglog', 'stem', 'stairs', 'bar', 'scatter', 'area'], ['histogram', 'hist', 'bar'], ['errorbar', 'plot'], ['polarplot', 'polar'], ['yyaxis', 'plot', 'ylabel'], ['fill', 'area'], ['contour', 'contourf', 'meshgrid'], ['plot3', 'scatter3', 'surf', 'mesh'], ['surf', 'mesh', 'shading', 'colormap', 'colorbar', 'meshgrid'], ['view', 'zlabel', 'zlim', 'plot3'], ['figure', 'gcf', 'clf', 'cla', 'close'], ['hold', 'subplot', 'grid', 'axis'], ['title', 'xlabel', 'ylabel', 'sgtitle', 'legend', 'text'], ['xlim', 'ylim', 'axis'],

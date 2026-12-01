@@ -1,4 +1,4 @@
-// Function Registry do Script Studio: funções que recebem função (handle): ode45, ode23, fzero, integral, fminsearch, fminbnd.
+// Function Registry do Script Studio: funções que recebem função (handle): ode45, ode23, fzero, fsolve, integral, fminsearch, fminbnd.
 // Módulo ESM puro. Formato das entradas e utilitários em fnlib.js; ver o comentário inicial de registry.js.
 //
 // Valor função (contrato do tradutor): { type: 'function', name, text, call, callSync(args, nargout) → array de saídas }.
@@ -9,6 +9,7 @@
 //   [t, y] = ode45(f, tspan, y0, 'RelTol', v, 'AbsTol', v|vetor, 'InitialStep', v, 'MaxStep', v, 'Refine', k)
 //   [t, y] = ode23(f, tspan, y0, ...)          mesmas opções
 //   [x, fval, exitflag] = fzero(f, x0, 'TolX', v, 'MaxIter', v, 'MaxFunEvals', v)
+//   [x, fval, exitflag] = fsolve(f, x0, 'TolFun', v, 'TolX', v, 'MaxIter', v, 'DiffType', t, 'LineSearch', b, 'Jacobian', J)
 //   [q, errbnd] = integral(f, a, b, 'AbsTol', v, 'RelTol', v)
 //   [x, fval, exitflag] = fminsearch(f, x0, 'TolX', v, 'TolFun', v, 'MaxIter', v, 'MaxFunEvals', v)
 //   [x, fval, exitflag] = fminbnd(f, x1, x2, 'TolX', v, 'MaxIter', v, 'MaxFunEvals', v)
@@ -47,7 +48,7 @@ import { makeMatrix, canon, toRealScalar } from './value.js';
 import { numeric, bad, entry } from './fnlib.js';
 import { emitWarning } from './io.js';
 import { ode45 as coreOde45, ode23 as coreOde23 } from '../../core/ode.js';
-import { fzero as coreFzero, fminbnd as coreFminbnd } from '../../core/solvers.js';
+import { fzero as coreFzero, fsolve as coreFsolve, fminbnd as coreFminbnd } from '../../core/solvers.js';
 import { quad as coreQuad } from '../../core/numeric.js';
 
 export const ENTRIES = [];
@@ -160,6 +161,61 @@ add({
   name: 'fzero', fn: fzeroFn, minIn: 2, maxOut: 3,
   doc: '[x, fval, exitflag] = fzero(f, x0): raiz de f(x) = 0 (Brent–Dekker) a partir de um ponto x0 ou de um intervalo [a b] com mudança de sinal. Opções em pares: "TolX", "MaxIter", "MaxFunEvals".',
   example: '[x, fval] = fzero(@(x) cos(x) - x, 0.5)',
+});
+
+// ---- fsolve ------------------------------------------------------------------------------------
+
+function fsolveFn(args) {
+  const f = needFn(args[0], 'fsolve');
+  const X0 = numeric(args[1], 'fsolve');
+  if (X0.im) bad('fsolve', 'x0 deve ser real.');
+  const x0 = Array.from(X0.re);
+  if (x0.length === 0) bad('fsolve', 'x0 não pode ser vazio.');
+  const { rows, cols } = X0;
+  const shapeX = (x) => (x.length === 1 ? x[0] : canon(makeMatrix(rows, cols, Float64Array.from(x))));
+  let fRows = rows, fCols = cols;
+  const fun = (x) => {
+    const res = f.callSync([shapeX(x)], 1)[0];
+    if (res === undefined) bad('fsolve', 'a função não devolveu valor.');
+    const M = numeric(res, 'fsolve');
+    if (M.im) bad('fsolve', 'a função deve devolver valores reais.');
+    if (M.rows * M.cols !== x0.length) bad('fsolve', `a função deve devolver ${x0.length} componente(s), mas devolveu ${M.rows * M.cols}.`);
+    fRows = M.rows; fCols = M.cols;
+    return Array.from(M.re);
+  };
+  const opts = {};
+  const rest = args.slice(2);
+  if (rest.length % 2 !== 0) bad('fsolve', 'as opções devem vir em pares nome/valor.');
+  for (let k = 0; k < rest.length; k += 2) {
+    if (typeof rest[k] !== 'string') bad('fsolve', 'o nome de cada opção deve ser um texto.');
+    const key = rest[k].toLowerCase();
+    const v = rest[k + 1];
+    if (key === 'tolfun') opts.tolFun = toRealScalar(v, 'TolFun');
+    else if (key === 'tolx') opts.tolX = toRealScalar(v, 'TolX');
+    else if (key === 'maxiter') opts.maxIter = toRealScalar(v, 'MaxIter');
+    else if (key === 'difftype') {
+      if (typeof v !== 'string' || !['forward', 'central'].includes(v.toLowerCase())) bad('fsolve', 'DiffType deve ser "forward" ou "central".');
+      opts.diffType = v.toLowerCase();
+    } else if (key === 'linesearch') opts.lineSearch = Boolean(toRealScalar(v, 'LineSearch'));
+    else if (key === 'jacobian') {
+      const j = needFn(v, 'fsolve', 'a opção Jacobian');
+      opts.jacobian = (x) => {
+        const res = j.callSync([shapeX(x)], 1)[0];
+        if (res === undefined) bad('fsolve', 'a função Jacobian não devolveu valor.');
+        const M = numeric(res, 'fsolve');
+        if (M.im || M.rows !== x0.length || M.cols !== x0.length) bad('fsolve', `Jacobian deve devolver uma matriz real ${x0.length}×${x0.length}.`);
+        return Array.from({ length: M.rows }, (_, i) => Array.from({ length: M.cols }, (_, j2) => M.re[j2 * M.rows + i]));
+      };
+    } else bad('fsolve', `opção '${rest[k]}' desconhecida (opções: TolFun, TolX, MaxIter, DiffType, LineSearch, Jacobian).`);
+  }
+  const r = guarded('fsolve', () => coreFsolve(fun, x0, opts));
+  const shapeF = (v) => (v.length === 1 ? v[0] : canon(makeMatrix(fRows, fCols, Float64Array.from(v))));
+  return [shapeX(r.x), shapeF(r.fval), r.exitflag];
+}
+add({
+  name: 'fsolve', fn: fsolveFn, minIn: 2, maxOut: 3,
+  doc: '[x, fval, exitflag] = fsolve(f, x0): resolve o sistema não linear F(x) = 0 por Newton–Raphson. x mantém o formato de x0 e fval o formato devolvido por f. Opções em pares: "TolFun", "TolX", "MaxIter", "DiffType", "LineSearch", "Jacobian".',
+  example: '[x, fval] = fsolve(@(x) [x(1)^2 + x(2)^2 - 5; x(1) - x(2) - 1], [1.5; 0.5])',
 });
 
 // ---- integral ----------------------------------------------------------------------------------

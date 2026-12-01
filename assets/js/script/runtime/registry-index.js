@@ -270,6 +270,7 @@ export const REGISTRY_INDEX = Object.freeze({
     "ode45",
     "ode23",
     "fzero",
+    "fsolve",
     "integral",
     "fminsearch",
     "fminbnd",
@@ -2737,6 +2738,15 @@ export const REGISTRY_INDEX = Object.freeze({
       "aliases": [],
       "doc": "[x, fval, exitflag] = fzero(f, x0): raiz de f(x) = 0 (Brent–Dekker) a partir de um ponto x0 ou de um intervalo [a b] com mudança de sinal. Opções em pares: \"TolX\", \"MaxIter\", \"MaxFunEvals\".",
       "example": "[x, fval] = fzero(@(x) cos(x) - x, 0.5)",
+      "minIn": 2,
+      "maxIn": Infinity,
+      "maxOut": 3
+    },
+    "fsolve": {
+      "name": "fsolve",
+      "aliases": [],
+      "doc": "[x, fval, exitflag] = fsolve(f, x0): resolve o sistema não linear F(x) = 0 por Newton–Raphson. x mantém o formato de x0 e fval o formato devolvido por f. Opções em pares: \"TolFun\", \"TolX\", \"MaxIter\", \"DiffType\", \"LineSearch\", \"Jacobian\".",
+      "example": "[x, fval] = fsolve(@(x) [x(1)^2 + x(2)^2 - 5; x(1) - x(2) - 1], [1.5; 0.5])",
       "minIn": 2,
       "maxIn": Infinity,
       "maxOut": 3

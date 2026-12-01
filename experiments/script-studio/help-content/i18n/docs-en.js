@@ -271,6 +271,7 @@ export const DOCS = {
  "ode45": "[t, y] = ode45(f, tspan, y0): solves y' = f(t, y) with adaptive-step Dormand–Prince 5(4). f(t, y) receives a scalar t and a column y; y returns one row per instant. Option pairs: \"RelTol\", \"AbsTol\", \"InitialStep\", \"MaxStep\", \"Refine\".",
  "ode23": "[t, y] = ode23(f, tspan, y0): solves y' = f(t, y) with adaptive-step Bogacki–Shampine 3(2). f(t, y) receives a scalar t and a column y; y returns one row per instant. Option pairs: \"RelTol\", \"AbsTol\", \"InitialStep\", \"MaxStep\", \"Refine\".",
  "fzero": "[x, fval, exitflag] = fzero(f, x0): root of f(x) = 0 (Brent–Dekker) from a point x0 or from an interval [a b] with a sign change. Option pairs: \"TolX\", \"MaxIter\", \"MaxFunEvals\".",
+ "fsolve": "[x, fval, exitflag] = fsolve(f, x0): solves the nonlinear system F(x) = 0 by Newton–Raphson. x keeps the shape of x0 and fval keeps the shape returned by f. Option pairs: \"TolFun\", \"TolX\", \"MaxIter\", \"DiffType\", \"LineSearch\", \"Jacobian\".",
  "integral": "[q, errbnd] = integral(f, a, b): definite integral (adaptive Simpson). f is called with scalars; a and b can be ±Inf if f decays. Option pairs: \"AbsTol\", \"RelTol\".",
  "fminsearch": "[x, fval, exitflag] = fminsearch(f, x0): derivative-free local minimum (Nelder–Mead simplex). f receives x with the shape of x0. Option pairs: \"TolX\", \"TolFun\", \"MaxIter\", \"MaxFunEvals\".",
  "fminbnd": "[x, fval, exitflag] = fminbnd(f, x1, x2): local minimum of f(x) on the interval [x1, x2] (Brent: golden section and parabola). f is never evaluated at the endpoints. Option pairs: \"TolX\" (1e-4), \"MaxIter\", \"MaxFunEvals\".",
@@ -1405,6 +1406,12 @@ export const FORMS = {
   "root in an interval [a b] with a sign change",
   "also returns f(x) and the exit flag",
   "option pairs: \"TolX\", \"MaxIter\", \"MaxFunEvals\""
+ ],
+ "fsolve": [
+  "solves f(x) = 0 for one unknown from x0",
+  "solves a square nonlinear system F(x) = 0; x keeps the shape of x0",
+  "also returns the final F(x) and the exit flag",
+  "option pairs: \"TolFun\", \"TolX\", \"MaxIter\", \"DiffType\", \"LineSearch\", \"Jacobian\""
  ],
  "integral": [
   "definite integral (adaptive Simpson)",

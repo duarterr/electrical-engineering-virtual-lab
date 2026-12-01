@@ -130,7 +130,7 @@ export const TUTORIALS_ES = {
       blocks: [
         'Las funciones del usuario van al final del script, después de todo el código, con `end`. Hay `nargin` y `nargout`, varios retornos y ámbito propio (sin `global`). Las funciones anónimas capturan las variables por valor, en el momento de la creación; `@nombre` crea un handle.',
         null,
-        'Las funciones que reciben otra función (`ode45`, `fzero`, `integral`, `fminsearch`, `fminbnd`) aceptan handles y funciones anónimas.',
+        'Las funciones que reciben otra función (`ode45`, `fzero`, `fsolve`, `integral`, `fminsearch`, `fminbnd`) aceptan handles y funciones anónimas.',
       ],
     },
     'tut-debug': {
@@ -170,7 +170,7 @@ export const TUTORIALS_ES = {
     'tut-ode': {
       title: 'EDO, raíces e integrales',
       blocks: [
-        '`ode45` y `ode23` resuelven y\' = f(t, y) con paso adaptativo; `y` tiene una fila por instante. `fzero` encuentra raíces, `integral` calcula integrales definidas, `fminsearch` minimiza sin derivadas y `fminbnd` encuentra el mínimo en un intervalo.',
+        '`ode45` y `ode23` resuelven y\' = f(t, y) con paso adaptativo; `y` tiene una fila por instante. `fzero` encuentra raíces escalares, `fsolve` resuelve sistemas no lineales, `integral` calcula integrales definidas, `fminsearch` minimiza sin derivadas y `fminbnd` encuentra el mínimo en un intervalo.',
         null,
         null,
       ],
