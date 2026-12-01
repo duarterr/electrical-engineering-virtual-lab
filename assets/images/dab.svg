@@ -9,7 +9,7 @@
   <!-- bridge block H1 -->
   <rect x="112" y="58" width="88" height="114" rx="6"/>
   <!-- two AC conductors from H1 to transformer -->
-  <path d="M200 86H226 M200 144H226"/>
+  <path d="M200 82H226 M200 138H226"/>
   <!-- transformer primary -->
   <path d="M226 82q18 7 0 14q18 7 0 14q18 7 0 14q18 7 0 14"/>
   <!-- core -->
@@ -17,7 +17,7 @@
   <!-- transformer secondary -->
   <path d="M258 82q-18 7 0 14q-18 7 0 14q-18 7 0 14q-18 7 0 14"/>
   <!-- two AC conductors to H2 -->
-  <path d="M258 86H280 M258 144H280"/>
+  <path d="M258 82H280 M258 138H280"/>
   <!-- bridge block H2 -->
   <rect x="280" y="58" width="88" height="114" rx="6"/>
   <!-- two DC conductors to source V2 -->
