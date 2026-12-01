@@ -106,14 +106,14 @@ export async function runEditorChecks({ cdp, events, base, lang = 'en', theme = 
   });
 
   await test('destaque de sintaxe: real/varsize (declaração), π (constante), grego como identificador, palavra-chave, comentário', async () => {
-    await setDoc('real x = 3;\nvarsize real v = [1 2];\nτ = π;\nfor k = 1:3\nend\ny = real(z);\n% nota\n');
+    await setDoc('real x = 3;\nvarsize real v = [1 2];\nτ = π;\nfor k = 1:3\nend\ny = real(z);\n% nota\n%% section\n');
     await sleep(150);
     const colors = await ev(`(() => {
       const out = {}; const root = ${SH};
       for (const sp of root.querySelectorAll('.cm-line span')) { const t = sp.textContent; if (!(t in out)) out[t] = getComputedStyle(sp).color; }
       const lines = [...root.querySelectorAll('.cm-line')];
       const colorOf = (li, txt) => { const s = [...lines[li].querySelectorAll('span')].find((x) => x.textContent === txt); return s ? getComputedStyle(s).color : null; };
-      return { decl: colorOf(0, 'real'), varsize: colorOf(1, 'varsize'), realDecl2: colorOf(1, 'real'), pi: colorOf(2, 'π'), tau: colorOf(2, 'τ'), kw: colorOf(3, 'for'), fnReal: colorOf(5, 'real'), comment: colorOf(6, '% nota'), xvar: colorOf(0, 'x') };
+      return { decl: colorOf(0, 'real'), varsize: colorOf(1, 'varsize'), realDecl2: colorOf(1, 'real'), pi: colorOf(2, 'π'), tau: colorOf(2, 'τ'), kw: colorOf(3, 'for'), fnReal: colorOf(5, 'real'), comment: colorOf(6, '% nota'), section: colorOf(7, '%% section'), xvar: colorOf(0, 'x') };
     })()`);
     const typeC = 'rgb(11, 110, 79)';
     const checks = [
@@ -121,8 +121,14 @@ export async function runEditorChecks({ cdp, events, base, lang = 'en', theme = 
       ['π constante', colors.pi === 'rgb(161, 83, 10)'], ['for', colors.kw === 'rgb(123, 63, 158)'],
       ['real(z) é função, não declaração', colors.fnReal !== typeC && colors.fnReal !== null],
       ['τ identificador (cor de variável)', colors.tau === null || (colors.tau !== typeC && colors.tau !== colors.kw)],
-      ['comentário', colors.comment === 'rgb(91, 109, 121)'],
+      ['comentário', colors.comment === 'rgb(0, 128, 0)'],
+      ['seção', colors.section === 'rgb(0, 128, 0)'],
     ];
+    const previousTheme = await ev('document.documentElement.dataset.theme');
+    await ev("document.documentElement.dataset.theme = 'dark', true");
+    const dark = await ev(`[...${SH}.querySelectorAll('.cm-line span')].filter(s => s.textContent.startsWith('%')).map(s => getComputedStyle(s).color)`);
+    await ev(`document.documentElement.dataset.theme = ${JSON.stringify(previousTheme)}, true`);
+    checks.push(['comentário e seção no escuro', dark.length === 2 && dark.every(c => c === 'rgb(119, 201, 122)')]);
     const bad = checks.filter((c) => !c[1]).map((c) => c[0]);
     return bad.length ? `falhou: ${bad.join(', ')} ${JSON.stringify(colors)}` : true;
   });
