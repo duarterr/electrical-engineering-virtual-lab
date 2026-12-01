@@ -1,21 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 230">
 <rect width="480" height="230" fill="#edf4f8"/>
 <g fill="none" stroke="#17364b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
-  <!-- source and return rail -->
   <circle cx="55" cy="115" r="24"/>
-  <path d="M55 55V91 M55 139V175 H385 V120"/>
-  <path d="M55 103v24 M43 115h24"/>
-  <!-- resistor -->
-  <path d="M55 55H100 M100 55h10 l8-12 12 24 12-24 12 24 12-24 14 12 h15"/>
-  <!-- inductor -->
+  <path d="M55 55V91 M55 139V175H385V120"/>
+  <path d="M55 55H100"/>
+  <path d="M100 55h10 l8-12 12 24 12-24 12 24 12-24 14 12 h15"/>
   <path d="M195 55h10 q10-28 20 0 q10-28 20 0 q10-28 20 0 h15"/>
-  <!-- wire to capacitor -->
-  <path d="M280 55H385 V88"/>
-  <!-- capacitor -->
+  <path d="M280 55H385V88"/>
   <path d="M367 88H403 M367 104H403 M385 104V120"/>
 </g>
-<g font-family="Segoe UI,Arial,sans-serif" fill="#1264a2" font-weight="700" text-anchor="middle">
-  <text x="145" y="30" font-size="17">R</text><text x="235" y="30" font-size="17">L</text><text x="420" y="100" font-size="17">C</text>
-  <text x="240" y="210" font-size="16">RLC série</text>
+<g font-family="Segoe UI,Arial,sans-serif" font-weight="700" text-anchor="middle">
+  <text x="55" y="111" font-size="18" fill="#17364b">+</text><text x="55" y="133" font-size="18" fill="#17364b">−</text>
+  <text x="145" y="30" font-size="17" fill="#1264a2">R</text><text x="235" y="30" font-size="17" fill="#1264a2">L</text><text x="420" y="100" font-size="17" fill="#1264a2">C</text>
+  <text x="240" y="210" font-size="16" fill="#1264a2">RLC série</text>
 </g>
 </svg>
