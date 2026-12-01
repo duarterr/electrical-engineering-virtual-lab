@@ -1,21 +1,27 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 230">
 <rect width="480" height="230" fill="#edf4f8"/>
 <g fill="none" stroke="#17364b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
-  <path d="M45 55H105 M375 55H435 M45 175H435"/>
-  <circle cx="105" cy="55" r="5" fill="#1264a2" stroke="none"/>
-  <circle cx="375" cy="55" r="5" fill="#1264a2" stroke="none"/>
-  <path d="M105 55V82 M105 82v8 l-12 8 24 12-24 12 24 12-12 8 v33"/>
-  <path d="M105 55H155"/>
-  <path d="M155 55h10 l8-12 12 24 12-24 12 24 12-24 14 12 h14"/>
-  <path d="M247 55h10 q10-28 20 0 q10-28 20 0 q10-28 20 0 h18 H375"/>
-  <path d="M375 55V82 M375 82v8 l-12 8 24 12-24 12 24 12-12 8 v33"/>
-  <path d="M435 55V82 M435 82v8 l-12 8 24 12-24 12 24 12-12 8 v33"/>
-  <path d="M55 38H95 M85 30l10 8-10 8 M385 38H425 M415 30l10 8-10 8"/>
+  <path d="M42 55H95M385 55H438M42 178H438"/>
+  <circle cx="95" cy="55" r="5" fill="#1264a2" stroke="none"/>
+  <circle cx="385" cy="55" r="5" fill="#1264a2" stroke="none"/>
+  <path d="M95 55V82M95 148V178"/>
+  <rect x="77" y="82" width="36" height="66" rx="2"/>
+  <path d="M95 55H175M305 55H385"/>
+  <rect x="175" y="38" width="130" height="34" rx="2"/>
+  <path d="M385 55V82M385 148V178"/>
+  <rect x="367" y="82" width="36" height="66" rx="2"/>
+  <path d="M438 55V82M438 148V178"/>
+  <rect x="420" y="82" width="36" height="66" rx="2"/>
+  <path d="M50 35H88M78 27l10 8-10 8M392 35H430M420 27l10 8-10 8"/>
 </g>
 <g fill="#1264a2" font-family="Segoe UI,Arial,sans-serif" font-weight="700" text-anchor="middle">
-  <text x="105" y="30" font-size="16">Vₛ</text><text x="375" y="30" font-size="16">Vᵣ</text>
-  <text x="75" y="27" font-size="14">Iₛ</text><text x="405" y="27" font-size="14">Iᵣ</text>
-  <text x="105" y="205" font-size="14">Y/2</text><text x="245" y="30" font-size="14">Z</text>
-  <text x="375" y="205" font-size="14">Y/2</text><text x="435" y="205" font-size="14">Zᴸ</text>
+  <text x="95" y="29" font-size="16">Vₛ</text>
+  <text x="385" y="29" font-size="16">Vᵣ</text>
+  <text x="69" y="23" font-size="14">Iₛ</text>
+  <text x="411" y="23" font-size="14">Iᵣ</text>
+  <text x="95" y="121" font-size="14">Y/2</text>
+  <text x="240" y="61" font-size="16">Z</text>
+  <text x="385" y="121" font-size="14">Y/2</text>
+  <text x="438" y="121" font-size="14">Zᴸ</text>
 </g>
 </svg>
