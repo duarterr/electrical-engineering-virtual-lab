@@ -104,7 +104,7 @@ export const TUTORIALS = {
       blocks: [
         { k: 'p', t: '`ode45` e `ode23` resolvem y\' = f(t, y) com passo adaptativo; `y` tem uma linha por instante. `fzero` acha raízes escalares, `fsolve` resolve sistemas não lineares, `integral` calcula integrais definidas, `fminsearch` minimiza sem derivadas e `fminbnd` acha o mínimo num intervalo.' },
         { k: 'code', id: 'tut-ode-1', code: "[t, y] = ode45(@(t, y) -2*y, [0 1], 1);\nfprintf('%d pontos; y(1) = %.4f (exato: %.4f)\\n', numel(t), y(end), exp(-2));" },
-        { k: 'code', id: 'tut-ode-2', code: "x = fzero(@(x) cos(x) - x, 0.5);\nz = fsolve(@(z) [z(1)^2 + z(2)^2 - 5; z(1) - z(2) - 1], [1.5; 0.5]);\nq = integral(@(x) x.^2, 0, 1);\nfprintf('raiz: %.4f; fsolve: [%.4f %.4f]; integral: %.4f\\n', x, z(1), z(2), q);" },
+        { k: 'code', id: 'tut-ode-2', code: "x = fzero(@(x) cos(x) - x, 0.5);\nq = integral(@(x) x.^2, 0, 1);\nfprintf('raiz: %.4f; integral: %.4f\\n', x, q);" },
       ],
     },
     {
