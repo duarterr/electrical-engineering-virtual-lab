@@ -500,6 +500,18 @@
       "sys real matrix": ["sx,rs"],
       "sys real scalar": ["sg,rs"]
     },
+    "c2dm": {
+      "double real (shape depends on values)": ["rs,rs,rs","rs,rr,rs","rs,rc,rs","rr,rs,rs","rr,rr,rs","rr,rc,rs","rc,rs,rs","rc,rr,rs","rc,rc,rs","rs,rs,rs,rs,rs","rm,rc,rr,rs,rs"]
+    },
+    "c2dm/n2": {
+      "double real | double real (shape depends on values)": ["rs,rs,rs","rs,rr,rs","rs,rc,rs","rr,rs,rs","rr,rr,rs","rr,rc,rs","rc,rs,rs","rc,rr,rs","rc,rc,rs","rs,rs,rs,rs,rs","rm,rc,rr,rs,rs"]
+    },
+    "c2dm/n3": {
+      "double real | double real | double real (shape depends on values)": ["rs,rs,rs,rs,rs","rm,rc,rr,rs,rs"]
+    },
+    "c2dm/n4": {
+      "double real | double real | double real | double real (shape depends on values)": ["rs,rs,rs,rs,rs","rm,rc,rr,rs,rs"]
+    },
     "care": {
       "double real scalar": ["rs,rs,rs","rs,rr,rs"]
     },
@@ -772,6 +784,9 @@
     },
     "d2c": {
       "sys real scalar": ["sd"]
+    },
+    "d2d": {
+      "sys real scalar": ["sd,rs"]
     },
     "damp": {
       "double real (shape depends on values)": ["sg","sd","sx","sy"]

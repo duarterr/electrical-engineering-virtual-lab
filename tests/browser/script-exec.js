@@ -425,4 +425,27 @@ await test('25 script real, Fast Run: Stop em while true e a sessão de depuraç
   } finally { t.s.dispose(); }
 }, { needsReal: true });
 
+for (const mode of ['debug', 'fast']) for (const lang of ['pt-BR', 'en', 'es']) {
+  await test(`26 conversões c2d/c2dm/d2c/d2d no Worker (${mode}, ${lang})`, async () => {
+    const t = newSession();
+    try {
+      let source = "[n,d] = c2dm(10,[1 30],0.01,'tustin'); assert(norm(n-[1/23 1/23]) < 1e-12); assert(norm(d-[1 -17/23]) < 1e-12);\n";
+      for (const method of ['zoh', 'tustin', 'bilinear', 'prewarp', 'matched', 'euler']) {
+        const opt = `'${method}'${method === 'prewarp' ? ',10' : ''}`;
+        source += `G=tf([2 3],[1 5 6]); Gd=c2d(G,0.05,${opt});
+[n,d]=c2dm([2 3],[1 5 6],0.05,${opt}); [nr,dr]=tfdata(Gd,'v'); assert(norm(n-nr)+norm(d-dr)<1e-12);
+[A,B,C,D]=ssdata(G); [Ad,Bd,Cd,Dd]=c2dm(A,B,C,D,0.05,${opt});
+assert(abs(evalfr(ss(Ad,Bd,Cd,Dd,0.05),1.1)-evalfr(Gd,1.1))<1e-9);
+Gc=d2c(Gd,${opt}); G2=d2d(Gd,0.08,${opt}); Gr=c2d(G,0.08,${opt});
+assert(abs(evalfr(Gc,2)-evalfr(G,2))<1e-9); assert(abs(evalfr(G2,1.1)-evalfr(Gr,1.1))<1e-9);
+`;
+      }
+      source += 'disp(12345);';
+      const from = await t.runAndWait(source, { mode, lang });
+      must(!t.msgs.slice(from).some(m => m.type === 'error'), JSON.stringify(t.msgs.slice(from).find(m => m.type === 'error')));
+      must(t.text(from) === '12345\n', t.text(from));
+    } finally { t.s.dispose(); }
+  }, { needsReal: true });
+}
+
 window.__scriptExec.done = true;

@@ -244,8 +244,10 @@ export const REGISTRY_INDEX = Object.freeze({
     "lsim",
     "initial",
     "stepinfo",
+    "c2dm",
     "c2d",
     "d2c",
+    "d2d",
     "ctrb",
     "obsv",
     "place",
@@ -2508,22 +2510,40 @@ export const REGISTRY_INDEX = Object.freeze({
       "maxIn": 3,
       "maxOut": 8
     },
+    "c2dm": {
+      "name": "c2dm",
+      "aliases": [],
+      "doc": "[numd, dend] = c2dm(num, den, Ts[, método[, Wc]]) ou [Ad, Bd, Cd, Dd] = c2dm(A, B, C, D, Ts[, método[, Wc]]): mesmo cálculo de c2d, com saída em coeficientes (linhas) ou matrizes. Métodos 'zoh' (padrão), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc em rad/s), 'matched' (SISO) e 'euler' (direto, didático). Ts positivo finito; sem sistemas impróprios.",
+      "example": "[num_z, den_z] = c2dm(10, [1 30], 0.01, 'tustin')",
+      "minIn": 3,
+      "maxIn": 7,
+      "maxOut": 4
+    },
     "c2d": {
       "name": "c2d",
       "aliases": [],
-      "doc": "Discretiza um sistema contínuo: c2d(sys, Ts[, método]) com 'zoh' (padrão) ou 'tustin'. A forma da entrada é mantida.",
+      "doc": "c2d(sys, Ts[, método[, Wc]]): discretiza preservando TF/SS/ZPK. Métodos 'zoh' (padrão), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc em rad/s), 'matched' (SISO) e 'euler' (direto, didático).",
       "example": "Gd = c2d(G, 0.1, 'tustin')",
       "minIn": 2,
-      "maxIn": 3,
+      "maxIn": 4,
       "maxOut": 1
     },
     "d2c": {
       "name": "d2c",
       "aliases": [],
-      "doc": "Converte um sistema discreto para contínuo: d2c(sys[, método]) com 'zoh' (padrão) ou 'tustin'.",
+      "doc": "d2c(sys[, método[, Wc]]): converte discreto para contínuo. Métodos 'zoh' (padrão), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc em rad/s), 'matched' (SISO, logaritmo principal) e 'euler' (inversa do Euler direto).",
       "example": "G = d2c(Gd)",
       "minIn": 1,
-      "maxIn": 2,
+      "maxIn": 3,
+      "maxOut": 1
+    },
+    "d2d": {
+      "name": "d2d",
+      "aliases": [],
+      "doc": "d2d(sys, Ts[, método[, Wc]]): muda o período de amostragem via d2c e c2d com o mesmo método. Métodos 'zoh' (padrão), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (Wc abaixo de Nyquist nos dois períodos), 'matched' (SISO) e 'euler' (didático).",
+      "example": "Gd2 = d2d(Gd, 0.05, 'tustin')",
+      "minIn": 2,
+      "maxIn": 4,
       "maxOut": 1
     },
     "ctrb": {

@@ -3,7 +3,7 @@
 // A representação, as conversões e a aritmética de sistemas estão em sys.js (divergências 1 a 9 lá).
 //
 // Funções: tf, zpk, ss, tfdata, zpkdata, ssdata, series, parallel, feedback, minreal, pole, zero, dcgain,
-// damp, evalfr, freqresp, bode, nyquist, nichols, pzmap, rlocus, margin, step, impulse, lsim, initial, stepinfo, c2d, d2c, isstable, order,
+// damp, evalfr, freqresp, bode, nyquist, nichols, pzmap, rlocus, margin, step, impulse, lsim, initial, stepinfo, c2d, c2dm, d2c, d2d, isstable, order,
 // isct, isdt, ctrb, obsv, place, acker, lyap, dlyap, care, dare, lqr, dlqr, lqe, dlqe.
 //
 // Convenções gerais: vetores de saída são colunas (como o MATLAB), polinômios (num, den) são linhas;
@@ -46,9 +46,8 @@
 //      em escala logarítmica de kref·10^-3 a kref·10^3, com kref = ρ^(n-m)·|d0/n0| (ρ = maior módulo de polo ou zero, n e
 //      m os graus de den e num, d0 e n0 os coeficientes líderes); k explícito é qualquer vetor real finito. Sistema impróprio
 //      é `badArgument`, e ganho que muda o grau de den + K·num (K = -d0/n0 em sistema bipróprio) também.
-//  17. c2d aceita 'zoh' (padrão) e 'tustin'; d2c aceita 'zoh' e 'tustin'. Sem 'foh', 'matched',
-//      'impulse', prewarp nem atrasos. A forma do resultado é a da entrada. d2c exige polos sem
-//      autovalor real ≤ 0 no zoh.
+//  17. Conversões compartilhadas em core/discretization.js: zoh, tustin/bilinear, prewarp, matched SISO e Euler direto.
+//      Prewarp exige Wc em rad/s abaixo de Nyquist; matched inverso usa logaritmo principal.
 //  18. minreal em ss é SISO e passa por tf (a realização resultante é a companheira controlável, não
 //      a do MATLAB); tol padrão √ε.
 //  19. isstable: contínuo Re(p) < 0 e discreto |p| < 1, com tolerância relativa 1e-9 (polo "quase" sobre
@@ -70,7 +69,7 @@ import * as S from './sys.js';
 import { eigvals } from '../../core/eigen.js';
 import { roots as pRoots, polyval } from '../../core/polynomial.js';
 import { zero as cZero, damp as cDamp, freqresp as cFreqresp, bode as cBode, margin as cMargin, evalfr as cEvalfr, nyquist as cNyquist, rlocus as cRlocus, tf2zpk } from '../../core/analysis.js';
-import { c2d as cC2d, d2c as cD2c, ss2tf } from '../../core/control.js';
+import { c2dModel, d2cModel, d2dModel } from '../../core/discretization.js';
 import { step as cStep, impulse as cImpulse, lsim as cLsim, initial as cInitial, stepinfo as cStepinfo } from '../../core/timeresp.js';
 import { ctrb as cCtrb, obsv as cObsv, place as cPlace, acker as cAcker, lyap as cLyap, dlyap as cDlyap } from '../../core/design.js';
 import { care as cCare, dare as cDare, lqr as cLqr, dlqr as cDlqr, lqe as cLqe, dlqe as cDlqe } from '../../core/riccati.js';
@@ -182,8 +181,7 @@ function zpkFn(args) {
   return [S.makeZPK(pairsVec(a, name, 'z'), pairsVec(args[1], name, 'p'), realScalar(args[2], name, 'k'), Ts, name)];
 }
 
-function ssFn(args) {
-  const name = 'ss';
+function ssFn(args, name = 'ss') {
   const a = args[0];
   if (args.length === 1) {
     if (S.isSys(a)) return [S.asKind(a, 'ss', name)];
@@ -220,7 +218,7 @@ ENTRIES.push(
     example: 'G = zpk(-1, [-2 -3], 5)',
   }),
   entry({
-    name: 'ss', fn: ssFn, minIn: 1, maxIn: 5, retKind: 'sys', onComplex: 'n/a',
+    name: 'ss', fn: (a) => ssFn(a), minIn: 1, maxIn: 5, retKind: 'sys', onComplex: 'n/a',
     doc: 'Espaço de estados: ss(A, B, C, D[, Ts]), ss(D) (ganho estático) ou ss(sys). Aceita MIMO.',
     example: 'G = ss([0 1; -2 -3], [0; 1], [1 0], 0)',
   }),
@@ -709,70 +707,100 @@ ENTRIES.push(
 
 // ---- discretização ------------------------------------------------------------------------------
 
-const methodArg = (v, name) => {
-  if (v === undefined) return 'zoh';
-  if (typeof v !== 'string' || !['zoh', 'tustin'].includes(v)) return bad(name, "método não suportado; use 'zoh' ou 'tustin'.");
-  return v;
-};
-
-function c2dSS(c, Ts, method) {
-  const n = c.A.length;
-  if (n === 0) return { A: [], B: [], C: [], D: c.D };
-  if (method === 'zoh') {
-    const r = cC2d(c.A, c.B, Ts);
-    return { A: r.Ad, B: r.Bd, C: c.C, D: c.D };
+function conversionArgs(method, frequency, T, name) {
+  const m = method === undefined ? 'zoh' : method;
+  if (!['zoh', 'tustin', 'bilinear', 'prewarp', 'matched', 'euler'].includes(m)) {
+    bad(name, "método não suportado; use 'zoh', 'tustin', 'bilinear', 'prewarp', 'matched' ou 'euler'.");
   }
-  const half = mscale(c.A, Ts / 2);
-  const P = msolve(madd(eye(n), half, -1), eye(n));        // (I - A Ts/2)^-1
-  const Ad = mmul(madd(eye(n), half), P);
-  const PB = mmul(P, c.B);
-  return { A: Ad, B: mscale(PB, Ts), C: mmul(c.C, P), D: madd(c.D, mscale(mmul(c.C, PB), Ts / 2)) };
+  if (!Number.isFinite(T)) bad(name, 'Ts deve ser finito.');
+  if (!(T > 0)) bad(name, 'Ts deve ser positivo.');
+  let w;
+  if (m === 'prewarp') {
+    if (frequency === undefined) bad(name, 'prewarp exige a frequência adicional Wc em rad/s.');
+    w = realScalar(frequency, name, 'Wc');
+    if (!(Number.isFinite(w) && w > 0 && w < Math.PI / T)) bad(name, 'Wc deve ser finito e satisfazer 0 < Wc < pi/Ts.');
+  } else if (frequency !== undefined) bad(name, 'a frequência adicional só é aceita com prewarp.');
+  return [m, w];
 }
 
-function c2dFn(a) {
-  const name = 'c2d';
+function convertedModel(s, r, T, name) {
+  if (s.kind === 'ss') return S.makeSS(r.A, r.B, r.C, r.D, T, name);
+  const d = S.makeTF(r.num, r.den, T, name);
+  return s.kind === 'tf' ? d : S.asKind(d, 'zpk', name);
+}
+
+function modelCore(s, method, name) {
+  if (method === 'matched') S.needSISO(s, name);
+  // Preserva sysImproper no contrato do Studio antes de chamar o core.
+  if (s.kind === 'ss') return s.core;
+  const t = S.tfCore(s, name);
+  if (t.num.length > t.den.length) fail('sysImproper', { name });
+  return t;
+}
+
+function c2dFn(a, name = 'c2d') {
   const s = needSys(a[0], name);
   if (s.Ts > 0) fail('sysNotContinuous', { name });
-  const Ts = realScalar(a[1], name, 'Ts');
-  if (!(Ts > 0)) bad(name, 'Ts deve ser positivo.');
-  const method = methodArg(a[2], name);
-  const c = S.ssCore(s, name);
-  const r = S.guard(name, () => {
-    try { return c2dSS(c, Ts, method); } catch (e) {
-      if (e && e.code === 'SINGULAR_MATRIX') throw new RangeError('I - A·Ts/2 singular: o método tustin não se aplica.');
-      throw e;
-    }
-  });
-  if (s.kind === 'ss') return [S.makeSS(r.A, r.B, r.C, r.D, Ts, name)];
-  const t = r.A.length === 0 ? { num: [r.D[0][0]], den: [1] } : S.guard(name, () => ss2tf(r.A, r.B, r.C, r.D[0][0]));
-  const d = S.makeTF(t.num, t.den, Ts, name);
-  return [s.kind === 'tf' ? d : S.asKind(d, 'zpk', name)];
+  const T = realScalar(a[1], name, 'Ts');
+  const [m, w] = conversionArgs(a[2], a[3], T, name);
+  const c = modelCore(s, m, name);
+  const r = S.guard(name, () => c2dModel(c, T, m, w));
+  return [convertedModel(s, r, T, name)];
+}
+
+/** Adaptador de coeficientes ou matrizes; toda a discretização continua em c2d. */
+function c2dmFn(a, nargout) {
+  const name = 'c2dm';
+  const stateSpace = a.length >= 5 && typeof a[3] !== 'string';
+  if (!stateSpace && a.length > 5) fail('tooManyInputs', { name, max: 5 });
+  if (!stateSpace && nargout > 2) fail('tooManyOutputs', { name, max: 2 });
+  const s = stateSpace ? ssFn(a.slice(0, 4), name)[0]
+    : S.makeTF(realVec(a[0], name, 'num'), realVec(a[1], name, 'den'), 0, name);
+  const k = stateSpace ? 4 : 2;
+  const d = c2dFn([s, a[k], a[k + 1], a[k + 2]], name)[0];
+  return stateSpace ? [matOf(d.core.A), matOf(d.core.B), matOf(d.core.C), matOf(d.core.D)]
+    : [row(d.core.num), row(d.core.den)];
 }
 
 function d2cFn(a) {
   const name = 'd2c';
   const s = needSys(a[0], name);
   if (!(s.Ts > 0)) fail('sysNotDiscrete', { name });
-  const method = methodArg(a[1], name);
-  if (s.kind === 'ss') {
-    const r = S.guard(name, () => cD2c(s.core, method));
-    return [S.makeSS(r.A, r.B, r.C, Array.isArray(r.D) ? r.D : [[r.D]], 0, name)];
-  }
-  const t = S.tfCore(s, name);
-  if (t.num.length === 1 && t.den.length === 1) return [S.makeTF(t.num, t.den, 0, name)];
-  const r = S.guard(name, () => cD2c(t, method));
-  const c = S.makeTF(r.num, r.den, 0, name);
-  return [s.kind === 'tf' ? c : S.asKind(c, 'zpk', name)];
+  const [m, w] = conversionArgs(a[1], a[2], s.Ts, name);
+  const c = modelCore(s, m, name);
+  const r = S.guard(name, () => d2cModel(c, m, w));
+  return [convertedModel(s, r, 0, name)];
+}
+
+function d2dFn(a) {
+  const name = 'd2d';
+  const s = needSys(a[0], name);
+  if (!(s.Ts > 0)) fail('sysNotDiscrete', { name });
+  const T = realScalar(a[1], name, 'Ts');
+  const [m, w] = conversionArgs(a[2], a[3], T, name);
+  conversionArgs(m, w, s.Ts, name);
+  const c = modelCore(s, m, name);
+  const r = S.guard(name, () => d2dModel(c, T, m, w));
+  return [convertedModel(s, r, T, name)];
 }
 
 ENTRIES.push(
   entry({
-    name: 'c2d', fn: c2dFn, minIn: 2, maxIn: 3, retKind: 'sys', onComplex: 'n/a',
-    doc: "Discretiza um sistema contínuo: c2d(sys, Ts[, método]) com 'zoh' (padrão) ou 'tustin'. A forma da entrada é mantida.", example: "Gd = c2d(G, 0.1, 'tustin')",
+    name: 'c2dm', fn: c2dmFn, minIn: 3, maxIn: 7, maxOut: 4, onComplex: 'n/a',
+    doc: "[numd, dend] = c2dm(num, den, Ts[, método[, Wc]]) ou [Ad, Bd, Cd, Dd] = c2dm(A, B, C, D, Ts[, método[, Wc]]): mesmo cálculo de c2d, com saída em coeficientes (linhas) ou matrizes. Métodos 'zoh' (padrão), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc em rad/s), 'matched' (SISO) e 'euler' (direto, didático). Ts positivo finito; sem sistemas impróprios.",
+    example: "[num_z, den_z] = c2dm(10, [1 30], 0.01, 'tustin')",
   }),
   entry({
-    name: 'd2c', fn: d2cFn, minIn: 1, maxIn: 2, retKind: 'sys', onComplex: 'n/a',
-    doc: "Converte um sistema discreto para contínuo: d2c(sys[, método]) com 'zoh' (padrão) ou 'tustin'.", example: 'G = d2c(Gd)',
+    name: 'c2d', fn: (a) => c2dFn(a), minIn: 2, maxIn: 4, retKind: 'sys', onComplex: 'n/a',
+    doc: "c2d(sys, Ts[, método[, Wc]]): discretiza preservando TF/SS/ZPK. Métodos 'zoh' (padrão), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc em rad/s), 'matched' (SISO) e 'euler' (direto, didático).", example: "Gd = c2d(G, 0.1, 'tustin')",
+  }),
+  entry({
+    name: 'd2c', fn: d2cFn, minIn: 1, maxIn: 3, retKind: 'sys', onComplex: 'n/a',
+    doc: "d2c(sys[, método[, Wc]]): converte discreto para contínuo. Métodos 'zoh' (padrão), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc em rad/s), 'matched' (SISO, logaritmo principal) e 'euler' (inversa do Euler direto).", example: 'G = d2c(Gd)',
+  }),
+  entry({
+    name: 'd2d', fn: d2dFn, minIn: 2, maxIn: 4, retKind: 'sys', onComplex: 'n/a',
+    doc: "d2d(sys, Ts[, método[, Wc]]): muda o período de amostragem via d2c e c2d com o mesmo método. Métodos 'zoh' (padrão), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (Wc abaixo de Nyquist nos dois períodos), 'matched' (SISO) e 'euler' (didático).", example: "Gd2 = d2d(Gd, 0.05, 'tustin')",
   }),
 );
 
@@ -922,7 +950,7 @@ ENTRIES.push(
     pole: [G], zero: [G], dcgain: [G], damp: [G], isstable: [G], order: [G], isct: [G], isdt: [Gd],
     evalfr: [G, 1], freqresp: [G, R([[1, 10]])], bode: [G], nyquist: [G], nichols: [G], pzmap: [G], rlocus: [G], margin: [G],
     step: [G], impulse: [G], lsim: [G, R([[1, 1, 1, 1]]), R([[0, 0.1, 0.2, 0.3]])], initial: [Gss, R([[1, 0]])],
-    stepinfo: [Gss], c2d: [G, 0.1], d2c: [Gd],
+    stepinfo: [Gss], c2dm: [10, R([[1, 30]]), 0.01, 'tustin'], c2d: [G, 0.1], d2c: [Gd], d2d: [Gd, 0.05],
     ctrb: [A, B], obsv: [A, C], place: [A, B, R([[-2, -3]])], acker: [A, B, R([[-2, -3]])],
     lyap: [A, I2], dlyap: [Ad, I2],
     care: [A, B, I2, 1], dare: [Ad, B, I2, 1], lqr: [A, B, I2, 1], dlqr: [Ad, B, I2, 1],

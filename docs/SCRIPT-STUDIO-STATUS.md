@@ -56,6 +56,11 @@ Valem até nova decisão; as já incorporadas aos documentos de referência est�
 
 ## Próximas etapas combinadas
 
+Conversões: o registro inclui `c2dm` (coeficientes e matrizes) e `d2d`, com métodos
+zoh, tustin/bilinear, prewarp, matched SISO e Euler direto também em c2d/d2c.
+Os cálculos ficam em `core/discretization.js`, usando o core existente. Contratos,
+extensões didáticas e limites em [SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md#conversões-de-sistemas-e-saída-em-coeficientesmatrizes).
+
 O menu também contém o exemplo de **identificação de sistemas por otimização**:
 `fminsearch`/`filter`, reamostragem, `d2c` e comparação dos modelos, baseado no
 Python do autor. Procedimento, limitações e verificação numérica em

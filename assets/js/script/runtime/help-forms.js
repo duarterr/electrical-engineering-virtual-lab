@@ -814,15 +814,44 @@ def('control', 'stepinfo', [
   ['[rt, st, ~, ~, os] = stepinfo(G)', 'cada métrica em uma saída (aqui: tempo de subida, de acomodação e sobressinal)'],
   ['[y, ty] = step(G); S = stepinfo(y, ty)', 'a partir de uma resposta ao degrau já calculada'],
 ]);
+def('control', 'c2dm', [
+  ["[num_z, den_z] = c2dm(10, [1 30], 0.01, 'tustin')","mesmo cálculo de c2d, devolvendo numerador e denominador em linha"],
+  ["[num_z, den_z] = c2dm(10, [1 30], 0.01)","retentor de ordem zero (zoh) por padrão"],
+  ["[Ad, Bd, Cd, Dd] = c2dm(A, B, C, D, Ts, 'tustin')","matrizes de espaço de estados, com quatro saídas"],
+  ["[num_z, den_z] = c2dm(10, [1 30], 0.01, 'prewarp', 20)","Tustin com pré-distorção na frequência Wc em rad/s"],
+  ["[Ad, Bd, Cd, Dd] = c2dm(A, B, C, D, Ts, 'prewarp', 10)","pré-distorção em espaço de estados; Wc abaixo de Nyquist"],
+  ["[num_z, den_z] = c2dm(10, [1 30], 0.01, 'matched')","mapeamento de polos e zeros SISO, com ganho em DC"],
+  ["[num_z, den_z] = c2dm(10, [1 30], 0.01, 'euler')","Euler direto: substituição de s por (z-1)/Ts, para uso didático"],
+  ["num_z = c2dm(10, [1 30], 0.01, 'bilinear')","bilinear é alias de tustin; uma saída devolve só o numerador"],
+]);
+
 def('control', 'c2d', [
-  ['Gd = c2d(G, Ts)', 'discretiza com retentor de ordem zero (zoh)'],
-  ["Gd = c2d(G, Ts, 'tustin')", 'discretiza pelo método de Tustin'],
-  ["Gd = c2d(G, Ts, 'zoh')", 'retentor de ordem zero, explícito'],
+  ["Gd = c2d(G, Ts)","discretiza com retentor de ordem zero (zoh)"],
+  ["Gd = c2d(G, Ts, 'tustin')","discretiza pelo método de Tustin"],
+  ["Gd = c2d(G, Ts, 'bilinear')","alias de tustin, preservando a representação do sistema"],
+  ["Gd = c2d(G, Ts, 'prewarp', 10)","pré-distorção na frequência Wc em rad/s, abaixo de Nyquist"],
+  ["Gd = c2d(G, Ts, 'matched')","mapeamento de polos e zeros, somente SISO"],
+  ["Gd = c2d(G, Ts, 'euler')","Euler direto: s = (z-1)/Ts; pode perder estabilidade com Ts grande"],
 ]);
+
 def('control', 'd2c', [
-  ['G2 = d2c(Gd)', 'converte para contínuo com zoh'],
-  ["G2 = d2c(Gd, 'tustin')", 'converte pelo método de Tustin'],
+  ["G2 = d2c(Gd)","converte para contínuo com zoh"],
+  ["G2 = d2c(Gd, 'tustin')","converte pelo método de Tustin"],
+  ["G2 = d2c(Gd, 'bilinear')","alias de tustin"],
+  ["G2 = d2c(Gd, 'prewarp', 10)","inversa de Tustin com a frequência adicional Wc em rad/s"],
+  ["G2 = d2c(c2d(G, Ts, 'matched'), 'matched')","inversa SISO por logaritmo principal; remove zeros em -1"],
+  ["G2 = d2c(Gd, 'euler')","inversa algébrica do Euler direto"],
 ]);
+
+def('control', 'd2d', [
+  ["G2 = d2d(Gd, 0.05)","muda o período de amostragem com zoh"],
+  ["G2 = d2d(Gd, 0.05, 'tustin')","reamostra via modelo contínuo intermediário com Tustin"],
+  ["G2 = d2d(Gd, 0.05, 'bilinear')","alias de tustin"],
+  ["G2 = d2d(Gd, 0.05, 'prewarp', 10)","Wc em rad/s deve ficar abaixo de Nyquist nos dois períodos"],
+  ["G2 = d2d(c2d(G, Ts, 'matched'), 0.05, 'matched')","reamostragem SISO por polos e zeros, sujeita aos limites da inversa"],
+  ["G2 = d2d(Gd, 0.05, 'euler')","reamostragem didática pela inversa e aplicação do Euler direto"],
+]);
+
 def('control', 'ctrb', [
   ['Co = ctrb(A, B)', 'matriz de controlabilidade [B AB ... A^(n-1)B]'],
   ['Co = ctrb(Gss)', 'a partir de um sistema ss'],
@@ -1152,7 +1181,7 @@ const RELATED_GROUPS = [
   ['fft', 'ifft'], ['xcorr', 'freqz', 'filter'], ['butter', 'filtfilt', 'filter', 'freqz'], ['unique', 'sort'], ['fftshift', 'ifftshift'], ['hamming', 'hann', 'blackman'], ['trapz', 'cumtrapz', 'diff'],
   ['ode45', 'ode23'], ['fzero', 'fsolve', 'fminsearch', 'fminbnd', 'integral'], ['tf', 'zpk', 'ss'], ['tfdata', 'zpkdata', 'ssdata'],
   ['series', 'parallel', 'feedback'], ['pole', 'zero', 'damp'], ['isct', 'isdt'], ['step', 'impulse', 'lsim', 'initial'],
-  ['step', 'stepinfo'], ['bode', 'freqresp', 'evalfr', 'margin'], ['bode', 'nyquist', 'nichols'], ['pole', 'zero', 'pzmap'], ['rlocus', 'pzmap'], ['c2d', 'd2c'], ['ctrb', 'obsv'], ['place', 'acker'],
+  ['step', 'stepinfo'], ['bode', 'freqresp', 'evalfr', 'margin'], ['bode', 'nyquist', 'nichols'], ['pole', 'zero', 'pzmap'], ['rlocus', 'pzmap'], ['c2d', 'c2dm', 'd2c', 'd2d', 'tfdata', 'ssdata'], ['ctrb', 'obsv'], ['place', 'acker'],
   ['plot', 'semilogx', 'semilogy', 'loglog', 'stem', 'stairs', 'bar', 'scatter', 'area'], ['histogram', 'hist', 'bar'], ['errorbar', 'plot'], ['polarplot', 'polar'], ['yyaxis', 'plot', 'ylabel'], ['fill', 'area'], ['contour', 'contourf', 'meshgrid'], ['plot3', 'scatter3', 'surf', 'mesh'], ['surf', 'mesh', 'shading', 'colormap', 'colorbar', 'meshgrid'], ['view', 'zlabel', 'zlim', 'plot3'], ['figure', 'gcf', 'clf', 'cla', 'close'], ['hold', 'subplot', 'grid', 'axis'], ['title', 'xlabel', 'ylabel', 'sgtitle', 'legend', 'text'], ['xlim', 'ylim', 'axis'],
   ['lyap', 'dlyap'], ['care', 'dare'], ['lqr', 'dlqr'], ['lqe', 'dlqe'], ['pi', 'π'], ['i', 'j'], ['isstable', 'order'],
 ];

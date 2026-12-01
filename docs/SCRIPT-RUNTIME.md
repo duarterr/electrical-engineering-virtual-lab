@@ -24,7 +24,7 @@
 | `fn-stats.js` | Estatística descritiva, duas variáveis e histogramas: `quantile`, `prctile`, `iqr`, `range`, `bounds`, `skewness`, `kurtosis`, `mad`, `zscore`, `cummax`, `cummin`, `movmean`, `cov`, `corrcoef`, `histcounts`, `hist` (ver "Estatística e probabilidade" abaixo) |
 | `fn-special.js` | Funções especiais, distribuição normal e combinatória: `erf`, `erfc`, `erfinv`, `erfcinv`, `normpdf`, `normcdf`, `norminv`, `gamma`, `gammaln`, `beta`, `betaln`, `factorial`, `nchoosek` |
 | `sys.js` | Tipo sistema (seção 7.2): `{type: 'sys', kind: 'tf' \| 'zpk' \| 'ss', Ts, nin, nout, core}`, imutável; conversões, interconexão e os operadores com sistemas, chamados por `ops.js` (`G*H`, `G+H`, `G-H`, `G/H`, `k*G`, `G^n`); propriedades (`sysProperty`: `num`, `den`, `A`...) |
-| `fn-control.js` | Construtores e dados (`tf`, `zpk`, `ss`, `tf('s')`, `tfdata`...), `series`, `parallel`, `feedback`, `minreal`, análise (`pole`, `zero`, `damp`, `dcgain`, `bode`, `margin`, `freqresp`, `isstable`...), dados de gráficos (`nyquist`, `nichols`, `pzmap`, `rlocus`), respostas no tempo (`step`, `impulse`, `lsim`, `initial`, `stepinfo`), `c2d`/`d2c` e projeto (`ctrb`, `obsv`, `place`, `acker`, `lyap`, `care`, `dare`, `lqr`, `dlqr`, `lqe`, `dlqe`) |
+| `fn-control.js` | Construtores e dados (`tf`, `zpk`, `ss`, `tf('s')`, `tfdata`...), `series`, `parallel`, `feedback`, `minreal`, análise (`pole`, `zero`, `damp`, `dcgain`, `bode`, `margin`, `freqresp`, `isstable`...), dados de gráficos (`nyquist`, `nichols`, `pzmap`, `rlocus`), respostas no tempo (`step`, `impulse`, `lsim`, `initial`, `stepinfo`), `c2d`/`c2dm`/`d2c`/`d2d` e projeto (`ctrb`, `obsv`, `place`, `acker`, `lyap`, `care`, `dare`, `lqr`, `dlqr`, `lqe`, `dlqe`) |
 | `fn-session.js` | Funções de sessão: `disp`, `print`, `clc`, `clear`, `format`, `who` (usam os ganchos da sessão e `writeOutput`; `maxOut: 0`) e as puras `class` e `π` |
 | `fn-handles.js` | Funções que recebem função (handle): `ode45`, `ode23`, `fzero`, `fsolve`, `integral`, `fminsearch`, `fminbnd` |
 | `fn-fileio.js` | Dados numéricos em arquivos da pasta aberta: `readmatrix`, `csvread`, `dlmread`, `writematrix`, `csvwrite`, `dlmwrite` (ver "Arquivos de dados" abaixo) |
@@ -192,6 +192,70 @@ rng(5); idx = randperm(10, 3);              % reprodutível
 ```
 
 **Testes:** `tests/script-runtime-fn-stats.test.mjs` (analíticos, bordas, matrizes e `dim`, identidades como `normcdf(norminv(p)) = p`, `erf(erfinv(y)) = y`, `gamma(n + 1) = factorial(n)`; referências NumPy/SciPy em `tests/fixtures/script-stats-python.json`, gerado por `scripts/reference/gen_script_stats.py`), `tests/core-special-gamma.test.mjs` (core), o corpus dos dois modos (`tests/fixtures/script-fast-corpus.mjs`: depuração e rápido iguais), o teste de tipos (requisito 2; `type-table.json` só com acréscimos) e os casos `stat-*` do Octave. **Validação contra o Octave 10.2.0:** 52 dos 56 casos `stat-*` (`tier: 'STAT'`) têm referência e passam; ficam `todo` os 3 de `histcounts` (inexistente no Octave 10.2) e `stat-norminv-broadcast` (o `norminv` do Octave não faz broadcasting; o do Script Studio faz). Divergências: `quantile` com x coluna e p linha dá 1×N no Octave e N×1 aqui (como no MATLAB); `erfinv`/`erfcinv` do Octave têm erro relativo de ~6e-13 e ~6e-10 nos extremos (o Script Studio coincide com SciPy). Ver [o README do Octave](../tests/script-studio/octave/README.md).
+
+## Conversões de sistemas e saída em coeficientes/matrizes
+
+O Function Registry expõe as mesmas conversões em Run e Fast Run:
+
+| Chamada | Saída |
+| --- | --- |
+| `c2d(G, T[, método[, Wc]])` | Sistema discreto; preserva TF/SS/ZPK |
+| `[num_z, den_z] = c2dm(num_s, den_s, T[, método[, Wc]])` | Numerador e denominador em linha (um coeficiente é escalar) |
+| `[Ad, Bd, Cd, Dd] = c2dm(A, B, C, D, T[, método[, Wc]])` | Matrizes do sistema discreto; com uma saída devolve Ad |
+| `d2c(Gd[, método[, Wc]])` | Sistema contínuo; preserva TF/SS/ZPK |
+| `d2d(Gd, Tnovo[, método[, Wc]])` | Sistema discreto no novo período; preserva TF/SS/ZPK |
+
+`c2dm` é somente um adaptador de entradas/saídas de `c2d`: com coeficientes,
+usa o mesmo cálculo de `c2d(tf(num_s, den_s), T, método)` e devolve o equivalente
+a `tfdata(..., 'v')`; com matrizes, usa o equivalente a `ssdata(c2d(ss(A,B,C,D),...))`.
+Com uma saída na forma polinomial, devolve só o numerador. Coeficientes reais finitos
+em potências decrescentes; aceita linha, coluna ou escalar. O denominador é mônico,
+e zeros iniciais são removidos como em `tfdata`. T deve ser escalar real positivo finito.
+Na forma SS aceita MIMO, exceto no método matched; D escalar zero é expandido como em ss.
+
+Os cálculos estão em `core/discretization.js`, reutilizando `core/control.js`,
+matrizes, modelos e conversões de polos/zeros existentes. O ZOH usa o `c2d(A,B,T)`
+compartilhado e balanceado. A realização de Tustin foi extraída do Studio, sem duplicá-la.
+A API antiga `core/control.js:c2d(A,B,T)` continua disponível sem mudança.
+
+| Método | Definição e limites |
+| --- | --- |
+| `'zoh'` (padrão) | Exponencial da matriz aumentada para c2d; logaritmo matricial principal para d2c. A inversa rejeita polos discretos reais ≤ 0. |
+| `'tustin'`, `'bilinear'` | Alias exatos: s = (2/T)(z−1)/(z+1). Rejeita I−AT/2 singular na ida e Ad+I singular na volta. |
+| `'prewarp'` | Tustin com α = Wc/tan(Wc·T/2), s = α(z−1)/(z+1). Exige argumento adicional Wc em rad/s, finito e 0 < Wc < π/T; a frequência não é aceita nos outros métodos. Preserva a resposta complexa em Wc. |
+| `'matched'` | SISO: polos e zeros finitos por z = exp(sT); zeros no infinito em −1, exceto um, preservando um atraso de amostra em sistemas estritamente próprios. Ajusta ganho em DC, ou o coeficiente do limite de baixa frequência para polos/zeros na origem. A inversa remove zeros em −1 e usa log(z)/T principal; rejeita polos/zeros em zero ou no eixo real negativo (após remover zeros em −1). Pode mudar a realização SS. |
+| `'euler'` | Extensão didática, Euler direto: s = (z−1)/T; Ad = I+AT, Bd = TB, Cd = C, Dd = D. Inversa algébrica A = (Ad−I)/T, B = Bd/T. Pode tornar instável um sistema contínuo estável se T for grande; não é Euler implícito. |
+
+`d2d` usa `c2d(d2c(Gd,método),Tnovo,método)`; prewarp exige Wc abaixo de
+Nyquist tanto no período original quanto no novo. Métodos matched e Euler em d2d
+são extensões didáticas do Studio. Não há recuperação de frequências além de Nyquist:
+o logaritmo principal e a remoção de zeros em −1 tornam a inversa matched não única.
+Polos/zeros próximos da origem usam tolerância absoluta 1e-10 na normalização do ganho;
+raízes múltiplas/agrupadas e polinômios de ordem alta herdam os limites numéricos do core.
+O limite em DC de matched com integrador pode diferir do ajuste em um ponto afastado
+da origem usado pelo Octave. Sem suporte a foh, impulse, atrasos ou sistemas impróprios.
+Matrizes de estado inversas podem ter escala diferente (mesma função de transferência).
+Erros de validação do Studio são traduzidos; detalhes numéricos do core mantêm a política
+atual de fallback em pt-BR.
+
+Exemplo solicitado: para num_s = [10], den_s = [1 30], T = 0.01 e tustin,
+s = (2/T)(z−1)/(z+1) dá 10(z+1)/(230z−170). Assim,
+`num_z ≈ [0.043478260869565 0.043478260869565]` e
+`den_z ≈ [1 -0.739130434782609]`.
+
+Validação: `tests/script-c2dm.test.mjs` cobre coeficientes, matrizes, MIMO/ZPK,
+validação e todos os métodos em Run e Fast Run nos três idiomas (tolerância 1e-12
+nos casos analíticos básicos, 1e-9 nas conversões compostas). `tests/core-discretization.test.mjs`
+compara 12 discretizações e reamostragens com GNU Octave 10.2.0/control 4.1.2
+(1e-9; inversas comparadas ao protótipo com 1e-7), verifica resposta complexa em Wc,
+alias exato, Euler, integradores, limites e imutabilidade. As referências são geradas
+por `scripts/reference/gen_discretization.m`, com discretização direta nos dois períodos;
+não dependem de d2c do Octave. Índice, formas de uso e mensagens são cobertos pelos
+testes da ajuda e do registro.
+
+Referência de métodos e restrições SISO:
+[MathWorks — Continuous-Discrete Conversion Methods](https://www.mathworks.com/help/control/ug/continuous-discrete-conversion-methods.html).
+A sintaxe legada `'prewarp', Wc` é usada aqui; não há c2dOptions/struct no runtime.
 
 ## Sessão e funções de sessão (`io.js`, `fn-session.js`)
 

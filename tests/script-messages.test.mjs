@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import {
   PT_TABLES, CATALOGS_BY_LANG, WARNINGS_PT, HOST_PT, DETAILS, PHRASES, normalizeLang, localizeError, localizeDetail, localizeWarning, hostMessage,
 } from '../assets/js/script/messages/index.js';
@@ -61,7 +62,7 @@ test('catálogo: en e es renderizam cada código com parâmetros de exemplo, sem
 test('detalhes de badArgument: todo texto pt-BR do código-fonte tem tradução en e es, com as mesmas lacunas', () => {
   const keys = new Set(DETAILS.map((d) => d[0]));
   assert.equal(keys.size, DETAILS.length, 'chaves duplicadas');
-  const root = new URL('../assets/js/script', import.meta.url).pathname;
+  const root = fileURLToPath(new URL('../assets/js/script', import.meta.url));
   const found = scanRuntimeDetails(root);
   assert.ok(found.size > 150, `textos varridos: ${found.size}`);
   const missing = [...found].filter((k) => !keys.has(k));

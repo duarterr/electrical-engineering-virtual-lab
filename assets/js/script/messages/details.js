@@ -6,6 +6,7 @@
 
 /** [pt-BR, en, es] */
 export const DETAILS = [
+ ["Ts deve ser finito.", "Ts must be finite.", "Ts debe ser finito."],
  ["o nome do arquivo deve ser um texto.", "the file name must be a text.", "el nombre del archivo debe ser un texto."],
  ["o delimitador deve ser um caractere ou um dos nomes 'comma', 'semi', 'tab', 'space', 'bar'.", "the delimiter must be a character or one of the names 'comma', 'semi', 'tab', 'space', 'bar'.", "el delimitador debe ser un carácter o uno de los nombres 'comma', 'semi', 'tab', 'space', 'bar'."],
  ["DecimalSeparator deve ser '.' ou ','.", "DecimalSeparator must be '.' or ','.", "DecimalSeparator debe ser '.' o ','."],
@@ -126,7 +127,10 @@ export const DETAILS = [
   ["exige um sistema ss (use ss(G) para converter).","requires an ss system (use ss(G) to convert).","requiere un sistema ss (use ss(G) para convertir)."],
   ["sistema estático não tem resposta transitória.","a static system has no transient response.","un sistema estático no tiene respuesta transitoria."],
   ["use stepinfo(sys) ou stepinfo(y, t[, yfinal]).","use stepinfo(sys) or stepinfo(y, t[, yfinal]).","use stepinfo(sys) o stepinfo(y, t[, yfinal])."],
-  ["método não suportado; use 'zoh' ou 'tustin'.","unsupported method; use 'zoh' or 'tustin'.","método no compatible; use 'zoh' o 'tustin'."],
+  ["método não suportado; use 'zoh', 'tustin', 'bilinear', 'prewarp', 'matched' ou 'euler'.","unsupported method; use 'zoh', 'tustin', 'bilinear', 'prewarp', 'matched' or 'euler'.","método no compatible; use 'zoh', 'tustin', 'bilinear', 'prewarp', 'matched' o 'euler'."],
+  ["prewarp exige a frequência adicional Wc em rad/s.", "prewarp requires the additional frequency Wc in rad/s.", "prewarp exige la frecuencia adicional Wc en rad/s."],
+  ["Wc deve ser finito e satisfazer 0 < Wc < pi/Ts.", "Wc must be finite and satisfy 0 < Wc < pi/Ts.", "Wc debe ser finito y satisfacer 0 < Wc < pi/Ts."],
+  ["a frequência adicional só é aceita com prewarp.", "the additional frequency is only accepted with prewarp.", "la frecuencia adicional solo se acepta con prewarp."],
   ["use {1}(A, {2}) ou {3}(sys).","use {1}(A, {2}) or {3}(sys).","use {1}(A, {2}) o {3}(sys)."],
   ["faltam Q e R.","Q and R are missing.","faltan Q y R."],
   ["[f,e] = log2(x) só é definida para argumentos reais.","[f,e] = log2(x) is only defined for real arguments.","[f,e] = log2(x) solo está definida para argumentos reales."],

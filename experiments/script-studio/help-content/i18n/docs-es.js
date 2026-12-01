@@ -4,6 +4,8 @@
 // confere nomes, quantidades e que nomes de função e código citados no texto não mudam.
 
 export const DOCS = {
+ "d2d": "d2d(sys, Ts[, método[, Wc]]): cambia el período de muestreo mediante d2c y c2d con el mismo método. Métodos 'zoh' (por defecto), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (Wc por debajo de Nyquist en ambos períodos), 'matched' (SISO) y 'euler' (didáctico).",
+ "c2dm": "[numd, dend] = c2dm(num, den, Ts[, método[, Wc]]) o [Ad, Bd, Cd, Dd] = c2dm(A, B, C, D, Ts[, método[, Wc]]): mismo cálculo de c2d, con salida en coeficientes (filas) o matrices. Métodos 'zoh' (por defecto), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc en rad/s), 'matched' (SISO) y 'euler' (directo, didáctico). Ts positivo finito; sin sistemas impropios.",
  "zeros": "Matriz de ceros: zeros(n), zeros(m,n) o zeros([m n]).",
  "ones": "Matriz de unos: ones(n), ones(m,n) o ones([m n]).",
  "eye": "Matriz identidad: eye(n), eye(m,n) o eye([m n]).",
@@ -245,8 +247,8 @@ export const DOCS = {
  "lsim": "[y, t, x] = lsim(sys, u, t[, x0]): simulación con entrada arbitraria (t uniforme; entrada mantenida entre muestras).",
  "initial": "[y, t, x] = initial(sys, x0[, t]): respuesta libre a la condición inicial x0 (sistema ss).",
  "stepinfo": "Métricas del escalón, fila [RiseTime SettlingTime SettlingMin SettlingMax Overshoot Undershoot Peak PeakTime]; stepinfo(sys) o stepinfo(y, t).",
- "c2d": "Discretiza un sistema continuo: c2d(sys, Ts[, método]) con 'zoh' (por defecto) o 'tustin'. Se mantiene la forma de la entrada.",
- "d2c": "Convierte un sistema discreto a continuo: d2c(sys[, método]) con 'zoh' (por defecto) o 'tustin'.",
+ "c2d": "c2d(sys, Ts[, método[, Wc]]): discretiza conservando TF/SS/ZPK. Métodos 'zoh' (por defecto), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc en rad/s), 'matched' (SISO) y 'euler' (directo, didáctico).",
+ "d2c": "d2c(sys[, método[, Wc]]): convierte discreto a continuo. Métodos 'zoh' (por defecto), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc en rad/s), 'matched' (SISO, logaritmo principal) y 'euler' (inversa de Euler directo).",
  "ctrb": "Matriz de controlabilidad [B AB ... A^(n-1)B]: ctrb(A, B) o ctrb(sys).",
  "obsv": "Matriz de observabilidad [C; CA; ...; CA^(n-1)]: obsv(A, C) u obsv(sys).",
  "place": "Asignación de polos (SISO): K = place(A, B, p), con A - B*K de polos p (conjugados en pares).",
@@ -329,6 +331,14 @@ export const DOCS = {
 };
 
 export const FORMS = {
+ "d2d": [
+  "cambia el período de muestreo con zoh",
+  "remuestrea mediante un modelo continuo intermedio con Tustin",
+  "alias de tustin",
+  "Wc en rad/s debe estar por debajo de Nyquist en ambos períodos",
+  "remuestreo SISO por polos y ceros, sujeto a los límites de la inversa",
+  "remuestreo didáctico mediante Euler directo y su inversa"
+ ],
  "zeros": [
   "matriz n×n de ceros",
   "matriz m×n de ceros",
@@ -1306,14 +1316,31 @@ export const FORMS = {
   "cada métrica en una salida (aquí: tiempo de subida, de establecimiento y sobreimpulso)",
   "a partir de una respuesta al escalón ya calculada"
  ],
+ "c2dm": [
+  "mismo cálculo de c2d, devolviendo numerador y denominador en fila",
+  "retención de orden cero (zoh) por defecto",
+  "matrices de espacio de estados, con cuatro salidas",
+  "Tustin con predistorsión en la frecuencia Wc en rad/s",
+  "predistorsión en espacio de estados; Wc por debajo de Nyquist",
+  "mapeo de polos y ceros SISO, con ajuste de ganancia en DC",
+  "Euler directo: sustituye s por (z-1)/Ts, para uso didáctico",
+  "bilinear es un alias de tustin; una salida devuelve solo el numerador"
+ ],
  "c2d": [
-  "discretiza con retenedor de orden cero (zoh)",
+  "discretiza con retención de orden cero (zoh)",
   "discretiza por el método de Tustin",
-  "retenedor de orden cero, explícito"
+  "alias de tustin, conservando la representación del sistema",
+  "predistorsión en la frecuencia Wc en rad/s, por debajo de Nyquist",
+  "mapeo de polos y ceros, solo SISO",
+  "Euler directo: s = (z-1)/Ts; puede perder estabilidad con Ts grande"
  ],
  "d2c": [
   "convierte a continuo con zoh",
-  "convierte por el método de Tustin"
+  "convierte por el método de Tustin",
+  "alias de tustin",
+  "Tustin inverso con la frecuencia adicional Wc en rad/s",
+  "inversa SISO por logaritmo principal; elimina ceros en -1",
+  "inversa algebraica de Euler directo"
  ],
  "ctrb": [
   "matriz de controlabilidad [B AB ... A^(n-1)B]",

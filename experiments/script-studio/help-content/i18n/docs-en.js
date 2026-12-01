@@ -4,6 +4,8 @@
 // confere nomes, quantidades e que nomes de função e código citados no texto não mudam.
 
 export const DOCS = {
+ "d2d": "d2d(sys, Ts[, method[, Wc]]): changes the sample time through d2c and c2d with the same method. Methods 'zoh' (default), 'tustin', 'bilinear' (Tustin alias), 'prewarp' (Wc below Nyquist at both sample times), 'matched' (SISO) and 'euler' (for teaching).",
+ "c2dm": "[numd, dend] = c2dm(num, den, Ts[, method[, Wc]]) or [Ad, Bd, Cd, Dd] = c2dm(A, B, C, D, Ts[, method[, Wc]]): same calculation as c2d, returning coefficients (rows) or matrices. Methods 'zoh' (default), 'tustin', 'bilinear' (Tustin alias), 'prewarp' (requires Wc in rad/s), 'matched' (SISO) and 'euler' (forward, for teaching). Finite positive Ts; no improper systems.",
  "zeros": "Matrix of zeros: zeros(n), zeros(m,n) or zeros([m n]).",
  "ones": "Matrix of ones: ones(n), ones(m,n) or ones([m n]).",
  "eye": "Identity matrix: eye(n), eye(m,n) or eye([m n]).",
@@ -245,8 +247,8 @@ export const DOCS = {
  "lsim": "[y, t, x] = lsim(sys, u, t[, x0]): simulation with an arbitrary input (uniform t; input held between samples).",
  "initial": "[y, t, x] = initial(sys, x0[, t]): free response to the initial condition x0 (ss system).",
  "stepinfo": "Step metrics, row [RiseTime SettlingTime SettlingMin SettlingMax Overshoot Undershoot Peak PeakTime]; stepinfo(sys) or stepinfo(y, t).",
- "c2d": "Discretizes a continuous system: c2d(sys, Ts[, method]) with 'zoh' (default) or 'tustin'. The input form is kept.",
- "d2c": "Converts a discrete system to continuous: d2c(sys[, method]) with 'zoh' (default) or 'tustin'.",
+ "c2d": "c2d(sys, Ts[, method[, Wc]]): discretizes preserving TF/SS/ZPK. Methods 'zoh' (default), 'tustin', 'bilinear' (Tustin alias), 'prewarp' (requires Wc in rad/s), 'matched' (SISO) and 'euler' (forward, for teaching).",
+ "d2c": "d2c(sys[, method[, Wc]]): converts discrete to continuous. Methods 'zoh' (default), 'tustin', 'bilinear' (Tustin alias), 'prewarp' (requires Wc in rad/s), 'matched' (SISO, principal logarithm) and 'euler' (inverse of forward Euler).",
  "ctrb": "Controllability matrix [B AB ... A^(n-1)B]: ctrb(A, B) or ctrb(sys).",
  "obsv": "Observability matrix [C; CA; ...; CA^(n-1)]: obsv(A, C) or obsv(sys).",
  "place": "Pole placement (SISO): K = place(A, B, p), with A - B*K having poles p (conjugates in pairs).",
@@ -329,6 +331,14 @@ export const DOCS = {
 };
 
 export const FORMS = {
+ "d2d": [
+  "changes the sample time with zoh",
+  "resamples through an intermediate continuous model with Tustin",
+  "alias of tustin",
+  "Wc in rad/s must be below Nyquist at both sample times",
+  "SISO pole-zero resampling, subject to inverse conversion limits",
+  "teaching resampling through inverse and forward Euler"
+ ],
  "zeros": [
   "n×n matrix of zeros",
   "m×n matrix of zeros",
@@ -1306,14 +1316,31 @@ export const FORMS = {
   "each metric in one output (here: rise time, settling time and overshoot)",
   "from an already computed step response"
  ],
+ "c2dm": [
+  "same calculation as c2d, returning numerator and denominator as rows",
+  "zero-order hold (zoh) by default",
+  "state-space matrices, with four outputs",
+  "Tustin with frequency prewarping at Wc in rad/s",
+  "frequency prewarping in state space; Wc below Nyquist",
+  "SISO pole-zero matching, with DC gain matching",
+  "forward Euler: replace s with (z-1)/Ts, for teaching",
+  "bilinear is an alias of tustin; one output returns only the numerator"
+ ],
  "c2d": [
   "discretizes with a zero-order hold (zoh)",
   "discretizes with the Tustin method",
-  "zero-order hold, explicit"
+  "alias of tustin, preserving the system representation",
+  "frequency prewarping at Wc in rad/s, below Nyquist",
+  "pole-zero matching, SISO only",
+  "forward Euler: s = (z-1)/Ts; large Ts can lose stability"
  ],
  "d2c": [
   "converts to continuous with zoh",
-  "converts with the Tustin method"
+  "converts with the Tustin method",
+  "alias of tustin",
+  "inverse Tustin with the additional frequency Wc in rad/s",
+  "SISO inverse using the principal logarithm; removes zeros at -1",
+  "algebraic inverse of forward Euler"
  ],
  "ctrb": [
   "controllability matrix [B AB ... A^(n-1)B]",
