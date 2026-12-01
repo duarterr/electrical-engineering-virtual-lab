@@ -1,23 +1,34 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 230">
 <rect width="480" height="230" fill="#edf4f8"/>
 <g fill="none" stroke="#17364b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
-  <circle cx="48" cy="115" r="24"/>
-  <path d="M48 55V91 M48 139V175 H420"/>
-  <path d="M48 55H92"/>
-  <circle cx="99" cy="55" r="3" fill="#17364b"/><circle cx="151" cy="55" r="3" fill="#17364b"/>
-  <path d="M102 52L142 37 M151 55H170"/>
-  <circle cx="170" cy="55" r="5" fill="#1264a2" stroke="none"/>
-  <path d="M170 55H185 M185 55h8 q10-28 20 0 q10-28 20 0 q10-28 20 0 h12 H300"/>
-  <circle cx="300" cy="55" r="5" fill="#1264a2" stroke="none"/>
-  <path d="M300 55H420V78 M420 150V175"/>
-  <path d="M420 78v8 l-12 8 24 12-24 12 24 12-12 8 v12"/>
-  <path d="M335 55V92 M317 92H353 M317 108H353 M335 108V175"/>
-  <path d="M170 55V93 M158 111H182 M160 132L180 111 L160 90Z M170 132V175"/>
+  <!-- DC source and common return -->
+  <circle cx="48" cy="116" r="24"/>
+  <path d="M48 48V92 M48 140V180H430"/>
+  <!-- switch -->
+  <path d="M48 48H96"/>
+  <circle cx="101" cy="48" r="3" fill="#17364b"/><circle cx="154" cy="48" r="3" fill="#17364b"/>
+  <path d="M104 45L145 30 M154 48H170"/>
+  <!-- switching node and inductor -->
+  <circle cx="170" cy="48" r="5" fill="#1264a2" stroke="none"/>
+  <path d="M170 48H188"/>
+  <path d="M188 48h10 q10-28 20 0 q10-28 20 0 q10-28 20 0 h14 H302"/>
+  <circle cx="302" cy="48" r="5" fill="#1264a2" stroke="none"/>
+  <path d="M302 48H430"/>
+  <!-- freewheel diode: cathode at switching node -->
+  <path d="M170 53V96 M154 104H186 M170 136V180"/>
+  <path d="M156 132L170 108L184 132Z"/>
+  <!-- output capacitor -->
+  <path d="M338 48V96 M320 96H356 M320 112H356 M338 112V180"/>
+  <!-- load -->
+  <path d="M430 48V82 M414 82H446V148H414V82 M430 148V180"/>
 </g>
-<g fill="#17364b" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="700" text-anchor="middle">
-  <text x="48" y="111">+</text><text x="48" y="133">−</text>
-</g>
-<g fill="#1264a2" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="middle">
-  <text x="122" y="27">S</text><text x="230" y="28">L</text><text x="335" y="132">C</text><text x="448" y="118">R</text><text x="150" y="151">D</text>
+<g font-family="Segoe UI,Arial,sans-serif" font-weight="700" text-anchor="middle">
+  <text x="48" y="112" font-size="18" fill="#17364b">+</text><text x="48" y="134" font-size="18" fill="#17364b">−</text>
+  <text x="126" y="22" font-size="15" fill="#1264a2">S</text>
+  <text x="234" y="22" font-size="15" fill="#1264a2">L</text>
+  <text x="194" y="126" font-size="15" fill="#1264a2">D</text>
+  <text x="364" y="110" font-size="15" fill="#1264a2">C</text>
+  <text x="430" y="121" font-size="15" fill="#1264a2">R</text>
+  <text x="302" y="28" font-size="14" fill="#1264a2">VOUT</text>
 </g>
 </svg>
