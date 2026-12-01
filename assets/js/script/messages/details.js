@@ -309,6 +309,11 @@ export const DETAILS = [
   ["dim deve ser um inteiro positivo.","dim must be a positive integer.","dim debe ser un entero positivo."],
   ["índice ausente.","missing index.","índice ausente."],
   ["com três argumentos, o segundo deve ser [] (use max(A, [], dim)).","with three arguments, the second must be [] (use max(A, [], dim)).","con tres argumentos, el segundo debe ser [] (use max(A, [], dim))."],
+  ["a função deve devolver {1} componente(s), mas devolveu {2}.","the function must return {1} component(s), but returned {2}.","la función debe devolver {1} componente(s), pero devolvió {2}."],
+  ["DiffType deve ser \"forward\" ou \"central\".","DiffType must be \"forward\" or \"central\".","DiffType debe ser \"forward\" o \"central\"."],
+  ["a função Jacobian não devolveu valor.","the Jacobian function returned no value.","la función Jacobian no devolvió ningún valor."],
+  ["Jacobian deve devolver uma matriz real {1}×{2}.","Jacobian must return a real {1}×{2} matrix.","Jacobian debe devolver una matriz real {1}×{2}."],
+  ["opção '{1}' desconhecida (opções: TolFun, TolX, MaxIter, DiffType, LineSearch, Jacobian).","unknown option '{1}' (options: TolFun, TolX, MaxIter, DiffType, LineSearch, Jacobian).","opción '{1}' desconocida (opciones: TolFun, TolX, MaxIter, DiffType, LineSearch, Jacobian)."],
   ["o argumento não é uma função.","the argument is not a function.","el argumento no es una función."],
 ];
 
