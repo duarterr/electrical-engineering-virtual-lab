@@ -628,7 +628,13 @@ const FUNCTION_SPECS = {
   initial: { variants: [{ args: [SYS, NUMV], nargouts: [1, 2, 3], shapeFree: true }, { args: [SYS, NUMV, arg(['rs'], 'positive')], nargouts: [1, 2, 3], shapeFree: true }] },
   stepinfo: { variants: [{ args: [SYS], nargouts: [1, 2, 8] }, { args: [NUMV, NUMV], nargouts: [1, 8] }, { args: [NUMV, NUMV, arg(['rs'])], nargouts: [1, 8] }] },
   c2d: { variants: [{ args: [SYS, arg(['rs'], 'positive')] }, { args: [SYS, arg(['rs'], 'positive'), CHR] }] },
+  c2dm: { variants: [
+    { args: [NUMV, NUMV, arg(['rs'], 'positive')], nargouts: [1, 2], shapeFree: true },
+    { args: [NUMV, NUMV, arg(['rs'], 'positive'), CHR], nargouts: [1, 2], shapeFree: true },
+    { args: [arg(['rs', 'rm']), arg(['rs', 'rc']), arg(['rs', 'rr']), arg(['rs']), arg(['rs'], 'positive')], nargouts: [1, 2, 3, 4], shapeFree: true },
+  ] },
   d2c: { variants: [{ args: [SYS] }, { args: [SYS, CHR] }] },
+  d2d: { variants: [{ args: [SYS, arg(['rs'], 'positive')] }, { args: [SYS, arg(['rs'], 'positive'), CHR] }] },
   ctrb: { variants: [{ args: [SYS], shapeFree: true }, { args: [NUMM, NUMM], shapeFree: true }] },
   obsv: { variants: [{ args: [SYS], shapeFree: true }, { args: [NUMM, NUMM], shapeFree: true }] },
   place: { variants: [{ args: [NUMM, NUMM, NUMV], shapeFree: true }] },

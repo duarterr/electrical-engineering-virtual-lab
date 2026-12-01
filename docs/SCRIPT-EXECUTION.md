@@ -18,6 +18,16 @@
 | `assets/js/script/exec/host.js` | API da página: `createSession` |
 | `experiments/script-studio/` | Página experimental: editor CodeMirror 6, Command Window, workspace, botão `π` |
 
+## Conversões de sistemas no editor
+
+`c2d`, `c2dm`, `d2c` e `d2d` usam o mesmo Function Registry em Run e Fast Run.
+`c2dm` aceita coeficientes ou matrizes de espaço de estados e devolve os respectivos
+dados numéricos; as outras funções devolvem sistemas. Métodos: zoh (padrão),
+tustin/bilinear, prewarp com frequência adicional em rad/s, matched SISO e Euler direto.
+A ajuda (`help c2dm`, F1 e `help.html#c2dm`) contém formas de uso em pt-BR, inglês
+e espanhol. Contratos, fórmulas, validação e limites em
+[SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md#conversões-de-sistemas-e-saída-em-coeficientesmatrizes).
+
 ## Exemplo de identificação de sistemas por otimização
 
 O menu **Exemplos → Identificação de sistemas com fminsearch** abre
