@@ -271,6 +271,7 @@ export const DOCS = {
  "ode45": "[t, y] = ode45(f, tspan, y0): resuelve y' = f(t, y) con Dormand–Prince 5(4) de paso adaptativo. f(t, y) recibe t escalar e y columna; y devuelve una fila por instante. Opciones en pares: \"RelTol\", \"AbsTol\", \"InitialStep\", \"MaxStep\", \"Refine\".",
  "ode23": "[t, y] = ode23(f, tspan, y0): resuelve y' = f(t, y) con Bogacki–Shampine 3(2) de paso adaptativo. f(t, y) recibe t escalar e y columna; y devuelve una fila por instante. Opciones en pares: \"RelTol\", \"AbsTol\", \"InitialStep\", \"MaxStep\", \"Refine\".",
  "fzero": "[x, fval, exitflag] = fzero(f, x0): raíz de f(x) = 0 (Brent–Dekker) a partir de un punto x0 o de un intervalo [a b] con cambio de signo. Opciones en pares: \"TolX\", \"MaxIter\", \"MaxFunEvals\".",
+ "fsolve": "[x, fval, exitflag] = fsolve(f, x0): resuelve el sistema no lineal F(x) = 0 por Newton–Raphson. x conserva la forma de x0 y fval la forma devuelta por f. Opciones en pares: \"TolFun\", \"TolX\", \"MaxIter\", \"DiffType\", \"LineSearch\", \"Jacobian\".",
  "integral": "[q, errbnd] = integral(f, a, b): integral definida (Simpson adaptativo). f se llama con escalares; a y b pueden ser ±Inf si f decae. Opciones en pares: \"AbsTol\", \"RelTol\".",
  "fminsearch": "[x, fval, exitflag] = fminsearch(f, x0): mínimo local sin derivadas (símplex de Nelder–Mead). f recibe x con el formato de x0. Opciones en pares: \"TolX\", \"TolFun\", \"MaxIter\", \"MaxFunEvals\".",
  "fminbnd": "[x, fval, exitflag] = fminbnd(f, x1, x2): mínimo local de f(x) en el intervalo [x1, x2] (Brent: sección áurea y parábola). f nunca se evalúa en los extremos. Opciones en pares: \"TolX\" (1e-4), \"MaxIter\", \"MaxFunEvals\".",
@@ -1405,6 +1406,12 @@ export const FORMS = {
   "raíz en un intervalo [a b] con cambio de signo",
   "también devuelve f(x) y el indicador de salida",
   "opciones en pares: \"TolX\", \"MaxIter\", \"MaxFunEvals\""
+ ],
+ "fsolve": [
+  "resuelve f(x) = 0 para una incógnita a partir de x0",
+  "resuelve un sistema no lineal cuadrado F(x) = 0; x conserva la forma de x0",
+  "también devuelve F(x) final y el indicador de salida",
+  "opciones en pares: \"TolFun\", \"TolX\", \"MaxIter\", \"DiffType\", \"LineSearch\", \"Jacobian\""
  ],
  "integral": [
   "integral definida (Simpson adaptativo)",
