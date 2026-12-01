@@ -113,7 +113,7 @@ const tokenStyle = HighlightStyle.define([
   { tag: t.atom, color: V('--s-tok-atom', '#a1530a'), fontWeight: '700' },
   { tag: t.number, color: V('--s-tok-num', '#1a6b86') },
   { tag: t.string, color: V('--s-tok-str', '#a31515') },
-  { tag: t.comment, color: V('--s-tok-com', '#5b6d79'), fontStyle: 'italic' },
+  { tag: t.comment, color: V('--s-tok-com', '#008000'), fontStyle: 'italic' },
   { tag: t.standard(t.variableName), color: V('--s-tok-fn', '#1264a2') },
   { tag: t.operator, color: V('--s-tok-op', '#172f43') },
   { tag: t.invalid, color: V('--s-err', '#b3261e'), textDecoration: 'underline wavy' },
