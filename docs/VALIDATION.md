@@ -37,6 +37,19 @@ versionados abaixo; o histórico de interface não é validação científica.
 
 Não transferir a evidência de um modelo a outro. API disponível em [API.md](API.md).
 
+### Biblioteca numérica compartilhada
+
+`assets/js/core/` também contém testes de contrato e comparações reproduzíveis
+com referências independentes para funções matemáticas específicas. Por exemplo,
+`tests/core-ode.test.mjs` verifica os integradores `ode23` e `ode45` em problemas
+analíticos e convergência; `tests/core-fzero.test.mjs` e `tests/core-fminbnd.test.mjs`
+cobrem os solvers escalares; fixtures e scripts de referência de otimizadores,
+solvers de sistemas, matrizes e sistemas de controle estão descritos junto à API.
+Esses testes sustentam apenas os casos, contratos, tolerâncias e versões registrados
+para cada rotina. Eles não validam fisicamente um simulador que use essas rotinas,
+não garantem compatibilidade completa com MATLAB/Octave e não alteram a classificação
+experimental do aplicativo SISO ou dos outros legados.
+
 ## O que cada teste demonstra
 
 `npm test` usa apenas Node.js (22+). `scripts/check.mjs` verifica sintaxe JS e

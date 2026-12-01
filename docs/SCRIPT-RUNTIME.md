@@ -1,6 +1,6 @@
 # EEVL Script Studio — Runtime de valores (fase 2)
 
-**Estado: em desenvolvimento.** Este documento descreve o runtime da fase 2 (`assets/js/script/runtime/`): valores, operadores, indexação, formatação da saída, declarações e o registro de funções. Ainda não há tradutor nem execução de scripts: o runtime é chamado diretamente pelos testes, e o JavaScript gerado na fase 3 vai recebê-lo como `rt`. O Script Studio não está disponível no site. **Fase 6 (registry e core completos): concluída**, com as funções novas descritas em "Funções da fase 6" abaixo; as referências do Octave 10.2.0 foram geradas, exceto a do caso `rlocus` (ver Pendências). As regras de linguagem estão em [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md) (seções 6.1, 7, 8 e 9.1); em conflito, valem elas.
+**Estado no baseline atual:** runtime implementado em `assets/js/script/runtime/` e chamado pelo tradutor/executor experimental. Fases e rótulos abaixo são registros do plano histórico. As funções, contratos e limitações atuais estão descritos por seção; veja também [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md) para host e interface. As regras de linguagem estão em [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md).
 
 ## Arquivos
 
@@ -85,7 +85,7 @@ O tradutor e o executor da fase 3 ([SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md)) c
 - **Limites do executor:** o console guarda 10 000 linhas e o envio ao workspace tem teto de 10⁶ elementos; falta a estimativa de memória total (seção 4).
 - **Números aleatórios:** gerador mulberry32 (core), não o Mersenne Twister do MATLAB; as sequências (de `rand`, `randn`, `randi` e `randperm`) são reprodutíveis com `rng(s)`, mas diferentes das do MATLAB.
 - **Estatística, validação contra o Octave:** 52 dos 56 casos `stat-*` têm referência do Octave 10.2.0; faltam os de `histcounts` (função inexistente lá) e `stat-norminv-broadcast`. Fora do escopo desta versão: número automático de classes de `histcounts`, opções `'omitnan'`/`'Endpoints'`/`'Normalization'`, pesos em `std`/`var`/`cov`, `[R, P]` de `corrcoef`, `hist` de matriz, `quantile(x, n)`, `movmean` com vetor de tempo, funções de outras distribuições (`tpdf`, `chi2cdf`, `binopdf`...).
-- **Gráficos:** feitos na fase 7 (ver "Gráficos" abaixo). 3-D feito depois com renderizador próprio em SVG (ver "Gráficos 3-D"; `contour3`, `surfc`, `meshc` não existem). Pendem: imagens, handles (`h = plot(...)`, `set`/`get`), `subplot` com posição, cor por valor em `scatter`, `patch` e salvar/abrir figuras. `histogram`, `errorbar`, `polarplot`, `yyaxis`, `fill`, `contour` e `contourf` foram acrescentados depois (ver "Gráficos"). `stepinfo` devolve uma linha `[RiseTime SettlingTime SettlingMin SettlingMax Overshoot Undershoot Peak PeakTime]` enquanto não houver struct.
+- **Gráficos:** 2-D e 3-D têm renderização na interface experimental (SVG/Plotly 2-D e renderizador SVG próprio 3-D; ver "Gráficos" e "Gráficos 3-D"). As limitações específicas permanecem: por exemplo, não há handles gerais de figura (`h = plot(...)`, `set`/`get`) e `contour3`, `surfc`, `meshc` não existem. Consulte as seções atuais abaixo antes de tratar qualquer item histórico como pendente.
 
 ### Achados do teste de tipos (fase 3): corrigidos
 

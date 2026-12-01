@@ -98,10 +98,14 @@ não altera classificação experimental, proveniência ou evidências científi
 
 Nenhuma extração ou mudança de algoritmo foi realizada nesta consolidação documental.
 
-## Extração em andamento (branch feat/core-math)
+## Estado atual da extração
 
-Passos 1–5 aplicados às funções numéricas puras: pmul/padd/polyFromRoots/roots/aberth/matchRoots,
-mmul/msolve/expm/charpoly, tf2ss/c2d/pade e makeFR/bisect/margins agora existem em
-`assets/js/core/` ([API.md](API.md)), com regressão por igualdade exata contra o `app.html`
-preservado. O SISO integrado **não foi migrado** (passo 6 pendente): continua com suas
-cópias internas. Pendentes: closedLoopSS, simulate, computeLocus, stepResponse.
+As funções numéricas puras selecionadas foram extraídas para `assets/js/core/`
+([API.md](API.md)) e têm testes de regressão contra o `app.html` preservado.
+A biblioteca também cresceu com rotinas independentes de controle, análise, matrizes,
+EDOs, otimização e sinais; essas adições não implicam migração do aplicativo.
+O SISO integrado **continua sem usar os módulos extraídos**: mantém suas cópias
+internas. Ainda não extraídos do SISO: `closedLoopSS`, `simulate`, `computeLocus` e
+`stepResponse` (dependentes de configuração/estado do aplicativo). Consulte o inventário
+da [API compartilhada](API.md) para contratos e testes; regressão não altera a
+classificação experimental do SISO.

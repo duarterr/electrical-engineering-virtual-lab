@@ -1,6 +1,6 @@
 # Roadmap do EEVL
 
-Planejamento incremental em 27/11/2026. Para contratos implementados consulte
+Planejamento incremental; estado revisto em 01/12/2026. Para contratos implementados consulte
 [ARCHITECTURE.md](ARCHITECTURE.md) e [docs/API.md](docs/API.md). Propostas não são
 funcionalidades prontas. Não criar módulos vazios nem implementar infraestrutura sem
 consumidor ou testes. A [PR #27](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/27)
@@ -12,16 +12,15 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
 | Área | Disponível ou parcial | Pendente |
 |---|---|---|
 | Aplicativos e PWA | 17 aplicativos; cache sob demanda e botão offline por aplicativo | Validar caminhos dinâmicos e limites de armazenamento por aplicativo |
-| Matemática | Matrizes, complexos, FFT/Bluestein, filtros, interpolação 1D/2D, quantização, solvers, otimização BFGS e ajuste de curvas; veja a API | Integração de ODE com eventos, sistemas híbridos e demais funções quando houver caso concreto |
+| Matemática | Matrizes, complexos, FFT/Bluestein, filtros, interpolação 1D/2D, quantização, solvers, ODE45 (Dormand–Prince 5(4)), ODE23 (Bogacki–Shampine 3(2)), otimização BFGS e ajuste de curvas; veja a API | Detecção/localização de eventos e integração híbrida; outras funções conforme casos concretos |
 | Cálculo em segundo plano | Workers próprios em circuitos e magnetostática | Gerenciador comum, fila, cancelamento, progresso e limites |
-| Arquivos | JSON e recuperação local por aba na busca de mínimo e no fotovoltaico; Novo e arquivos recentes no fotovoltaico | Pasta opcional e múltiplos arquivos; adoção seletiva por aplicativo |
+| Arquivos | JSON e recuperação local na busca de mínimo e no fotovoltaico; o fotovoltaico tem Novo e recentes; o Script Studio experimental tem abas, sessão IndexedDB, abrir/salvar arquivos e pasta para leitura/gravação de dados | Adoção de projetos e pastas em outros aplicativos, formatos/migrações compartilhados e ZIP/múltiplos arquivos conforme necessidade |
 | Interface | Idiomas, temas, KaTeX, gráficos e componentes pontualmente compartilhados | Extrair controles repetidos de maneira gradual |
-| Modelos e linguagem | Modelos puros em vários apps; parsers pontuais no SISO | Contrato comum, interpretador e motor genérico; proposta não executável |
+| Modelos e linguagem | Modelos puros em vários apps; o Script Studio experimental implementa parser/AST, tradutor, runtime, depuração e funções matemáticas próprias; parsers de campos no SISO | Contrato compartilhado de modelos, netlists e motor genérico de simulação; a proposta de [LANGUAGE.md](docs/LANGUAGE.md) não é executável |
 
 ## Ordem e divisão em pequenas PRs
 
-1. **Arquivos e projetos:** JSON e recuperação explícita nos aplicativos de busca de mínimo e fotovoltaico; recentes e permissões no fotovoltaico; depois pasta opcional e
-   múltiplos arquivos/ZIP, com migrações e testes. Evitar perda de dados e documentar
+1. **Arquivos e projetos:** JSON e recuperação explícita já existem na busca de mínimo e no fotovoltaico; recentes/permissões no fotovoltaico e abas/sessão/arquivos/pasta de dados no Script Studio experimental. Avaliar adoção por outros apps e formatos/migrações compartilhados; ZIP e múltiplos arquivos continuam opções futuras, com testes. Evitar perda de dados e documentar
    que downloads não confirmam gravação. Não exigir pasta nem enviar dados ao GitHub.
 2. **Workers:** inventariar protocolos existentes; extrair primeiro fila e cancelamento
    com um consumidor real; depois pool limitado, progresso e transferência de buffers.
@@ -32,7 +31,7 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
    FFT e simulação; comparar precisão e desempenho com NumPy/SciPy e Numba quando
    possível. TypedArrays, reutilização de memória e workers conforme evidência;
    WebAssembly e WebGPU apenas para gargalos demonstrados e precisão adequada.
-5. **Matemática:** avaliar ODE fixo/adaptativo, eventos, lookup tables, Jacobianas,
+5. **Matemática:** ODE45 e ODE23 já existem no core e no runtime do Studio; avaliar detecção/localização de eventos e sistemas híbridos. Avaliar lookup tables, Jacobianas,
    transformações de coordenadas, quatérnions, Clarke/Park/Fortescue, por unidade e
    matrizes esparsas conforme aplicações reais. Documentar convenções e usar referências
    independentes; comparar contratos antes de extrair funções legadas do SISO.
@@ -42,37 +41,8 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
 7. **Diagramas:** especificar layout interno, símbolo externo e layout de instância;
    distinguir conexões de sinais e físicas, tipos, sistemas trifásicos, junções e temas.
    Protótipos pequenos primeiro, sem editor universal imediato.
-8. **Visualização 3D:** infraestrutura independente do modelo e da linguagem; avaliar
-   GLB/glTF, referenciais, quatérnions e sincronização. CesiumJS apenas quando houver
-   uso georreferenciado concreto.
-9. **Linguagem:** validar sintaxe proposta, parser/AST e representação intermediária
-   tipada; sem `eval` ou `new Function`. A execução segue a proposta em
-   [docs/SCRIPT-STUDIO.md](docs/SCRIPT-STUDIO.md): tradutor a partir de AST validada,
-   JavaScript carregado num Worker por Blob URL, sob CSP. Já existem o lexer, o parser,
-   a AST e o formatador de indentação (fase 1), o runtime de valores com o Function
-   Registry (fase 2; a fase 6 está concluída (registry completo e referências do Octave 10.2.0
-   das funções P2 geradas), exceto o caso `rlocus`, ainda sem referência; ver
-   [docs/SCRIPT-RUNTIME.md](docs/SCRIPT-RUNTIME.md)), o tradutor do
-   modo de depuração e a execução num Worker de sessão (fase 3,
-   [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md), com página experimental fora do
-   catálogo em `experiments/script-studio/`), o modo rápido básico (fase 4, mesma tradução
-   sem instrumentação, verificada pelo corpus diferencial), a ajuda do Studio (página
-   `help.html` e comando `help` na Command Window, gerados do registro de funções,
-   com tutoriais e a seção sobre a linguagem; só o conteúdo em pt-BR) e a prova de
-   conceito da fase 0. Um pacote de estatística e probabilidade (quantile, prctile, iqr,
-   skewness, kurtosis, zscore, cov, corrcoef, histcounts, hist, erf/erfinv, normpdf/normcdf/norminv,
-   gamma, beta, factorial, nchoosek, randperm e outras) está registrado e testado contra
-   NumPy/SciPy e o Octave 10.2.0 (52 dos 56 casos `stat-*`; faltam `histcounts`, que o Octave não tem, e um caso de broadcasting em `norminv`).
-   O desempenho com análise de tipos (fase 5) está parcialmente implementado: escalares nativos,
-   laços nativos, escrita sem cópia e acesso direto de `A(i)`/`A(i,j)` em laços (meta de 20×
-   atingida); faltam crescimento com capacidade reservada, avisos de desempenho e a especialização
-   por tipo (ver "Pendente" em [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md)). As abas de arquivos (sessão no IndexedDB, abrir/salvar `.evls`/`.m`), o painel Problemas (erros de sintaxe e diagnósticos estáticos: crescimento em laço, nome indefinido, nome que esconde função, variável não usada) e o formatador de indentação (Ctrl+I) existem na página experimental; faltam o painel de desempenho e funções entre arquivos. A fase 7 está
-   parcial: os gráficos estão feitos (painel Figuras com Plotly, `plot` e família, `histogram`, `errorbar`, `polarplot`, `yyaxis`, `fill`, `contour`/`contourf`, gráficos de controle e sinais,
-   datatips, zoom e PNG; faltam 3-D (o Plotly 3-D usa WebGL, incompatível com a CSP sem `unsafe-eval`), handles, acesso por teclado aos pontos e Firefox/Safari) e o editor da página experimental já é o CodeMirror 6 (realce, autocompletar, ajuda sob o cursor e lint
-   de sintaxe ao vivo; ver [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md)). A depuração (fase 8:
-   breakpoints na margem, Step Into/Over/Out, Pause/Continue, pilha de chamadas, variáveis do quadro, seções `%%`,
-   Run Section/Selection) está completa na página experimental, com testes do núcleo e verificação em Chrome (ver
-   [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md)); não foi testada em Firefox/Safari, com leitor de tela nem com toque real.
+8. **Visualização 3D:** gráficos 3-D SVG já existem no Script Studio; continua futura a visualização de modelos físicos GLB/glTF, independente do modelo e da linguagem. Avaliar referenciais, quatérnions e sincronização; CesiumJS apenas para uso georreferenciado concreto.
+9. **Linguagem:** o Script Studio experimental já possui lexer/parser/AST, tradutor para execução em Worker, modos Run/Fast Run, Function Registry, ajuda, editor CodeMirror, arquivos, diagnósticos, figuras 2-D/3-D e depuração. Continua experimental e fora do catálogo/offline-manifest. Consulte [docs/SCRIPT-GRAMMAR.md](docs/SCRIPT-GRAMMAR.md) para sintaxe implementada, [docs/SCRIPT-RUNTIME.md](docs/SCRIPT-RUNTIME.md) para funções e evidências e [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md) para editor/execução e pendências. Não confundir esse subconjunto com MATLAB/Octave completo nem com a proposta de netlist/modelagem em [docs/LANGUAGE.md](docs/LANGUAGE.md). Pendências e verificações de navegador devem permanecer descritas nos documentos de estado do Studio, evitando duplicar aqui inventários que envelhecem rapidamente.
 10. **Motor e editor:** somente após contratos e consumidores comprovados; não prometer
     DAE universal a partir de solvers específicos.
 11. **IA:** documentação, skills, APIs e validação determinística primeiro. Integrações

@@ -1,6 +1,6 @@
 # EEVL Script Studio — Gramática (fase 1)
 
-**Estado: em desenvolvimento.** Este documento descreve o lexer, o parser e a AST da fase 1 (`assets/js/script/`). Não há tradutor, runtime nem execução ainda; o Script Studio não está disponível no site. A referência de linguagem é a seção 8 de [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md) (contrato semântico aprovado), com as seções 1.1, 6.1 e 7.2; em conflito, vale a seção 8. A sintaxe futura de modelagem está em [LANGUAGE.md](LANGUAGE.md) e não é implementada aqui.
+**Estado no baseline atual:** lexer, parser e AST implementados em `assets/js/script/` e usados pelo tradutor/runtime experimental. Este documento especifica a gramática implementada; não implica que toda a linguagem MATLAB/Octave esteja coberta. A referência de decisões é [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md); a sintaxe futura de modelagem em [LANGUAGE.md](LANGUAGE.md) não é implementada aqui.
 
 ## Arquivos
 

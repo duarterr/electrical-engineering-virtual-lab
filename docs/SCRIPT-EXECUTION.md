@@ -1,6 +1,6 @@
 # EEVL Script Studio — Tradutor e execução (fase 3)
 
-**Estado: em desenvolvimento.** Este documento descreve o tradutor do modo de depuração (*Run*), o condutor, o Worker de sessão e o host da fase 3, e a página experimental que os usa. O modo rápido (*Fast Run*) é a fase 4; o desempenho do modo rápido (fase 5) está parcialmente implementado, ver "Desempenho (fase 5)". O Script Studio não está no catálogo nem no site; a página fica em `experiments/script-studio/`. As regras da linguagem estão em [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md) (seções 3, 4, 5, 6, 6.1, 8 e 9), a gramática em [SCRIPT-GRAMMAR.md](SCRIPT-GRAMMAR.md) e o runtime em [SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md).
+**Estado no baseline atual:** implementação experimental em uso, ainda fora do catálogo geral. Este documento descreve execução Run/Fast Run e os recursos da página em `experiments/script-studio/`; as fases numeradas são rótulos históricos do plano. O estado de navegador, offline, plataformas não verificadas e limitações estão indicados nas seções correspondentes e no [README experimental](../experiments/script-studio/README.md). As regras da linguagem estão em [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md), a gramática em [SCRIPT-GRAMMAR.md](SCRIPT-GRAMMAR.md) e o runtime em [SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md).
 
 ## Arquivos
 
