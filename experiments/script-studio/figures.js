@@ -6,9 +6,9 @@
 // o Plotly então lança em `insertRule`). Em vez de afrouxar a CSP, `installStyleShim` entrega ao Plotly folhas de estilo construídas
 // (CSSStyleSheet + adoptedStyleSheets), que não são estilo inline. Detalhes em docs/SCRIPT-EXECUTION.md.
 import { DEFAULT_THEME } from './figures-plot.js';
-import { createFigureView, createToolbar, el, readTheme, currentLang, makeTr, loadLocales, registerPlotlyLocales } from './figure-view.js';
-import { ensureFigureSprite, figureIcon } from './figure-icons.js';
-import { bindContextMenu } from './context-menu.js';
+import { createFigureView, createToolbar, el, readTheme, currentLang, makeTr, loadLocales, registerPlotlyLocales } from './figure-view.js?v=1.1.57';
+import { ensureFigureSprite, figureIcon } from './figure-icons.js?v=1.1.57';
+import { bindContextMenu } from './context-menu.js?v=1.1.57';
 import { showUndo } from './undo-toast.js';
 import { FIGURE_LIMITS } from '../../assets/js/script/runtime/figures.js';
 
@@ -64,7 +64,7 @@ export function loadPlotly() {
 /** Cria o painel Figuras e a aba de navegação no Studio. Devolve a API (apply, exportPng, ...). */
 export function createFigurePanel({ layout = document.getElementById('layout'), nav = document.querySelector('.s-nav') } = {}) {
   if (!document.querySelector('link[data-figures-css]')) {
-    const l = el('link', '', { rel: 'stylesheet', href: new URL('figures.css', import.meta.url).href, 'data-figures-css': '' });
+    const l = el('link', '', { rel: 'stylesheet', href: new URL('figures.css?v=1.1.57', import.meta.url).href, 'data-figures-css': '' });
     document.head.appendChild(l);
   }
   ensureFigureSprite();

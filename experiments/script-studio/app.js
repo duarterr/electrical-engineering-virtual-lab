@@ -6,13 +6,13 @@ import { createSession } from '../../assets/js/script/exec/host.js';
 import { GREEK_ENTRIES, cap, isConstant, greekQuery } from './greek.js';
 import { formatDisp } from '../../assets/js/script/runtime/format.js';
 import { parseHelpCommand, helpEntry, loadHelpLang, formatHelpText, formatNotFound, helpUrl } from './help-core.js';
-import { createFigurePanel } from './figures.js';
+import { createFigurePanel } from './figures.js?v=1.1.57';
 import { initLayout } from './layout.js';
 import { FONT_SIZES, FONT_KEY, parseFont } from './layout-core.js';
 import { createTabs, validateName, uniqueName, extensionOf, decodeFileBytes, FilesError, LIMITS, DEFAULT_EXTENSION } from './files-core.js';
 import { createFilesStore } from './files-store.js';
 import { showUndo } from './undo-toast.js';
-import { openContextMenu, closeContextMenu, bindContextMenu } from './context-menu.js';
+import { openContextMenu, closeContextMenu, bindContextMenu } from './context-menu.js?v=1.1.57';
 import { EXAMPLES } from './examples.js';
 import { planOpenExample, exampleMenuItems } from './examples-core.js';
 import { keepExtension, baseName, pastThreshold, insertionSlot, targetIndex, autoScrollStep, scrollToReveal } from './tabs-core.js';
@@ -22,8 +22,8 @@ import { menuPlan, valueLiteral, validateVarName, plotKind, cmdDisplay, cmdClear
 import { allDiagnostics } from './editor-core.js';
 import { needsFiles, prepareRunFiles, createFileWriter, downloadText } from './files-io.js';
 import { saveProject } from '../../assets/js/project-files.js';
-import { createPresenterControls } from './presenter-host.js';
-import { createMirrorCapture } from './presenter-mirror.js';
+import { createPresenterControls } from './presenter-host.js?v=1.1.57';
+import { createMirrorCapture } from './presenter-mirror.js?v=1.1.57';
 const figures = createFigurePanel(); // painel Figuras (figures.js): recebe as mensagens `fig` do Worker
 document.getElementById('col-right').append(figures.panel); // computador: Figuras na coluna direita, abaixo do Workspace (no celular a coluna é transparente)
 
@@ -2582,7 +2582,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyThe
 
 (async function init() {
   try {
-    locales = await (await fetch('locales.json')).json();
+    locales = await (await fetch('locales.json?v=1.1.57', { cache: 'no-cache' })).json();
   } catch { locales = { en: {} }; }
   dict = locales[lang] || locales.en || {};
   loadHelpLang(lang);

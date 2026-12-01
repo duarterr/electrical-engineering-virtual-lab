@@ -3,12 +3,12 @@
 // Regras (docs/SCRIPT-EXECUTION.md, "Figuras"): a grade do botão e o modo datatip são só visualização e não mudam o runtime.
 import { buildPlot, gridState, legendState, legendAvailable } from './figures-plot.js';
 import { nearestPoint } from './figure-nearest.js';
-import { ensureFigureSprite, figureIcon } from './figure-icons.js';
+import { ensureFigureSprite, figureIcon } from './figure-icons.js?v=1.1.57';
 import { hasAxes3d, cellFractions, composeFigureSvg } from './figure-3d-core.js';
 import { createAxes3dView } from './figure-3d.js';
 
 export const LANGS = ['pt-BR', 'en', 'es'];
-export const LOCALES_URL = new URL('figures-locales.json', import.meta.url).href;
+export const LOCALES_URL = new URL('figures-locales.json?v=1.1.57', import.meta.url).href;
 
 export const el = (tag, cls, attrs = {}) => {
   const e = document.createElement(tag);
@@ -29,7 +29,7 @@ export function readTheme(defaults) {
   const v = (n, d) => (cs.getPropertyValue(n).trim() || d);
   return { dark: document.documentElement.dataset.theme === 'dark', ink: v('--ink', defaults.ink), paper: v('--paper', defaults.paper), line: v('--line', defaults.line), muted: v('--muted', defaults.muted), blue: v('--blue', defaults.blue) };
 }
-export const loadLocales = () => fetch(LOCALES_URL).then((r) => r.json());
+export const loadLocales = () => fetch(LOCALES_URL, { cache: 'no-cache' }).then((r) => r.json());
 /** Função de tradução sobre o dicionário carregado (cai em en e depois na chave). */
 export function makeTr(getLocales) {
   return (k, p) => { const L = getLocales(); const d = L ? (L[currentLang()] || L.en) : null; return fill((d && d[k]) ?? (L && L.en[k]) ?? k, p); };

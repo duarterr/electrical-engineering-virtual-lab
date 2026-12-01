@@ -1,5 +1,5 @@
 import { createSizePicker } from './size-picker.js';
-import { COLORS, TOOLS, toolPreferences, TEXT_SIZES, createAnnotationState, normalizeDocument } from './presenter-annotations-core.js';
+import { COLORS, TOOLS, toolPreferences, TEXT_SIZES, createAnnotationState, normalizeDocument } from './presenter-annotations-core.js?v=1.1.57';
 
 const NS = 'http://www.w3.org/2000/svg';
 const LABELS = {

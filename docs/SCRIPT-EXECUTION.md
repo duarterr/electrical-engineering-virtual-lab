@@ -350,6 +350,16 @@ Várias alterações da mesma figura no lote viram uma só `set` com a especific
 
 **Limites** (`FIGURE_LIMITS` em figures.js; acima, erro `figureLimit` com a linha): 20 figuras abertas, 16 eixos por figura, 100 séries por eixos, 500 000 pontos por figura. Linhas, degraus, área e dispersão com mais de 20 000 pontos são **decimadas** (mínimo e máximo de cada faixa, primeiro e último ponto e NaN; dispersão por passo) com aviso (`Graphics:decimated`) e `decimated` na série, que a página mostra numa nota; os dados do workspace não mudam. `stem`, `bar`, `errorbar` e `fill` acima de 5 000 pontos são recusados (`polar` é decimada como as linhas); `contour` conta `x·y` células e recusa mais de 100 000. A mensagem `fig` não é limitada além disso: a memória de um Worker não é controlável (seção 4 de SCRIPT-STUDIO.md).
 
+**Atualização dos recursos de interface.** Os pontos de entrada do Studio e do
+apresentador, o grafo de módulos do apresentador e os recursos alterados de figuras e
+menu usam URLs com a versão publicada (atualmente `?v=1.1.57`). As traduções
+são carregadas com essa versão e `cache: 'no-cache'`. Isso evita que arquivos
+frescos no cache HTTP de uma versão anterior deixem novos botões sem traduções
+ou misturem as ferramentas aceitas pela interface e pelo canal. Ao alterar esses
+recursos em outra versão, manter as referências compartilhadas consistentes
+(especialmente o singleton do menu) e atualizar os identificadores correspondentes.
+Não é necessário apagar armazenamento ou anotações para atualizar o código.
+
 **Menu Apps.** Ao lado de Exemplos na faixa superior, reutiliza o menu acessível
 (com setas, Enter e Esc). Por enquanto contém somente **SisoApp**, com breve descrição traduzida e a mesma
 miniatura `assets/images/siso.svg` do catálogo, reduzida a 72 × 45 px. Abre em

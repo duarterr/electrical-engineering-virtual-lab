@@ -1,4 +1,4 @@
-import { validAction, validState } from './presenter-core.js';
+import { validAction, validState } from './presenter-core.js?v=1.1.57';
 
 const VERSION = 1, INTERVAL = 2000, TIMEOUT = 8000;
 const validSession = s => typeof s === 'string' && /^[a-f0-9]{32}$/.test(s);
