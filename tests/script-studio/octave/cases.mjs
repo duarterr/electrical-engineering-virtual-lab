@@ -46,7 +46,8 @@ const withFiles = (rt, files, fn, out) => {
 // Setup do Octave: grava `text` (fprintf, em tempdir) em f__, executa `stmt` (que lê f__) e apaga o arquivo.
 const octFile = (text, stmt) => `f__ = tempname(); fid__ = fopen(f__, 'w'); fprintf(fid__, '${text}'); fclose(fid__); ${stmt} delete(f__);`;
 // Setup do Octave: executa `stmt` (que escreve em f__), relê o texto gravado em t__ e apaga o arquivo.
-const octWrite = (stmt) => `f__ = tempname(); ${stmt} t__ = fileread(f__); delete(f__);`;
+// O Octave no Windows grava em modo texto com CRLF; o Studio grava LF. O \r é removido para comparar só o conteúdo.
+const octWrite = (stmt) => `f__ = tempname(); ${stmt} t__ = strrep(fileread(f__), char(13), ''); delete(f__);`;
 
 export const cases = [
   // ---- aritmética e broadcasting ----
@@ -349,8 +350,11 @@ export const cases = [
     run: (rt) => withFiles(rt, { 'a.txt': '1;2;3\n4;5;6\n' }, () => rt.callFunction('dlmread', ['a.txt', ';'])[0]) },
   { id: 'io-dlmread-delim-offset', tier: 'IO', setup: octFile('1;2;3\\n4;5;6\\n7;8;9\\n', "A__ = dlmread(f__, ';', 1, 1);"), octave: 'A__',
     run: (rt) => withFiles(rt, { 'a.txt': '1;2;3\n4;5;6\n7;8;9\n' }, () => rt.callFunction('dlmread', ['a.txt', ';', 1, 1])[0]) },
-  { id: 'io-csvwrite-text', tier: 'IO', setup: octWrite('csvwrite(f__, [1.5 2; 3 pi]);'), octave: 't__', // 5 algarismos significativos
-    run: (rt) => withFiles(rt, {}, () => rt.callFunction('csvwrite', ['a.csv', M(rt, [[1.5, 2], [3, Math.PI]])]), 'a.csv') },
+  // Precisão padrão do csvwrite: o MATLAB grava no máximo 5 algarismos significativos (o Studio segue o MATLAB); o Octave
+  // grava com precisão completa (%.16g). Por isso o caso usa valores com até 5 algarismos, iguais nos dois; os 5 algarismos
+  // do Studio são cobertos por tests/script-fileio.test.mjs.
+  { id: 'io-csvwrite-text', tier: 'IO', setup: octWrite('csvwrite(f__, [1.5 2; 3 4.25]);'), octave: 't__',
+    run: (rt) => withFiles(rt, {}, () => rt.callFunction('csvwrite', ['a.csv', M(rt, [[1.5, 2], [3, 4.25]])]), 'a.csv') },
   { id: 'io-dlmwrite-precision', tier: 'IO', setup: octWrite("dlmwrite(f__, [pi 2*pi; 1/3 100], 'delimiter', ';', 'precision', 3);"), octave: 't__',
     run: (rt) => withFiles(rt, {}, () => rt.callFunction('dlmwrite', ['a.txt', M(rt, [[Math.PI, 2 * Math.PI], [1 / 3, 100]]), 'delimiter', ';', 'precision', 3]), 'a.txt') },
 ];

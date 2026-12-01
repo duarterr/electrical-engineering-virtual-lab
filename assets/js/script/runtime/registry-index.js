@@ -3212,7 +3212,7 @@ export const REGISTRY_INDEX = Object.freeze({
     "csvwrite": {
       "name": "csvwrite",
       "aliases": [],
-      "doc": "Grava uma matriz real em CSV na pasta aberta com 5 algarismos significativos (como o Octave; para mais precisão use writematrix ou a opção 'precision'). csvwrite(arq, A, R, C) deixa R linhas e C colunas vazias no início.",
+      "doc": "Grava uma matriz real em CSV na pasta aberta com 5 algarismos significativos (como o MATLAB; o Octave grava com precisão completa; para mais precisão use writematrix ou a opção 'precision'). csvwrite(arq, A, R, C) deixa R linhas e C colunas vazias no início.",
       "example": "csvwrite('saida.csv', A)",
       "minIn": 2,
       "maxIn": Infinity,
@@ -3221,7 +3221,7 @@ export const REGISTRY_INDEX = Object.freeze({
     "dlmwrite": {
       "name": "dlmwrite",
       "aliases": [],
-      "doc": "Grava uma matriz real num arquivo delimitado na pasta aberta: dlmwrite(arq, A, delim, R, C). Precisão padrão de 5 algarismos significativos (como o Octave); opções 'precision', 'newline', 'roffset', 'coffset', '-append'.",
+      "doc": "Grava uma matriz real num arquivo delimitado na pasta aberta: dlmwrite(arq, A, delim, R, C). Precisão padrão de 5 algarismos significativos (como o MATLAB; o Octave usa precisão completa); opções 'precision', 'newline', 'roffset', 'coffset', '-append'.",
       "example": "dlmwrite('saida.txt', A, ';')",
       "minIn": 2,
       "maxIn": Infinity,

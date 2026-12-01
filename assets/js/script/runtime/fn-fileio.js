@@ -18,8 +18,8 @@
 //    deslocamentos 0-based; a faixa numérica [r0 c0 r1 c1] é 0-based (Octave). Decimal só '.'.
 //  writematrix (MATLAB): até 15 algarismos significativos (%.15g: 0.1 -> 0.1, pi -> 3.14159265358979, 1e-5 -> 1e-05),
 //    NaN/Inf/-Inf como texto, lógico como 1/0, delimitador ',' por padrão; matriz vazia -> arquivo vazio.
-//  csvwrite / dlmwrite (Octave e MATLAB): precisão padrão de 5 algarismos significativos (%.5g), como no Octave e no
-//    MATLAB; 'precision' muda (inteiro ou '%.Ng'). Offsets r e c e 'roffset'/'coffset' acrescentam linhas/colunas vazias.
+//  csvwrite / dlmwrite: precisão padrão de 5 algarismos significativos (%.5g), como no MATLAB ("csvwrite writes a maximum
+//    of five significant digits"). Divergência do Octave 10.2, que grava com precisão completa (%.16g). 'precision' muda (inteiro ou '%.Ng'). Offsets r e c e 'roffset'/'coffset' acrescentam linhas/colunas vazias.
 //
 // Divergências deliberadas:
 //  1. Nome de arquivo usado como está (o MATLAB acrescenta .txt a writematrix sem extensão; aqui não).
@@ -281,12 +281,12 @@ add({
 });
 add({
   name: 'csvwrite', fn: (args) => dlmwrite('csvwrite', ',', args), ...writer, minIn: 2, maxIn: Infinity,
-  doc: "Grava uma matriz real em CSV na pasta aberta com 5 algarismos significativos (como o Octave; para mais precisão use writematrix ou a opção 'precision'). csvwrite(arq, A, R, C) deixa R linhas e C colunas vazias no início.",
+  doc: "Grava uma matriz real em CSV na pasta aberta com 5 algarismos significativos (como o MATLAB; o Octave grava com precisão completa; para mais precisão use writematrix ou a opção 'precision'). csvwrite(arq, A, R, C) deixa R linhas e C colunas vazias no início.",
   example: "csvwrite('saida.csv', A)",
 });
 add({
   name: 'dlmwrite', fn: (args) => dlmwrite('dlmwrite', null, args), ...writer, minIn: 2, maxIn: Infinity,
-  doc: "Grava uma matriz real num arquivo delimitado na pasta aberta: dlmwrite(arq, A, delim, R, C). Precisão padrão de 5 algarismos significativos (como o Octave); opções 'precision', 'newline', 'roffset', 'coffset', '-append'.",
+  doc: "Grava uma matriz real num arquivo delimitado na pasta aberta: dlmwrite(arq, A, delim, R, C). Precisão padrão de 5 algarismos significativos (como o MATLAB; o Octave usa precisão completa); opções 'precision', 'newline', 'roffset', 'coffset', '-append'.",
   example: "dlmwrite('saida.txt', A, ';')",
 });
 
