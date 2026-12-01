@@ -1,1 +1,34 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 230"><rect width="480" height="230" fill="#edf4f8"/><g fill="none" stroke="#17364b" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="28" cy="115" r="20"/><path d="M28 34V95M28 135V196M28 34H165M28 196H165M52 60V94M40 94H64M40 108H64M52 108V170"/><path d="M92 34V56M82 56H102V82H82V56M92 82V115M92 115V148M82 148H102V174H82V148M92 174V196M148 34V56M138 56H158V82H138V56M148 82V115M148 115V148M138 148H158V174H138V148M148 174V196"/><circle cx="92" cy="115" r="4" fill="#1264a2" stroke="none"/><circle cx="148" cy="115" r="4" fill="#1264a2" stroke="none"/><path d="M148 115H166M166 115h8q8-22 16 0q8-22 16 0h8H220V88M92 115V150H220V142M220 88q18 7 0 14q18 7 0 14q18 7 0 14q18 7 0 12M232 82V148M240 82V148M252 88q-18 7 0 14q-18 7 0 14q-18 7 0 14q-18 7 0 12M252 88V78H332V115M252 142V152H388V115"/><path d="M332 34V56M322 56H342V82H322V56M332 82V115M332 115V148M322 148H342V174H322V148M332 174V196M388 34V56M378 56H398V82H378V56M388 82V115M388 115V148M378 148H398V174H378V148M388 174V196"/><circle cx="332" cy="115" r="4" fill="#1264a2" stroke="none"/><circle cx="388" cy="115" r="4" fill="#1264a2" stroke="none"/><path d="M315 34H452M315 196H452M424 60V94M412 94H436M412 108H436M424 108V170"/><circle cx="452" cy="115" r="20"/><path d="M452 34V95M452 135V196"/></g><g font-family="Segoe UI,Arial,sans-serif" font-weight="700" text-anchor="middle"><text x="28" y="111" font-size="16" fill="#17364b">+</text><text x="28" y="132" font-size="16" fill="#17364b">−</text><text x="452" y="111" font-size="16" fill="#17364b">+</text><text x="452" y="132" font-size="16" fill="#17364b">−</text><text x="120" y="218" font-size="14" fill="#1264a2">FULL BRIDGE 1</text><text x="360" y="218" font-size="14" fill="#1264a2">FULL BRIDGE 2</text><text x="190" y="92" font-size="14" fill="#1264a2">Lₛ</text><text x="236" y="68" font-size="13" fill="#1264a2">HF T</text></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 230">
+<rect width="480" height="230" fill="#edf4f8"/>
+<g fill="none" stroke="#17364b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+  <!-- input DC source -->
+  <circle cx="55" cy="115" r="24"/>
+  <path d="M55 55V91 M55 139V175"/>
+  <!-- primary bridge block -->
+  <path d="M55 55H110 M55 175H110"/>
+  <rect x="110" y="72" width="92" height="86" rx="6"/>
+  <!-- transformer / galvanic isolation -->
+  <path d="M202 115H225"/>
+  <path d="M225 88q18 7 0 14q18 7 0 14q18 7 0 14q18 7 0 14"/>
+  <path d="M255 88q-18 7 0 14q-18 7 0 14q-18 7 0 14q-18 7 0 14"/>
+  <path d="M238 82V148 M244 82V148"/>
+  <path d="M255 115H278"/>
+  <!-- secondary bridge block -->
+  <rect x="278" y="72" width="92" height="86" rx="6"/>
+  <!-- output DC source -->
+  <path d="M370 55H425 M370 175H425"/>
+  <circle cx="425" cy="115" r="24"/>
+</g>
+<g font-family="Segoe UI,Arial,sans-serif" font-weight="700" text-anchor="middle">
+  <text x="55" y="111" font-size="18" fill="#17364b">+</text>
+  <text x="55" y="133" font-size="18" fill="#17364b">−</text>
+  <text x="425" y="111" font-size="18" fill="#17364b">+</text>
+  <text x="425" y="133" font-size="18" fill="#17364b">−</text>
+
+  <text x="55" y="207" font-size="15" fill="#1264a2">V₁</text>
+  <text x="156" y="121" font-size="17" fill="#1264a2">H₁</text>
+  <text x="240" y="65" font-size="14" fill="#1264a2">T</text>
+  <text x="324" y="121" font-size="17" fill="#1264a2">H₂</text>
+  <text x="425" y="207" font-size="15" fill="#1264a2">V₂</text>
+</g>
+</svg>
