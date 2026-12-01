@@ -85,3 +85,13 @@ hist, erf*, normpdf/normcdf/norminv, gamma*, beta*, factorial, nchoosek, randper
 - `erfinv` e `erfcinv`: o Octave é menos preciso (relativo ~6e-13 em `erfinv(0.999999)` e ~6e-10 em `erfcinv(1e-10)`); o Script Studio coincide com SciPy a 1 ulp. Por isso `tol` é 1e-11 e 1e-9 nesses dois casos.
 - Os demais casos passaram com as tolerâncias originais (inclusive `iqr`, `range`, polos de `gamma` e `normpdf`/`normcdf`/`norminv` com pkg statistics).
 - `randperm`: os casos checam propriedades, não valores; a sequência difere da do MATLAB/Octave.
+
+## Leitura e escrita de dados delimitados (tier `IO`)
+
+Os casos `io-*` (csvread, dlmread com delimitador e com deslocamento R,C, csvwrite e dlmwrite com `precision`) estão em `cases.mjs`
+com `tier: 'IO'` e **ainda não têm referência** (ficam `todo`, como os `P2` pendentes; nada é inventado). No Octave, o `setup` cria
+o arquivo temporário (`tempname` + `fprintf`, ou os próprios `csvwrite`/`dlmwrite`), lê de volta (`csvread`/`dlmread` ou `fileread`) e
+o apaga; o caso compara a matriz lida ou o texto gravado (classe `char`). No runtime, `run(rt)` usa a mesma sessão de arquivos do
+condutor, em memória (`withFiles` em `cases.mjs`). Para gerar: `node scripts/build-octave-refs.mjs --only-missing`.
+Valores que o runtime produz hoje e que a referência deve confirmar: campo vazio vira 0 em `csvread`; `csvwrite` usa 5 algarismos
+significativos (`3.1416`); `dlmwrite(..., 'precision', 3)` grava `3.14;6.28` / `0.333;100`.

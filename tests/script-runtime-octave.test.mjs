@@ -9,11 +9,11 @@ import { cases } from './script-studio/octave/cases.mjs';
 const expected = JSON.parse(readFileSync(new URL('./script-studio/octave/runtime.expected.json', import.meta.url), 'utf8'));
 const num = (x) => (x === 'Inf' ? Infinity : x === '-Inf' ? -Infinity : x === 'NaN' ? NaN : x);
 
-// Casos da fase 6 (tier 'P2') e do pacote de estatística (tier 'STAT') podem ainda não ter referência: o Octave não roda no ambiente de desenvolvimento do agente, então
+// Casos da fase 6 (tier 'P2'), de arquivos delimitados (tier 'IO') e do pacote de estatística (tier 'STAT') podem ainda não ter referência: o Octave não roda no ambiente de desenvolvimento do agente, então
 // `node scripts/build-octave-refs.mjs` (README desta pasta) é quem as cria. Sem referência o teste fica `todo` (não falha e não
 // passa em silêncio) e nada é inventado. Caso P1 sem referência, ou referência sem caso, continua sendo falha.
 const hasRef = (c) => Object.prototype.hasOwnProperty.call(expected.results, c.id);
-const PENDING_TIERS = ['P2', 'STAT'];
+const PENDING_TIERS = ['P2', 'STAT', 'IO'];
 const PENDING_TODO = 'referência do Octave pendente: rode node scripts/build-octave-refs.mjs (tests/script-studio/octave/README.md)';
 
 test('toda referência tem um caso; só casos P2 e STAT podem estar sem referência', () => {

@@ -23,3 +23,11 @@ test('e2e: o tradutor lista os nomes literais de arquivo', () => {
   const t = translate("writematrix(A, 'a.csv'); B = readmatrix('b.csv');", { mode: 'fast', name: 'x' });
   assert.deepEqual({ ...t.files }, { read: ['b.csv'], write: ['a.csv'], dynamic: false });
 });
+
+for (const mode of ['debug', 'fast']) {
+  test(`e2e (${mode}): forma de comando "readmatrix dados.csv" lê o arquivo enviado`, async () => {
+    const r = await runScript('readmatrix dados.csv', { mode, files: { files: { 'dados.csv': '1,2\n3,4\n' }, folder: 'pasta' } });
+    assert.equal(r.error, null);
+    assert.deepEqual([...r.env.ans.re ?? r.env.ans.data ?? []].map(Number), [1, 3, 2, 4]);
+  });
+}

@@ -69,6 +69,18 @@ test('translate devolve r.files nos dois modos (e NO_FILES sem custo quando não
   assert.equal(translate('x = ;', { validate: false }).ok, false);
 });
 
+test('sintaxe de comando: `readmatrix dados.csv` conta como leitura literal de \'dados.csv\' (nos dois modos)', () => {
+  for (const mode of ['debug', 'fast']) {
+    for (const fn of ['readmatrix', 'csvread', 'dlmread']) {
+      const r = translate(`${fn} dados.csv`, { mode, validate: false });
+      assert.equal(r.ok, true, `${mode} ${fn}`);
+      assert.deepEqual({ ...r.files }, { read: ['dados.csv'], write: [], dynamic: false }, `${mode} ${fn}`);
+    }
+    const r = translate("x = 1;\nreadmatrix dados.csv\nB = readmatrix('b.csv');", { mode, validate: false });
+    assert.deepEqual({ ...r.files }, { read: ['dados.csv', 'b.csv'], write: [], dynamic: false });
+  }
+});
+
 // ---- runtime: sessão de arquivos ----
 
 const code = (fn) => { try { fn(); } catch (e) { return e; } return null; };
