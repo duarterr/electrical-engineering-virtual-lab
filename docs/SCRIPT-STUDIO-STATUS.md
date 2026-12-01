@@ -9,6 +9,30 @@ trabalhar no Studio.
 **Baseline conferido:** `b96e73f` (PR #90, inclui `c2dm` e conversões compartilhadas). Página experimental disponível em:
 <https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/script-studio/> (ajuda em `help.html`).
 
+## Alteração local: ampliar o painel de figuras
+
+Branch `feat/figures-panel-expand`, baseada em `527bf73` (PR #95).
+Ícone pequeno à direita da faixa das abas amplia o painel completo e todas as abas;
+o mesmo botão ou Esc restaura. Preserva as figuras existentes e seu estado de
+visualização, acompanha atualizações e fecha ao remover a última figura. O painel
+ampliado aparece no espelho do apresentador, com anotações fixas na tela.
+Contrato em [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md#figuras).
+
+Validação local: Node 26.13.1, `npm test` com 5.267 aprovações, nenhuma falha,
+2 ignorados e 12 TODO; Edge 158.0.4370.45: apresentador 32/32, layout 24/24,
+3-D 22/22. Figuras 42 aprovações e 2 falhas de hover do Bode (Run/Fast Run),
+já reproduzidas no baseline anterior à mudança. O ensaio de apresentação verifica
+sete abas, espelhamento da expansão/restauração, tamanho do gráfico ao trocar de
+aba, identidade do painel, zoom, datatip, anotações fixas e fechamento da última figura.
+Ensaio com dois monitores físicos continua pendente.
+
+Na mesma versão local: borracha antes de Desfazer na Tela de anotações, com exclusão
+individual do objeto, sincronização e desfazer compartilhado; menu Apps ao lado de
+Exemplos, inicialmente com SisoApp em nova guia (`?full=1`), descrição traduzida e
+miniatura de 72 × 45 px reutilizada do catálogo. Reutiliza os componentes
+existentes; não duplica o SISO nem adiciona cálculos. Borracha e Apps também são
+verificados no checador `scripts/check-presenter-browser.mjs`.
+
 ## Alteração em desenvolvimento: datatips paramétricos
 
 `rlocus`: K, coordenadas do polo, ζ, ωₙ, τ e sobressinal estimado de segunda ordem.

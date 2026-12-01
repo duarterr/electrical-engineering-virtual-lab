@@ -9,6 +9,7 @@ export const ICONS = Object.freeze({
   'f-tip': [['path', { d: 'M6 4h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-4.5L12 18.5 10.5 15H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z' }], ['path', { d: 'M8 8h8M8 11h5' }]],
   'f-tip-clear': [['path', { d: 'M6 4h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-4.5L12 18.5 10.5 15H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z' }], ['path', { d: 'M9.5 7.5l5 5M14.5 7.5l-5 5' }]],
   'f-png': [['rect', { x: 3, y: 6, width: 18, height: 14, rx: 2 }], ['circle', { cx: 12, cy: 13, r: 3.5 }], ['path', { d: 'M8.5 6l1.3-2h4.4l1.3 2' }]],
+  'f-restore': [['path', { d: 'M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5' }]],
   'f-expand': [['path', { d: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5' }]],
   'f-window': [['path', { d: 'M10 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4M14 4h6v6M20 4l-9 9' }]],
   'f-close': [['path', { d: 'M6 6l12 12M18 6L6 18' }]],

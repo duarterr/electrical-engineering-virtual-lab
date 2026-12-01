@@ -324,10 +324,10 @@ export async function runFigureChecks({ cdp, events, base, debugPort = 0, lang =
     if (!(await waitFor("!!document.querySelector('.s-fig-overlay .s-fig-plot svg.main-svg')", 8000))) return 'sobreposição sem a figura';
     const dim = await ev("(() => { const r = document.querySelector('.s-fig-ov-box').getBoundingClientRect(); return { w: r.width / innerWidth, h: r.height / innerHeight, role: document.querySelector('.s-fig-overlay').getAttribute('role'), modal: document.querySelector('.s-fig-overlay').getAttribute('aria-modal'), focus: document.activeElement.id }; })()");
     if (!(dim.w > 0.9 && dim.h > 0.9) || dim.role !== 'dialog' || dim.modal !== 'true') return JSON.stringify(dim);
-    if (dim.focus !== 'fig-ov-close') return `foco inicial em ${dim.focus}`;
+    if (dim.focus !== 'fig-expand') return `foco inicial em ${dim.focus}`;
     for (let k = 0; k < 9; k++) { await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }); }
     if (!(await ev("document.querySelector('.s-fig-overlay').contains(document.activeElement)"))) return 'o foco saiu da sobreposição';
-    await ev("document.getElementById('fig-ov-grid').click(), true"); await sleep(400);
+    await ev("document.getElementById('fig-grid').click(), true"); await sleep(400);
     await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     if (!(await waitFor("!document.querySelector('.s-fig-overlay')", 3000))) return 'Esc não fechou';

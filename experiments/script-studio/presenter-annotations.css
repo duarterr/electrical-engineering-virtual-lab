@@ -26,3 +26,7 @@
 .presenter-annotation-text:focus-visible { outline:1px dashed #2563eb; outline-offset:0; }
 @media(pointer:coarse) { .presenter-annotation-toolbar button, .presenter-annotation-toolbar .presenter-annotation-color { min-width:44px; min-height:44px; } .presenter-palette-panel { width:320px; } }
 @media(prefers-reduced-motion:reduce) { .presenter-annotation-toolbar button { transition:none; } }
+
+.presenter-annotation-surface[data-tool="eraser"] { cursor:pointer; }
+.presenter-annotation-surface[data-tool="eraser"] foreignObject { pointer-events:none; }
+.presenter-annotation-surface[data-tool="eraser"] .presenter-annotation-label { pointer-events:auto; cursor:pointer; }

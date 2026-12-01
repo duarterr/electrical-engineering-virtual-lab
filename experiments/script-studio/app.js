@@ -2259,6 +2259,7 @@ function fileMenuItems() {
     { id: 'duplicate', label: tr('folderMenuDuplicate'), onSelect: () => duplicateTab(model.activeId) },
   ];
   if (EXAMPLES.length) items.push({ separator: true }, { id: 'examples', label: tr('exMenuFile'), icon: '\u25B8', onSelect: () => openExamplesMenu(filesBtn) });
+  items.push({ id: 'apps', label: tr('appsMenu'), icon: '\u25B8', onSelect: () => openAppsMenu(filesBtn) });
   items.push({ separator: true }, { id: 'close', label: tr('fileClose'), hint: 'Alt+W', onSelect: () => closeTab() });
   return items;
 }
@@ -2293,13 +2294,28 @@ function openExamplesMenu(anchor, { focusFirst = true } = {}) {
   if (anchor === btn) btn.setAttribute('aria-expanded', 'true');
   openContextMenu({ title: '', label: tr('exMenuLabel'), items, anchor, returnFocus: anchor, focusFirst, onClose: () => btn.setAttribute('aria-expanded', 'false') });
 }
-$('app-strip').hidden = EXAMPLES.length === 0;
+$('app-strip').hidden = false;
 {
   const exBtn = $('examples-btn');
   let wasOpen = false;
   document.addEventListener('pointerdown', (e) => { wasOpen = !!e.target.closest?.('#examples-btn') && exBtn.getAttribute('aria-expanded') === 'true'; }, true);
   exBtn.addEventListener('click', () => { const was = wasOpen; wasOpen = false; if (!was) openExamplesMenu(exBtn); });
   exBtn.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (exBtn.getAttribute('aria-expanded') !== 'true') openExamplesMenu(exBtn); } });
+}
+// Aplicativos existentes abrem em outra guia, sem mudar o script atual.
+function openAppsMenu(anchor) {
+  const btn = $('apps-btn');
+  const items = [{ id: 'siso', label: 'SisoApp', detail: tr('sisoAppSummary'), image: new URL('../../assets/images/siso.svg', import.meta.url).href, hint: '\u2197', onSelect: () => {
+    window.open(new URL('../../simulators/control-systems/siso/?full=1', import.meta.url).href, '_blank', 'noopener');
+  } }];
+  if (anchor === btn) btn.setAttribute('aria-expanded', 'true');
+  openContextMenu({ title: '', label: tr('appsMenu'), items, anchor, returnFocus: anchor, focusFirst: true, onClose: () => btn.setAttribute('aria-expanded', 'false') });
+}
+{
+  const btn = $('apps-btn'); let wasOpen = false;
+  document.addEventListener('pointerdown', e => { wasOpen = !!e.target.closest?.('#apps-btn') && btn.getAttribute('aria-expanded') === 'true'; }, true);
+  btn.addEventListener('click', () => { const was = wasOpen; wasOpen = false; if (!was) openAppsMenu(btn); });
+  btn.addEventListener('keydown', e => { if (e.key === 'ArrowDown' && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (btn.getAttribute('aria-expanded') !== 'true') openAppsMenu(btn); } });
 }
 let filesWasOpen = false; // o pointerdown fora do menu (inclusive neste botão) já o fechou: o clique seguinte só alterna
 document.addEventListener('pointerdown', (e) => { filesWasOpen = !!e.target.closest?.('#files-menu-btn') && filesBtn.getAttribute('aria-expanded') === 'true'; }, true);

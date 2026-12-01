@@ -67,6 +67,26 @@ try {
   await teacher.cdp('Page.navigate', {url:`${base}/experiments/script-studio/`});
   await wait(() => teacher.ev("document.body?.dataset.ready === '1' && !!window.__presenterHost && !!document.querySelector('#cm-host')?.shadowRoot?.querySelector('.cm-editor')"), 'Studio e host');
   console.log(`Navegador: ${(await json('/json/version')).Browser}`);
+  await check('Apps is beside Examples and opens SisoApp in a separate tab', async () => {
+    assert(await teacher.ev("(()=>{const e=document.querySelector('#examples-btn').getBoundingClientRect(),a=document.querySelector('#apps-btn').getBoundingClientRect();return a.left>=e.right&&Math.abs(a.top-e.top)<2})()"),'Apps position');
+    const text=await teacher.ev("document.querySelector('#cm-host').shadowRoot.querySelector('.cm-content').textContent");
+    await teacher.ev("document.querySelector('#apps-btn').focus();true");
+    await teacher.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40});
+    await teacher.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40});
+    await wait(()=>teacher.ev("document.activeElement?.dataset.id==='siso'"),'Apps keyboard focus');
+    assert(await teacher.ev("document.querySelector('#apps-btn').getAttribute('aria-expanded')==='true' && document.querySelectorAll('.s-ctx [role=menuitem]').length===1"),'single app menu');
+    await wait(()=>teacher.ev("(()=>{const i=document.querySelector('.s-ctx-image');return i?.complete&&i.naturalWidth>0})()"),'catalog thumbnail loaded');
+    assert(await teacher.ev("(()=>{const b=document.querySelector('.s-ctx [data-id=siso]'),i=b.querySelector('img'),d=b.querySelector('.s-ctx-detail'),r=i.getBoundingClientRect();return i.src.endsWith('/assets/images/siso.svg')&&i.alt===''&&r.width===72&&r.height===45&&d.textContent.includes('Bode')&&d.textContent.includes('raízes')&&d.getBoundingClientRect().left>r.right})()"),'SisoApp summary and reduced catalog icon');
+    await shot(teacher,'apps-menu-descricao');
+    await teacher.ev("document.querySelector('.s-ctx [data-id=siso]').click();true");
+    const app=await wait(async()=>(await json('/json/list')).find(t=>t.url===`${base}/simulators/control-systems/siso/?full=1`),'SisoApp tab');
+    const opened=await connect(app);
+    assert(await opened.ev('window.opener===null'),'new tab retains opener');
+    assert(await teacher.ev(`document.querySelector('#cm-host').shadowRoot.querySelector('.cm-content').textContent===${JSON.stringify(text)} && document.querySelector('#apps-btn').getAttribute('aria-expanded')==='false'`),'script changed or menu stayed open');
+    await json(`/json/close/${app.id}`);
+    await teacher.cdp('Page.bringToFront');
+    await shot(teacher,'studio-apps');
+  });
   await check('Studio font uses shared TT menu with four symbolic sizes', async () => {
     await teacher.cdp('Page.bringToFront');
     await teacher.ev("document.querySelector('#settings-btn').click();true");
@@ -269,6 +289,24 @@ try {
     assert(await projection.ev("document.querySelector('[data-annotation-action=box]').nextElementSibling.dataset.annotationAction==='circle' && !!document.querySelector('.presenter-annotation-surface circle[fill=none]')"),'circle order and drawing');
     assert(await projection.ev("!!document.querySelector('.presenter-annotation-surface rect[rx][fill=none]')"), 'caixa arredondada sem preenchimento');
   });
+  await check('eraser deletes individual strokes and text; shared undo restores each item', async () => {
+    await projection.cdp('Page.bringToFront');
+    await projection.ev("document.querySelector('[data-annotation-action=eraser]').click();true");
+    await wait(()=>projection.ev("window.__presenter.snapshot().state.toolPrefs.tool==='eraser'"),'eraser acknowledgement');
+    assert(await projection.ev("document.querySelector('[data-annotation-action=eraser]').nextElementSibling.dataset.annotationAction==='undo'"),'eraser order');
+    const before=await teacher.ev('JSON.stringify(window.__presenterHost.snapshot().state.annotations.screen)');
+    for (const type of ['text','circle','pen']) {
+      const point=await projection.ev(`(()=>{const s=window.__presenter.snapshot().state.annotations.screen,i=s.findIndex(a=>a.type===${JSON.stringify(type)}),e=document.querySelector('[data-annotation-index="'+i+'"]');if(!e)throw Error('missing annotation');let x,y;if(s[i].type==='text'){const r=e.firstElementChild.getBoundingClientRect();x=r.left+Math.min(r.width/2,10);y=r.top+r.height/2;}else{let p;if(s[i].type==='circle'){p={x:+e.getAttribute('cx')+(+e.getAttribute('r')),y:+e.getAttribute('cy')};}else{p={x:s[i].points[0].x*1600,y:s[i].points[0].y*900};}const r=document.querySelector('.presenter-annotation-surface').getBoundingClientRect();x=r.left+p.x*r.width/1600;y=r.top+p.y*r.height/900;}const target=document.elementFromPoint(x,y).closest('[data-annotation-index]');return {x,y,index:target?+target.dataset.annotationIndex:-1};})()`);
+      assert(point.index>=0,'eraser hit area missing');
+      const list=JSON.parse(before), expected=JSON.stringify(list.filter((_,i)=>i!==point.index));
+      await projection.cdp('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',buttons:1,clickCount:1});
+      await projection.cdp('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',buttons:0,clickCount:1});
+      await wait(()=>audience.ev(`JSON.stringify(window.__presenter.snapshot().state.annotations.screen)===${JSON.stringify(expected)}`),'single deletion in mirror');
+      await projection.ev("document.querySelector('[data-annotation-action=undo]').click();true");
+      await wait(()=>projection.ev(`JSON.stringify(window.__presenter.snapshot().state.annotations.screen)===${JSON.stringify(before)}`),'undo deletion');
+    }
+    await shot(projection,'borracha-anotacoes');
+  });
   await check('limpar e desfazer usam histórico do professor', async () => {
     const count = await teacher.ev("(()=>{const s=window.__presenterHost.snapshot().state;return s.annotations[s.annotationContext].length})()");
     await projection.ev("[...document.querySelectorAll('#annotation-toolbar button')].find(b=>b.getAttribute('aria-label')==='Limpar anotações').click();true");
@@ -379,6 +417,41 @@ try {
     await wait(() => current.ev("(()=>{const d=document.querySelector('#mirror-frame').contentDocument,e=d.querySelector('.s-fig3d-tip');return e&&!e.hidden&&e.getBoundingClientRect().width>0})()"),'datatip 3-D na projeção');
     assert(await current.ev(`JSON.stringify(window.__presenter.snapshot().state.annotations)===${JSON.stringify(originalOverlay)}`),'execution or new figure changed overlay');
     await shot(current, 'apresentador-3d');
+  });
+  await check('expanded figures panel keeps every tab and is mirrored with its view state', async () => {
+    await teacher.cdp('Page.bringToFront');
+    const annotations = await current.ev('JSON.stringify(window.__presenter.snapshot().state.annotations)');
+    const source = Array.from({length:7}, (_,i)=>`figure(${i+1}); plot([0 1 2],[0 ${i+1} 0]);`).join('\n');
+    await teacher.ev(`(async()=>{const {EditorView}=await import('/assets/vendor/codemirror/index.js');const v=EditorView.findFromDOM(document.querySelector('#cm-host').shadowRoot.querySelector('.cm-editor'));v.dispatch({changes:{from:0,to:v.state.doc.length,insert:${JSON.stringify(source)}}});return true})()`);
+    await teacher.ev("document.querySelector('#run').click();true");
+    await wait(()=>teacher.ev("!document.querySelector('#run').disabled && window.__figs.snapshot().figures.length===7 && window.__figs.plotDiv()?.data?.[0]?.y?.[1]===7"),'seven figures');
+    await teacher.ev("window.Plotly.relayout(window.__figs.plotDiv(),{'xaxis.range':[.2,1.2]});window.__panelBefore=document.querySelector('#panel-figures');window.__plotBefore=window.__figs.plotDiv();window.__figs.plotView().addPin(0,1,7,'left',0,1);true");
+    assert(await teacher.ev("(()=>{const b=document.querySelector('#fig-expand').getBoundingClientRect(),t=document.querySelector('.s-fig-tabs').getBoundingClientRect();return b.width<=36&&Math.abs((b.top+b.height/2)-(t.top+t.height/2))<3&&b.left>=t.right-1})()"),'small pinned icon beside tabs');
+    await teacher.ev("document.querySelector('#fig-expand').click();true");
+    await wait(()=>current.ev("document.querySelector('#mirror-frame').contentDocument.querySelectorAll('.s-fig-overlay .s-fig-tab').length===7"),'expanded tabs in audience mirror');
+    assert(await teacher.ev("document.querySelector('.s-fig-overlay #panel-figures')===window.__panelBefore && window.__figs.plotDiv()===window.__plotBefore && document.querySelector('#fig-expand').getAttribute('aria-expanded')==='true'"),'panel or plot replaced');
+    await teacher.ev("window.__figs.select(2);true");
+    await wait(()=>current.ev("document.querySelector('#mirror-frame').contentDocument.querySelector('.s-fig-overlay .s-fig-tab[aria-selected=true]')?.dataset.fig==='2'"),'expanded tab selection mirrored');
+    await teacher.ev("window.__figs.select(7);true");
+    await wait(()=>teacher.ev("window.__figs.plotDiv()?._fullLayout?.xaxis.range[0]===.2"),'zoom preserved after tab switch');
+    assert(await teacher.ev("window.__figs.snapshot().figures.find(f=>f.id===7).pins.length===1"),'pin lost');
+    assert(await current.ev(`JSON.stringify(window.__presenter.snapshot().state.annotations)===${JSON.stringify(annotations)}`),'screen annotations moved');
+    await wait(()=>current.ev("document.querySelector('#mirror-frame').contentDocument.querySelector('.s-fig-overlay .s-fig-tab[aria-selected=true]')?.dataset.fig==='7'"),'return to active tab in mirror');
+    await wait(()=>teacher.ev("(()=>{const p=window.__figs.plotDiv(),s=p.querySelector('svg.main-svg');return s&&s.getBoundingClientRect().width>p.getBoundingClientRect().width*.9})()"),'selected plot fills expanded panel');
+    await wait(()=>current.ev("(()=>{const p=document.querySelector('#mirror-frame').contentDocument.querySelector('.s-fig-overlay .s-fig-plot:not([hidden])'),s=p?.querySelector('svg.main-svg');return s&&s.getBoundingClientRect().width>p.getBoundingClientRect().width*.9})()"),'expanded plot size in mirror');
+    await shot(current,'painel-figuras-ampliado');
+    await teacher.ev("window.__figs.closeFigures([7]);true");
+    await wait(()=>teacher.ev("window.__figs.snapshot().figures.length===6 && !!document.querySelector('.s-fig-overlay')"),'close active figure keeps panel expanded');
+    await teacher.ev("window.__figs.openOverlay(2);true");
+    assert(await teacher.ev("window.__figs.snapshot().active===2"),'context expansion did not select target');
+    await teacher.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+    await teacher.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+    await wait(()=>current.ev("!document.querySelector('#mirror-frame').contentDocument.querySelector('.s-fig-overlay')"),'restored panel in mirror');
+    assert(await teacher.ev("document.querySelector('.s-right>#panel-figures')===window.__panelBefore && !document.querySelector('.s-fig-placeholder')"),'original layout not restored');
+    await teacher.ev("window.__figs.openOverlay();document.querySelector('#run').click();true");
+    await wait(()=>teacher.ev("!document.querySelector('#run').disabled && window.__figs.snapshot().figures.length===7 && !!document.querySelector('.s-fig-overlay')"),'execution updates expanded panel');
+    await teacher.ev("window.__figs.closeFigures(window.__figs.snapshot().figures.map(f=>f.id));true");
+    await wait(()=>teacher.ev("!document.querySelector('.s-fig-overlay') && !window.__figs.snapshot().figures.length"),'last figure restores panel');
   });
   await check('CSP sem violações no professor e projeção', async () => {
     const csp = await teacher.ev('window.__csp');
