@@ -7,7 +7,7 @@
 // (CSSStyleSheet + adoptedStyleSheets), que não são estilo inline. Detalhes em docs/SCRIPT-EXECUTION.md.
 import { DEFAULT_THEME } from './figures-plot.js';
 import { createFigureView, createToolbar, el, readTheme, currentLang, makeTr, loadLocales, registerPlotlyLocales } from './figure-view.js';
-import { ensureFigureSprite } from './figure-icons.js';
+import { ensureFigureSprite, figureIcon } from './figure-icons.js';
 import { bindContextMenu } from './context-menu.js';
 import { showUndo } from './undo-toast.js';
 import { FIGURE_LIMITS } from '../../assets/js/script/runtime/figures.js';
@@ -73,7 +73,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
   let active = 0;
   let plotly = null;
   let tipMode = true; // modo datatip: ligado por padrão (o clique sempre fixou); o botão desliga só a fixação por clique
-  let overlay = null; // sobreposição "expandir": {root, host, tools, title, f, opener, ro}
+  let overlay = null; // painel completo ampliado: {root, placeholder, opener}
   const state = { renders: 0, exports: [], errors: [] };
   const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(FIGURE_CHANNEL) : null;
   const watchers = new Map(); // id da figura -> Set de janelas (wid) que a acompanham
@@ -87,13 +87,17 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
   const head = el('div', 's-panel-head');
   const h2 = el('h2'); head.appendChild(h2);
   const tabs = el('div', 's-fig-tabs', { role: 'tablist' });
+  const tabbar = el('div', 's-fig-tabbar');
+  const expandButton = el('button', 's-fig-btn s-fig-expand', { type: 'button', id: 'fig-expand', 'aria-expanded': 'false', 'aria-controls': 'panel-figures' });
+  expandButton.addEventListener('click', () => overlay ? closeOverlay() : openOverlay());
+  tabbar.append(tabs, expandButton);
   const body = el('div', 's-fig-body');
   const empty = el('p', 's-empty');
   const note = el('p', 's-fig-note');
   const live = el('div', 'sr-only', { role: 'status', 'aria-live': 'polite' });
   const toasts = el('div', 's-fig-toasts', { role: 'status', 'aria-live': 'polite' });
   body.appendChild(empty);
-  panel.append(head, tabs, body, note, live);
+  panel.append(head, tabbar, body, note, live);
   layout.appendChild(panel);
   document.body.appendChild(toasts);
   layout.classList.add('has-figures');
@@ -132,12 +136,11 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
   };
 
   // ---- barra de ferramentas do painel
-  const tools = createToolbar(ctx, { names: ['grid', 'tip', 'clear', 'png', 'expand', 'window'], prefix: 'fig-', actions: {
+  const tools = createToolbar(ctx, { names: ['grid', 'tip', 'clear', 'png', 'window'], prefix: 'fig-', actions: {
     grid: () => { const f = figs.get(active); if (f) { f.toggleGrid(); refreshTools(); } },
     tip: () => toggleTipMode(),
     clear: () => clearPins(),
     png: () => { exportPng().catch((e) => state.errors.push(String(e))); },
-    expand: () => openOverlay(),
     window: () => openWindow(),
   } });
   head.appendChild(tools.root);
@@ -146,7 +149,11 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
   function refreshTools() {
     const f = figs.get(active);
     tools.refresh({ has: !!f, grid: f ? f.grid() : false, tip: tipMode, pins: f ? f.pins.length : 0 });
-    if (overlay) overlay.tools.refresh({ has: true, grid: overlay.f.grid(), tip: tipMode, pins: overlay.f.pins.length });
+    expandButton.disabled = !f;
+    expandButton.setAttribute('aria-expanded', String(!!overlay));
+    const label = tr(overlay ? 'restorePanel' : 'expandPanel');
+    expandButton.title = label; expandButton.setAttribute('aria-label', label);
+    expandButton.replaceChildren(figureIcon(overlay ? 'f-restore' : 'f-expand'));
   }
 
   function renderText() {
@@ -154,7 +161,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
     h2.textContent = tr('figsTitle'); navLabel && (navLabel.textContent = tr('figsNav'));
     tabs.setAttribute('aria-label', tr('figsTabs'));
     tools.retext();
-    if (overlay) { overlay.tools.retext(); overlay.title.textContent = tr('expandedTitle', { n: overlay.f.id }); overlay.root.setAttribute('aria-label', tr('expandedTitle', { n: overlay.f.id })); }
+    if (overlay) overlay.root.setAttribute('aria-label', tr('expandedTitle'));
     empty.textContent = tr('figsEmpty');
     renderTabs();
     renderNote();
@@ -189,6 +196,8 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
     panel.classList.toggle('has-figs', figs.size > 0);
     empty.hidden = figs.size > 0;
     tabs.hidden = figs.size === 0;
+    tabbar.hidden = figs.size === 0;
+    if (!figs.size && overlay) closeOverlay();
     refreshTools();
   }
 
@@ -262,7 +271,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
     if (runtime) runtime.closeFigures(ids);
     if (wasActive) active = rest.find((i) => i > was) ?? rest[rest.length - 1] ?? 0;
     showActive(); renderTabs(); renderNote();
-    if (figs.has(active)) figs.get(active).draw();
+    if (figs.has(active)) draw(figs.get(active));
     for (const i of ids) if (watchers.has(i)) postState(i);
     tabs.querySelector('.s-fig-tab[aria-selected=true]')?.focus();
     showUndo({
@@ -297,70 +306,63 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
     note.textContent = f ? `${tr(f.mode === '3d' ? 'hint3d' : 'hint')}${dec ? ` ${tr('decimated', { n: dec })}` : ''}` : '';
   }
 
-  const showActive = () => { for (const f of figs.values()) f.div.hidden = f.id !== active && !(overlay && overlay.f === f); };
+  const showActive = () => { for (const f of figs.values()) f.div.hidden = f.id !== active; };
   function select(id) {
     if (!figs.has(id)) return;
     active = id;
     showActive();
     renderTabs(); renderNote();
-    figs.get(id).draw();
+    draw(figs.get(id));
   }
-  const draw = (f) => f && f.draw();
+  const draw = (f) => f && f.draw().then(() => {
+    // Uma aba oculta pode ter sido desenhada antes de ampliar/restaurar o painel.
+    if (!f.disposed && f.id === active) f.resize(plotly);
+  });
 
   function clearPins(f = figs.get(active)) { if (f && f.pins.length) { f.clearPins(); refreshTools(); } }
   function exportPng(id = active) { const f = figs.get(id); return f ? f.exportPng() : Promise.resolve(null); }
   function exportSvg(id = active) { const f = figs.get(id); return f ? f.exportSvg() : Promise.resolve(null); }
 
-  // ---- sobreposição "expandir": a mesma <div> da figura é levada para uma caixa que ocupa a janela (estado, zoom e datatips preservados)
+  // ---- Ampliar o painel completo preservando as figuras existentes.
   function openOverlay(id = active) {
     const f = figs.get(id);
-    if (!f || overlay) return;
-    const root = el('div', 's-fig-overlay', { role: 'dialog', 'aria-modal': 'true' });
-    const box = el('div', 's-fig-ov-box');
-    const hd = el('div', 's-fig-ov-head');
-    const title = el('h2', '', { id: 'fig-ov-title' });
-    root.setAttribute('aria-labelledby', 'fig-ov-title');
-    const otools = createToolbar(ctx, { names: ['grid', 'tip', 'clear', 'png', 'window', 'close'], prefix: 'fig-ov-', actions: {
-      grid: () => { f.toggleGrid(); refreshTools(); }, tip: () => toggleTipMode(), clear: () => { f.clearPins(); refreshTools(); },
-      png: () => { f.exportPng().catch((e) => state.errors.push(String(e))); }, window: () => openWindow(f.id), close: () => closeOverlay(),
-    } });
-    hd.append(title, otools.root);
-    const host = el('div', 's-fig-ov-host');
-    box.append(hd, host); root.appendChild(box); document.body.appendChild(root);
+    if (!f) return;
+    if (id !== active) select(id);
+    if (overlay) return;
     const opener = document.activeElement;
-    overlay = { root, host, tools: otools, title, f, opener, ro: null, unbindMenu: bindContextMenu(host, '.s-fig-plot', plotMenu, { touch: false, keyboardAt: plotKeyAt }) };
-    host.appendChild(f.div); f.div.hidden = false;
-    overlay.ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (f.rendered) f.resize(plotly); }) : null;
-    overlay.ro && overlay.ro.observe(host);
+    const root = el('div', 's-fig-overlay', { role: 'dialog', 'aria-modal': 'true', 'aria-label': tr('expandedTitle') });
+    const box = el('div', 's-fig-ov-box');
+    const placeholder = el('div', 's-panel s-figs-panel s-fig-placeholder', { 'aria-hidden': 'true' });
+    panel.replaceWith(placeholder);
+    box.appendChild(panel); root.appendChild(box); document.body.appendChild(root);
+    overlay = { root, placeholder, opener };
     root.addEventListener('mousedown', (e) => { if (e.target === root) closeOverlay(); });
     document.addEventListener('keydown', overlayKeys, true);
-    title.textContent = tr('expandedTitle', { n: f.id }); otools.retext(); refreshTools();
-    otools.buttons.close.focus();
+    refreshTools(); expandButton.focus();
     if (f.rendered) requestAnimationFrame(() => f.resize(plotly)); else f.draw();
-    announce(tr('expandedOpen', { n: f.id }));
+    announce(tr('expandedOpen'));
   }
   function overlayKeys(e) {
     if (!overlay || document.querySelector('.s-ctx')) return; // com um menu de contexto aberto, Esc/Tab são dele
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeOverlay(); return; }
     if (e.key !== 'Tab') return;
-    const items = [...overlay.root.querySelectorAll('button:not(:disabled)')];
+    const items = [...overlay.root.querySelectorAll('button:not(:disabled), [tabindex]')].filter((item) => item.tabIndex >= 0 && item.getClientRects().length);
     if (!items.length) return;
     const i = items.indexOf(document.activeElement);
     if (!overlay.root.contains(document.activeElement)) { e.preventDefault(); items[0].focus(); } else if (e.shiftKey && i <= 0) { e.preventDefault(); items[items.length - 1].focus(); } else if (!e.shiftKey && i === items.length - 1) { e.preventDefault(); items[0].focus(); }
   }
   function closeOverlay() {
     if (!overlay) return;
-    const { root, f, opener, ro, unbindMenu } = overlay;
+    const { root, placeholder, opener } = overlay;
     overlay = null;
-    unbindMenu && unbindMenu();
-    ro && ro.disconnect();
     document.removeEventListener('keydown', overlayKeys, true);
-    if (figs.get(f.id) === f) { body.appendChild(f.div); f.div.hidden = f.id !== active; }
+    placeholder.replaceWith(panel);
     root.remove();
-    const back = opener && opener.isConnected && !opener.disabled ? opener : tools.buttons.expand;
-    back.focus();
     refreshTools();
-    if (f.rendered && f.id === active) requestAnimationFrame(() => f.resize(plotly));
+    const back = opener && opener.isConnected && !opener.disabled ? opener : expandButton;
+    if (!back.disabled) back.focus();
+    const f = figs.get(active);
+    if (f && f.rendered) requestAnimationFrame(() => f.resize(plotly));
     announce(tr('expandedClosed'));
   }
 
@@ -400,7 +402,6 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
   function drop(id) {
     const f = figs.get(id);
     if (!f) return;
-    if (overlay && overlay.f === f) closeOverlay();
     f.dispose();
     try { plotly && plotly.purge(f.div); } catch { /* ignora */ }
     f.div.remove(); figs.delete(id);
@@ -409,7 +410,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
     const div = el('div', 's-fig-plot', { tabindex: '0', role: 'img', 'aria-label': tr('figCanvas', { n: id }), 'data-fig': String(id) });
     div.hidden = true; body.appendChild(div);
     const f = createFigureView(ctx, id, spec, div);
-    f.wanted = () => f.id === active || (overlay && overlay.f === f);
+    f.wanted = () => f.id === active;
     figs.set(id, f);
     return f;
   }
@@ -430,8 +431,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
     else if (!figs.has(active)) active = figs.size ? Math.max(...figs.keys()) : 0;
     showActive();
     renderTabs(); renderNote();
-    if (figs.has(active)) figs.get(active).draw();
-    if (overlay && overlay.f.id !== active && set.has(overlay.f.id)) overlay.f.draw();
+    if (figs.has(active)) draw(figs.get(active));
     for (const id of watchers.keys()) if ((set.has(id) && figs.has(id)) || (gone.has(id) && !figs.has(id))) postState(id);
   }
 
@@ -444,10 +444,10 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
   let raf = 0;
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
     if (raf) return;
-    raf = requestAnimationFrame(() => { raf = 0; const f = figs.get(active); if (f && f.rendered && !(overlay && overlay.f === f)) f.resize(plotly); });
+    raf = requestAnimationFrame(() => { raf = 0; const f = figs.get(active); if (f && f.rendered) f.resize(plotly); });
   }) : null;
   ro && ro.observe(body);
-  const redrawAll = () => { for (const f of figs.values()) { f.dirty = true; f.rendered = false; } draw(figs.get(active)); if (overlay && overlay.f.id !== active) overlay.f.draw(); };
+  const redrawAll = () => { for (const f of figs.values()) { f.dirty = true; f.rendered = false; } draw(figs.get(active)); };
   const mo = new MutationObserver(() => {
     renderText(); redrawAll();
     if (channel && watchers.size) channel.postMessage({ type: 'prefs', lang: lang(), theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light' });
@@ -466,7 +466,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
  clearPins, ready, state, panel, navTab, openOverlay, closeOverlay, openWindow,
     setTipMode: (on) => { if (tipMode !== !!on) toggleTipMode(); },
     /** Estado para testes e depuração: figuras, aba ativa, datatips, modo datatip, grade efetiva. */
-    snapshot: () => ({ active, tipMode, overlay: overlay ? overlay.f.id : 0, figures: [...figs.values()].map((f) => ({ id: f.id, pins: f.pins.map((p) => ({ ...p })), rendered: f.rendered, grid: f.grid(), gridOverride: f.gridOverride, legend: f.legend(), legendOverride: f.legendOverride, spec: f.spec })) }),
+    snapshot: () => ({ active, tipMode, overlay: overlay ? active : 0, figures: [...figs.values()].map((f) => ({ id: f.id, pins: f.pins.map((p) => ({ ...p })), rendered: f.rendered, grid: f.grid(), gridOverride: f.gridOverride, legend: f.legend(), legendOverride: f.legendOverride, spec: f.spec })) }),
     /** Visão da figura (testes): células 3-D, câmera, estatísticas. */
     plotView: (id = active) => figs.get(id) || null,
     plotDiv: (id = active) => (figs.get(id) || {}).div || null,

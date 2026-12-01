@@ -6,6 +6,10 @@ segurança, caminhos e dependências continuam em [ARCHITECTURE.md](../ARCHITECT
 [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md) e [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md).
 As propostas de evolução abaixo não equivalem a funcionalidades já verificadas.
 
+A ampliação do painel de figuras também é espelhada: o ícone na faixa das abas
+amplia todas as abas na janela do professor e na projeção. Restaurar e trocar de
+figura seguem a mesma visualização, sem deslocar a transparência de anotações.
+
 ## Como experimentar localmente
 
 Sirva este checkout por HTTP e abra `experiments/script-studio/`. O servidor é
@@ -67,7 +71,7 @@ Depois de abrir um script, clique no ícone de tela no alto à direita
   da janela original e é escalado proporcionalmente, inclusive na prévia, para
   que desenhos nas duas vistas usem a mesma geometria.
 - Pointer com indicador compartilhado, Pen, Highlight, Line, Arrow, Box, Circle e Text;
-  um seletor de cores, limpeza e desfazer. A barra fica junto ao título e status,
+  um seletor de cores, borracha, limpeza e desfazer. A barra fica junto ao título e status,
   na mesma linha quando houver largura disponível. Mostra somente símbolos, suaves em
   repouso e com maior contraste no hover/foco; nomes ficam nas dicas e rótulos
   acessíveis. Uma bola mostra a cor ativa e abre sete cores em círculos, incluindo
@@ -77,6 +81,12 @@ Depois de abrir um script, clique no ícone de tela no alto à direita
   armazenamento for negado, permanecem em memória. Ferramenta e cores são compartilhadas entre
   as vistas. Atalhos só atuam no painel de anotações.
   O círculo fica imediatamente à direita do retângulo arredondado (atalho `C`).
+  A borracha fica imediatamente à esquerda de Desfazer (atalho `E`): um clique ou
+  toque no traço/texto remove o objeto inteiro, preservando as demais anotações.
+  A área de acerto dos traços tem tolerância para mouse/toque; em sobreposições,
+  remove o objeto superior. O interior vazio de caixas/círculos não apaga nada.
+  A exclusão é sincronizada com a projeção e pode ser desfeita pelo histórico
+  compartilhado. A paleta fica desativada enquanto a borracha está selecionada.
   O botão de modo do apresentador fica oculto no layout de celular (até 820 px).
 - O texto é editado no próprio SVG, com a mesma fonte, cor, origem e escala
   do texto confirmado. Redimensionar a Tela de anotações, projeção ou janela

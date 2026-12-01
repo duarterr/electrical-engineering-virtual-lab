@@ -1,7 +1,7 @@
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import { COLORS, normalizeDocument, createAnnotationState } from '../experiments/script-studio/presenter-annotations-core.js';
-import {validItems} from '../experiments/script-studio/presenter-core.js';
+import {validAction, validItems} from '../experiments/script-studio/presenter-core.js';
 
 const shape = {type:'line', color:COLORS[0], points:[{x:0,y:1},{x:.5,y:.25}]};
 test('circles use two validated endpoints and survive shared undo',()=>{
@@ -23,4 +23,19 @@ test('text remains data and requires a valid position', () => {
   const text = {type:'text', color:COLORS[1], points:[{x:.5,y:.5}], text:'<script>alert(1)</script>'};
   assert.deepEqual(normalizeDocument([text]),[text]);
   assert.deepEqual(normalizeDocument([{...text,points:[]},{...text,text:'x'.repeat(2001)}]),[]);
+});
+
+test('eraser removes one complete annotation, preserves order and supports undo', () => {
+  const items = ['pen','highlight','line','arrow','box','circle','text'].map(type => ({...shape,type,points:type==='text'?[{x:.2,y:.3}]:shape.points,...(type==='text'?{text:'Aula',size:32}:{})}));
+  for (let i=0;i<items.length;i++) {
+    const state=createAnnotationState(items);
+    assert.equal(state.remove(i),true);
+    assert.deepEqual(state.get(),items.filter((_,n)=>n!==i));
+    assert.equal(state.undo(),true);assert.deepEqual(state.get(),items);
+    for (const invalid of [-1,items.length,NaN,1.5,'0']) assert.equal(state.remove(invalid),false);
+    assert.equal(state.undo(),false);
+  }
+  assert.equal(validAction({type:'tool',tool:'eraser'}),true);
+  assert.equal(validItems([{...shape,type:'eraser'}]),false);
+  assert.deepEqual(normalizeDocument([{...shape,type:'eraser'}]),[]);
 });

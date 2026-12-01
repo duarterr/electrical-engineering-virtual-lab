@@ -102,7 +102,7 @@ export async function runLayoutChecks({ cdp, events, base }) {
       const good = f.x < e.x && e.x < w.x && e.y < c.y && Math.abs(e.x - c.x) < 2 && w.y < g.y && Math.abs(w.x - g.x) < 2 && s.y > c.y + c.h - 1;
       return good && gone && bar.join() === 'files-menu-btn,file-save,greek-editor,fmt-indent' ? true : JSON.stringify({ f, e, c, w, g, s, gone, bar });
     });
-    await test('barra superior: marca à esquerda, Fonte e Configurações à direita (sem botão de ajuda duplicado), sem botões de execução; #app-strip com o botão Exemplos', async () => {
+    await test('barra superior: marca à esquerda, Fonte e Configurações à direita (sem botão de ajuda duplicado), sem botões de execução; #app-strip com os botões Exemplos e Apps', async () => {
       const r = await ev(`(() => { const x = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return b.x + b.width / 2; };
         const strip = document.getElementById('app-strip'); const top = document.querySelector('.s-top');
         const runIds = ['run', 'fast-run', 'run-section', 'run-selection', 'stop', 'pause', 'continue', 'step-over', 'step-into', 'step-out'];
@@ -110,7 +110,7 @@ export async function runLayoutChecks({ cdp, events, base }) {
           inTop: runIds.filter((id) => top.contains(document.getElementById(id) )).filter((id) => document.getElementById(id).getClientRects().length > 0),
           strip: [strip.tagName, strip.hidden, strip.children.length, strip.textContent.trim(), strip.getAttribute('aria-label'), getComputedStyle(strip).display], sw: document.documentElement.scrollWidth <= innerWidth }; })()`);
       return r.fontInSettings && r.help.length === 0 && r.set > r.brand && r.inTop.length === 0 && r.sw
-        && r.strip.join() === 'NAV,false,1,Exemplos,Aplicativos,flex' ? true : JSON.stringify(r);
+        && r.strip.join() === 'NAV,false,2,ExemplosApps,Aplicativos,flex' ? true : JSON.stringify(r);
     });
     await test('Exemplos (computador): botão na faixa central com aria-haspopup, lista com título e resumo, abre aba nova não modificada sem executar', async () => {
       await ev("document.getElementById('examples-btn').click(), true");
@@ -149,7 +149,7 @@ export async function runLayoutChecks({ cdp, events, base }) {
       const m = await ev(`(() => { const el = document.querySelector('.s-ctx'); if (!el) return null; const b = document.getElementById('files-menu-btn').getBoundingClientRect(); const r = el.getBoundingClientRect();
         return { exp: document.getElementById('files-menu-btn').getAttribute('aria-expanded'), role: el.getAttribute('role'), rows: [...el.querySelectorAll('[role=menuitem]')].map((x) => [x.dataset.id, x.querySelector('.s-ctx-label').textContent, (x.querySelector('.s-ctx-hint') || {}).textContent || '']), under: Math.abs(r.left - b.left) < 2 && r.top >= b.bottom - 1, focus: document.activeElement.dataset.id }; })()`);
       if (!m) return 'menu não abriu';
-      const want = 'new:Novo:Alt+N,open:Abrir…:Ctrl+O,save:Salvar:Ctrl+S,saveas:Salvar como…:Ctrl+Shift+S,rename:Renomear…:,duplicate:Duplicar:,examples:Exemplos…:,close:Fechar:Alt+W';
+      const want = 'new:Novo:Alt+N,open:Abrir…:Ctrl+O,save:Salvar:Ctrl+S,saveas:Salvar como…:Ctrl+Shift+S,rename:Renomear…:,duplicate:Duplicar:,examples:Exemplos…:,apps:Apps:,close:Fechar:Alt+W';
       if (m.rows.map((r) => r.join(':')).join() !== want || m.exp !== 'true' || m.role !== 'menu' || !m.under || m.focus !== 'new') return JSON.stringify(m);
       await key('Escape');
       const back = await ev("document.activeElement.id === 'files-menu-btn' && document.getElementById('files-menu-btn').getAttribute('aria-expanded') === 'false' && !document.querySelector('.s-ctx')");

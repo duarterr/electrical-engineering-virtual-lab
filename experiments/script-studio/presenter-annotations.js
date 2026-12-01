@@ -9,6 +9,7 @@ const LABELS = {
 };
 LABELS['pt-BR'].limit = 'Limite de anotações atingido ou documento inválido. A alteração não foi aplicada.';
 LABELS.es.limit = 'Límite de anotaciones alcanzado o documento inválido. No se aplicó el cambio.';
+LABELS['pt-BR'].eraser = 'Borracha'; LABELS.en.eraser = 'Eraser'; LABELS.es.eraser = 'Borrador';
 LABELS['pt-BR'].circle = 'Círculo'; LABELS.en.circle = 'Circle'; LABELS.es.circle = 'Círculo';
 LABELS['pt-BR'].size = 'Tamanho do texto'; LABELS.en.size = 'Text size'; LABELS.es.size = 'Tamaño del texto';
 LABELS['pt-BR'].sizes = ['Normal','Grande','Muito grande']; LABELS.en.sizes = ['Normal','Large','Extra large']; LABELS.es.sizes = ['Normal','Grande','Muy grande'];
@@ -26,6 +27,7 @@ const ICONS = {
   box: 'M6 5h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3Z',
   circle: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
   text: 'M5 4h14M12 4v16',
+  eraser: 'M4 12 14 2a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3L12 20a5.7 5.7 0 0 1-8-8Zm1-1 8 8M16 3l5 5',
   undo: 'M8 7H4V3M4 7c4-5 14-3 15 3 1 6-6 10-11 7',
   clear: 'M4 7h16M9 3h6M6 7l1 14h10l1-14M10 10v7M14 10v7',
   down: 'm6 9 6 6 6-6',
@@ -79,7 +81,7 @@ export function createAnnotations({host, toolbar, lang = 'pt-BR', onChange = () 
     const el = document.createElement('button'); el.type = 'button'; el.dataset.annotationAction = key;
     el.append(icon(key)); el.addEventListener('click', action); controls.append(el); buttons.set(key, el); return el;
   }
-  TOOLS.forEach(name => button(name, () => setTool(name)));
+  TOOLS.filter(name => name !== 'eraser').forEach(name => button(name, () => setTool(name)));
   const sizeButton = document.createElement('button'); sizeButton.type='button'; sizeButton.dataset.annotationAction='size'; controls.append(sizeButton);
   const sizePicker = createSizePicker({button:sizeButton,options:TEXT_SIZES.map((value,i)=>({value,label:()=>LABELS[language].sizes[i]})),value:textSize,label:()=>LABELS[language].size,preserveFocus:true,
     onChange(size){textSize=size;updateDraftSize();onAction({type:'text-size',size});}});
@@ -115,16 +117,17 @@ export function createAnnotations({host, toolbar, lang = 'pt-BR', onChange = () 
     })};
   }
   const separator = document.createElement('span'); separator.className = 'presenter-tool-separator'; separator.setAttribute('aria-hidden', 'true'); controls.append(separator);
-  button('undo', undo); button('clear', clear);
+  button('eraser', () => setTool('eraser')); button('undo', undo); button('clear', clear);
   function closePalettes() { for (const p of Object.values(palettes)) { p.panel.hidden = true; p.toggle.setAttribute('aria-expanded', 'false'); } }
   const outside = e => { if (!controls.contains(e.target)) closePalettes(); };
   document.addEventListener('pointerdown', outside);
   function updateControls() {
     const t = LABELS[language]; surface.setAttribute('aria-label', t.surface); surface.dataset.tool = tool;
-    const shortcuts = {pointer:'Esc', pen:'P', highlight:'H', line:'L', arrow:'A', box:'B', circle:'C', text:'T', undo:'Ctrl+Z', clear:'Del'};
+    const shortcuts = {pointer:'Esc', pen:'P', highlight:'H', line:'L', arrow:'A', box:'B', circle:'C', text:'T', eraser:'E', undo:'Ctrl+Z', clear:'Del'};
     for (const [name, el] of buttons) { el.title = name === 'size' ? `${t.size}: ${t.sizes[TEXT_SIZES.indexOf(textSize)]}` : `${t[name]} (${shortcuts[name]})`; el.setAttribute('aria-label', name === 'size' ? el.title : t[name]); if (TOOLS.includes(name)) el.setAttribute('aria-pressed', String(name === tool)); }
     sizePicker.setValue(textSize);
     const palette = palettes.active, color = tool === 'highlight' ? marker : ink;
+    palette.toggle.disabled = tool === 'eraser';
     palette.group.setAttribute('aria-label', t.palette); palette.label.textContent = t.palette;
     palette.panel.setAttribute('aria-label', t.palette); palette.toggle.title = t.palette; palette.toggle.setAttribute('aria-label', t.palette);
     palette.toggle.style.setProperty('--annotation-selected-color', color);
@@ -154,12 +157,24 @@ export function createAnnotations({host, toolbar, lang = 'pt-BR', onChange = () 
     }
     el.setAttribute('fill','none'); el.setAttribute('stroke',item.color); el.setAttribute('stroke-linecap','round'); el.setAttribute('stroke-linejoin','round'); el.setAttribute('vector-effect','non-scaling-stroke'); return el;
   }
-  function render() { drawings.replaceChildren(...state.get().map(renderItem), ...(gesture ? [renderItem(gesture.item)] : [])); paintPointer(pointer); }
+  function render() {
+    const elements = state.get().flatMap((item, index) => {
+      const element = renderItem(item); element.dataset.annotationIndex = String(index);
+      if (tool !== 'eraser' || item.type === 'text') return [element];
+      // A transparent stroke gives mouse and touch a generous hit area without
+      // changing the drawing. Later objects remain above earlier objects.
+      const hit = element.cloneNode(true); hit.classList.add('presenter-erase-hit');
+      hit.setAttribute('stroke', 'transparent'); hit.setAttribute('stroke-width', item.type === 'highlight' ? '28' : '18');
+      hit.setAttribute('pointer-events', 'stroke'); hit.setAttribute('aria-hidden', 'true');
+      return [element, hit];
+    });
+    drawings.replaceChildren(...elements, ...(gesture ? [renderItem(gesture.item)] : [])); paintPointer(pointer);
+  }
   function changed(action) { status.textContent = ''; render(); onChange(state.get()); onAction({type:action, context}); }
   function undo() { if (typeof onUndo === 'function') { onUndo(); return; } if (state.undo()) changed('undo'); }
   function clear() { if (state.clear()) changed('clear'); }
   function cancelGesture() { if (!gesture) return; const id = gesture.pointerId; gesture = null; if (surface.hasPointerCapture(id)) surface.releasePointerCapture(id); render(); }
-  function setTool(value) { if (!TOOLS.includes(value)) return; finishText(); closePalettes(); cancelGesture(); paintPointer(null); onPointer(null); tool = value; pendingTool = {tool, time:performance.now()}; ink = colorByTool[tool]; marker = colorByTool.highlight; updateControls(); onAction({type:'tool', tool}); }
+  function setTool(value) { if (!TOOLS.includes(value)) return; finishText(); closePalettes(); cancelGesture(); paintPointer(null); onPointer(null); tool = value; pendingTool = {tool, time:performance.now()}; ink = colorByTool[tool]; marker = colorByTool.highlight; updateControls(); render(); onAction({type:'tool', tool}); }
   function point(event) { const r = surface.getBoundingClientRect(); return {x:clamp((event.clientX-r.left)/(r.width || 1)), y:clamp((event.clientY-r.top)/(r.height || 1))}; }
   function finishText(returnPointer = false) {
     if (!input) return;
@@ -194,6 +209,11 @@ export function createAnnotations({host, toolbar, lang = 'pt-BR', onChange = () 
     if (e.button !== 0 || gesture) return;
     e.preventDefault(); surface.focus();
     if (tool === 'pointer') return;
+    if (tool === 'eraser') {
+      const target = e.target.closest('[data-annotation-index]');
+      if (target && drawings.contains(target) && state.remove(Number(target.dataset.annotationIndex))) changed('remove');
+      return;
+    }
     const p = point(e);
     if (tool === 'text') { beginText(p); return; }
     const item = {type:tool, color:tool === 'highlight' ? marker : ink, points: tool === 'pen' || tool === 'highlight' ? [p] : [p,p]};
@@ -208,7 +228,7 @@ export function createAnnotations({host, toolbar, lang = 'pt-BR', onChange = () 
     if (key === 'escape' && openPalette) { e.preventDefault(); closePalettes(); openPalette.toggle.focus(); return; }
     if ((e.ctrlKey || e.metaKey) && !e.altKey && key === 'z') { e.preventDefault(); undo(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const shortcuts = {p:'pen', h:'highlight', l:'line', a:'arrow', b:'box', c:'circle', t:'text', escape:'pointer'};
+    const shortcuts = {p:'pen', h:'highlight', l:'line', a:'arrow', b:'box', c:'circle', t:'text', e:'eraser', escape:'pointer'};
     if (shortcuts[key]) { e.preventDefault(); setTool(shortcuts[key]); }
     else if (key === 'delete') { e.preventDefault(); clear(); }
   }
@@ -230,7 +250,7 @@ export function createAnnotations({host, toolbar, lang = 'pt-BR', onChange = () 
       pendingTool = null;
       if (tool !== next.tool) { cancelGesture(); tool = next.tool; paintPointer(null); }
       colorByTool = next.colors; ink = next.ink; marker = next.marker; textSize = next.textSize;
-      updateDraftSize(); updateControls();
+      updateDraftSize(); updateControls(); render();
     },
     setLanguage(value) { language = LABELS[value] ? value : 'pt-BR'; updateControls(); },
     setTool, getTool: () => tool, undo, clear,

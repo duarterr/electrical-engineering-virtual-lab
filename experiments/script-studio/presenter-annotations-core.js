@@ -1,6 +1,6 @@
 // Coordinates are normalized to the host viewport, not anchored to code or data.
 // Keep the same overlay session when underlying code, data or scroll changes.
-export const TOOLS = Object.freeze(['pointer', 'pen', 'highlight', 'line', 'arrow', 'box', 'circle', 'text']);
+export const TOOLS = Object.freeze(['pointer', 'pen', 'highlight', 'line', 'arrow', 'box', 'circle', 'text', 'eraser']);
 export const COLORS = Object.freeze(['#facc15', '#22c55e', '#38bdf8', '#f472b6', '#ef4444', '#000000', '#ffffff']);
 export const TEXT_SIZES = Object.freeze([24, 32, 44]);
 export const defaultToolColor = tool => tool === 'highlight' ? COLORS[0] : COLORS[4];
@@ -11,7 +11,7 @@ export function toolPreferences(value = {}) {
 }
 // Bound transmitted documents and the memory used by local undo snapshots.
 const MAX_ITEMS = 5000, MAX_POINTS = 10000, MAX_TOTAL_POINTS = 100000, MAX_HISTORY = 20;
-const DRAWING = new Set(TOOLS.slice(1));
+const DRAWING = new Set(TOOLS.filter(tool => tool !== 'pointer' && tool !== 'eraser'));
 const point = p => p && Number.isFinite(p.x) && Number.isFinite(p.y) && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
 export function normalizeDocument(items) {
   if (!Array.isArray(items)) return [];
@@ -33,6 +33,7 @@ export function createAnnotationState(initial = []) {
     get: copy,
     replace(items) { document = normalizeDocument(items); history = []; },
     add(item) { const valid = normalizeDocument([item]); if (!valid.length || document.length >= MAX_ITEMS || document.reduce((n, entry) => n + entry.points.length, 0) + valid[0].points.length > MAX_TOTAL_POINTS) return false; save(); document.push(valid[0]); return true; },
+    remove(index) { if (!Number.isInteger(index) || index < 0 || index >= document.length) return false; save(); document.splice(index, 1); return true; },
     clear() { if (!document.length) return false; save(); document = []; return true; },
     undo() { if (!history.length) return false; document = history.pop(); return true; }
   };
