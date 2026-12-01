@@ -1,1 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 230"><rect width="480" height="230" fill="#edf4f8"/><g fill="none" stroke="#17364b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M55 55H115M195 55H230V88M115 55h8l10-12 12 24 12-24 12 24 12-24 14 12M230 108V175H55V139M55 91V55M210 88h40M210 108h40"/><circle cx="55" cy="115" r="24"/><path d="M55 103v24M43 115h24M285 55H345M425 55H430V175H285V55M345 55h8M417 55h8M353 55c8-18 16-18 24 0s16 18 24 0 16-18 16 0"/></g><g fill="#1264a2" font-family="Segoe UI,Arial,sans-serif" font-weight="700" text-anchor="middle"><text x="145" y="30" font-size="18">RC</text><text x="385" y="30" font-size="18">RL</text></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 230">
+<rect width="480" height="230" fill="#edf4f8"/>
+<g fill="none" stroke="#17364b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+  <!-- RC series circuit -->
+  <circle cx="48" cy="120" r="22"/>
+  <path d="M48 55V98 M48 142V175 H205 V120"/>
+  <path d="M48 108v24 M37 120h22"/>
+  <path d="M48 55H78 M78 55h10 l7-10 11 20 11-20 11 20 11-20 13 10 h13 H205 V88"/>
+  <path d="M188 88H222 M188 104H222 M205 104V120"/>
+  <!-- RL series circuit -->
+  <circle cx="275" cy="120" r="22"/>
+  <path d="M275 55V98 M275 142V175 H442 V55"/>
+  <path d="M275 108v24 M264 120h22"/>
+  <path d="M275 55H305 M305 55h10 l7-10 11 20 11-20 11 20 11-20 13 10 h12"/>
+  <path d="M391 55h8 q9-26 18 0 q9-26 18 0 h7"/>
+</g>
+<g font-family="Segoe UI,Arial,sans-serif" fill="#1264a2" font-weight="700" text-anchor="middle">
+  <text x="126" y="28" font-size="18">RC</text><text x="360" y="28" font-size="18">RL</text>
+</g>
+</svg>
