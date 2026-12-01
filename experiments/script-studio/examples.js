@@ -908,6 +908,233 @@ step(Gcl1, Gcl2)
 %     Ke = acker(G', C', Pobs)'                   %Ganancias del observador de Luenberger
 `,
     }) }),
+  Object.freeze({ id: "system-identification", file: "exemplo_identificacao_sistemas.evls",
+    title: Object.freeze({"pt-BR":"Identificação de sistemas com fminsearch","en":"System identification with fminsearch","es":"Identificación de sistemas con fminsearch"}),
+    summary: Object.freeze({"pt-BR":"Dados ruidosos de um sistema de segunda ordem, reamostragem, ajuste por Nelder-Mead e conversão com d2c.","en":"Noisy data from a second-order system, resampling, Nelder-Mead fitting and conversion with d2c.","es":"Datos ruidosos de un sistema de segundo orden, remuestreo, ajuste por Nelder-Mead y conversión con d2c."}),
+    source: Object.freeze({
+      "pt-BR": String.raw`%% Identificação de sistemas por otimização (Nelder-Mead)
+% Baseado no exemplo Python fornecido pelo autor. Os dados experimentais aqui são sintéticos.
+% G(s) = (4*s^2 + s + 1)/(s^2 + 3*s + 9): segunda ordem, dois zeros e condições iniciais nulas.
+% Tempo em segundos; entrada e saída normalizadas (sem unidade física especificada).
+% Semente fixa para repetir o experimento no Studio; randn difere de NumPy/MATLAB/Octave.
+
+rng(1)
+G = tf([4, 1, 1], [1, 3, 9]);
+
+%% 1. Experimento sintético: degrau com ruído na entrada e na medida
+Ts0 = 0.01;                              % período de amostragem dos dados (s)
+tempo_total_s = 5;
+time_s = (0:Ts0:tempo_total_s-Ts0)';       % vetores coluna para evitar expansão linha x coluna
+u_ideal = ones(size(time_s)).*(time_s > 0.49);
+u_experimental = u_ideal + 0.02*randn(size(time_s));
+y = lsim(G, u_experimental, time_s);
+y_experimental = y + 0.02*randn(size(time_s));
+y_ideal = lsim(G, u_ideal, time_s);
+% O lsim contínuo do Studio usa entrada mantida (ZOH); o Python lsim pode usar interpolação linear.
+% G tem passagem direta de ganho 4: o ruído da entrada também aparece imediatamente na saída.
+
+figure(1)
+plot(time_s, u_experimental, 'r', time_s, y_experimental, 'k', time_s, y_ideal, 'g')
+grid on
+title('Resposta experimental sintética ao degrau unitário'); xlabel('t (s)'); ylabel('Amplitude');
+legend('Entrada experimental', 'Saída experimental', 'Saída ideal');
+
+%% 2. Reamostragem: de 500 para 50 pontos
+Ts = 0.1;                                % ajuste este período e observe o efeito na identificação (s)
+t2_s = (0:Ts:tempo_total_s-Ts)';
+u_ream = interp1(time_s, u_experimental, t2_s);
+u_ideal_resamp = interp1(time_s, u_ideal, t2_s);
+y_ream = interp1(time_s, y_experimental, t2_s);
+% interp1 interpola, não aplica filtro antialias. Ts deve preservar a dinâmica de interesse.
+
+figure(2)
+plot(time_s, y_experimental, 'b', t2_s, y_ream, 'k.', t2_s, u_ream, 'r.')
+grid on
+title('Reamostragem dos dados'); xlabel('t (s)'); ylabel('Amplitude');
+legend('Saída original', 'Saída reamostrada', 'Entrada reamostrada');
+
+%% 3. Função objetivo e minimização do erro quadrático
+% Gd(z) = (theta(3)*z^2 + theta(4)*z + theta(5))/(z^2 + theta(1)*z + theta(2)).
+% filter(b,a,u) equivale ao lfilter do Python: simulação discreta com estado inicial zero.
+% J(theta) = soma((y_ream - y_modelo).^2). Nelder-Mead busca o mínimo sem derivadas.
+funcao_objetivo = @(theta) sum((y_ream - filter(theta(3:5), [1, theta(1), theta(2)], u_ideal_resamp)).^2);
+theta_init = [-1, 1, 1, 1, 1];
+J_init = funcao_objetivo(theta_init);
+[theta, J, exitflag] = fminsearch(funcao_objetivo, theta_init);
+RMSE = sqrt(J/numel(y_ream));
+fprintf('J inicial = %.6g; J final = %.6g; RMSE = %.6g\n', J_init, J, RMSE);
+fprintf('exitflag = %d (1: convergiu; 0: limite de iterações/avaliações)\n', exitflag);
+disp('theta = [a1, a2, b0, b1, b2]'); disp(theta);
+% Mínimo local, sem restrição de estabilidade. Outro chute, ruído ou Ts pode impedir a convergência.
+% Usamos a entrada IDEAL no ajuste, como no Python do autor; o ruído de entrada fica no erro.
+
+%% 4. Modelos estimados no tempo discreto e contínuo
+Gdiscr_estimado = tf(theta(3:5), [1, theta(1), theta(2)], Ts);
+G_estimada = d2c(Gdiscr_estimado);
+disp('Função de transferência estimada no tempo discreto:'); disp(Gdiscr_estimado);
+disp('Função de transferência estimada no tempo contínuo:'); disp(G_estimada);
+% d2c usa ZOH. Nem todo modelo discreto admite essa conversão real (por exemplo, polo real negativo).
+
+%% 5. Comparação com os dados usados no ajuste
+y_estimado_d = lsim(Gdiscr_estimado, u_ideal_resamp, t2_s);
+y_estimado_c = lsim(G_estimada, u_ideal, time_s);
+figure(3)
+plot(time_s, y_experimental, 'b', t2_s, y_estimado_d, 'k.', time_s, y_estimado_c, 'g')
+grid on
+title('Dados e modelos estimados'); xlabel('t (s)'); ylabel('Amplitude');
+legend('Dados experimentais sintéticos', 'Modelo discreto', 'Modelo contínuo');
+% Esta comparação é do ajuste, não validação independente: para validar, use outro experimento.
+% Explore: mude Ts, o chute inicial ou o ruído; compare usar u_ream no lugar de u_ideal_resamp.
+`,
+      "en": String.raw`%% System identification by optimization (Nelder-Mead)
+% Based on the Python example provided by the author. The experimental data here are synthetic.
+% G(s) = (4*s^2 + s + 1)/(s^2 + 3*s + 9): second order, two zeros and zero initial conditions.
+% Time in seconds; normalized input and output (no physical unit specified).
+% Fixed seed to repeat the experiment in the Studio; randn differs from NumPy/MATLAB/Octave.
+
+rng(1)
+G = tf([4, 1, 1], [1, 3, 9]);
+
+%% 1. Synthetic experiment: step with input and measurement noise
+Ts0 = 0.01;                              % data sampling period (s)
+tempo_total_s = 5;
+time_s = (0:Ts0:tempo_total_s-Ts0)';       % column vectors to avoid row x column expansion
+u_ideal = ones(size(time_s)).*(time_s > 0.49);
+u_experimental = u_ideal + 0.02*randn(size(time_s));
+y = lsim(G, u_experimental, time_s);
+y_experimental = y + 0.02*randn(size(time_s));
+y_ideal = lsim(G, u_ideal, time_s);
+% Continuous lsim in the Studio holds the input (ZOH); Python lsim may use linear interpolation.
+% G has direct feedthrough with gain 4: input noise also appears immediately at the output.
+
+figure(1)
+plot(time_s, u_experimental, 'r', time_s, y_experimental, 'k', time_s, y_ideal, 'g')
+grid on
+title('Synthetic experimental response to a unit step'); xlabel('t (s)'); ylabel('Amplitude');
+legend('Experimental input', 'Experimental output', 'Ideal output');
+
+%% 2. Resampling: from 500 to 50 points
+Ts = 0.1;                                % adjust this period and observe its effect on identification (s)
+t2_s = (0:Ts:tempo_total_s-Ts)';
+u_ream = interp1(time_s, u_experimental, t2_s);
+u_ideal_resamp = interp1(time_s, u_ideal, t2_s);
+y_ream = interp1(time_s, y_experimental, t2_s);
+% interp1 interpolates; it does not apply an antialias filter. Ts must preserve the dynamics of interest.
+
+figure(2)
+plot(time_s, y_experimental, 'b', t2_s, y_ream, 'k.', t2_s, u_ream, 'r.')
+grid on
+title('Resampling the data'); xlabel('t (s)'); ylabel('Amplitude');
+legend('Original output', 'Resampled output', 'Resampled input');
+
+%% 3. Objective function and squared-error minimization
+% Gd(z) = (theta(3)*z^2 + theta(4)*z + theta(5))/(z^2 + theta(1)*z + theta(2)).
+% filter(b,a,u) is equivalent to Python lfilter: discrete simulation with zero initial state.
+% J(theta) = sum((y_ream - y_model).^2). Nelder-Mead searches for the minimum without derivatives.
+funcao_objetivo = @(theta) sum((y_ream - filter(theta(3:5), [1, theta(1), theta(2)], u_ideal_resamp)).^2);
+theta_init = [-1, 1, 1, 1, 1];
+J_init = funcao_objetivo(theta_init);
+[theta, J, exitflag] = fminsearch(funcao_objetivo, theta_init);
+RMSE = sqrt(J/numel(y_ream));
+fprintf('Initial J = %.6g; final J = %.6g; RMSE = %.6g\n', J_init, J, RMSE);
+fprintf('exitflag = %d (1: converged; 0: iteration/evaluation limit)\n', exitflag);
+disp('theta = [a1, a2, b0, b1, b2]'); disp(theta);
+% Local minimum, without a stability constraint. Other guesses, noise or Ts may prevent convergence.
+% The fit uses the IDEAL input, as in the author's Python code; input noise remains in the error.
+
+%% 4. Estimated discrete-time and continuous-time models
+Gdiscr_estimado = tf(theta(3:5), [1, theta(1), theta(2)], Ts);
+G_estimada = d2c(Gdiscr_estimado);
+disp('Estimated discrete-time transfer function:'); disp(Gdiscr_estimado);
+disp('Estimated continuous-time transfer function:'); disp(G_estimada);
+% d2c uses ZOH. Not every discrete model admits this real conversion (e.g., a negative real pole).
+
+%% 5. Comparison with the data used for fitting
+y_estimado_d = lsim(Gdiscr_estimado, u_ideal_resamp, t2_s);
+y_estimado_c = lsim(G_estimada, u_ideal, time_s);
+figure(3)
+plot(time_s, y_experimental, 'b', t2_s, y_estimado_d, 'k.', time_s, y_estimado_c, 'g')
+grid on
+title('Data and estimated models'); xlabel('t (s)'); ylabel('Amplitude');
+legend('Synthetic experimental data', 'Discrete model', 'Continuous model');
+% This compares the fit; it is not independent validation. Use another experiment for validation.
+% Explore: change Ts, the initial guess or noise; compare using u_ream instead of u_ideal_resamp.
+`,
+      "es": String.raw`%% Identificación de sistemas por optimización (Nelder-Mead)
+% Basado en el ejemplo Python proporcionado por el autor. Los datos experimentales aquí son sintéticos.
+% G(s) = (4*s^2 + s + 1)/(s^2 + 3*s + 9): segundo orden, dos ceros y condiciones iniciales nulas.
+% Tiempo en segundos; entrada y salida normalizadas (sin unidad física especificada).
+% Semilla fija para repetir el experimento en el Studio; randn difiere de NumPy/MATLAB/Octave.
+
+rng(1)
+G = tf([4, 1, 1], [1, 3, 9]);
+
+%% 1. Experimento sintético: escalón con ruido de entrada y de medida
+Ts0 = 0.01;                              % período de muestreo de los datos (s)
+tempo_total_s = 5;
+time_s = (0:Ts0:tempo_total_s-Ts0)';       % vectores columna para evitar expansión fila x columna
+u_ideal = ones(size(time_s)).*(time_s > 0.49);
+u_experimental = u_ideal + 0.02*randn(size(time_s));
+y = lsim(G, u_experimental, time_s);
+y_experimental = y + 0.02*randn(size(time_s));
+y_ideal = lsim(G, u_ideal, time_s);
+% El lsim continuo del Studio mantiene la entrada (ZOH); el lsim de Python puede interpolar linealmente.
+% G tiene paso directo con ganancia 4: el ruido de entrada también aparece inmediatamente en la salida.
+
+figure(1)
+plot(time_s, u_experimental, 'r', time_s, y_experimental, 'k', time_s, y_ideal, 'g')
+grid on
+title('Respuesta experimental sintética al escalón unitario'); xlabel('t (s)'); ylabel('Amplitud');
+legend('Entrada experimental', 'Salida experimental', 'Salida ideal');
+
+%% 2. Remuestreo: de 500 a 50 puntos
+Ts = 0.1;                                % ajuste este período y observe su efecto en la identificación (s)
+t2_s = (0:Ts:tempo_total_s-Ts)';
+u_ream = interp1(time_s, u_experimental, t2_s);
+u_ideal_resamp = interp1(time_s, u_ideal, t2_s);
+y_ream = interp1(time_s, y_experimental, t2_s);
+% interp1 interpola, no aplica un filtro antialias. Ts debe preservar la dinámica de interés.
+
+figure(2)
+plot(time_s, y_experimental, 'b', t2_s, y_ream, 'k.', t2_s, u_ream, 'r.')
+grid on
+title('Remuestreo de los datos'); xlabel('t (s)'); ylabel('Amplitud');
+legend('Salida original', 'Salida remuestreada', 'Entrada remuestreada');
+
+%% 3. Función objetivo y minimización del error cuadrático
+% Gd(z) = (theta(3)*z^2 + theta(4)*z + theta(5))/(z^2 + theta(1)*z + theta(2)).
+% filter(b,a,u) equivale al lfilter de Python: simulación discreta con estado inicial cero.
+% J(theta) = suma((y_ream - y_modelo).^2). Nelder-Mead busca el mínimo sin derivadas.
+funcao_objetivo = @(theta) sum((y_ream - filter(theta(3:5), [1, theta(1), theta(2)], u_ideal_resamp)).^2);
+theta_init = [-1, 1, 1, 1, 1];
+J_init = funcao_objetivo(theta_init);
+[theta, J, exitflag] = fminsearch(funcao_objetivo, theta_init);
+RMSE = sqrt(J/numel(y_ream));
+fprintf('J inicial = %.6g; J final = %.6g; RMSE = %.6g\n', J_init, J, RMSE);
+fprintf('exitflag = %d (1: convergió; 0: límite de iteraciones/evaluaciones)\n', exitflag);
+disp('theta = [a1, a2, b0, b1, b2]'); disp(theta);
+% Mínimo local, sin restricción de estabilidad. Otra estimación inicial, ruido o Ts puede impedir la convergencia.
+% El ajuste usa la entrada IDEAL, como en el Python del autor; el ruido de entrada queda en el error.
+
+%% 4. Modelos estimados en tiempo discreto y continuo
+Gdiscr_estimado = tf(theta(3:5), [1, theta(1), theta(2)], Ts);
+G_estimada = d2c(Gdiscr_estimado);
+disp('Función de transferencia estimada en tiempo discreto:'); disp(Gdiscr_estimado);
+disp('Función de transferencia estimada en tiempo continuo:'); disp(G_estimada);
+% d2c usa ZOH. No todo modelo discreto admite esta conversión real (p. ej., un polo real negativo).
+
+%% 5. Comparación con los datos usados en el ajuste
+y_estimado_d = lsim(Gdiscr_estimado, u_ideal_resamp, t2_s);
+y_estimado_c = lsim(G_estimada, u_ideal, time_s);
+figure(3)
+plot(time_s, y_experimental, 'b', t2_s, y_estimado_d, 'k.', time_s, y_estimado_c, 'g')
+grid on
+title('Datos y modelos estimados'); xlabel('t (s)'); ylabel('Amplitud');
+legend('Datos experimentales sintéticos', 'Modelo discreto', 'Modelo continuo');
+% Esta comparación es del ajuste, no una validación independiente: para validar, use otro experimento.
+% Explore: cambie Ts, la estimación inicial o el ruido; compare usar u_ream en lugar de u_ideal_resamp.
+`,
+    }) }),
 ]);
 
 /** Fonte do exemplo `id` no idioma `lang` (cai para pt-BR; '' se o id não existe). */

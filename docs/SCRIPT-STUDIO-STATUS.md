@@ -56,6 +56,11 @@ Valem até nova decisão; as já incorporadas aos documentos de referência est�
 
 ## Próximas etapas combinadas
 
+O menu também contém o exemplo de **identificação de sistemas por otimização**:
+`fminsearch`/`filter`, reamostragem, `d2c` e comparação dos modelos, baseado no
+Python do autor. Procedimento, limitações e verificação numérica em
+[SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md#exemplo-de-identificação-de-sistemas-por-otimização).
+
 1. **Miniaplicativo "Importar dados"** (combinado; depende de #79, já mesclado). Botão na faixa `#app-strip` (e no ⋯ do
    celular, como os Exemplos):
    - escolher arquivo da pasta aberta (ou enviar);
@@ -117,7 +122,7 @@ Valem até nova decisão; as já incorporadas aos documentos de referência est�
   em `experiments/script-studio/help-content/i18n/docs-en.js` e `docs-es.js`, mensagens em
   `assets/js/script/messages/` (pt-BR, en, es — há testes de paridade), docs em SCRIPT-RUNTIME.md, índice regenerado.
   Teste em Run e Fast Run (`tests/helpers/run-script.mjs`, opção `mode`).
-- **Exemplos**: `experiments/script-studio/examples.js`; `tests/script-studio-examples.test.mjs` exige que os 5 rodem
+- **Exemplos**: `experiments/script-studio/examples.js`; `tests/script-studio-examples.test.mjs` exige que os 6 rodem
   inteiros em Run e Fast Run nos 3 idiomas e que o código (sem comentários e textos) seja idêntico entre idiomas.
 - **Referências sem Octave no ambiente**: valores calculados com NumPy/SciPy fora do repositório (scripts em `scripts/`
   e `scripts/reference/`, fixtures em `tests/fixtures/`) ou à mão, justificados, e o caso acrescentado a
