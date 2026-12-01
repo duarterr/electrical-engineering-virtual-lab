@@ -78,6 +78,32 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
 11. **IA:** documentação, skills, APIs e validação determinística primeiro. Integrações
     futuras não podem exigir IA nem expor credenciais no repositório.
 
+## Modo Apresentador (planejado)
+
+- Suportar uso em aula com **dois monitores**: a janela do professor mantém o controle
+  do aplicativo e uma segunda janela exibe uma apresentação limpa, somente para visualização.
+- No Script Studio, espelhar em tempo real na apresentação o conteúdo do editor, cursor,
+  seleção, digitação e rolagem, sem transferir o controle da interface para a tela apresentada.
+- Implementar uma camada de anotações independente sobre a apresentação, sem acionar os
+  controles do aplicativo subjacente.
+- Ferramentas previstas: **Pointer, Pen, Highlight, Line, Arrow, Box e Text**. O gesto de
+  arrastar depende da ferramenta ativa; `Esc` retorna ao Pointer. Atalhos previstos:
+  `P` Pen, `H` Highlight, `L` Line, `A` Arrow, `B` Box, `T` Text, `Del` limpar e
+  `Ctrl+Z` desfazer.
+- **Box** usa sempre cantos arredondados e preenchimento transparente.
+- A barra de ferramentas deve oferecer dois seletores de cor simples: um para
+  **Pen/Line/Arrow/Box/Text** e outro para **Highlight**. Cada seletor usa uma paleta
+  curta de cinco cores (amarelo, verde, azul-claro, rosa e vermelho), apresentada como
+  círculos com destaque visual da cor selecionada, no estilo de ferramentas de anotação
+  de navegadores. Highlight usa transparência; linhas e texto usam cores opacas.
+- A comunicação entre janelas deve preservar a execução estática no navegador e pode usar
+  mecanismos nativos como `window.open` e `BroadcastChannel`, com coordenadas normalizadas
+  para manter as anotações consistentes entre diferentes tamanhos de tela.
+- Antes da implementação, definir comportamento de foco, teclado, toque, reconexão da
+  janela de apresentação, persistência ou descarte das anotações e testes em múltiplos
+  navegadores. Esta seção descreve planejamento; o modo não deve ser anunciado como
+  disponível até existir implementação e validação correspondentes.
+
 ## Dependências e riscos
 
 - IndexedDB e permissões podem ser negados ou apagados pelo navegador; usar recuperação
