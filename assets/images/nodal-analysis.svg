@@ -1,23 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 230">
 <rect width="480" height="230" fill="#edf4f8"/>
 <g fill="none" stroke="#17364b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
-  <!-- voltage source and return rail -->
   <circle cx="70" cy="115" r="24"/>
-  <path d="M70 55V91 M70 139V175 H410"/>
-  <path d="M70 103v24 M58 115h24"/>
-  <!-- R1: source node to V1 -->
-  <path d="M70 55H105 M105 55h10 l8-12 12 24 12-24 12 24 12-24 14 12 h15 H220"/>
-  <!-- R2: V1 to V2 -->
-  <path d="M220 55H255 M255 55h10 l8-12 12 24 12-24 12 24 12-24 14 12 h15 H410"/>
-  <!-- shunt resistor from V1 to ground -->
+  <path d="M70 55V91 M70 139V175H410"/>
+  <path d="M70 55H105"/>
+  <path d="M105 55h10 l8-12 12 24 12-24 12 24 12-24 14 12 h15 H220"/>
+  <path d="M220 55H255"/>
+  <path d="M255 55h10 l8-12 12 24 12-24 12 24 12-24 14 12 h15 H410"/>
   <path d="M220 55V78 M220 78v8 l-12 8 24 12-24 12 24 12-24 12 12 8 v25"/>
-  <!-- shunt resistor from V2 to ground -->
   <path d="M410 55V78 M410 78v8 l-12 8 24 12-24 12 24 12-24 12 12 8 v25"/>
 </g>
-<g fill="#1264a2">
-  <circle cx="220" cy="55" r="6"/><circle cx="410" cy="55" r="6"/>
-</g>
-<g font-family="Segoe UI,Arial,sans-serif" fill="#1264a2" font-weight="700" text-anchor="middle">
-  <text x="220" y="30" font-size="18">V₁</text><text x="410" y="30" font-size="18">V₂</text>
+<g fill="#1264a2"><circle cx="220" cy="55" r="6"/><circle cx="410" cy="55" r="6"/></g>
+<g font-family="Segoe UI,Arial,sans-serif" font-weight="700" text-anchor="middle">
+  <text x="70" y="111" font-size="18" fill="#17364b">+</text><text x="70" y="133" font-size="18" fill="#17364b">−</text>
+  <text x="220" y="30" font-size="18" fill="#1264a2">V₁</text><text x="410" y="30" font-size="18" fill="#1264a2">V₂</text>
 </g>
 </svg>
