@@ -6,7 +6,7 @@ Studio" abaixo). Verifica, num Chrome real e sob a
 CSP da seção 3 de [docs/SCRIPT-STUDIO.md](../../docs/SCRIPT-STUDIO.md), a camada de execução
 (`assets/js/script/exec/`): Worker de módulo criado por Blob bootstrap, `eval` bloqueado,
 capacidades neutralizadas, ordem das mensagens, Pause/Step/Continue, Stop com restauração do
-workspace, persistência da sessão e limite de 10 000 linhas do console. Os testes 18 a 25 cobrem o Fast Run (Worker novo por execução, Stop de laço síncrono, isolamento do workspace de depuração, erro com linha, `eval`/capacidades no Worker rápido); 23 a 25 usam o tradutor real e ficam `SKIP` enquanto `translate(source, {mode: 'fast'})` devolver `unsupportedMode`.
+workspace, persistência da sessão e limite de 10 000 linhas do console. Os testes 18 a 25 cobrem o Fast Run (Worker novo por execução, Stop de laço síncrono, isolamento do workspace de depuração, erro com linha e bloqueio de `eval`/capacidades no Worker rápido). Os testes 23 a 25 usam o tradutor real; o código mantém um resultado `SKIP` condicional para ambientes em que `translate(source, {mode: 'fast'})` ainda devolva `unsupportedMode`. O tradutor atual oferece esse modo.
 
 ## Como executar
 

@@ -1,7 +1,7 @@
 # Arquitetura do EEVL
 
 Referência normativa de princípios, decisões e contratos. Estado inspecionado em
-27/11/2026; evolução proposta em [ROADMAP.md](ROADMAP.md).
+01/12/2026; evolução proposta em [ROADMAP.md](ROADMAP.md).
 
 ## Propósito e limites
 
@@ -27,6 +27,7 @@ validação; não integram os requisitos de execução dos aplicativos.
 | Navegação de legados | apresentações com iframe; arquivo de execução separado |
 | Modelos puros | template RC, RC/RL/RLC, análise nodal resistiva e fasorial, magnetostática (fios, espira e solenoide em `simulators/electromagnetics/magnetostatics/`), eletrostática (cargas, esfera, fio e placas em `simulators/electromagnetics/electrostatics/`) |
 | Núcleo matemático | `assets/js/core/`: polynomial, matrix, cmatrix, control, numeric, complex, residue, timeresp, design, riccati, analysis, solvers, eigen, models; LT consome complex/cmatrix/numeric; DC nodal analysis uses shared `msolve`; AC nodal analysis uses shared `complex`/`csolve`; fixtures SciPy |
+| Script Studio experimental | editor CodeMirror, linguagem matemática própria, tradutor/runtime em Worker, arquivos e pasta de dados, ajuda, figuras 2-D/3-D SVG e depuração; fora do catálogo e do manifesto offline |
 | Compartilhamento | modelo, Worker, gráficos e deduções em electrical-circuits/shared |
 | PWA | manifesto, cache versionado, shell pela rede com fallback offline e labs sob demanda |
 | Validação | verificações de integridade, testes analíticos específicos e preservação por hash |
@@ -41,8 +42,7 @@ Elétricos de Potência, usa modelo puro por fase RMS e é o primeiro consumidor
 do núcleo matemático nos aplicativos. O núcleo também é armazenado sob demanda
 para manter o laboratório disponível offline depois da primeira visita.
 
-O núcleo já oferece otimização local e ajuste de curvas. Não existem ainda interpretador MATLAB/Octave compartilhado, gerenciador completo de
-projetos ou motor genérico de blocos. A análise nodal atual
+O núcleo oferece também integração ODE45/ODE23, otimização local e ajuste de curvas. O Script Studio experimental tem parser, linguagem matemática própria, tradutor/runtime, arquivos e depuração; isso não constitui compatibilidade completa com MATLAB/Octave nem motor compartilhado de modelos. Detecção de eventos ODE, gerenciador geral de projetos e motor genérico de blocos permanecem pendentes. Consulte [docs/SCRIPT-GRAMMAR.md](docs/SCRIPT-GRAMMAR.md), [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md) e [docs/SCRIPT-RUNTIME.md](docs/SCRIPT-RUNTIME.md) para o estado do Studio. A análise nodal atual
 não equivale a um editor simbólico/multifísico completo.
 
 ## Organização dos aplicativos
@@ -148,13 +148,12 @@ IndexedDB para recuperação explícita, separadas por aba e sem substituir arqu
 fotovoltaico oferece arquivos recentes quando o navegador permite guardar referências.
 Documentação e limites em [docs/API.md](docs/API.md).
 
-O aplicativo fotovoltaico também oferece Novo; ainda faltam pasta opcional, múltiplos arquivos
-e expansão a outros aplicativos. Sem extensões específicas por tipo; usar
+O aplicativo fotovoltaico também oferece Novo e arquivos recentes; o Script Studio experimental oferece abas e acesso opcional a uma pasta para dados. Ainda faltam formatos e migrações de projeto compartilhados, múltiplos arquivos/ZIP e adoção desse fluxo por outros aplicativos. Sem extensões específicas por tipo; usar
 JSON, CSV, ZIP, SVG e GLB/glTF conforme o conteúdo. Um projeto poderá guardar planta/parâmetros, estados iniciais,
 controladores/memória/código, períodos, referências, perturbações, configuração de
 simulação/gráficos e resultados opcionais. CSV e SVG/PNG quando pertinentes.
 
-File System Access API será opcional: escolher pasta por gesto do usuário, guardar
+File System Access API é opcional: o Studio já permite escolher pasta por gesto do usuário, guardar
 handles em IndexedDB (não cookies), restaurar referências e verificar permissões;
 solicitar autorização novamente quando necessário. Sem suporte, usar IndexedDB e
 importação/exportação convencional. O aplicativo deve funcionar sem pasta obrigatória.
@@ -184,7 +183,10 @@ de referência continua em `Control Systems/`, com hashes em `docs/provenance.js
 O [inventário confirmado](docs/SISO.md) distingue funções numéricas de funções ligadas
 à UI. Extrair, generalizar, adaptar convenções, testar e migrar progressivamente,
 comparando comportamento antes/depois. Não criar outro app que duplique o SISO.
-Interface funcional não prova validação completa; nenhuma extração extensa foi feita.
+O núcleo já reúne funções extraídas e ampliadas, com contratos e testes próprios;
+o SISO integrado ainda conserva suas implementações internas. As funções ainda não
+extraídas estão identificadas em [docs/SISO.md](docs/SISO.md). Interface funcional
+e regressão numérica não provam validação científica completa.
 
 ## PWA, transparência e validação
 

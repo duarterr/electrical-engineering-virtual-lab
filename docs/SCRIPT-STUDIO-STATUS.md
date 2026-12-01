@@ -6,10 +6,14 @@ continuam em [AGENTS.md](../AGENTS.md), [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md) (pr
 [SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md) (funções). Este arquivo só resume onde paramos, as decisões do autor e como
 trabalhar no Studio.
 
-**main em `7a0b92c`** (PR #82). Página experimental publicada pelo GitHub Pages:
+**Baseline conferido:** `b96e73f` (PR #90, inclui `c2dm` e conversões compartilhadas). Página experimental disponível em:
 <https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/script-studio/> (ajuda em `help.html`).
 
 ## O que foi entregue
+
+### 01/12/2026 (PRs #83-#90)
+
+PRs #83-#89 incrementaram o portal e aplicações fora do Studio. PR #86 acrescentou `fsolve` e #88 incluiu no Studio um exemplo didático de identificação por otimização. PR #90 acrescentou `c2dm` (coeficientes e matrizes), métodos compartilhados de conversão e `d2d`; detalhes, contratos e limites em [SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md#conversões-de-sistemas-e-saída-em-coeficientesmatrizes) e [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md#conversões-de-sistemas-no-editor). A fase de conversões descrita como próxima etapa abaixo, portanto, já foi entregue.
 
 ### 28–30/11/2026 (PRs #42–#67)
 
@@ -54,7 +58,9 @@ Valem até nova decisão; as já incorporadas aos documentos de referência est�
   Desfazer por 5 s sem atalho; botões do celular com 40 px de largura abaixo de 400 px (altura 44 px).
 - **Rótulos dos gráficos de sistemas** ficam em inglês, como no MATLAB ("Time (seconds)").
 
-## Próximas etapas combinadas
+## Próximas etapas combinadas (revisão no baseline b96e73f)
+
+**Entregue desde este registro:** conversões `c2dm`/`d2d` e métodos compartilhados (PR #90); `fsolve` (PR #86); exemplo de identificação de sistemas (PR #88). Os requisitos abaixo foram mantidos como histórico do plano; somente os itens explicitamente ainda pendentes seguem abertos.
 
 Conversões: o registro inclui `c2dm` (coeficientes e matrizes) e `d2d`, com métodos
 zoh, tustin/bilinear, prewarp, matched SISO e Euler direto também em c2d/d2c.

@@ -1,6 +1,6 @@
-# Script Studio · interface experimental (fases 3 a 4; editor, gráficos e arquivos da fase 7)
+# Script Studio - interface experimental
 
-Página experimental: console, workspace e editor para o Script Studio. **Não** está no catálogo (`data/simulators.json`), **não** tem link no site, **não** é guardada pelo service worker nem entra no manifesto offline. Para abrir: `npm start` e `http://localhost:8000/experiments/script-studio/` (Workers de módulo não funcionam em `file://`). O editor é o CodeMirror 6 (parte da fase 7; abas de arquivos e painel Problemas: ver "Arquivos" abaixo).
+Página experimental: console, workspace e editor para o Script Studio. A implementação inclui Run/Fast Run, depuração, diagnósticos, figuras 2-D/3-D, arquivos e ajuda; veja os documentos vinculados para contratos e limites. **Não** está no catálogo (`data/simulators.json`), **não** tem link no site, **não** é guardada pelo service worker nem entra no manifesto offline. Para abrir: `npm start` e `http://localhost:8000/experiments/script-studio/` (Workers de módulo não funcionam em `file://`). O editor é o CodeMirror 6 (parte da fase 7; abas de arquivos e painel Problemas: ver "Arquivos" abaixo).
 
 ## Arquivos
 
@@ -69,6 +69,6 @@ Tudo é operável pelo teclado, com foco visível (contorno de 3 px, também no 
 ## Pendências e limites
 
 - Depende de `assets/js/script/exec/host.js` e `runtime-worker.js` (e do tradutor, que o Worker importa) para executar de verdade.
-- Figuras: painel Figuras (Plotly, SVG) com zoom, datatips por hover e clique (modo datatip ligável; Esc ou botão remove), botão Grade (só visualização; vale até o script redesenhar a figura), exportação PNG, Ampliar (sobreposição, Esc fecha) e Abrir em nova janela (`figure-window.html`, atualizada por BroadcastChannel; bom para o projetor), em `figures.js`, `figure-view.js`, `figure-icons.js`, `figure-window.html`/`.js`, `figures-plot.js`, `figures.css` e `figures-locales.json`; ver docs/SCRIPT-EXECUTION.md. Não está no inventário offline enquanto o Studio não entrar no catálogo (Plotly, `figures*`, `figure-*` e `plotly-LICENSE` precisarão constar em `offlineDependencies`).
+- Figuras: painel 2-D com Plotly/SVG e 3-D com renderizador próprio em SVG; recursos, zoom, datatips, grade, exportação, ampliação e janela separada estão documentados em [SCRIPT-EXECUTION.md](../../docs/SCRIPT-EXECUTION.md). A página inteira permanece fora do manifesto offline e do service worker.
 - Funções de outros arquivos abertos não são visíveis na execução (v1); o painel Problemas traz erros de sintaxe e diagnósticos estáticos (avisos e dicas; `analyze` em `assets/js/script/translate/diagnostics.js`), sem painel de desempenho.
 - Verificado em Chrome sem interface (`node scripts/check-script-studio-browser.mjs`); não testado em Firefox/Safari, com leitor de tela nem com toque real. A mensagem de erro do lint e do console está só em pt-BR.

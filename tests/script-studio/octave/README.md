@@ -88,10 +88,6 @@ hist, erf*, normpdf/normcdf/norminv, gamma*, beta*, factorial, nchoosek, randper
 
 ## Leitura e escrita de dados delimitados (tier `IO`)
 
-Os casos `io-*` (csvread, dlmread com delimitador e com deslocamento R,C, csvwrite e dlmwrite com `precision`) estão em `cases.mjs`
-com `tier: 'IO'` e **ainda não têm referência** (ficam `todo`, como os `P2` pendentes; nada é inventado). No Octave, o `setup` cria
-o arquivo temporário (`tempname` + `fprintf`, ou os próprios `csvwrite`/`dlmwrite`), lê de volta (`csvread`/`dlmread` ou `fileread`) e
-o apaga; o caso compara a matriz lida ou o texto gravado (classe `char`). No runtime, `run(rt)` usa a mesma sessão de arquivos do
-condutor, em memória (`withFiles` em `cases.mjs`). Para gerar: `node scripts/build-octave-refs.mjs --only-missing`.
-Valores que o runtime produz hoje e que a referência deve confirmar: campo vazio vira 0 em `csvread`; `csvwrite` usa 5 algarismos
-significativos (`3.1416`); `dlmwrite(..., 'precision', 3)` grava `3.14;6.28` / `0.333;100`.
+Os sete casos `io-*` (csvread completo e com deslocamento, campo vazio, dlmread com delimitador e deslocamento, csvwrite e dlmwrite com precisão) estão em `cases.mjs` e todos possuem referências do GNU Octave 10.2.0 em `runtime.expected.json`. O teste compara as matrizes lidas ou o texto gravado com essas referências. No Octave, o `setup` cria arquivos temporários; no runtime, `withFiles` usa arquivos em memória.
+
+Para regenerar referências ausentes: `node scripts/build-octave-refs.mjs --only-missing`. Confirme a versão registrada por caso e revise as alterações em `runtime.expected.json` antes de aceitá-las. A geração requer `octave-cli` e não é requisito do site.
