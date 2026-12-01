@@ -340,6 +340,27 @@ export async function runLayoutChecks({ cdp, events, base }) {
       return r.sw && r.sh && r.ed > 600 ? true : JSON.stringify(r);
     });
   }
+  await test('Exemplos: identificação abre pelo menu e executa no Worker em Run e Fast Run, com 3 figuras e sem violação de CSP', async () => {
+    await open({ expand: false });
+    await ev("document.getElementById('examples-btn').click(), true");
+    const item = '.s-ctx [data-id="ex-system-identification"]';
+    if (!(await waitFor(`!!document.querySelector('${item}')`, 3000))) return 'identificação ausente no menu';
+    await ev(`document.querySelector('${item}').click(), true`);
+    for (const button of ['run', 'fast-run']) {
+      await ev(`document.getElementById('console').textContent = ''; document.getElementById('${button}').click(); true`);
+      if (!(await waitFor("!document.getElementById('run').disabled && document.getElementById('console').textContent.includes('exitflag = 1')", 15000))) {
+        return `${button}: ${await ev("document.getElementById('console').textContent")}`;
+      }
+      if (!(await waitFor("document.querySelectorAll('#panel-figures .s-fig-tab').length === 3", 10000))) return `${button}: figuras ausentes`;
+      for (const id of [1, 2, 3]) {
+        await ev(`document.querySelector('#panel-figures .s-fig-tab[data-fig="${id}"]').click(), true`);
+        const plot = `document.querySelector('#panel-figures .s-fig-plot[data-fig="${id}"]')`;
+        if (!(await waitFor(`!!${plot}?.querySelector('svg.main-svg') && ${plot}.data?.length === 3`, 10000))) return `${button}: gráfico ${id} não renderizou`;
+        if (button === 'run') await shotBoth(`identificacao-figura-${id}`);
+      }
+    }
+    return await ev('window.__csp.length === 0');
+  });
   // celular: o seletor de fonte vai ao menu de configurações e o layout não ganha pasta nem divisórias
   try {
     await open({ mobile: true });

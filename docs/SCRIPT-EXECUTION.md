@@ -18,6 +18,50 @@
 | `assets/js/script/exec/host.js` | API da página: `createSession` |
 | `experiments/script-studio/` | Página experimental: editor CodeMirror 6, Command Window, workspace, botão `π` |
 
+## Exemplo de identificação de sistemas por otimização
+
+O menu **Exemplos → Identificação de sistemas com fminsearch** abre
+`exemplo_identificacao_sistemas.evls`, em pt-BR/en/es, a partir de
+[`examples.js`](../experiments/script-studio/examples.js). Traduções en/es seguem a
+condição de revisão registrada em [I18N.md](I18N.md). O exemplo foi convertido do
+procedimento Python fornecido pelo autor: gera dados sintéticos de um sistema
+de segunda ordem com dois zeros, reamostra, estima cinco coeficientes por
+Nelder–Mead e compara modelos discreto e contínuo. Não requer novas funções de runtime.
+
+O sistema conhecido é
+\(G(s)=(4s^2+s+1)/(s^2+3s+9)\), com estados iniciais nulos, tempo em segundos e
+entrada/saída normalizadas, sem unidade física especificada. São 500 amostras em
+\([0,5)\) com período 0,01 s, degrau após 0,49 s e ruído normal de desvio 0,02 na
+entrada e na medida. A reamostragem por `interp1` usa 50 amostras e período 0,1 s.
+O modelo estimado é
+\(G_d(z)=(\theta_3z^2+\theta_4z+\theta_5)/(z^2+\theta_1z+\theta_2)\).
+`filter` calcula sua saída com estado inicial zero e `fminsearch` minimiza
+\(J(\theta)=\sum_k(y_{\mathrm{ream},k}-\hat y_k(\theta))^2\), mantendo o chute do
+autor `[-1, 1, 1, 1, 1]` e a entrada ideal no ajuste. São exibidos custo inicial/final,
+RMSE, `exitflag`, parâmetros, funções de transferência e três figuras (experimento,
+reamostragem e comparação). `d2c` usa a conversão ZOH já disponível.
+
+Limites explicitados nos comentários do exemplo: dados sintéticos não são medições
+reais; o ruído da entrada tem efeito direto na saída (ganho direto 4); ajustar com a
+entrada ideal deixa esse efeito nos resíduos. A interpolação não aplica filtro
+antialias. `fminsearch` busca um mínimo local sem impor estabilidade; mudar o ruído,
+o chute ou o período pode atingir o limite de avaliações ou produzir um modelo sem
+conversão real por `d2c`. A comparação usa os próprios dados do ajuste, portanto
+não substitui um experimento separado de validação. O `lsim` contínuo atual usa ZOH,
+enquanto o `lsim` de Python pode interpolar linearmente. `rng(1)` repete o ruído no
+Studio, mas sua sequência difere de NumPy/MATLAB/Octave.
+
+Verificação numérica em
+[`script-system-identification.test.mjs`](../tests/script-system-identification.test.mjs),
+com referência independente SciPy gerada por
+[`gen_system_identification.py`](../scripts/reference/gen_system_identification.py):
+simulações/reamostragem com tolerância absoluta de \(10^{-9}\), parâmetros do ótimo
+\(10^{-4}\), custo/RMSE \(10^{-6}\), coeficientes contínuos \(10^{-3}\) e saídas
+estimadas \(10^{-4}\). O teste também verifica `filter = lsim` discreto, resíduos,
+resposta sem ruído do modelo conhecido, estabilidade do caso padrão e
+`c2d(d2c(Gd)) = Gd`. Todas as fontes executam em Run e Fast Run nos três idiomas;
+o checador de navegador `--only-layout` verifica abertura pelo menu, Worker e figuras.
+
 ## Código gerado (modo de depuração)
 
 O tradutor transforma a AST no **texto** de um módulo ES:

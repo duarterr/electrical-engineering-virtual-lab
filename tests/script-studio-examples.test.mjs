@@ -8,9 +8,9 @@ import * as runtime from '../assets/js/script/runtime/runtime.js';
 import { runScript, showValue } from './helpers/run-script.mjs';
 
 const LANGS = ['pt-BR', 'en', 'es'];
-const FILES = { 'fast-run': 'exemplo_fast_run.evls', filter: 'exemplo_filtro.evls', 'plane-fit': 'exemplo_plano_mmq.evls', 'classic-control': 'exemplo_controle_classico.evls', 'state-space': 'exemplo_espaco_estados.evls' };
+const FILES = { 'fast-run': 'exemplo_fast_run.evls', filter: 'exemplo_filtro.evls', 'plane-fit': 'exemplo_plano_mmq.evls', 'classic-control': 'exemplo_controle_classico.evls', 'state-space': 'exemplo_espaco_estados.evls', 'system-identification': 'exemplo_identificacao_sistemas.evls' };
 // Figuras esperadas quando o exemplo roda inteiro.
-const FIGURES = { 'fast-run': [1], filter: [1, 2], 'plane-fit': [1, 2, 3, 4], 'classic-control': [1, 2, 3, 4], 'state-space': [3] };
+const FIGURES = { 'fast-run': [1], filter: [1, 2], 'plane-fit': [1, 2, 3, 4], 'classic-control': [1, 2, 3, 4], 'state-space': [3], 'system-identification': [1, 2, 3] };
 // Marcas de tamanho do fast-run: a fonte real usa N = 3000000 (Run leva segundos); o teste reduz N e dt (mantém a onda quadrada).
 const shrink = (src) => src.replace(/^N = [^;]+;/m, 'N = 30000;').replace(/^dt = [^;]+;/m, 'dt = 1e-6;');
 
@@ -30,8 +30,8 @@ async function exec(src, mode) {
 const byId = (id) => EXAMPLES.find((e) => e.id === id);
 const prepared = (id, lang) => (id === 'fast-run' ? shrink(exampleSource(id, lang)) : exampleSource(id, lang));
 
-test('contrato: 5 exemplos, ids e arquivos, títulos, resumos de uma linha e fontes nos 3 idiomas', () => {
-  assert.deepEqual(EXAMPLES.map((e) => e.id), ['fast-run', 'filter', 'plane-fit', 'classic-control', 'state-space']);
+test('contrato: 6 exemplos, ids e arquivos, títulos, resumos de uma linha e fontes nos 3 idiomas', () => {
+  assert.deepEqual(EXAMPLES.map((e) => e.id), ['fast-run', 'filter', 'plane-fit', 'classic-control', 'state-space', 'system-identification']);
   assert.ok(Object.isFrozen(EXAMPLES));
   for (const ex of EXAMPLES) {
     assert.equal(ex.file, FILES[ex.id]);
