@@ -19,7 +19,7 @@ import { ScriptError, fail as rtFail } from '../runtime/errors.js';
 import { formatMessage as syntaxMessage } from '../errors.js';
 import { SUPPORT_MESSAGES_PT } from './support-messages.js';
 import {
-  truthy, isMatrix, classOf, describe, sizeOf, makeMatrix, canon, toMatrix, complexScalar,
+  truthy, isMatrix, classOf, describe, sizeOf, makeMatrix, canon, toMatrix, complexScalar, COLON,
 } from '../runtime/value.js';
 import { subsref, subsasgn as rtSubsasgn, rangeSpec } from '../runtime/indexing.js';
 import { checkAssign } from '../runtime/decl.js';
@@ -465,6 +465,31 @@ export function share(v) {
   return v;
 }
 
+/**
+ * A(:,j) = V ou A(i,:) = V no próprio array de A (já possuída, real, não lógica): V é um número (preenche a fatia) ou
+ * uma matriz real não lógica, não complexa, vetor com tantos elementos quanto a fatia (qualquer orientação, como no
+ * subsasgn genérico). Índice fora dos limites, não inteiro ou qualquer outro formato: devolve false sem escrever
+ * nada, e o caminho genérico dá o mesmo resultado ou o mesmo erro. V nunca compartilha buffer com A: a leitura de A
+ * como valor passa por share (zera a posse) e subsref copia.
+ */
+function ownedSliceWrite(A, s0, s1, V) {
+  let n; let offset; let stride;
+  if (s0 === COLON && typeof s1 === 'number' && Number.isInteger(s1) && s1 >= 1 && s1 <= A.cols && A.rows >= 1) {
+    n = A.rows; offset = (s1 - 1) * A.rows; stride = 1;
+  } else if (s1 === COLON && typeof s0 === 'number' && Number.isInteger(s0) && s0 >= 1 && s0 <= A.rows && A.cols >= 1) {
+    n = A.cols; offset = s0 - 1; stride = A.rows;
+  } else return false;
+  if (typeof V === 'number') {
+    for (let t = 0; t < n; t++) A.re[offset + t * stride] = V;
+    return true;
+  }
+  if (V === null || typeof V !== 'object' || V.type !== 'matrix' || V.im !== null || V.logical || V.dims !== null
+    || V.re === A.re || (V.rows !== 1 && V.cols !== 1) || V.rows * V.cols !== n) return false;
+  const vre = V.re;
+  for (let t = 0; t < n; t++) A.re[offset + t * stride] = vre[t];
+  return true;
+}
+
 /** A(subs...) = V para a variável `token`: no próprio array quando possível, senão subsasgn (cópia nova, possuída). */
 export function subsasgnOwned(A, subs, V, token) {
   if (typeof V === 'number' && A !== undefined && A !== null && typeof A === 'object' && A.owner === token
@@ -478,6 +503,8 @@ export function subsasgnOwned(A, subs, V, token) {
         && i >= 1 && j >= 1 && i <= A.rows && j <= A.cols) { A.re[(j - 1) * A.rows + (i - 1)] = V; return A; }
     }
   }
+  if (subs.length === 2 && A !== undefined && A !== null && typeof A === 'object' && A.owner === token
+    && A.type === 'matrix' && A.im === null && !A.logical && A.dims === null && ownedSliceWrite(A, subs[0], subs[1], V)) return A;
   const r = rtSubsasgn(A, subs, V);
   // Só reivindica a posse de um resultado novo, sem buffer compartilhado com A ou V.
   if (r !== null && typeof r === 'object' && r.type === 'matrix' && r !== A && r !== V
