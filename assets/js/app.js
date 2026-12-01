@@ -6,9 +6,14 @@ const escape = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<'
 const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function categoryName(id) { return localized(categories.find(c => c.id === id)?.name) || id; }
 function safePath(path) { if (!path || path.includes('..') || /^(?:[a-z]+:|\/|\\)/i.test(path)) return ''; return new URL(path, siteRoot).href; }
+function categoryIcon(id) {
+  const key = id || 'all';
+  const sprite = safePath('assets/icons/categories.svg');
+  return `<svg class="category-icon-svg" viewBox="0 0 24 24" focusable="false" aria-hidden="true"><use href="${sprite}#category-${escape(key)}"></use></svg>`;
+}
 function renderCategories() {
-  const options = [{id:'',name:t('allFields'),icon:'◈'},...categories];
-  $('#categories').innerHTML = options.map(c => `<button class="category ${category === c.id ? 'selected':''}" data-category="${escape(c.id)}" aria-pressed="${category === c.id}"><span class="category-icon" aria-hidden="true">${escape(c.icon || '◇')}</span><span>${escape(localized(c.name))}</span><span class="category-count">${formatNumber(catalog.filter(s => !c.id || s.category === c.id).length)}</span></button>`).join('');
+  const options = [{id:'',name:t('allFields')},...categories];
+  $('#categories').innerHTML = options.map(c => `<button class="category ${category === c.id ? 'selected':''}" data-category="${escape(c.id)}" aria-pressed="${category === c.id}"><span class="category-icon" aria-hidden="true">${categoryIcon(c.id)}</span><span>${escape(localized(c.name))}</span><span class="category-count">${formatNumber(catalog.filter(s => !c.id || s.category === c.id).length)}</span></button>`).join('');
   $('#categories').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { category = b.dataset.category; render(); }));
 }
 function card(s) {

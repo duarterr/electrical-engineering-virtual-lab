@@ -1,1 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 350"><defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#d7e5ef" stroke-width=".6"/></pattern></defs><rect width="560" height="350" fill="#f4f9fc"/><rect width="560" height="350" fill="url(#grid)"/><style>text{font:18px Consolas,monospace;fill:#4384b0;stroke:none}</style><g fill="none" stroke="#377fae" stroke-width="1.6"><path d="M44 91H96M116 91H155M249 91H295M389 91H509M455 91V150H106V101"/><circle cx="106" cy="91" r="10"/><rect x="155" y="67" width="94" height="48" rx="5" fill="#e7f2fa"/><rect x="295" y="67" width="94" height="48" rx="5" fill="#fff"/><path d="m148 87 7 4-7 4m133-8 7 4-7 4m107-8 7 4-7 4"/></g><g fill="#3c6b8b" font-family="Segoe UI,Arial" font-size="14" text-anchor="middle"><text x="202" y="97">G<tspan baseline-shift="sub" font-size="10">c</tspan>(s)</text><text x="342" y="97">G<tspan baseline-shift="sub" font-size="10">p</tspan>(s)</text><text x="52" y="76" font-size="11">r(t)</text><text x="494" y="76" font-size="11">y(t)</text><text x="106" y="95" font-size="11">+</text><text x="127" y="141" font-size="11">−</text></g><path d="M50 282H510M50 190V282" fill="none" stroke="#9bb7ca"/><path d="M50 281H76V208H510" stroke="#99aebd" stroke-width="1.5" stroke-dasharray="5 5" fill="none"/><path d="M50 281H76C90 281 99 181 138 191S181 225 220 213 260 206 310 209 370 208 510 208" stroke="#258bc5" stroke-width="2.6" fill="none"/><g font-family="Consolas,monospace" font-size="9" fill="#7893a6"><text x="50" y="305">0</text><text x="489" y="305">t →</text><text x="54" y="180">y(t)</text></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 350">
+<rect width="560" height="350" fill="#f4f9fc"/>
+<g fill="none" stroke="#17364b" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M45 88H88 M108 88H150 M245 88H285 M380 88H510"/>
+  <circle cx="98" cy="88" r="10"/>
+  <rect x="150" y="62" width="95" height="52" rx="5" fill="#e8f2fa"/>
+  <rect x="285" y="62" width="95" height="52" rx="5" fill="#fff"/>
+  <path d="M510 88V155H98V98"/>
+  <path d="M140 82l10 6-10 6 M275 82l10 6-10 6 M500 82l10 6-10 6 M108 149l-10 6 10 6"/>
+</g>
+<g fill="#17364b" font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle">
+  <text x="197" y="94">Gᶜ(s)</text><text x="332" y="94">Gᵖ(s)</text>
+  <text x="98" y="84">+</text><text x="111" y="117">−</text>
+  <text x="52" y="70">r(t)</text><text x="493" y="70">y(t)</text>
+</g>
+<g fill="none">
+  <path d="M55 292H510M55 195V292" stroke="#9bb7ca" stroke-width="1.6"/>
+  <path d="M55 291H82V218H510" stroke="#99aebd" stroke-width="1.5" stroke-dasharray="5 5"/>
+  <path d="M55 291H82C95 291 105 191 142 201S185 235 224 223 265 216 315 219 375 218 510 218" stroke="#258bc5" stroke-width="2.8"/>
+</g>
+<g font-family="Consolas,monospace" font-size="10" fill="#7893a6">
+  <text x="55" y="312">0</text><text x="489" y="312">t →</text><text x="58" y="187">y(t)</text>
+</g>
+</svg>
