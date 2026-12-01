@@ -131,7 +131,7 @@ export const TUTORIALS_EN = {
       blocks: [
         'User functions go at the end of the script, after all the code, with `end`. There are `nargin` and `nargout`, several return values and their own scope (no `global`). Anonymous functions capture variables by value, at the moment of creation; `@name` creates a handle.',
         null,
-        'Functions that receive another function (`ode45`, `fzero`, `integral`, `fminsearch`, `fminbnd`) accept handles and anonymous functions.',
+        'Functions that receive another function (`ode45`, `fzero`, `fsolve`, `integral`, `fminsearch`, `fminbnd`) accept handles and anonymous functions.',
       ],
     },
     'tut-debug': {
@@ -171,7 +171,7 @@ export const TUTORIALS_EN = {
     'tut-ode': {
       title: 'ODEs, roots and integrals',
       blocks: [
-        '`ode45` and `ode23` solve y\' = f(t, y) with an adaptive step; `y` has one row per instant. `fzero` finds roots, `integral` computes definite integrals, `fminsearch` minimizes without derivatives and `fminbnd` finds the minimum on an interval.',
+        '`ode45` and `ode23` solve y\' = f(t, y) with an adaptive step; `y` has one row per instant. `fzero` finds scalar roots, `fsolve` solves nonlinear systems, `integral` computes definite integrals, `fminsearch` minimizes without derivatives and `fminbnd` finds the minimum on an interval.',
         null,
         null,
       ],
