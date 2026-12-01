@@ -82,6 +82,19 @@ zoh, tustin/bilinear, prewarp, matched SISO e Euler direto também em c2d/d2c.
 Os cálculos ficam em `core/discretization.js`, usando o core existente. Contratos,
 extensões didáticas e limites em [SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md#conversões-de-sistemas-e-saída-em-coeficientesmatrizes).
 
+O **Modo Apresentador** tem uma implementação experimental descrita no
+[roadmap](../ROADMAP.md#modo-apresentador-planejado), com detalhamento em
+[PRESENTER-MODE.md](PRESENTER-MODE.md): projeção, Tela de anotações, espelhamento e anotações
+presas à tela. Editar, executar, rolar ou trocar arquivo/figura mantém a mesma
+camada de anotações; a limpeza é manual. A composição padrão espelha o aplicativo completo, incluindo pasta,
+workspace, menus e proporções dos painéis, com escala proporcional à janela do
+professor. A projeção não tem ferramentas nem status; os controles ficam na
+Tela de anotações do professor. Diálogos nativos do sistema ficam fora do espelho.
+O botão de apresentador fica oculto no celular; a fonte do aplicativo fica em
+Configurações em todos os layouts. Há uma tentativa de posicionar a projeção
+em outra tela mediante suporte e permissão de gerenciamento de telas.
+A validação completa em aula continua pendente. O documento distingue o que está implementado e os ensaios pendentes.
+
 O menu também contém o exemplo de **identificação de sistemas por otimização**:
 `fminsearch`/`filter`, reamostragem, `d2c` e comparação dos modelos, baseado no
 Python do autor. Procedimento, limitações e verificação numérica em

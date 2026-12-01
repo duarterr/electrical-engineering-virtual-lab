@@ -106,10 +106,10 @@ export async function runLayoutChecks({ cdp, events, base }) {
       const r = await ev(`(() => { const x = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return b.x + b.width / 2; };
         const strip = document.getElementById('app-strip'); const top = document.querySelector('.s-top');
         const runIds = ['run', 'fast-run', 'run-section', 'run-selection', 'stop', 'pause', 'continue', 'step-over', 'step-into', 'step-out'];
-        return { font: x('font-size'), help: ['help-top', 'help-menu', 'help-btn'].filter((i) => document.getElementById(i)), set: x('settings-btn'), w: innerWidth, brand: document.querySelector('.s-brand').getBoundingClientRect().right,
+        return { fontInSettings: document.getElementById('settings-pop').contains(document.getElementById('font-field')), help: ['help-top', 'help-menu', 'help-btn'].filter((i) => document.getElementById(i)), set: x('settings-btn'), w: innerWidth, brand: document.querySelector('.s-brand').getBoundingClientRect().right,
           inTop: runIds.filter((id) => top.contains(document.getElementById(id) )).filter((id) => document.getElementById(id).getClientRects().length > 0),
           strip: [strip.tagName, strip.hidden, strip.children.length, strip.textContent.trim(), strip.getAttribute('aria-label'), getComputedStyle(strip).display], sw: document.documentElement.scrollWidth <= innerWidth }; })()`);
-      return r.font > r.w * 0.7 && r.help.length === 0 && r.set > r.font && r.brand < r.font && r.inTop.length === 0 && r.sw
+      return r.fontInSettings && r.help.length === 0 && r.set > r.brand && r.inTop.length === 0 && r.sw
         && r.strip.join() === 'NAV,false,1,Exemplos,Aplicativos,flex' ? true : JSON.stringify(r);
     });
     await test('Exemplos (computador): botão na faixa central com aria-haspopup, lista com título e resumo, abre aba nova não modificada sem executar', async () => {
@@ -366,11 +366,11 @@ export async function runLayoutChecks({ cdp, events, base }) {
     await open({ mobile: true });
     await test('celular: Fonte no menu de configurações (muda o editor) e sem pasta nem divisórias visíveis', async () => {
       await ev("document.getElementById('settings-btn').click(), true");
-      const vis = await ev("(() => { const s = document.getElementById('font-size').getBoundingClientRect(); const r = document.getElementById('settings-pop').getBoundingClientRect(); return s.width > 0 && r.right <= innerWidth && s.height >= 43.5; })()");
+      const vis = await ev("(() => { const s = document.getElementById('font-size-button').getBoundingClientRect(); const r = document.getElementById('settings-pop').getBoundingClientRect(); return s.width > 0 && r.right <= innerWidth && s.height >= 43.5; })()");
       await ev("(() => { const s = document.getElementById('font-size'); s.value = 'large'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()");
       await sleep(200);
       const fs = await ev(`getComputedStyle(${SH}.querySelector('.cm-scroller')).fontSize`);
-      const hid = await ev("['panel-folder', 'split-folder', 'split-right', 'split-console', 'split-ws'].every((id) => document.getElementById(id).getBoundingClientRect().width === 0 || getComputedStyle(document.getElementById(id)).display === 'none')");
+      const hid = await ev("['presenter-btn', 'panel-folder', 'split-folder', 'split-right', 'split-console', 'split-ws'].every((id) => document.getElementById(id).getBoundingClientRect().width === 0 || getComputedStyle(document.getElementById(id)).display === 'none')");
       const csp = await ev('window.__csp');
       return vis && fs === '16px' && hid && !csp.length ? true : JSON.stringify({ vis, fs, hid, csp });
     });

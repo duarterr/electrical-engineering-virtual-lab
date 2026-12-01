@@ -245,6 +245,27 @@ export function createFigureView(ctx, id, spec, div) {
   };
   v.clearPins = () => { if (v.pins.length) { v.pins = []; ctx.announce(ctx.tr('pinRemoved')); return v.draw(); } return undefined; };
 
+  // Visual hover from the passive presenter. Reuse the active figure's axes and
+  // existing tooltip handlers; no clicks, commands or execution are forwarded.
+  v.hoverAt = async (point) => {
+    const plots = v.mode === '3d' ? v.cells.filter(c => c.plotDiv).map(c => c.plotDiv) : [v.div];
+    for (const cell of v.cells || []) cell.view?.hoverAt(point);
+    if (!plots.some(div => div._fullLayout)) return;
+    const P = await ctx.getPlotly();
+    for (const div of plots) {
+      const r = div.getBoundingClientRect(); let hit = false;
+      for (const [id, subplot] of Object.entries(div._fullLayout?._plots || {})) {
+        const xa = subplot.xaxis, ya = subplot.yaxis;
+        const x = point ? point.x - r.left - xa._offset : -Infinity;
+        const y = point ? point.y - r.top - ya._offset : -Infinity;
+        if (x >= 0 && x <= xa._length && y >= 0 && y <= ya._length) {
+          P.Fx.hover(div, { xval: xa.p2d(x), yval: ya.p2d(y) }, [id]); hit = true; break;
+        }
+      }
+      if (!hit) P.Fx.unhover(div);
+    }
+  };
+
   /** SVG da figura 3-D/mista: um <svg> por célula (eixos 3-D pelo nosso renderizador, eixos 2-D pelo `toImage` do Plotly) sob o título geral. */
   async function figureSvg3(w, h) {
     const top = v.spec.sgtitle ? 30 : 0;

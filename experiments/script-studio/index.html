@@ -9,6 +9,8 @@
 <link rel="icon" href="../../logoEEVL.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../../assets/css/main.css">
 <link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="size-picker.css">
+<link rel="stylesheet" href="presenter-host.css">
 </head>
 <body class="studio">
 <svg class="s-sprite" width="0" height="0" aria-hidden="true" focusable="false"><defs>
@@ -66,14 +68,18 @@
     </div>
   </div>
   <div class="s-top-right">
+    <button type="button" class="s-btn" id="presenter-btn" aria-haspopup="dialog" aria-label="Modo do apresentador" title="Modo do apresentador"><svg class="s-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18M4 3v13h16V3M12 16v3m0 0-4 3m4-3 4 3M6 12l4-5 4 3 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <div class="s-menu s-prefs">
       <button type="button" class="s-btn s-menu-btn" id="settings-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings-pop" data-m-tip="settingsMenuTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-sliders"/></svg><span class="sr-only" data-m="settingsMenu"></span></button>
       <div class="s-menu-pop" id="settings-pop" data-menu-for="settings-btn" data-m-aria="settingsMenu" aria-label="Configurações">
-        <label class="s-menu-label" for="language" data-m="language">Idioma</label>
-        <select id="language"><option value="pt-BR">PT-BR</option><option value="en">EN</option><option value="es">Español</option></select>
-        <div class="s-font" id="font-field">
-          <label class="s-menu-label" for="font-size" data-m="fontLabel">Fonte</label>
-          <select id="font-size" data-m-tip="fontTip"><option value="small" data-m="fontSmall">Pequena</option><option value="medium" data-m="fontMedium">Média</option><option value="large" data-m="fontLarge">Grande</option><option value="xlarge" data-m="fontXlarge">Muito grande</option></select>
+        <div class="s-settings-section" role="group" aria-labelledby="settings-language-label">
+          <label id="settings-language-label" class="s-menu-label" for="language" data-m="language">Idioma</label>
+          <select id="language"><option value="pt-BR">PT-BR</option><option value="en">EN</option><option value="es">Español</option></select>
+        </div>
+        <div class="s-font s-settings-section" id="font-field" role="group" aria-labelledby="settings-font-label">
+          <label id="settings-font-label" class="s-menu-label" for="font-size-button" data-m="fontLabel">Tamanho da fonte</label>
+          <button type="button" id="font-size-button" class="s-btn" aria-haspopup="menu"></button>
+          <select hidden id="font-size" data-m-tip="fontTip"><option value="small" data-m="fontSmall">Pequena</option><option value="medium" data-m="fontMedium">Média</option><option value="large" data-m="fontLarge">Grande</option><option value="xlarge" data-m="fontXlarge">Muito grande</option></select>
         </div>
       </div>
     </div>
