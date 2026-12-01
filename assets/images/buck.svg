@@ -1,1 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 350"><defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#d7e5ef" stroke-width=".6"/></pattern></defs><rect width="560" height="350" fill="#f4f9fc"/><rect width="560" height="350" fill="url(#grid)"/><style>text{font:18px Consolas,monospace;fill:#4384b0;stroke:none}</style><g fill="none" stroke="#4384b0" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M60 150H140M140 150l35-23m0 23H215q10-40 20 0q10-40 20 0q10-40 20 0H355V230H80V150M325 150v22m-20 0h40m-40 12h40m-20 0v46"/><circle cx="80" cy="180" r="19"/><path d="M80 168v24m-7-12h14"/><text x="170" y="105">S</text><text x="235" y="105">L</text><text x="360" y="190">R</text><text x="290" y="205">C</text></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 230">
+<rect width="480" height="230" fill="#edf4f8"/>
+<g fill="none" stroke="#17364b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+  <circle cx="48" cy="115" r="24"/>
+  <path d="M48 55V91 M48 139V175 H420"/>
+  <path d="M48 55H92"/>
+  <circle cx="99" cy="55" r="3" fill="#17364b"/><circle cx="151" cy="55" r="3" fill="#17364b"/>
+  <path d="M102 52L142 37 M151 55H170"/>
+  <circle cx="170" cy="55" r="5" fill="#1264a2" stroke="none"/>
+  <path d="M170 55H185 M185 55h8 q10-28 20 0 q10-28 20 0 q10-28 20 0 h12 H300"/>
+  <circle cx="300" cy="55" r="5" fill="#1264a2" stroke="none"/>
+  <path d="M300 55H420V78 M420 150V175"/>
+  <path d="M420 78v8 l-12 8 24 12-24 12 24 12-12 8 v12"/>
+  <path d="M335 55V92 M317 92H353 M317 108H353 M335 108V175"/>
+  <path d="M170 55V93 M158 111H182 M160 132L180 111 L160 90Z M170 132V175"/>
+</g>
+<g fill="#17364b" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="700" text-anchor="middle">
+  <text x="48" y="111">+</text><text x="48" y="133">−</text>
+</g>
+<g fill="#1264a2" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="middle">
+  <text x="122" y="27">S</text><text x="230" y="28">L</text><text x="335" y="132">C</text><text x="448" y="118">R</text><text x="150" y="151">D</text>
+</g>
+</svg>
