@@ -1,20 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 230">
 <rect width="480" height="230" fill="#edf4f8"/>
 <g fill="none" stroke="#17364b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
-  <!-- RC series circuit -->
+  <!-- RC -->
   <circle cx="48" cy="120" r="22"/>
-  <path d="M48 55V98 M48 142V175 H205 V120"/>
-  <path d="M48 108v24 M37 120h22"/>
-  <path d="M48 55H78 M78 55h10 l7-10 11 20 11-20 11 20 11-20 13 10 h13 H205 V88"/>
+  <path d="M48 55V98 M48 142V175H205V120"/>
+  <path d="M48 55H78"/>
+  <path d="M78 55h10 l7-10 11 20 11-20 11 20 11-20 13 10 h13 H205V88"/>
   <path d="M188 88H222 M188 104H222 M205 104V120"/>
-  <!-- RL series circuit -->
+  <!-- RL -->
   <circle cx="275" cy="120" r="22"/>
-  <path d="M275 55V98 M275 142V175 H442 V55"/>
-  <path d="M275 108v24 M264 120h22"/>
-  <path d="M275 55H305 M305 55h10 l7-10 11 20 11-20 11 20 11-20 13 10 h12"/>
-  <path d="M391 55h8 q9-26 18 0 q9-26 18 0 h7"/>
+  <path d="M275 55V98 M275 142V175H442V55"/>
+  <path d="M275 55H305"/>
+  <path d="M305 55h10 l7-10 11 20 11-20 11 20 11-20 13 10 h12"/>
+  <path d="M391 55h10 q10-28 20 0 q10-28 20 0 q10-28 20 0 h1"/>
 </g>
-<g font-family="Segoe UI,Arial,sans-serif" fill="#1264a2" font-weight="700" text-anchor="middle">
-  <text x="126" y="28" font-size="18">RC</text><text x="360" y="28" font-size="18">RL</text>
+<g font-family="Segoe UI,Arial,sans-serif" font-weight="700" text-anchor="middle">
+  <text x="48" y="116" font-size="17" fill="#17364b">+</text><text x="48" y="136" font-size="17" fill="#17364b">−</text>
+  <text x="275" y="116" font-size="17" fill="#17364b">+</text><text x="275" y="136" font-size="17" fill="#17364b">−</text>
+  <text x="126" y="28" font-size="18" fill="#1264a2">RC</text><text x="360" y="28" font-size="18" fill="#1264a2">RL</text>
+  <text x="205" y="132" font-size="15" fill="#1264a2">C</text><text x="422" y="90" font-size="15" fill="#1264a2">L</text>
 </g>
 </svg>
