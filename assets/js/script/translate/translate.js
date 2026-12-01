@@ -11,6 +11,8 @@
 // `validate` (padrão: ligado quando roda no Node, ou seja, em desenvolvimento e testes; desligado no
 // navegador): roda validate.js sobre o JavaScript emitido, como rede de segurança contra bugs do gerador.
 // `sections`: marcadores `%%` ({line, title}) para o Run Section; ignorados em tempo de execução.
+// `files`: {read, write, dynamic} com os nomes de arquivo literais de readmatrix/csvread/dlmread (leitura) e writematrix/csvwrite/dlmwrite
+// (escrita) e se alguma leitura tem nome não literal (files.js); constante NO_FILES, sem custo, quando o texto não usa essas funções.
 // `executableLines`: linhas com instrução (modo de depuração; vazio no rápido), para ajustar breakpoints.
 
 import { parse } from '../parser.js';
@@ -21,6 +23,7 @@ import { EMITTED_RT } from './codegen-debug.js';
 import { generateFast, scriptNameCollision, EMITTED_RT_FAST } from './codegen-fast.js';
 import { makeCompileError } from './support.js';
 import { localizeError } from '../messages/index.js';
+import { collectFileNames, mayUseFiles, NO_FILES } from './files.js';
 
 const IS_NODE = typeof process !== 'undefined' && !!(process.versions && process.versions.node);
 
@@ -104,8 +107,11 @@ export function translate(source, options = {}) {
     sections: collectSections(parsed.ast),
     executableLines: [...execLines].sort((a, b) => a - b), // modo debug: linhas onde um breakpoint pode parar
     functions: [...info.funcs.keys()],
+    files: mayUseFiles(source) ? collectFileNames(parsed.ast, info) : NO_FILES,
     name,
   };
 }
+
+export { scanFileNames } from './files.js';
 
 export default translate;

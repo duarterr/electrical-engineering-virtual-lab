@@ -309,6 +309,12 @@ export const DOCS = {
  "ylim": "Limits of the y axis: ylim([min max]) or ylim(\"auto\").",
  "text": "Text at data coordinates: text(x, y, \"text\").",
  "drawnow": "No effect (plots are sent to the page in batches); it exists for compatibility.",
+ "readmatrix": "Reads numeric data from a delimited text file in the open folder (csv, txt, dat...). Header and delimiter are detected automatically; an empty or text field becomes NaN. Options: 'Delimiter', 'DecimalSeparator', 'NumHeaderLines', 'Range', 'EmptyValue'.",
+ "csvread": "Reads numbers from a CSV file (comma delimiter) in the open folder; csvread(file, R, C) starts at row R and column C (0-based). An empty or text field becomes 0 and there is no automatic header (as in Octave).",
+ "dlmread": "Reads numbers from a delimited file in the open folder: dlmread(file, delim, R, C), with R and C 0-based. The delimiter is detected if omitted; an empty or text field becomes 0 (or the value of 'emptyvalue'); no automatic header (as in Octave).",
+ "writematrix": "Writes a real or logical matrix to a delimited text file in the open folder, with up to 15 significant digits. Options: 'Delimiter' (',' by default, ';', tab, space, '|' or 'comma', 'semi', 'tab', 'space', 'bar'), 'DecimalSeparator', 'WriteMode'.",
+ "csvwrite": "Writes a real matrix as CSV in the open folder with 5 significant digits (as MATLAB does; Octave writes full precision; for more precision use writematrix or the 'precision' option). csvwrite(file, A, R, C) leaves R empty rows and C empty columns at the start.",
+ "dlmwrite": "Writes a real matrix to a delimited file in the open folder: dlmwrite(file, A, delim, R, C). Default precision of 5 significant digits (as MATLAB does; Octave uses full precision); options 'precision', 'newline', 'roffset', 'coffset', '-append'.",
  "plot3": "3-D line: plot3(x, y, z[, \"-r\"]), several triples, matrices (one curve per column) and LineWidth, DisplayName, Color, Marker... pairs.",
  "scatter3": "3-D scatter plot: scatter3(x, y, z[, S[, C]]), with size S (area), color C (a color, values through the colormap or RGB per point) and \"filled\".",
  "surf": "3-D surface: surf(Z), surf(X, Y, Z[, C]) colored by Z (colormap), with FaceAlpha, EdgeColor, FaceColor, DisplayName pairs.",
@@ -1569,6 +1575,39 @@ export const FORMS = {
  ],
  "drawnow": [
   "no effect; it exists for MATLAB compatibility"
+ ],
+ "readmatrix": [
+  "reads the numbers of a text file in the open folder; delimiter and header are detected; an empty or text field becomes NaN",
+  "explicit delimiter: ',' ';' '|' or 'comma' 'semi' 'tab' 'space' 'bar'",
+  "Brazilian Excel file: semicolon and decimal comma (detected on their own if you omit the option)",
+  "skips the first lines (by default, only the leading lines without numbers)",
+  "starts at a cell ('A2') or a block ('A2:B3', [r1 c1 r2 c2]); rows and columns counted in the file",
+  "value for empty fields (text fields stay NaN)"
+ ],
+ "csvread": [
+  "reads a CSV file; an empty or text field becomes 0 (as in Octave)",
+  "starts at row 1 and column 0 (0-based offsets); use it to skip the header"
+ ],
+ "dlmread": [
+  "reads with a detected delimiter; an empty or text field becomes 0",
+  "with an explicit delimiter",
+  "starts at row 1 and column 0 (0-based)",
+  "value of the empty fields (default 0)"
+ ],
+ "writematrix": [
+  "writes the matrix to a text file (comma, up to 15 significant digits); the file goes to the open folder or is downloaded",
+  "delimiter ',' ';' '|' tab or space (names 'comma' 'semi' 'bar' 'tab' 'space')",
+  "extension: decimal comma, to open directly in Brazilian Excel",
+  "appends to the end of the file instead of replacing it"
+ ],
+ "csvwrite": [
+  "writes CSV with only 5 significant digits (as Octave does; for more precision use writematrix)",
+  "leaves 1 empty row and 2 empty columns at the start"
+ ],
+ "dlmwrite": [
+  "writes with the given delimiter, with 5 significant digits",
+  "options 'delimiter', 'precision' (integer or '%.10g'), 'newline', 'roffset', 'coffset'",
+  "'-append' appends to the end of the file"
  ],
  "plot3": ["3-D line: x, y and z of the same length (helix)", "with a line specification and name-value pairs (like plot)", "markers only"],
  "scatter3": ["3-D scatter points", "area 40 pt², color by value (colormap) and filled markers"],

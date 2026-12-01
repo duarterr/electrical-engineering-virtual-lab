@@ -27,6 +27,8 @@
 | `fn-control.js` | Construtores e dados (`tf`, `zpk`, `ss`, `tf('s')`, `tfdata`...), `series`, `parallel`, `feedback`, `minreal`, análise (`pole`, `zero`, `damp`, `dcgain`, `bode`, `margin`, `freqresp`, `isstable`...), dados de gráficos (`nyquist`, `nichols`, `pzmap`, `rlocus`), respostas no tempo (`step`, `impulse`, `lsim`, `initial`, `stepinfo`), `c2d`/`d2c` e projeto (`ctrb`, `obsv`, `place`, `acker`, `lyap`, `care`, `dare`, `lqr`, `dlqr`, `lqe`, `dlqe`) |
 | `fn-session.js` | Funções de sessão: `disp`, `print`, `clc`, `clear`, `format`, `who` (usam os ganchos da sessão e `writeOutput`; `maxOut: 0`) e as puras `class` e `π` |
 | `fn-handles.js` | Funções que recebem função (handle): `ode45`, `ode23`, `fzero`, `integral`, `fminsearch`, `fminbnd` |
+| `fn-fileio.js` | Dados numéricos em arquivos da pasta aberta: `readmatrix`, `csvread`, `dlmread`, `writematrix`, `csvwrite`, `dlmwrite` (ver "Arquivos de dados" abaixo) |
+| `delimited.js` | Texto delimitado <-> números, sem acesso a arquivos: detecção de delimitador e decimal, cabeçalho, `Range`, `formatG` (`%.Ng`) |
 | `io.js` | Canais de saída (`fprintf`) e de avisos (`warning`): o executor instala os destinos com `setOutputSink`/`setWarningSink`; sem destino, o texto fica num buffer (`takeOutput`, `takeWarnings`). Também guarda o gancho da sessão (`setSession`/`getSession`, abaixo) |
 
 Módulos ESM puros, sem DOM e sem dependências; funcionam no navegador e no Node. As regras detalhadas e as divergências deliberadas do Octave estão no comentário inicial de cada arquivo, para não haver duas cópias que possam divergir.
@@ -118,6 +120,39 @@ O teste sistemático do requisito 2 (`tests/script-runtime-types.test.mjs`, [tes
 - **`str2double` de texto inválido continua `NaN`** (como o MATLAB), apesar do requisito 6: é a convenção documentada da função (sinaliza falha de leitura). Confirmar, ou trocar por erro.
 - **Complexo vazio como argumento auxiliar** (`unwrap(x, complex([]))`, `std(x, complex([]))`...): erro, em vez de ser ignorado como o `[]` real.
 - **`retClass` por saída** e **`retKind: 'promoted'`**: extensão do formato do registro; o tradutor ainda não lê esses campos.
+
+## Arquivos de dados (`fn-fileio.js`, `delimited.js`, `io.js`)
+
+Leitura e escrita de **dados numéricos** em arquivos de texto da pasta aberta na coluna esquerda (`.csv`, `.txt`, `.dat`, `.tsv` ou sem extensão). Sem tabelas, células nem `.xlsx` nesta versão. As referências são a documentação do MATLAB e do GNU Octave **lembrada de memória** (o ambiente de desenvolvimento não tinha `octave-cli` nem MATLAB): os testes (`tests/script-fileio.test.mjs`) usam valores escritos à mão a partir dessas regras, não referências geradas.
+
+**Interface de sessão (contrato com o host/Worker)**, em `io.js` (reexportada por `runtime.js`). O condutor (`exec/files-session.js`, `createFileSession`) instala em `setSession` os ganchos `readTextFile(nome)` e `writeTextFile(nome, texto)`; são o **único** caminho dos arquivos: o runtime valida o nome e chama os ganchos.
+
+| Nome | Função |
+| --- | --- |
+| `isValidFileName(nome)` / `checkFileName(nome)` | Regra **única** de nome (também usada pelo condutor e pela página): não vazio nem só espaços, diferente de `.`, sem `/`, `\`, `..`, `:` nem caracteres de controle; senão erro `badFileName`. Só arquivos na raiz da pasta |
+| `readTextFile(nome)` | Valida o nome, chama o gancho e remove o BOM. O gancho do condutor dá `fileNotFound` (`params: { name, noFolder }`) ou os problemas de leitura (`fileTooLarge`, `fileReadError`, `fileNotSent`) |
+| `writeTextFile(nome, texto)` | Valida o nome e chama o gancho: o condutor impõe os limites, acumula (o último vence), atualiza os arquivos da sessão (leitura posterior vê o escrito) e envia `files-out` |
+| `setFileSession({ files, folder })`, `resetFileSession()` | **Só sem condutor** (testes em node): pasta em memória lida/escrita quando não há ganchos; `folder: null` = sem pasta |
+
+O runtime **não** guarda lista de arquivos escritos: o que chega ao `files-out` vem só de `createFileSession().take()` (decisão da mesclagem: um único estado e uma única validação; a lógica de limites, problemas e envio parcial fica no condutor).
+
+| Função | Formas | Semântica |
+| --- | --- | --- |
+| `readmatrix` | `A = readmatrix(arq, 'Delimiter', d, 'DecimalSeparator', s, 'NumHeaderLines', n, 'Range', r, 'EmptyValue', v)` | MATLAB: campo vazio ou texto -> NaN (`EmptyValue` troca só o vazio); cabeçalho automático (linhas iniciais sem número) ou `NumHeaderLines`; linhas curtas completam com NaN; linhas em branco ignoradas |
+| `csvread` | `csvread(arq)`, `csvread(arq, R, C)`, `csvread(arq, faixa)` | Octave/MATLAB legado: vazio, linha curta e texto -> **0**; **sem** cabeçalho automático (`csvread(f, 1, 0)` salta uma linha); `R`, `C` e a faixa numérica `[r0 c0 r1 c1]` são **0-based** |
+| `dlmread` | `dlmread(arq)`, `(arq, delim)`, `(arq, delim, R, C)`, `(arq, delim, faixa)`, `(..., 'emptyvalue', v)` | Como `csvread`, delimitador detectado se omitido (`''` também), faixa de planilha `'B2..C3'` ou `'B2:C3'` |
+| `writematrix` | `writematrix(A, arq, 'Delimiter', d, 'DecimalSeparator', s, 'WriteMode', 'append')` | MATLAB: `%.15g` (0.1 -> `0.1`, pi -> `3.14159265358979`, 1e-5 -> `1e-05`), `NaN`/`Inf`/`-Inf`, lógico como 1/0, delimitador `,` padrão; vazio -> arquivo vazio |
+| `csvwrite`, `dlmwrite` | `csvwrite(arq, A[, R, C])`, `dlmwrite(arq, A[, delim[, R, C]][, 'precision', p, 'newline', n, 'roffset', r, 'coffset', c, '-append'])` | MATLAB: **5 algarismos significativos** por padrão (`%.5g`: pi -> `3.1416`); o Octave 10.2 grava com precisão completa (`%.16g`), divergência deliberada; `precision` (1 a 17 ou `'%.Ng'`) muda; offsets inserem linhas/colunas vazias |
+
+**Delimitador e decimal (leitura).** Delimitador: um caractere ou nome (`comma`, `semi`, `tab`, `space`, `bar`); espaço agrupa sequências de espaços e tabs. Sem `Delimiter`, tab, `;` e `|` são escolhidos se aparecem em todas as linhas amostradas (100 primeiras); senão escolhe-se entre vírgula e espaço o que deixa menor fração de campos não numéricos (empate: vírgula). Sem `DecimalSeparator`, `,` é inferido quando o delimitador não é a vírgula, há campos que só são números com vírgula decimal e nenhum com ponto decimal; por isso arquivos do Excel brasileiro (`1,5;2,5`) são lidos sem opções. Um arquivo de uma só coluna `1,5` / `2,5` é ambíguo e é lido como duas colunas (`1` e `5`); passe `'DecimalSeparator', ','`. Os números são reconhecidos por expressão regular explícita (sinal, parte fracionária, expoente `e`/`E`, `Inf`, `NaN`); nenhum separador é removido para "adivinhar" um valor. Aspas duplas protegem o delimitador e são removidas.
+
+**Divergências documentadas.**
+1. O nome do arquivo é usado como está (o MATLAB acrescenta `.txt` a `writematrix` sem extensão). Fim de linha `\n` (o MATLAB no Windows usa CRLF; `dlmwrite` aceita `'newline', 'pc'`).
+2. `DecimalSeparator` em `writematrix` e a inferência da vírgula decimal em `readmatrix` são extensões nossas (no MATLAB só a leitura tem a opção, sem inferência). `csvread`/`dlmread` leem só com ponto decimal (como o Octave).
+3. `Range` de `readmatrix`: só posição inicial/final (`'A2'`, `'A2:C9'`, `[r c]`, `[r1 c1 r2 c2]`), contada em linhas físicas do arquivo (a linha em branco conta); substitui cabeçalho automático e `NumHeaderLines`; o fim além dos dados é truncado. Sem `ReadVariableNames`, `OutputType`, `Sheet`, `CommentStyle`, `TreatAsMissing`, `ThousandsSeparator`.
+4. Complexos no arquivo (`1+2i`) viram NaN (0 em `csvread`); escrever complexo, texto ou sistema é erro. `-0` é escrito como `0`.
+5. Delimitador final (`1,2,`) cria uma coluna de NaN; linha só de vírgulas no começo é tratada como cabeçalho (sem número).
+6. `csvwrite`/`dlmwrite` mantêm a precisão de 5 algarismos do MATLAB (o Octave usa precisão completa), que perde dados em silêncio; para precisão completa use `writematrix` ou `'precision', 15`.
 
 ## Estatística e probabilidade (`fn-stats.js`, `fn-special.js`, `randperm` em `fn-env.js`)
 

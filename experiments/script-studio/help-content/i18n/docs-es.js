@@ -309,6 +309,12 @@ export const DOCS = {
  "ylim": "Límites del eje y: ylim([min max]) o ylim(\"auto\").",
  "text": "Texto en las coordenadas de los datos: text(x, y, \"texto\").",
  "drawnow": "Sin efecto (los gráficos se envían a la página por lotes); existe por compatibilidad.",
+ "readmatrix": "Lee datos numéricos de un archivo de texto delimitado de la carpeta abierta (csv, txt, dat...). El encabezado y el delimitador se detectan automáticamente; un campo vacío o de texto se convierte en NaN. Opciones: 'Delimiter', 'DecimalSeparator', 'NumHeaderLines', 'Range', 'EmptyValue'.",
+ "csvread": "Lee números de un archivo CSV (delimitador coma) de la carpeta abierta; csvread(archivo, R, C) empieza en la fila R y la columna C (base 0). Un campo vacío o de texto se convierte en 0 y no hay encabezado automático (como en Octave).",
+ "dlmread": "Lee números de un archivo delimitado de la carpeta abierta: dlmread(archivo, delim, R, C), con R y C en base 0. El delimitador se detecta si se omite; un campo vacío o de texto se convierte en 0 (o en el valor de 'emptyvalue'); sin encabezado automático (como en Octave).",
+ "writematrix": "Escribe una matriz real o lógica en un archivo de texto delimitado en la carpeta abierta, con hasta 15 cifras significativas. Opciones: 'Delimiter' (',' por defecto, ';', tabulador, espacio, '|' o 'comma', 'semi', 'tab', 'space', 'bar'), 'DecimalSeparator', 'WriteMode'.",
+ "csvwrite": "Escribe una matriz real en CSV en la carpeta abierta con 5 cifras significativas (como MATLAB; Octave escribe con precisión completa; para más precisión use writematrix o la opción 'precision'). csvwrite(archivo, A, R, C) deja R filas y C columnas vacías al inicio.",
+ "dlmwrite": "Escribe una matriz real en un archivo delimitado en la carpeta abierta: dlmwrite(archivo, A, delim, R, C). Precisión por defecto de 5 cifras significativas (como MATLAB; Octave usa precisión completa); opciones 'precision', 'newline', 'roffset', 'coffset', '-append'.",
  "plot3": "Línea 3-D: plot3(x, y, z[, \"-r\"]), varios tríos, matrices (una curva por columna) y pares LineWidth, DisplayName, Color, Marker...",
  "scatter3": "Dispersión 3-D: scatter3(x, y, z[, S[, C]]), con tamaño S (área), color C (un color, valores por el colormap o RGB por punto) y \"filled\".",
  "surf": "Superficie 3-D: surf(Z), surf(X, Y, Z[, C]) coloreada por Z (colormap), con pares FaceAlpha, EdgeColor, FaceColor, DisplayName.",
@@ -1569,6 +1575,39 @@ export const FORMS = {
  ],
  "drawnow": [
   "sin efecto; existe por compatibilidad con MATLAB"
+ ],
+ "readmatrix": [
+  "lee los números de un archivo de texto de la carpeta abierta; el delimitador y el encabezado se detectan; un campo vacío o de texto se convierte en NaN",
+  "delimitador explícito: ',' ';' '|' o 'comma' 'semi' 'tab' 'space' 'bar'",
+  "archivo de Excel brasileño: punto y coma y coma decimal (se detectan solos si omite la opción)",
+  "salta las primeras líneas (por defecto, solo las iniciales sin números)",
+  "empieza en una celda ('A2') o en un bloque ('A2:B3', [r1 c1 r2 c2]); filas y columnas contadas en el archivo",
+  "valor para los campos vacíos (los de texto siguen siendo NaN)"
+ ],
+ "csvread": [
+  "lee un archivo CSV; un campo vacío o de texto se convierte en 0 (como en Octave)",
+  "empieza en la fila 1 y la columna 0 (desplazamientos en base 0); úselo para saltar el encabezado"
+ ],
+ "dlmread": [
+  "lee con el delimitador detectado; un campo vacío o de texto se convierte en 0",
+  "con delimitador explícito",
+  "empieza en la fila 1 y la columna 0 (base 0)",
+  "valor de los campos vacíos (por defecto 0)"
+ ],
+ "writematrix": [
+  "escribe la matriz en un archivo de texto (coma, hasta 15 cifras significativas); el archivo va a la carpeta abierta o se descarga",
+  "delimitador ',' ';' '|' tabulador o espacio (nombres 'comma' 'semi' 'bar' 'tab' 'space')",
+  "extensión: coma decimal, para abrir directamente en Excel brasileño",
+  "agrega al final del archivo en lugar de reemplazarlo"
+ ],
+ "csvwrite": [
+  "escribe CSV con solo 5 cifras significativas (como Octave; para más precisión use writematrix)",
+  "deja 1 fila y 2 columnas vacías al inicio"
+ ],
+ "dlmwrite": [
+  "escribe con el delimitador dado, con 5 cifras significativas",
+  "opciones 'delimiter', 'precision' (entero o '%.10g'), 'newline', 'roffset', 'coffset'",
+  "'-append' agrega al final del archivo"
  ],
  "plot3": ["línea 3-D: x, y y z del mismo largo (hélice)", "con especificación de línea y pares nombre-valor (como plot)", "solo marcadores"],
  "scatter3": ["puntos de dispersión en 3-D", "área 40 pt², color por valor (colormap) y marcadores rellenos"],

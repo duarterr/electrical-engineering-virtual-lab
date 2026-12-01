@@ -16,7 +16,7 @@
 
 /** Categorias, na ordem de exibição. Os títulos traduzidos estão em locales.json (helpCat_<id>). */
 export const CATEGORIES = ['construction', 'constants', 'elementary', 'reductions', 'statistics', 'logic', 'linalg',
-  'polynomials', 'signals', 'solvers', 'control', 'graphics', 'text', 'env'];
+  'polynomials', 'signals', 'solvers', 'control', 'graphics', 'text', 'files', 'env'];
 
 /** Variáveis dos exemplos (script do Script Studio). Valem para todas as formas, no teste e na página. */
 export const HELP_PRELUDE = `n = 3; m = 2; k = 1; N = 8; dim = 2; a = 0; b = 1; Ts = 0.1; tol = 1e-6;
@@ -881,6 +881,43 @@ one('text', 'lower', "s = lower('RLC')", 'converte texto para minúsculas');
 one('text', 'strtrim', "s = strtrim('  ola  ')", 'remove espaços do início e do fim');
 one('text', 'strrep', "s = strrep('a-b-c', '-', '+')", 'substitui as ocorrências de um trecho por outro');
 one('text', 'str2double', "v = str2double('2.5e3')", 'converte texto em número real; NaN se não for um número válido');
+
+// ---- arquivos de dados (pasta aberta) -----------------------------------------------------------
+// Cada forma grava o arquivo antes de lê-lo, para executar sozinha nos testes e na página de ajuda; num script real
+// os arquivos vêm da pasta aberta na coluna Pasta e o nome fica literal (o host só envia ao Worker os que o script usa).
+def('files', 'readmatrix', [
+  ["writematrix(A, 'dados.csv'); M = readmatrix('dados.csv')", 'lê os números de um arquivo de texto da pasta aberta; delimitador e cabeçalho são detectados; campo vazio ou texto vira NaN'],
+  ["writematrix(A, 'dados.txt', 'Delimiter', ';'); M = readmatrix('dados.txt', 'Delimiter', ';')", "delimitador explícito: ',' ';' '|' ou 'comma' 'semi' 'tab' 'space' 'bar'"],
+  ["writematrix(A, 'br.csv', 'Delimiter', ';', 'DecimalSeparator', ','); M = readmatrix('br.csv', 'DecimalSeparator', ',')", 'arquivo do Excel brasileiro: ponto e vírgula e vírgula decimal (detectados sozinhos se omitir a opção)'],
+  ["writematrix(A, 'dados.csv'); M = readmatrix('dados.csv', 'NumHeaderLines', 1)", 'salta as primeiras linhas (por padrão, só as iniciais sem números)'],
+  ["writematrix(A, 'dados.csv'); M = readmatrix('dados.csv', 'Range', 'A2')", "a partir de uma célula ('A2') ou de um bloco ('A2:B3', [r1 c1 r2 c2]); linhas e colunas contadas no arquivo"],
+  ["writematrix(A, 'dados.csv'); M = readmatrix('dados.csv', 'EmptyValue', 0)", 'valor para campos vazios (os de texto continuam NaN)'],
+], ['csvread', 'dlmread', 'writematrix']);
+def('files', 'csvread', [
+  ["writematrix(A, 'dados.csv'); M = csvread('dados.csv')", 'lê um arquivo CSV; campo vazio ou texto vira 0 (como o Octave)'],
+  ["writematrix(A, 'dados.csv'); M = csvread('dados.csv', 1, 0)", 'começa na linha 1 e coluna 0 (deslocamentos 0-based); use para saltar o cabeçalho'],
+], ['readmatrix', 'dlmread', 'csvwrite']);
+def('files', 'dlmread', [
+  ["writematrix(A, 'dados.txt', 'Delimiter', ';'); M = dlmread('dados.txt')", 'lê com delimitador detectado; campo vazio ou texto vira 0'],
+  ["writematrix(A, 'dados.txt', 'Delimiter', ';'); M = dlmread('dados.txt', ';')", 'com delimitador explícito'],
+  ["writematrix(A, 'dados.txt', 'Delimiter', ';'); M = dlmread('dados.txt', ';', 1, 0)", 'começa na linha 1 e coluna 0 (0-based)'],
+  ["writematrix(A, 'dados.txt'); M = dlmread('dados.txt', ',', 'emptyvalue', -1)", 'valor dos campos vazios (padrão 0)'],
+], ['readmatrix', 'csvread', 'dlmwrite']);
+def('files', 'writematrix', [
+  ["writematrix(A, 'saida.csv')", 'grava a matriz num arquivo de texto (vírgula, até 15 algarismos significativos); o arquivo vai para a pasta aberta ou é baixado'],
+  ["writematrix(A, 'saida.txt', 'Delimiter', 'tab')", "delimitador ',' ';' '|' tab ou espaço (nomes 'comma' 'semi' 'bar' 'tab' 'space')"],
+  ["writematrix(A, 'saida.csv', 'Delimiter', ';', 'DecimalSeparator', ',')", 'extensão: vírgula decimal, para abrir direto no Excel brasileiro'],
+  ["writematrix(A, 'saida.csv', 'WriteMode', 'append')", 'acrescenta ao fim do arquivo em vez de substituí-lo'],
+], ['readmatrix', 'csvwrite', 'dlmwrite']);
+def('files', 'csvwrite', [
+  ["csvwrite('saida.csv', A)", 'grava em CSV com só 5 algarismos significativos (como o Octave; para mais precisão use writematrix)'],
+  ["csvwrite('saida.csv', A, 1, 2)", 'deixa 1 linha e 2 colunas vazias no início'],
+], ['writematrix', 'csvread', 'dlmwrite']);
+def('files', 'dlmwrite', [
+  ["dlmwrite('saida.txt', A, ';')", 'grava com o delimitador dado, com 5 algarismos significativos'],
+  ["dlmwrite('saida.txt', A, 'delimiter', '\\t', 'precision', 10)", "opções 'delimiter', 'precision' (inteiro ou '%.10g'), 'newline', 'roffset', 'coffset'"],
+  ["dlmwrite('saida.txt', A); dlmwrite('saida.txt', A, '-append')", "'-append' acrescenta ao fim do arquivo"],
+], ['writematrix', 'dlmread', 'csvwrite']);
 
 // ---- ambiente, saída e erros --------------------------------------------------------------------
 def('env', 'disp', [

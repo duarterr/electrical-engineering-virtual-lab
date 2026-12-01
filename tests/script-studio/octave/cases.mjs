@@ -9,7 +9,10 @@
 //               teste fica `todo`, nada é inventado); ver README.md. Os que no Octave podem existir só no pacote statistics têm pkg.
 //   pkg: [...]  pacotes do Octave Forge exigidos (`pkg load signal`, `pkg load control`); se o pacote não existe, o caso é
 //               ignorado pelo gerador (com aviso) em vez de impedir as demais referências.
+//   tier: 'IO'  leitura/escrita de arquivos delimitados (ids `io-*`): mesma regra do 'P2' (sem referência o teste fica `todo`).
 // Depois de mudar este arquivo: node scripts/build-octave-refs.mjs
+
+import { createFileSession } from '../../../assets/js/script/exec/files-session.js';
 
 const M = (rt, rows, im) => rt.fromRows(rows, im);
 // Valor função falso (como o do executor: recebe argumentos do runtime, devolve um valor do runtime).
@@ -28,6 +31,23 @@ const badScaledMargin = (rt) => {
   const out = rt.callFunction('margin', [G], 4);
   return M(rt, [[out[1], out[3]]]);
 };
+
+// Arquivos em memória (leitura e escrita de dados delimitados, tier 'IO'): o script do Octave cria o arquivo temporário (fprintf ou
+// os próprios csvwrite/dlmwrite), lê/relê e apaga; o runtime usa a mesma sessão de arquivos do condutor, só que em memória.
+// `files`: arquivos entregues à execução; devolve fn(rt) e, se `out` for dado, o texto gravado nesse arquivo.
+const withFiles = (rt, files, fn, out) => {
+  const sess = createFileSession({ files, folder: 'pasta' });
+  rt.setSession({ readTextFile: (n) => sess.readTextFile(n), writeTextFile: (n, t) => sess.writeTextFile(n, t) });
+  try {
+    const v = fn();
+    return out ? sess.take()[out] : v;
+  } finally { rt.setSession(null); }
+};
+// Setup do Octave: grava `text` (fprintf, em tempdir) em f__, executa `stmt` (que lê f__) e apaga o arquivo.
+const octFile = (text, stmt) => `f__ = tempname(); fid__ = fopen(f__, 'w'); fprintf(fid__, '${text}'); fclose(fid__); ${stmt} delete(f__);`;
+// Setup do Octave: executa `stmt` (que escreve em f__), relê o texto gravado em t__ e apaga o arquivo.
+// O Octave no Windows grava em modo texto com CRLF; o Studio grava LF. O \r é removido para comparar só o conteúdo.
+const octWrite = (stmt) => `f__ = tempname(); ${stmt} t__ = strrep(fileread(f__), char(13), ''); delete(f__);`;
 
 export const cases = [
   // ---- aritmética e broadcasting ----
@@ -319,4 +339,22 @@ export const cases = [
   // ---- ptrim exato (fix-ptrim): tf mal escalado do controle clássico do autor; valores do scipy em tests/fixtures/core-ptrim-scaling.json
   // (PM 88.5972 em 6272.67 rad/s; Octave pendente: rode node scripts/build-octave-refs.mjs --only-missing) ----
   { id: 'p2-margin-badscaled-pm', tier: 'P2', pkg: ['control'], tol: 1e-7, setup: "L=1000e-6; C=47e-6; p1=4612.65604014; w1=0.8*p1; Gc=5*tf([1/w1 1],[1 0])*tf([1/w1 1],[0 1])*tf([1/p1 1],[1/(5*p1) 1]); G=Gc*tf([-1 20000],[1 20000])*tf(300,[L*C L/5 1]); [gm,pm,wcg,wcp]=margin(G);", octave: '[pm wcp]', run: (rt) => badScaledMargin(rt) },
+  // ---- leitura e escrita de dados delimitados (tier IO; arquivos em memória no runtime, temporários no Octave) ----
+  { id: 'io-csvread-full', tier: 'IO', setup: octFile('1,2,3\\n4,5,6\\n7,8,9\\n', 'A__ = csvread(f__);'), octave: 'A__',
+    run: (rt) => withFiles(rt, { 'a.csv': '1,2,3\n4,5,6\n7,8,9\n' }, () => rt.callFunction('csvread', ['a.csv'])[0]) },
+  { id: 'io-csvread-offset', tier: 'IO', setup: octFile('1,2,3\\n4,5,6\\n7,8,9\\n', 'A__ = csvread(f__, 1, 1);'), octave: 'A__',
+    run: (rt) => withFiles(rt, { 'a.csv': '1,2,3\n4,5,6\n7,8,9\n' }, () => rt.callFunction('csvread', ['a.csv', 1, 1])[0]) },
+  { id: 'io-csvread-empty-field', tier: 'IO', setup: octFile('1,,3\\n4,5,\\n', 'A__ = csvread(f__);'), octave: 'A__', // campo vazio -> 0 (Octave)
+    run: (rt) => withFiles(rt, { 'a.csv': '1,,3\n4,5,\n' }, () => rt.callFunction('csvread', ['a.csv'])[0]) },
+  { id: 'io-dlmread-delim', tier: 'IO', setup: octFile('1;2;3\\n4;5;6\\n', "A__ = dlmread(f__, ';');"), octave: 'A__',
+    run: (rt) => withFiles(rt, { 'a.txt': '1;2;3\n4;5;6\n' }, () => rt.callFunction('dlmread', ['a.txt', ';'])[0]) },
+  { id: 'io-dlmread-delim-offset', tier: 'IO', setup: octFile('1;2;3\\n4;5;6\\n7;8;9\\n', "A__ = dlmread(f__, ';', 1, 1);"), octave: 'A__',
+    run: (rt) => withFiles(rt, { 'a.txt': '1;2;3\n4;5;6\n7;8;9\n' }, () => rt.callFunction('dlmread', ['a.txt', ';', 1, 1])[0]) },
+  // Precisão padrão do csvwrite: o MATLAB grava no máximo 5 algarismos significativos (o Studio segue o MATLAB); o Octave
+  // grava com precisão completa (%.16g). Por isso o caso usa valores com até 5 algarismos, iguais nos dois; os 5 algarismos
+  // do Studio são cobertos por tests/script-fileio.test.mjs.
+  { id: 'io-csvwrite-text', tier: 'IO', setup: octWrite('csvwrite(f__, [1.5 2; 3 4.25]);'), octave: 't__',
+    run: (rt) => withFiles(rt, {}, () => rt.callFunction('csvwrite', ['a.csv', M(rt, [[1.5, 2], [3, 4.25]])]), 'a.csv') },
+  { id: 'io-dlmwrite-precision', tier: 'IO', setup: octWrite("dlmwrite(f__, [pi 2*pi; 1/3 100], 'delimiter', ';', 'precision', 3);"), octave: 't__',
+    run: (rt) => withFiles(rt, {}, () => rt.callFunction('dlmwrite', ['a.txt', M(rt, [[Math.PI, 2 * Math.PI], [1 / 3, 100]]), 'delimiter', ';', 'precision', 3]), 'a.txt') },
 ];
