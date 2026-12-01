@@ -243,7 +243,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
         ] };
       }
       const at = f.rendered ? f.curveAt(ev.clientX, ev.clientY) : null;
-      if (at) return { title, label, returnFocus: target, items: [{ id: 'insert-tip', label: tr('pinInsert'), onSelect: () => { select(id); f.addPin(at.axes, at.x, at.y, at.side); } }, { separator: true }, ...tabMenuItems(id)] };
+      if (at) return { title, label, returnFocus: target, items: [{ id: 'insert-tip', label: tr('pinInsert'), onSelect: () => { select(id); f.addPin(at.axes, at.x, at.y, at.side, at.trace, at.index); } }, { separator: true }, ...tabMenuItems(id)] };
     }
     return { title, label, items: tabMenuItems(id), returnFocus: target };
   };

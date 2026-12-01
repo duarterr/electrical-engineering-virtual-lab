@@ -48,7 +48,7 @@ export async function runFigureChecks({ cdp, events, base, debugPort = 0, lang =
       title: Array.from(d.querySelectorAll('.infolayer .annotation-text')).map((n) => n.textContent) }; })()`);
   const point = (axes, k, j) => ev(`(() => { const d = document.querySelector('#panel-figures .s-fig-plot:not([hidden])'); const t = d.data.filter((q) => q.meta && q.meta.axes === ${axes})[${k}];
     const n = ${axes} === 0 ? '' : String(${axes} + 1); const xa = d._fullLayout['xaxis' + n]; const ya = d._fullLayout['yaxis' + n]; const r = d.getBoundingClientRect();
-    return { x: r.left + xa._offset + xa.l2p(t.x[${j}]), y: r.top + ya._offset + ya.l2p(t.y[${j}]), vx: t.x[${j}], vy: t.y[${j}] }; })()`);
+    return { x: r.left + xa._offset + xa.d2p(t.x[${j}]), y: r.top + ya._offset + ya.d2p(t.y[${j}]), vx: t.x[${j}], vy: t.y[${j}] }; })()`);
   const mouse = async (type, x, y, extra = {}) => { await cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, ...extra }); await sleep(120); };
 
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','${lang}');localStorage.setItem('eevl-theme','${theme}');window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI+' '+(e.sample||''));});` });
@@ -648,5 +648,25 @@ figure(7); contourf(X, Y, Z, 6); title('contourf');
     await ev("document.documentElement.lang = '" + lang + "'; true");
     return r.btn === 'Exportar PNG' && r.tab === 'Figura 1' && /\S/.test(r.tip) ? true : JSON.stringify(r);
   });
+  for (const [mode, button] of [['Run', 'run'], ['Fast Run', 'fast-run']]) {
+    await test(`${mode}: datatips paramétricos no rlocus e ganho linear no Bode`, async () => {
+      await ev('window.__figs.setTipMode(true), true');
+      await setDoc('G=tf(1,[1 2 0]); rlocus(G,[0 1 4]);');
+      await runWith(button);
+      if (!(await waitFor("!!document.querySelector('#panel-figures .s-fig-plot:not([hidden])')?.data?.[0]?.customdata?.[2]?.includes('K: 4')", 10000))) return 'metadados do rlocus ausentes';
+      // Hover e clique percorrem o caminho real do Plotly, incluindo pointNumber/trace.
+      const p = await point(0, 0, 2);
+      await mouse('mouseMoved', p.x, p.y);
+      if (!(await waitFor("document.querySelector('.hoverlayer')?.textContent.includes('Overshoot (2nd order)')", 4000))) return 'hover sem características';
+      await mouse('mousePressed', p.x, p.y); await mouse('mouseReleased', p.x, p.y);
+      if (!(await waitFor("Array.from(document.querySelectorAll('.annotation-text')).some(n => n.textContent.includes('K: 4') && n.textContent.includes('τ: 1 s'))", 4000))) return 'datatip fixo sem características';
+      await setDoc('G=tf(2,[1 1]); bode(G,[1 2 3]);');
+      await runWith(button);
+      if (!(await waitFor("!!document.querySelector('#panel-figures .s-fig-plot:not([hidden])')?.data?.[0]?.customdata?.[0]?.includes('Linear gain: 1.41421')", 10000))) return 'Bode sem ganho linear';
+      const b = await point(0, 0, 0);
+      await mouse('mouseMoved', b.x, b.y);
+      return await waitFor("document.querySelector('.hoverlayer')?.textContent.includes('Linear gain: 1.41421')", 4000) ? true : 'hover do Bode sem ganho linear';
+    });
+  }
   return results;
 }

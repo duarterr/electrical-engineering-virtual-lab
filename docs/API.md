@@ -264,6 +264,19 @@ disponíveis para qualquer aplicativo. Seguem as convenções acima, validam as 
   Conferido contra o scipy 1.18 em 94 casos (erro relativo ≤ 5·10⁻¹⁵ nos coeficientes). Coeficientes de ordem alta
   e `Wn` pequeno são mal condicionados na forma polinomial (como no MATLAB, que recomenda SOS para n > 6 aprox.).
 
+### Características de polo: analysis.js
+
+`poleCharacteristics(re, im, dt=0)` → `{wn, zeta, tau, overshoot, status}`.
+Entradas finitas, `dt ≥ 0`; inválidas lançam RangeError. Polo contínuo em s⁻¹;
+com `dt > 0` (segundos), polo no plano z e conversão pelo logaritmo principal.
+`wn` em rad/s, `zeta` adimensional, `tau` em s somente para modo decrescente;
+`overshoot` em % para segunda ordem padrão estável sem zeros (0 se ζ ≥ 1).
+`tau`/`overshoot` são null quando inaplicáveis. `status`: `stable`, `unstable`,
+`no decay` ou `undefined` (z=0). Na origem contínua, wn=0 e zeta=NaN;
+z=0 discreto dá wn=Infinity e zeta=NaN. Não estima a resposta completa.
+Consumidor: datatips do Script Studio; testes analíticos em
+`tests/script-parametric-datatips.test.mjs`. O contrato de `damp` não muda.
+
 ## LT: simulators/power-systems/transmission-line/model.js
 
 `defaults`, `presets`, `bounds`, `validate(input)`, `lineParameters(input)` e

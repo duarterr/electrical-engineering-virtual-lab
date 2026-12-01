@@ -6,6 +6,7 @@
 
 /** [pt-BR, en, es] */
 export const DETAILS = [
+ ["metadados por ponto inválidos.", "invalid per-point metadata.", "metadatos por punto no válidos."],
  ["Ts deve ser finito.", "Ts must be finite.", "Ts debe ser finito."],
  ["o nome do arquivo deve ser um texto.", "the file name must be a text.", "el nombre del archivo debe ser un texto."],
  ["o delimitador deve ser um caractere ou um dos nomes 'comma', 'semi', 'tab', 'space', 'bar'.", "the delimiter must be a character or one of the names 'comma', 'semi', 'tab', 'space', 'bar'.", "el delimitador debe ser un carácter o uno de los nombres 'comma', 'semi', 'tab', 'space', 'bar'."],

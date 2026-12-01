@@ -195,7 +195,7 @@ export function createFigureView(ctx, id, spec, div) {
       if (!ctx.tipMode()) return; // modo datatip desligado: clicar num ponto não fixa nada
       const p = ev && ev.points && ev.points[0];
       if (!p || !p.data || !p.data.meta || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
-      v.togglePin(p.data.meta.axes, p.x, p.y, p.data.meta.side === 'right' ? 'right' : 'left');
+      v.togglePin(p.data.meta.axes, p.x, p.y, p.data.meta.side === 'right' ? 'right' : 'left', p.data.meta.trace, p.pointNumber);
     });
     v.div.on('plotly_clickannotation', (ev) => { // clicar num datatip fixo o remove, com o modo ligado ou não
       const m = /^pin:(\d+)$/.exec((ev && ev.annotation && ev.annotation.name) || '');
@@ -203,15 +203,15 @@ export function createFigureView(ctx, id, spec, div) {
     });
   }
 
-  v.togglePin = (axes, x, y, side = 'left') => {
-    const i = v.pins.findIndex((q) => q.axes === axes && q.x === x && q.y === y && (q.side || 'left') === side);
-    if (i >= 0) { v.pins.splice(i, 1); ctx.announce(ctx.tr('pinRemoved')); } else { v.pins.push({ axes, x, y, side }); ctx.announce(ctx.tr('pinned', { x: ctx.num(x), y: ctx.num(y) })); }
+  v.togglePin = (axes, x, y, side = 'left', trace, index) => {
+    const i = v.pins.findIndex((q) => q.axes === axes && q.x === x && q.y === y && (q.side || 'left') === side && (trace === undefined || (q.trace === trace && q.index === index)));
+    if (i >= 0) { v.pins.splice(i, 1); ctx.announce(ctx.tr('pinRemoved')); } else { v.pins.push({ axes, x, y, side, ...(trace === undefined ? {} : { trace, index }) }); ctx.announce(ctx.tr('pinned', { x: ctx.num(x), y: ctx.num(y) })); }
     return v.draw();
   };
   /** Fixa um datatip (sem alternar: se já existe no mesmo ponto, não faz nada). Devolve true se criou. */
-  v.addPin = (axes, x, y, side = 'left') => {
-    if (v.pins.some((q) => q.axes === axes && q.x === x && q.y === y && (q.side || 'left') === side)) return false;
-    v.pins.push({ axes, x, y, side }); ctx.announce(ctx.tr('pinned', { x: ctx.num(x), y: ctx.num(y) })); v.draw();
+  v.addPin = (axes, x, y, side = 'left', trace, index) => {
+    if (v.pins.some((q) => q.axes === axes && q.x === x && q.y === y && (q.side || 'left') === side && (trace === undefined || (q.trace === trace && q.index === index)))) return false;
+    v.pins.push({ axes, x, y, side, ...(trace === undefined ? {} : { trace, index }) }); ctx.announce(ctx.tr('pinned', { x: ctx.num(x), y: ctx.num(y) })); v.draw();
     return true;
   };
   v.removePin = (i) => { if (i < 0 || i >= v.pins.length) return false; v.pins.splice(i, 1); ctx.announce(ctx.tr('pinRemoved')); v.draw(); return true; };
@@ -241,7 +241,7 @@ export function createFigureView(ctx, id, spec, div) {
     const hit = nearestPoint(curves, px, py);
     if (!hit) return null;
     const t = src[hit.curve];
-    return { axes: t.meta.axes, x: t.x[hit.index], y: t.y[hit.index], side: t.meta.side === 'right' ? 'right' : 'left' };
+    return { axes: t.meta.axes, trace: t.meta.trace, index: hit.index, x: t.x[hit.index], y: t.y[hit.index], side: t.meta.side === 'right' ? 'right' : 'left' };
   };
   v.clearPins = () => { if (v.pins.length) { v.pins = []; ctx.announce(ctx.tr('pinRemoved')); return v.draw(); } return undefined; };
 

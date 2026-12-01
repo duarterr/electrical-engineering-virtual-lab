@@ -1,6 +1,7 @@
 // Script Studio · painel Figuras: especificação de figura (runtime, figures.js) -> dados e layout do Plotly. Sem DOM (testável em Node).
 // Só traços SVG (scatter e bar): nada de WebGL. Contrato da especificação: docs/SCRIPT-EXECUTION.md ("Figuras").
 
+import { dataTipText } from './figure-datatips.js';
 import { VIRIDIS_COLORS, colormapScale } from './colormaps.js';
 
 /** Ordem padrão de cores (documentada em docs/SCRIPT-EXECUTION.md): azul, laranja, verde, vermelho do site, mais roxo, ocre e ciano. */
@@ -87,6 +88,10 @@ function toTraces(ax, i, theme, legendOn, tr) {
       return;
     }
     const base = { xaxis: xa, yaxis: ya, name, showlegend: showFor(legendOn, t), legendgroup: `${i}-${k}`, meta: { axes: i, trace: k, side: t.yside === 'right' ? 'right' : 'left' }, hovertemplate: `${tr.x}: ${hoverFmt(ax)}<br>${tr.y}: %{y:.6g}<extra>${name}</extra>` };
+    if (t.dataTips?.length) {
+      base.customdata = t.x.map((_, j) => dataTipText(t, j));
+      base.hovertemplate = base.hovertemplate.replace('<extra>', '<br>%{customdata}<extra>');
+    }
     const x = clean(t.x); const y = clean(t.y);
     const face = t.markerFace && t.markerFace !== 'none' ? (t.markerFace === 'auto' ? color : t.markerFace) : null;
     const edge = t.markerEdge && t.markerEdge !== 'none' ? (t.markerEdge === 'auto' ? color : t.markerEdge) : color;
@@ -220,9 +225,11 @@ export function buildPlot(spec, { theme = DEFAULT_THEME, tr = { x: 'x', y: 'y' }
   pins.forEach((p, k) => {
     const ax = axes[p.axes]; if (!ax) return;
     const n = p.axes === 0 ? '' : String(p.axes + 1);
+    const source = ax.traces[p.trace];
+    const extra = source?.x[p.index] === p.x && source?.y[p.index] === p.y ? dataTipText(source, p.index) : '';
     layout.annotations.push({
       name: `pin:${k}`, x: ax.xscale === 'log' ? Math.log10(p.x) : p.x, y: (p.side === 'right' && ax.yright ? ax.yright.yscale : ax.yscale) === 'log' ? Math.log10(p.y) : p.y, xref: `x${n}`, yref: p.side === 'right' && ax.yright ? `y${17 + p.axes}` : `y${n}`,
-      text: `${tr.x} = ${fmt(p.x)}<br>${tr.y} = ${fmt(p.y)}`, showarrow: true, arrowhead: 2, arrowcolor: theme.blue, ax: 36, ay: -36,
+      text: `${tr.x} = ${fmt(p.x)}<br>${tr.y} = ${fmt(p.y)}${extra ? `<br>${extra}` : ''}`, showarrow: true, arrowhead: 2, arrowcolor: theme.blue, ax: 36, ay: -36,
       bgcolor: theme.paper, bordercolor: theme.blue, borderwidth: 1, borderpad: 3, font: { color: theme.ink, size: 11 }, captureevents: true, align: 'left',
     });
   });
