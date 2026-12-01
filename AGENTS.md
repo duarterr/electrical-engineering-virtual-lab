@@ -44,6 +44,14 @@
 - Não envie arquivos pessoais automaticamente ao GitHub. Acesso a pastas é opcional;
   formatos de projeto e armazenamento devem seguir as decisões da arquitetura.
 
+## Script Studio
+
+- Antes de trabalhar no Script Studio (`experiments/script-studio/`, `assets/js/script/`), leia
+  [docs/SCRIPT-STUDIO-STATUS.md](docs/SCRIPT-STUDIO-STATUS.md): estado atual, decisões do autor, próximas etapas e como
+  testar (checador de navegador por partes, arquivos gerados que precisam ser regenerados, referências do Octave).
+- Exemplos e scripts do autor não são adaptados para contornar limitações: corrija o aplicativo para rodar como no
+  MATLAB/Octave e documente divergências deliberadas.
+
 ## Ciência, preservação e entrega
 
 - Não invente resultados, evidências, referências, autoria ou validação.
