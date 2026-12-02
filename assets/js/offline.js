@@ -1,5 +1,6 @@
 import {t} from './i18n.js';
 const root=new URL('../../',import.meta.url);
+const downloadIcon='M12 3v12m-5-5 5 5 5-5M4 17v3h16v-3',checkIcon='m5 12 4 4L19 6';
 
 /** Add a per-simulator offline preparation control beside the language selector. */
 export function setupOfflineButton(){
@@ -7,12 +8,20 @@ export function setupOfflineButton(){
  if(!path.startsWith('simulators/')||!path.endsWith('/index.html'))return;
  const picker=document.querySelector('#language');if(!picker)return;
  const button=document.createElement('button');button.type='button';button.disabled=true;button.className='offline-button';button.setAttribute('aria-live','polite');
- button.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 17v3h16v-3"/></svg>';
+ button.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path/></svg><span class="offline-progress" aria-hidden="true" hidden></span>';
+ const icon=button.querySelector('path'),progressText=button.querySelector('.offline-progress');
  picker.insertAdjacentElement('beforebegin',button);
- let state='offlineDownload',busy=false,registration=null,simulatorId=null;
+ let state='offlineDownload',busy=false,registration=null,simulatorId=null,progress=null;
  const describe=text=>{button.title=text;button.setAttribute('aria-label',text);};
- const label=()=>{button.dataset.state=state;describe(t(state));};
- const setState=next=>{state=next;label();};
+ const label=()=>{
+  button.dataset.state=state;button.setAttribute('aria-busy',String(state==='offlinePreparing'));
+  icon.setAttribute('d',state==='offlineReady'?checkIcon:downloadIcon);
+  progressText.hidden=state!=='offlinePreparing'||!progress;
+  progressText.textContent=progress?`${progress.done}/${progress.total}`:'';
+  describe(progress&&state==='offlinePreparing'?t('offlineProgress',progress):t(state));
+ };
+ // An update can arrive while a status/preparation reply from the old worker is pending.
+ const setState=next=>{state=next==='offlineReady'&&registration?.waiting&&navigator.serviceWorker.controller?'offlineNeedsUpdate':next;progress=null;label();};
  document.addEventListener('languagechange',label);label();
  if(!('serviceWorker' in navigator)||!('caches' in window)){button.disabled=true;setState('offlineUnsupported');return;}
  const request=(type,onProgress)=>new Promise((resolve,reject)=>{
@@ -30,7 +39,7 @@ export function setupOfflineButton(){
    const announceUpdate=()=>{if(registration.waiting&&navigator.serviceWorker.controller)setState('offlineNeedsUpdate');};
    registration.addEventListener('updatefound',()=>{const worker=registration.installing;worker?.addEventListener('statechange',()=>{if(worker.state==='installed')announceUpdate();});});
    announceUpdate();if(registration.waiting&&navigator.serviceWorker.controller)return;
-   const status=await request('OFFLINE_STATUS');setState(status.ready?'offlineReady':'offlineDownload');
+   const status=await request('OFFLINE_STATUS');if(!busy)setState(status.ready?'offlineReady':registration.waiting&&navigator.serviceWorker.controller?'offlineNeedsUpdate':'offlineDownload');
   }catch(error){console.warn('Offline status:',error);setState(registration?.waiting?'offlineNeedsUpdate':'offlineError');}
  };
  button.addEventListener('click',async()=>{
@@ -38,7 +47,7 @@ export function setupOfflineButton(){
   try{
    if(!registration||!simulatorId)await start();
    if(!registration||!simulatorId)throw Error('worker unavailable');
-   await request('OFFLINE_PREPARE',message=>{describe(t('offlineProgress',{done:message.done,total:message.total}));});
+   await request('OFFLINE_PREPARE',message=>{progress={done:message.done,total:message.total};label();});
    setState('offlineReady');
   }catch(error){console.warn('Offline preparation:',error);setState('offlineError');}
   finally{busy=false;button.disabled=false;}
