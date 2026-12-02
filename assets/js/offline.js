@@ -39,18 +39,29 @@ export function setupOfflineButton({before=document.querySelector('#language'),t
    registration=await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(Error('worker timeout')),15000))]);
    const announceUpdate=()=>{if(registration.waiting&&navigator.serviceWorker.controller)setState('offlineNeedsUpdate');};
    registration.addEventListener('updatefound',()=>{const worker=registration.installing;worker?.addEventListener('statechange',()=>{if(worker.state==='installed')announceUpdate();});});
+   // A new version can only be discovered with a connection; offline the check fails silently and the button is unchanged.
+   if(navigator.onLine!==false)Promise.resolve(registration.update?.()).catch(()=>{});
    announceUpdate();if(registration.waiting&&navigator.serviceWorker.controller)return;
    const status=await request('OFFLINE_STATUS');if(!busy)setState(status.ready?'offlineReady':registration.waiting&&navigator.serviceWorker.controller?'offlineNeedsUpdate':'offlineDownload');
   }catch(error){console.warn('Offline status:',error);setState(registration?.waiting?'offlineNeedsUpdate':'offlineError');}
  };
+ // Ask the browser not to evict saved labs under storage pressure (one origin-wide grant covers every app; best effort, never blocks).
+ const keepStorage=()=>{try{Promise.resolve(navigator.storage?.persist?.()).catch(()=>{});}catch{}};
+ // Let the waiting worker take over, then the download below fetches the new version.
+ const activate=()=>new Promise((resolve,reject)=>{
+  const waiting=registration.waiting,timer=setTimeout(()=>{navigator.serviceWorker.removeEventListener('controllerchange',done);reject(Error('activation timeout'));},15000);
+  function done(){clearTimeout(timer);navigator.serviceWorker.removeEventListener('controllerchange',done);resolve();}
+  navigator.serviceWorker.addEventListener('controllerchange',done);waiting.postMessage({type:'SKIP_WAITING'});
+ });
  button.addEventListener('click',async()=>{
-  if(busy)return;if(registration?.waiting){registration.waiting.postMessage({type:'SKIP_WAITING'});button.disabled=true;setState('offlinePreparing');return;}busy=true;button.disabled=true;setState('offlinePreparing');
+  if(busy)return;busy=true;button.disabled=true;setState('offlinePreparing');keepStorage();
   try{
    if(!registration||!simulatorId)await start();
    if(!registration||!simulatorId)throw Error('worker unavailable');
+   if(registration.waiting)await activate();
    await request('OFFLINE_PREPARE',message=>{progress={done:message.done,total:message.total};label();});
    setState('offlineReady');
-  }catch(error){console.warn('Offline preparation:',error);setState('offlineError');}
+  }catch(error){console.warn('Offline preparation:',error);setState(registration?.waiting?'offlineNeedsUpdate':'offlineError');}
   finally{busy=false;button.disabled=false;}
  });
  start().finally(()=>{if(!busy&&state!=='offlineUnsupported')button.disabled=false;});

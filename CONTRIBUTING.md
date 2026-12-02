@@ -85,8 +85,14 @@ Ao criar ou mudar um simulador, execute o gerador e inclua o manifesto atualizad
 O controle compartilhado em `assets/js/offline.js` e `assets/css/main.css` usa cinza
 com download antes do preparo, cinza com contagem durante o preparo, verde preenchido
 com check branco quando a versão atual está pronta e vermelho em caso de erro.
-Uma atualização pendente volta ao estado cinza. O status é consultado no service
-worker após recarregar; um registro de outra `VERSION` não confirma disponibilidade.
+Quando uma nova versão está disponível, o mesmo botão fica amarelo; ao tocar, o novo
+service worker assume e o aplicativo é baixado de novo (verde ao concluir). A nova
+versão só é detectada com rede: offline a verificação falha em silêncio e o botão não
+muda. O status é consultado no service worker após recarregar; um registro de outra
+`VERSION` não confirma disponibilidade. Ao tocar em "disponibilizar offline", o
+componente também pede armazenamento persistente (`navigator.storage.persist()`,
+melhor esforço, vale para todos os aplicativos da origem) para que o navegador não
+apague os laboratórios salvos quando faltar espaço.
 Verifique esses contratos com `node --test tests/offline-button.test.mjs tests/offline-worker.test.mjs tests/offline-manifest.test.mjs tests/service-worker.test.mjs`.
 
 Execute `npm.cmd test` no Windows (ou `npm test`), com Node.js 22 ou superior; não é necessária instalação de pacotes. Verifique os fluxos afetados, idiomas, teclado, responsividade e paths em subdiretório. Relate testes não executados e limites conhecidos.
