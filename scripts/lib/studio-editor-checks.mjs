@@ -224,6 +224,30 @@ export async function runEditorChecks({ cdp, events, base, lang = 'en', theme = 
     return shown && info && /sin/.test(info.text) && /seno|Seno|Sine/.test(info.text) && /y = sin\(x\)/.test(info.text) && info.href === 'help.html#sin' && info.target === '_blank' && closed && stillFocused ? true : JSON.stringify({ shown, info, closed, stillFocused });
   });
 
+  await test('botão ?: clique real mostra ajuda da função, segundo clique abre documentação; sem função abre índice', async () => {
+    const clickHelp = async () => {
+      const p = await ev(`(() => { const r = document.getElementById('help-cursor').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...p, button: 'left', clickCount: 1 });
+      await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', ...p, button: 'left', clickCount: 1 });
+    };
+    await ev('window.__helpOpened = []; window.__helpOpen = window.open; window.open = (url) => { window.__helpOpened.push(url); return null; }; true');
+    try {
+      await setDoc('y = sin(1);', 6);
+      await clickHelp();
+      const shown = await waitFor(`!!${SH}.querySelector('.s-help a[href="help.html#sin"]')`, 3000);
+      const first = await ev(`({ opened: window.__helpOpened.length, focused: document.activeElement.id === 'cm-host', text: (${SH}.querySelector('.s-help') || {}).textContent || '' })`);
+      await clickHelp();
+      await setDoc('y = 42;', 6);
+      await clickHelp();
+      const opened = await ev('window.__helpOpened');
+      return shown && first.opened === 0 && first.focused && /y = sin\(x\)/.test(first.text)
+        && JSON.stringify(opened) === JSON.stringify(['help.html#sin', 'help.html'])
+        ? true : JSON.stringify({ shown, first, opened });
+    } finally {
+      await ev('window.open = window.__helpOpen; delete window.__helpOpen; delete window.__helpOpened; true');
+    }
+  });
+
   await test('Ctrl+Shift+clique abre a ajuda da palavra clicada', async () => {
     await setDoc('z = cos(0);');
     const rect = await ev(`(() => { const sp = [...${SH}.querySelectorAll('.cm-line span')].find((s) => s.textContent === 'cos'); const r = sp.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);

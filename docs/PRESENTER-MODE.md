@@ -10,6 +10,11 @@ A ampliação do painel de figuras também é espelhada: o ícone na faixa das a
 amplia todas as abas na janela do professor e na projeção. Restaurar e trocar de
 figura seguem a mesma visualização, sem deslocar a transparência de anotações.
 
+A ajuda da função sob o cursor, aberta por `?` ou F1, aparece no editor,
+na projeção e na Tela de anotações. Esc fecha a dica nas três vistas. Repetir
+`?` ou F1 abre a documentação completa em outra aba do professor; essa aba
+separada não é transmitida pelo espelho do Studio.
+
 ## Como experimentar localmente
 
 Sirva este checkout por HTTP e abra `experiments/script-studio/`. O servidor é

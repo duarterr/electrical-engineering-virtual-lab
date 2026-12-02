@@ -153,6 +153,28 @@ try {
     const value = await wait(() => projection.ev("document.querySelector('#mirror-frame')?.contentDocument?.querySelector('#cm-host')?.shadowRoot?.querySelector('.cm-content')?.getAttribute('contenteditable')"), 'editor projetado');
     assert(value === 'false', `contenteditable=${value}`);
   });
+  await check('function help from ? and F1 appears and closes in both presenter mirrors', async () => {
+    await teacher.cdp('Page.bringToFront');
+    await teacher.ev("document.querySelector('#presenter-preview').close();true");
+    // Use the existing plot call so the script and figure remain unchanged.
+    await teacher.ev(`(async()=>{const {EditorView}=await import('/assets/vendor/codemirror/index.js');const v=EditorView.findFromDOM(document.querySelector('#cm-host').shadowRoot.querySelector('.cm-editor'));v.dispatch({selection:{anchor:${code.indexOf('plot') + 2}}});v.focus();return true})()`);
+    const press = async (key, vk) => {
+      await teacher.cdp('Input.dispatchKeyEvent', {type:'keyDown',key,code:key,windowsVirtualKeyCode:vk,nativeVirtualKeyCode:vk});
+      await teacher.cdp('Input.dispatchKeyEvent', {type:'keyUp',key,code:key,windowsVirtualKeyCode:vk,nativeVirtualKeyCode:vk});
+    };
+    for (const trigger of ['button', 'F1']) {
+      if (trigger === 'button') {
+        const p = await teacher.ev("(()=>{const r=document.querySelector('#help-cursor').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
+        await teacher.cdp('Input.dispatchMouseEvent', {type:'mousePressed',...p,button:'left',clickCount:1});
+        await teacher.cdp('Input.dispatchMouseEvent', {type:'mouseReleased',...p,button:'left',clickCount:1});
+      } else await press('F1',112);
+      for (const client of [audience, projection]) {
+        await wait(() => client.ev("(()=>{const d=document.querySelector('#mirror-frame')?.contentDocument,h=d?.querySelector('#cm-host')?.shadowRoot?.querySelector('.s-help');if(!h)return false;const r=h.getBoundingClientRect();return h.textContent.includes('plot')&&!!h.querySelector('a[href$=\"help.html#plot\"]')&&r.width>0&&r.height>0&&r.top>=0&&r.bottom<=d.defaultView.innerHeight})()"), `${trigger} help visible in mirror`);
+      }
+      await press('Escape',27);
+      for (const client of [audience, projection]) await wait(() => client.ev("!document.querySelector('#mirror-frame').contentDocument.querySelector('#cm-host').shadowRoot.querySelector('.s-help')"), 'help dismissed in mirror');
+    }
+  });
   await wait(() => projection.ev("!!document.querySelector('#mirror-frame')?.contentDocument?.querySelector('#panel-figures svg.main-svg')"), 'desenho da figura espelhada');
   await check('aplicativo completo preserva dimensões, painéis, workspace e pasta', async () => {
     await teacher.ev("document.querySelector('#presenter-preview').close();window.showDirectoryPicker=async()=>({name:'aula',kind:'directory',entries:async function*(){yield ['exemplo.m',{kind:'file',name:'exemplo.m',getFile:async()=>new File(['x=7;'],'exemplo.m')}];}});document.querySelector('#folder-pick').click();true");
