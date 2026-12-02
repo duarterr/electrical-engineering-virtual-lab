@@ -38,6 +38,12 @@ repositório e PWA), `siteRoot` (URL relativa da raiz) e `config` (binding carre
 data/config.json). Os entrypoints app/document/lab montam páginas; não são biblioteca
 matemática. Eventos e DOM pertencem a essa camada.
 
+Páginas com interface própria podem chamar `setupTheme()` (seletor opcional
+`#theme`, preferência `eevl-theme`, mudanças do sistema e de outras abas) e
+`registerPWA()` separadamente. `assets/js/offline.js` exporta
+`setupOfflineButton({before, translate})`; os padrões continuam sendo o seletor
+`#language` e `t` do portal. O Studio fornece seu destino na barra e seu tradutor.
+
 ## Circuitos dinâmicos: simulators/electrical-circuits/shared/model.js
 
 API local de laboratório, versão 1.0.0, não motor genérico de simulação.

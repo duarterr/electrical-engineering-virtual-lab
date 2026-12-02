@@ -2,6 +2,28 @@
 
 **Estado no baseline atual:** implementação experimental em uso, ainda fora do catálogo geral. Este documento descreve execução Run/Fast Run e os recursos da página em `experiments/script-studio/`; as fases numeradas são rótulos históricos do plano. O estado de navegador, offline, plataformas não verificadas e limitações estão indicados nas seções correspondentes e no [README experimental](../experiments/script-studio/README.md). As regras da linguagem estão em [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md), a gramática em [SCRIPT-GRAMMAR.md](SCRIPT-GRAMMAR.md) e o runtime em [SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md).
 
+## Preferências e offline
+
+O botão de preparo offline fica entre Modo do Apresentador e Configurações.
+No celular, onde o apresentador fica oculto, continua antes de Configurações.
+Reutiliza `assets/js/offline.js`: cinza com download, cinza com contagem durante
+o preparo, verde com check branco para a versão atual e vermelho em erro.
+O estado é consultado novamente após recarregar; `/index.html` e `/` usam o
+mesmo registro de preparo.
+
+Configurações reúne Idioma, Tema (Claro, Escuro, Automático) e Tamanho da fonte.
+O tema usa a preferência compartilhada `eevl-theme`; Automático acompanha o
+sistema, inclusive mudanças com a página aberta. Editor e figuras acompanham
+os tokens de cor existentes, preservando a sessão e os scripts.
+
+O Studio continua experimental e fora do catálogo. A entrada independente em
+`scripts/build-offline-manifest.mjs` inclui os recursos locais do Studio e ajuda,
+CodeMirror, Plotly, `assets/js/script/` e `assets/js/core/`; o preparo é por ação
+do usuário. Arquivos pessoais e pastas abertas não entram no inventário.
+Gere o manifesto com `npm run offline:manifest`. Verificação de navegador:
+`node scripts/check-script-studio-browser.mjs --only-preferences` (variável
+`CHROME` para selecionar Chrome/Edge).
+
 ## Arquivos
 
 | Arquivo | Conteúdo |
@@ -287,7 +309,7 @@ Em vez de recortar o texto, o trecho é **mascarado**: tudo fora dele vira espa�
 
 ## Interface e editor (página experimental)
 
-A página `experiments/script-studio/` (fora do catálogo, do service worker e do manifesto offline) usa o **CodeMirror 6** vendorizado (`assets/vendor/codemirror/`) como editor, carregado por `import()` dinâmico e **montado num ShadowRoot**: sob a CSP da página (`style-src 'self'`, sem `unsafe-eval`) o `style-mod` só funciona com `adoptedStyleSheets`, então a CSP não foi alterada e o CSS da página não entra no editor (o tema usa as variáveis de cor do site, que atravessam o shadow, e acompanha a troca claro/escuro). Se o import falhar, a página usa o `<textarea>` anterior e avisa no console.
+A página `experiments/script-studio/` (fora do catálogo, com preparo offline sob demanda) usa o **CodeMirror 6** vendorizado (`assets/vendor/codemirror/`) como editor, carregado por `import()` dinâmico e **montado num ShadowRoot**: sob a CSP da página (`style-src 'self'`, sem `unsafe-eval`) o `style-mod` só funciona com `adoptedStyleSheets`, então a CSP não foi alterada e o CSS da página não entra no editor (o tema usa as variáveis de cor do site, que atravessam o shadow, e acompanha a troca claro/escuro). Se o import falhar, a página usa o `<textarea>` anterior e avisa no console.
 
 | Arquivo | Conteúdo |
 | --- | --- |
@@ -296,7 +318,7 @@ A página `experiments/script-studio/` (fora do catálogo, do service worker e d
 
 - **O que o editor usa da execução:** `parse` (lint: erros de sintaxe com linha e coluna, 500 ms depois de parar de digitar), `lookup`/`names` do registro e `HELP_FORMS` (autocompletar e ajuda sob o cursor, via `help-core.js`), o workspace publicado pelo Worker (variáveis oferecidas), e as mensagens `line` e `error` (linha em execução e linha do erro como decorações de linha e na margem). Erros de nome, tipo ou execução não aparecem no lint; só ao executar.
 - **Atalhos:** Ctrl+Enter e F5 executam (Run); os da depuração estão em "Interface da depuração". Tab insere 4 espaços (recua as linhas selecionadas), Shift+Tab desfaz o recuo, Ctrl+Z / Ctrl+Y desfazem e refazem, Ctrl+F busca, Ctrl+D e Ctrl+clique fazem seleção múltipla, Ctrl+Espaço abre as sugestões, **F1** (ou Ctrl+Shift+clique, ou o botão "Ajuda (F1)") mostra a ajuda da função sob o cursor e F1 de novo abre `help.html#nome`. `\nome` + Tab insere a letra grega (Enter nunca aceita esta sugestão). **Esc** fecha o que estiver aberto e, não havendo nada, tira o foco do editor.
-- **Não feito:** painel de desempenho (os diagnósticos estáticos cobrem só os quatro códigos de "Diagnósticos estáticos"), Firefox/Safari e leitores de tela. Gráficos, abas, Problemas, persistência e formatador: ver as seções abaixo. Offline: a página ainda não está no manifesto; ao entrar, listar `assets/vendor/codemirror` em `offlineDependencies`.
+- **Não feito:** painel de desempenho (os diagnósticos estáticos cobrem só os quatro códigos de "Diagnósticos estáticos"), Firefox/Safari e leitores de tela. Gráficos, abas, Problemas, persistência e formatador: ver as seções abaixo. O manifesto offline inclui CodeMirror explicitamente nas dependências do Studio.
 - **Verificação:** `tests/script-studio-ui.test.mjs` (sem DOM: realce, indentação, autocompletar, lint, frases, CSP) e `node scripts/check-script-studio-browser.mjs` (Chrome sem interface; digita, executa, confere realce, autocompletar, lint, Esc, tema, CSP sem violações e a reserva). Não testado com leitor de tela, Firefox, Safari nem toque real.
 
 A ajuda é uma página à parte (`experiments/script-studio/help.html`), aberta pelo botão `?` da Command Window (nova aba) e pelo comando `help`. Ela não executa código do usuário e tem a mesma CSP por `<meta>` da página do Studio.

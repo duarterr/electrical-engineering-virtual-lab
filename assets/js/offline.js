@@ -2,15 +2,16 @@ import {t} from './i18n.js';
 const root=new URL('../../',import.meta.url);
 const downloadIcon='M12 3v12m-5-5 5 5 5-5M4 17v3h16v-3',checkIcon='m5 12 4 4L19 6';
 
-/** Add a per-simulator offline preparation control beside the language selector. */
-export function setupOfflineButton(){
- const path=decodeURIComponent(location.pathname.slice(root.pathname.length));
- if(!path.startsWith('simulators/')||!path.endsWith('/index.html'))return;
- const picker=document.querySelector('#language');if(!picker)return;
+/** Add offline preparation beside a supplied control (the language selector by default). */
+export function setupOfflineButton({before=document.querySelector('#language'),translate=t}={}){
+ let path=decodeURIComponent(location.pathname.slice(root.pathname.length));
+ if(path.endsWith('/'))path+='index.html';
+ if((!path.startsWith('simulators/')&&path!=='experiments/script-studio/index.html')||!path.endsWith('/index.html'))return;
+ if(!before)return;
  const button=document.createElement('button');button.type='button';button.disabled=true;button.className='offline-button';button.setAttribute('aria-live','polite');
  button.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path/></svg><span class="offline-progress" aria-hidden="true" hidden></span>';
  const icon=button.querySelector('path'),progressText=button.querySelector('.offline-progress');
- picker.insertAdjacentElement('beforebegin',button);
+ before.insertAdjacentElement('beforebegin',button);
  let state='offlineDownload',busy=false,registration=null,simulatorId=null,progress=null;
  const describe=text=>{button.title=text;button.setAttribute('aria-label',text);};
  const label=()=>{
@@ -18,7 +19,7 @@ export function setupOfflineButton(){
   icon.setAttribute('d',state==='offlineReady'?checkIcon:downloadIcon);
   progressText.hidden=state!=='offlinePreparing'||!progress;
   progressText.textContent=progress?`${progress.done}/${progress.total}`:'';
-  describe(progress&&state==='offlinePreparing'?t('offlineProgress',progress):t(state));
+  describe(progress&&state==='offlinePreparing'?translate('offlineProgress',progress):translate(state));
  };
  // An update can arrive while a status/preparation reply from the old worker is pending.
  const setState=next=>{state=next==='offlineReady'&&registration?.waiting&&navigator.serviceWorker.controller?'offlineNeedsUpdate':next;progress=null;label();};

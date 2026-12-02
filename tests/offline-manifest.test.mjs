@@ -8,9 +8,16 @@ const read=async path=>JSON.parse(await readFile(new URL(path,import.meta.url),'
 test('offline manifest is generated from the current catalogue and all dependencies exist',async()=>{
  const manifest=await read('../data/offline-manifest.json'),catalogue=await read('../data/simulators.json');
  const available=catalogue.filter(item=>item.status==='available');
- assert.deepEqual(Object.keys(manifest.simulators).sort(),available.map(item=>item.id).sort());
- for(const entry of available){const record=manifest.simulators[entry.id];assert.equal(record.path,entry.path);assert.ok(record.files.includes(entry.path));assert.ok(record.files.includes('data/offline-manifest.json'));assert.ok(record.files.includes('assets/js/offline.js'));assert.equal(new Set(record.files).size,record.files.length);for(const path of record.files){assert.ok(!path.startsWith('/')&&!path.split('/').includes('..'));await access(new URL('../'+path,import.meta.url));}}
+ assert.deepEqual(Object.keys(manifest.simulators).sort(),[...available.map(item=>item.id),'script-studio'].sort());
+ for(const entry of [...available,{id:'script-studio',path:'experiments/script-studio/index.html'}]){const record=manifest.simulators[entry.id];assert.equal(record.path,entry.path);assert.ok(record.files.includes(entry.path));assert.ok(record.files.includes('data/offline-manifest.json'));assert.ok(record.files.includes('assets/js/offline.js'));assert.equal(new Set(record.files).size,record.files.length);for(const path of record.files){assert.ok(!path.startsWith('/')&&!path.split('/').includes('..'));await access(new URL('../'+path,import.meta.url));}}
  assert.doesNotThrow(()=>execFileSync(process.execPath,['scripts/build-offline-manifest.mjs','--check'],{cwd:root,stdio:'pipe'}));
+});
+
+test('experimental Studio prepares editor, runtime, lazy help, figures and presenter without entering the catalogue',async()=>{
+ const {simulators}=await read('../data/offline-manifest.json'),catalogue=await read('../data/simulators.json');
+ assert.ok(!catalogue.some(entry=>entry.id==='script-studio'));
+ const files=simulators['script-studio'].files;
+ for(const path of ['experiments/script-studio/help.html','experiments/script-studio/help-content/i18n/docs-es.js','experiments/script-studio/presenter.html','experiments/script-studio/presenter-mirror.html','experiments/script-studio/figure-window.html','assets/js/script/exec/runtime-worker.js','assets/js/script/runtime/registry.js','assets/vendor/codemirror/index.js','assets/vendor/plotly-2.35.2.min.js','assets/js/core/discretization.js'])assert.ok(files.includes(path),path);
 });
 test('lazy workers, local mathematical typesetting fonts and plotting bundle are included',async()=>{
  const {simulators}=await read('../data/offline-manifest.json');

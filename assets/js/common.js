@@ -4,12 +4,22 @@ export const siteRoot = new URL('../../', import.meta.url);
 export let config = {};
 const system = matchMedia('(prefers-color-scheme: dark)');
 function applyTheme(value) { document.documentElement.dataset.theme = value === 'auto' ? (system.matches ? 'dark' : 'light') : value; }
-export async function initialize() {
+export function setupTheme() {
   let theme = storage.get('eevl-theme') || 'auto';
   if (!['auto','light','dark'].includes(theme)) theme = 'auto';
   applyTheme(theme); system.addEventListener('change', () => { if (theme === 'auto') applyTheme(theme); });
   const themePicker = document.querySelector('#theme');
   if (themePicker) { themePicker.value = theme; themePicker.addEventListener('change', e => { theme = e.target.value; storage.set('eevl-theme',theme); applyTheme(theme); }); }
+  window.addEventListener('storage', e => {
+    if (e.key !== 'eevl-theme' && e.key !== null) return;
+    const saved = storage.get('eevl-theme');
+    theme = ['auto','light','dark'].includes(saved) ? saved : 'auto';
+    if (themePicker) themePicker.value = theme;
+    applyTheme(theme);
+  });
+}
+export async function initialize() {
+  setupTheme();
   configureLanguagePicker();
   await setLanguage(language);
   document.querySelector('#language')?.addEventListener('change', e => { setLanguage(e.target.value).catch(() => { e.target.value = language; alert(t('loadError')); }); });
@@ -18,7 +28,7 @@ export async function initialize() {
   registerPWA();
   setupOfflineButton();
 }
-async function registerPWA() {
+export async function registerPWA() {
   if (!('serviceWorker' in navigator)) return;
   try {
     const registration = await navigator.serviceWorker.register(new URL('service-worker.js', siteRoot), {scope: siteRoot.pathname});

@@ -9,6 +9,14 @@ trabalhar no Studio.
 **Baseline conferido:** `b96e73f` (PR #90, inclui `c2dm` e conversões compartilhadas). Página experimental disponível em:
 <https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/script-studio/> (ajuda em `help.html`).
 
+## Preferências e offline (02/12/2026)
+
+Atualização de 02/12/2026, baseada na `main` com PR #100: preparo offline do
+Studio pelo botão entre Apresentador e Configurações, com o componente
+compartilhado; seletor Claro/Escuro/Automático em Configurações, preferência
+compartilhada com o portal. Contrato e teste `--only-preferences` em
+[SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md#preferências-e-offline).
+
 ## Correção após a PR #96: atualização do cache
 
 Branch `fix/studio-apps-eraser-cache`, baseada em `ee88fb5` (PR #96 integrada).
@@ -158,9 +166,7 @@ Python do autor. Procedimento, limitações e verificação numérica em
    flag) trava no bloco de figuras quando roda tudo de uma vez (isolado, `--only-figures` passa); o teste "script com
    breakpoint salvo roda até o fim" do `--only-mobile` falha às vezes; `build-octave-refs.mjs` diz "pacote ausente ou erro"
    quando o problema é outro (melhorar a mensagem).
-3. **Sair do estado experimental**: Studio, ajuda, CodeMirror, Plotly e `assets/js/script` no inventário offline
-   (service worker / `offlineDependencies`); testes em Firefox, Safari (CSP com Worker por Blob), celular real e leitor de
-   tela; revisão humana das traduções en/es (as mensagens do core numérico continuam em pt-BR).
+3. **Sair do estado experimental**: o preparo offline do Studio, ajuda, CodeMirror, Plotly e runtime foi implementado (ver [preferências e offline](SCRIPT-EXECUTION.md#preferências-e-offline)); continuam pendentes testes em Firefox, Safari (CSP com Worker por Blob), celular real, leitor de tela e revisão humana das traduções en/es (as mensagens do core numérico continuam em pt-BR).
 
 ## Pendências técnicas (não bloqueiam o uso)
 

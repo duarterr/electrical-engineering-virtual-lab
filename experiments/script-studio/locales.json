@@ -429,7 +429,18 @@
   "splitWs": "Altura das Figuras",
   "splitTip": "Arraste, ou use as setas (Shift: passo maior; Home e End: mínimo e máximo). Duplo clique restaura o padrão.",
   "splitReset": "{name}: tamanho padrão restaurado.",
-  "bpClearAll": "Limpar todos"
+  "bpClearAll": "Limpar todos",
+  "theme": "Tema",
+  "light": "Claro",
+  "dark": "Escuro",
+  "auto": "Automático",
+  "offlineDownload": "Disponibilizar offline",
+  "offlineReady": "Disponível offline",
+  "offlinePreparing": "Preparando...",
+  "offlineProgress": "Salvando {done}/{total}",
+  "offlineError": "Falha. Tentar novamente",
+  "offlineUnsupported": "Offline indisponível",
+  "offlineNeedsUpdate": "Atualizar para baixar"
  },
  "en": {
   "pageTitle": "EEVL Script Studio (experimental)",
@@ -861,7 +872,18 @@
   "splitWs": "Figures height",
   "splitTip": "Drag, or use the arrow keys (Shift: bigger step; Home and End: minimum and maximum). Double-click restores the default.",
   "splitReset": "{name}: default size restored.",
-  "bpClearAll": "Clear all"
+  "bpClearAll": "Clear all",
+  "theme": "Theme",
+  "light": "Light",
+  "dark": "Dark",
+  "auto": "Automatic",
+  "offlineDownload": "Make available offline",
+  "offlineReady": "Available offline",
+  "offlinePreparing": "Preparing...",
+  "offlineProgress": "Saving {done}/{total}",
+  "offlineError": "Failed. Retry",
+  "offlineUnsupported": "Offline unavailable",
+  "offlineNeedsUpdate": "Update to download"
  },
  "es": {
   "pageTitle": "EEVL Script Studio (experimental)",
@@ -1293,6 +1315,17 @@
   "splitWs": "Alto de las Figuras",
   "splitTip": "Arrastre, o use las flechas (Shift: paso mayor; Inicio y Fin: mínimo y máximo). Doble clic restaura el valor predeterminado.",
   "splitReset": "{name}: tamaño predeterminado restaurado.",
-  "bpClearAll": "Borrar todos"
+  "bpClearAll": "Borrar todos",
+  "theme": "Tema",
+  "light": "Claro",
+  "dark": "Oscuro",
+  "auto": "Automático",
+  "offlineDownload": "Guardar para uso sin conexión",
+  "offlineReady": "Disponible sin conexión",
+  "offlinePreparing": "Preparando...",
+  "offlineProgress": "Guardando {done}/{total}",
+  "offlineError": "Error. Reintentar",
+  "offlineUnsupported": "Sin conexión no disponible",
+  "offlineNeedsUpdate": "Actualizar para descargar"
  }
 }
