@@ -1,5 +1,5 @@
 /* Increment VERSION whenever any cached resource changes. Paths are scope-relative. */
-const VERSION='eevl-v1.1.62';
+const VERSION='eevl-v1.1.63';
 const SHELL=VERSION+'-shell', VISITED=VERSION+'-visited';
 const root=new URL('./',self.location.href);
 const urls=[
@@ -58,6 +58,21 @@ self.addEventListener('activate',event=>{event.waitUntil((async()=>{
  await Promise.all((await caches.keys()).filter(k=>k.startsWith('eevl-')&&![SHELL,VISITED].includes(k)).map(k=>caches.delete(k)));
  await self.clients.claim();
 })());});
+// Network first, but a dead connection (Wi-Fi without internet, DNS stalled) must not leave the page loading forever:
+// after WAIT ms a saved copy is used, and for the next 30 s saved copies are used at once. With no saved copy the
+// request keeps waiting for the network. The network response still refreshes the saved copy when it arrives.
+const WAIT=2500;let down=0;
+function networkFirst(event,key,store,saved){
+ const network=fetch(event.request,{cache:'no-cache'}).then(async response=>{
+  down=0;if(response.ok){try{await (await caches.open(store)).put(key.href,response.clone());}catch{}}return response;
+ },error=>{down=Date.now()+30000;throw error;});
+ event.waitUntil(network.catch(()=>{}));
+ return (async()=>{
+  const copy=await saved();
+  if(!copy)return network.catch(()=>offline());
+  return Promise.race([network.catch(()=>copy),new Promise(resolve=>setTimeout(()=>resolve(copy),Date.now()<down?0:WAIT))]);
+ })();
+}
 self.addEventListener('fetch',event=>{
  const request=event.request,url=new URL(request.url);
  if(request.method!=='GET'||url.origin!==root.origin||!url.pathname.startsWith(root.pathname))return;
@@ -66,11 +81,11 @@ self.addEventListener('fetch',event=>{
  const isLab=path.startsWith('simulators/')||path.startsWith('templates/')||path.startsWith('experiments/script-studio/')||path.startsWith('assets/vendor/')||path.startsWith('assets/js/core/')||path.startsWith('assets/js/script/')||path==='assets/js/buck-pid-scale.js';
  if(urls.includes(key.href)) {
    // Network first so edits to pages, scripts, data and translations show up without clearing caches;
-   // the saved copy is used only when offline.
-   event.respondWith(caches.open(SHELL).then(async cache=>{try{const response=await fetch(request,{cache:'no-cache'});if(response.ok)await cache.put(key.href,response.clone());return response;}catch{return (await cache.match(key.href))||(await (await caches.open(VISITED)).match(key.href))||offline();}}));
+   // the saved copy is used when offline or when the connection does not answer.
+   event.respondWith(networkFirst(event,key,SHELL,async()=>(await (await caches.open(SHELL)).match(key.href))||(await (await caches.open(VISITED)).match(key.href))));
  } else if(isLab) {
    // Cache only resources actually requested by an opened simulator, never the full catalog.
-   event.respondWith((async()=>{const cache=await caches.open(VISITED);try{const response=await fetch(request,{cache:'no-cache'});if(response.ok)await cache.put(key.href,response.clone());return response;}catch{const cached=await cache.match(key.href);return cached||offline();}})());
+   event.respondWith(networkFirst(event,key,VISITED,async()=>(await caches.open(VISITED)).match(key.href)));
  } else event.respondWith(fetch(request).catch(async()=>{const cache=await caches.open(VISITED);return (await cache.match(key.href))||offline();}));
 });
 function offline(){return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>EEVL · Offline</title><h1>Offline</h1><p lang="en">This resource has not been saved yet. Connect and open it once.</p><p lang="pt-BR">Este recurso ainda não foi armazenado. Conecte-se e abra-o uma vez.</p><p lang="es">Este recurso todavía no se ha guardado. Conéctate y ábrelo una vez.</p><a href="'+new URL('index.html',root).href+'">EEVL · Catalog / Catálogo</a></html>',{status:503,headers:{'Content-Type':'text/html; charset=utf-8'}});}
