@@ -17,6 +17,12 @@ Todos foram preservados; veja hashes SHA-256 em `provenance.json`.
 
 **Os originais e seus hashes permanecem intactos.** O teste de preservação compara
 os arquivos integrados com transformações exatas e explícitas sobre essas fontes.
+O [MRAC Design](MRAC-DESIGN.md), de Rodrigo Varella Tambara, tem interface e
+modelo integrados ao EEVL. O autor autorizou disponibilizar o original no
+repositório e a adaptação no site, ambos sob a [licença MIT](../LICENSE).
+O HTML recebido fica em `.github/sources/mrac-design/`, diretório excluído
+do pacote do GitHub Pages pelo fluxo de publicação atual. Seu SHA-256 consta
+no registro de adaptações em `provenance.json` e é verificado nos testes.
 No Buck PID, o script integrado inclui observação para apresentação acumulada dos
 limites Y; corpos de PID, integração, `period`, `push`, `resetSim` e `resetBuf`
 permanecem idênticos ao original. Os wrappers carregam

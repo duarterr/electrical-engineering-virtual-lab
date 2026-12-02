@@ -56,6 +56,17 @@
       "changes": []
     }
   ],
+  "adaptations": [
+    {
+      "id": "mrac-design",
+      "author": "Rodrigo Varella Tambara",
+      "license": "MIT",
+      "source": ".github/sources/mrac-design/App_MRAC_Design_HTML.html",
+      "sourceSha256": "64bc7db66478099cf24a72bacbba506d6ee69f799772036b79ac69db3580358c",
+      "integrated": "simulators/control-systems/mrac-design/index.html",
+      "documentation": "docs/MRAC-DESIGN.md"
+    }
+  ],
   "logoSource": "logoEEVL.svg",
   "logoSourceSha256": "804ba4cc94cb9d82226ee7fd198b9ca647988ef4290b38523fffd85dbc7d9bc9",
   "plotlySha256": "6d21266ce1bd7d9e5ab4e115989c70c20de0382fd973a8f26ab58619eba4d603"

@@ -2315,9 +2315,20 @@ $('app-strip').hidden = false;
 // Aplicativos existentes abrem em outra guia, sem mudar o script atual.
 function openAppsMenu(anchor) {
   const btn = $('apps-btn');
-  const items = [{ id: 'siso', label: 'SisoApp', detail: tr('sisoAppSummary'), image: new URL('../../assets/images/siso.svg', import.meta.url).href, hint: '\u2197', onSelect: () => {
-    window.open(new URL('../../simulators/control-systems/siso/?full=1', import.meta.url).href, '_blank', 'noopener');
-  } }];
+  // Os atalhos apontam para laboratórios que têm seu próprio preparo offline.
+  const apps = [
+    { id: 'siso', label: 'SisoApp', detail: tr('sisoAppSummary'),
+      image: new URL('../../assets/images/siso.svg', import.meta.url).href,
+      path: '../../simulators/control-systems/siso/?full=1' },
+    { id: 'mrac-design', label: 'MRAC Design', detail: tr('mracAppSummary'),
+      image: new URL('../../assets/images/mrac-design.svg', import.meta.url).href,
+      path: '../../simulators/control-systems/mrac-design/index.html' },
+  ];
+  const items = apps.map(({ path, ...item }) => ({
+    ...item,
+    hint: '\u2197',
+    onSelect: () => window.open(new URL(path, import.meta.url).href, '_blank', 'noopener'),
+  }));
   if (anchor === btn) btn.setAttribute('aria-expanded', 'true');
   openContextMenu({ title: '', label: tr('appsMenu'), items, anchor, returnFocus: anchor, focusFirst: true, onClose: () => btn.setAttribute('aria-expanded', 'false') });
 }
@@ -2608,7 +2619,7 @@ document.querySelector('.skip').addEventListener('click', (e) => { if (cm) { e.p
 
 (async function init() {
   try {
-    locales = await (await fetch('locales.json?v=1.1.60', { cache: 'no-cache' })).json();
+    locales = await (await fetch('locales.json?v=1.1.66', { cache: 'no-cache' })).json();
   } catch { locales = { en: {} }; }
   dict = locales[lang] || locales.en || {};
   loadHelpLang(lang);

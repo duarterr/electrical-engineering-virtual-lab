@@ -375,6 +375,48 @@
     ]
   },
   {
+    "id": "mrac-design",
+    "title": {
+      "en": "MRAC Design · Model Reference Adaptive Control",
+      "pt-BR": "MRAC Design · Controle Adaptativo por Modelo de Referência",
+      "es": "MRAC Design · Control Adaptativo por Modelo de Referencia"
+    },
+    "description": {
+      "en": "In this lab by Rodrigo Varella Tambara (UFSM), compare gradient and least-squares adaptation and explore how normalization and σ-modification affect tracking.",
+      "pt-BR": "Neste laboratório de Rodrigo Varella Tambara (UFSM), compare a adaptação por gradiente e por mínimos quadrados e observe o efeito da normalização e da modificação σ no seguimento da referência.",
+      "es": "En este laboratorio de Rodrigo Varella Tambara (UFSM), compara la adaptación por gradiente y por mínimos cuadrados y observa el efecto de la normalización y la modificación σ en el seguimiento de la referencia."
+    },
+    "category": "control-systems",
+    "keywords": {
+      "en": ["MRAC", "adaptive control", "reference model", "gradient", "least squares"],
+      "pt-BR": ["MRAC", "controle adaptativo", "modelo de referência", "gradiente", "mínimos quadrados"],
+      "es": ["MRAC", "control adaptativo", "modelo de referencia", "gradiente", "mínimos cuadrados"]
+    },
+    "path": "simulators/control-systems/mrac-design/index.html",
+    "offlineDependencies": ["docs/MRAC-DESIGN.md", "LICENSE"],
+    "thumbnail": "assets/images/mrac-design.svg",
+    "authors": ["Rodrigo Varella Tambara"],
+    "contributors": [],
+    "version": "1.0.0",
+    "created": "2026-12-02",
+    "updated": "2026-12-02",
+    "difficulty": "advanced",
+    "languages": ["pt-BR", "en", "es"],
+    "status": "available",
+    "validation": ["experimental"],
+    "validationEvidence": [],
+    "references": [
+      {
+        "title": {
+          "en": "TAMBARA, Rodrigo Varella. Controle Adaptativo: teoria e aplicação. Editora UFSM, 2024. Chapter 4 and Appendix D.",
+          "pt-BR": "TAMBARA, Rodrigo Varella. Controle Adaptativo: teoria e aplicação. Editora UFSM, 2024. Capítulo 4 e Apêndice D.",
+          "es": "TAMBARA, Rodrigo Varella. Controle Adaptativo: teoria e aplicação. Editora UFSM, 2024. Capítulo 4 y Apéndice D."
+        },
+        "url": "https://books.google.com.br/books/about/Controle_Adaptativo.html?id=mkcAEQAAQBAJ&redir_esc=y"
+      }
+    ]
+  },
+  {
     "id": "nodal-analysis",
     "title": {
       "en": "Nodal Analysis · Resistive Circuits",

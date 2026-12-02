@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Verificação independente do Modo Apresentador no navegador real. Não integra npm test.
-// Uso: CHROME=/caminho/do/navegador node scripts/check-presenter-browser.mjs
+// Uso: CHROME=/caminho/do/navegador node scripts/check-presenter-browser.mjs [--only-apps]
 import http from 'node:http';
 import net from 'node:net';
 import { spawn } from 'node:child_process';
@@ -73,7 +73,7 @@ async function shot(page, name) {
 const results = [];
 async function check(name, fn) { try { await fn(); results.push(true); console.log(`PASS  ${name}`); } catch (e) { results.push(false); console.error(`FAIL  ${name}: ${e.message}`); } }
 let exitCode = 1;
-try {
+async function runChecks() {
   const targets = await wait(async () => { if (browserFailure) throw browserFailure; try { return await json('/json/list'); } catch { return null; } }, `DevTools não respondeu: ${browserErr.slice(0, 400)}`);
   const teacher = await connect(targets.find(t => t.type === 'page'));
   await teacher.cdp('Page.addScriptToEvaluateOnNewDocument', {source:`localStorage.setItem('eevl-language','pt-BR');localStorage.setItem('eevl-theme','light');window.__csp=[];document.addEventListener('securitypolicyviolation',e=>window.__csp.push(e.effectiveDirective+' '+e.blockedURI));`});
@@ -98,7 +98,7 @@ try {
     await teacher.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40});
     await teacher.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40});
     await wait(()=>teacher.ev("document.activeElement?.dataset.id==='siso'"),'Apps keyboard focus');
-    assert(await teacher.ev("document.querySelector('#apps-btn').getAttribute('aria-expanded')==='true' && document.querySelectorAll('.s-ctx [role=menuitem]').length===1"),'single app menu');
+    assert(await teacher.ev("document.querySelector('#apps-btn').getAttribute('aria-expanded')==='true' && document.querySelectorAll('.s-ctx [role=menuitem]').length===2"),'both app shortcuts appear');
     await wait(()=>teacher.ev("(()=>{const i=document.querySelector('.s-ctx-image');return i?.complete&&i.naturalWidth>0})()"),'catalog thumbnail loaded');
     assert(await teacher.ev("(()=>{const b=document.querySelector('.s-ctx [data-id=siso]'),i=b.querySelector('img'),d=b.querySelector('.s-ctx-detail'),r=i.getBoundingClientRect();return i.src.endsWith('/assets/images/siso.svg')&&i.alt===''&&r.width===72&&r.height===45&&d.textContent.includes('Bode')&&d.textContent.includes('raízes')&&d.getBoundingClientRect().left>r.right})()"),'SisoApp summary and reduced catalog icon');
     await shot(teacher,'apps-menu-descricao');
@@ -111,6 +111,27 @@ try {
     await teacher.cdp('Page.bringToFront');
     await shot(teacher,'studio-apps');
   });
+  await check('Apps opens the MRAC Design lab by keyboard and preserves the current script', async () => {
+    const text = await teacher.ev("document.querySelector('#cm-host').shadowRoot.querySelector('.cm-content').textContent");
+    await teacher.ev("document.querySelector('#apps-btn').click();true");
+    await teacher.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40});
+    await teacher.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40});
+    await wait(() => teacher.ev("document.activeElement?.dataset.id==='mrac-design'"),'MRAC Design keyboard focus');
+    await wait(() => teacher.ev("(()=>{const option=document.activeElement, image=option.querySelector('img');return image?.complete && image.naturalWidth>0 && image.src.endsWith('/assets/images/mrac-design.svg') && option.querySelector('.s-ctx-detail').textContent.includes('mínimos quadrados')})()"),'MRAC Design thumbnail and Portuguese description');
+    await teacher.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+    await teacher.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+    const target = await wait(async () => (await json('/json/list')).find(t => t.url === base + '/simulators/control-systems/mrac-design/index.html'),'MRAC Design tab');
+    try {
+      const opened = await connect(target);
+      await wait(() => opened.ev("window.opener===null && document.title.includes('MRAC Design') && document.querySelector('#csv')?.disabled===false"),'MRAC Design simulation ready');
+      assert(await teacher.ev("document.querySelector('#cm-host').shadowRoot.querySelector('.cm-content').textContent") === text,'script changed');
+      assert(await teacher.ev("document.querySelector('#apps-btn').getAttribute('aria-expanded')==='false'"),'menu stayed open');
+    } finally {
+      await json('/json/close/' + target.id);
+      await teacher.cdp('Page.bringToFront');
+    }
+  });
+  if (process.argv.includes('--only-apps')) return;
   await check('Studio font uses shared TT menu with four symbolic sizes', async () => {
     await teacher.cdp('Page.bringToFront');
     await teacher.ev("document.querySelector('#settings-btn').click();true");
@@ -559,6 +580,9 @@ try {
       assert(JSON.stringify(await teacher.ev('window.__screenCalls'))===JSON.stringify(['details','open',['move',-1920,0],['size',1920,1040]]),'placement order or geometry');
     } finally { await teacher.ev('window.__restoreScreens();true'); }
   });
+}
+try {
+  await runChecks();
   exitCode = results.every(Boolean) ? 0 : 1;
   console.log(`\n${results.filter(Boolean).length} PASS, ${results.filter(x => !x).length} FAIL`);
 } catch (e) { console.error(`FAIL  preparação: ${e.message}`); }
