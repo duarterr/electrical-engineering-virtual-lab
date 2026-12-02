@@ -1,13 +1,13 @@
 import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import {readFile} from 'node:fs/promises';
 const source=await readFile(new URL('../service-worker.js',import.meta.url),'utf8');
 function harness(){
- const handlers={},stores=new Map(),requests=[];let online=true,claimed=false,skipped=false;
+ const handlers={},stores=new Map(),requests=[];let online=true,hang=false,claimed=false,skipped=false;const timers=[];
  const root='https://example.test/electrical-engineering-virtual-lab/';
  const normalize=k=>typeof k==='string'?k:k.url;
  const caches={async open(name){if(!stores.has(name))stores.set(name,new Map());const map=stores.get(name);return {async addAll(urls){for(const url of urls)map.set(url,new Response('shell:'+url));},async put(k,v){map.set(normalize(k),v);},async match(k){return map.get(normalize(k))?.clone();},async keys(){return [...map.keys()].map(url=>new Request(url));}};},async keys(){return [...stores.keys()];},async delete(key){return stores.delete(key);}};
  const self={location:{href:root+'service-worker.js'},clients:{async claim(){claimed=true;}},skipWaiting(){skipped=true;},addEventListener(name,fn){handlers[name]=fn;}};
- vm.runInNewContext(source,{self,caches,URL,Response,fetch:async(request,options)=>{requests.push({url:normalize(request),cache:options?.cache});if(!online)throw Error('offline');return new Response('network:'+normalize(request));}});
- return {root,stores,caches,requests,offline(){online=false;},get claimed(){return claimed;},get skipped(){return skipped;},async lifecycle(name){let pending;handlers[name]({waitUntil(p){pending=p;}});await pending;},message(data){handlers.message({data});},async request(path,mode='navigate'){let response;handlers.fetch({request:{method:'GET',url:new URL(path,root).href,mode},respondWith(p){response=p;}});return await response;}};
+ vm.runInNewContext(source,{self,caches,URL,Response,setTimeout:(fn,ms)=>{timers.push({fn,ms});return timers.length;},fetch:async(request,options)=>{requests.push({url:normalize(request),cache:options?.cache});if(hang)return new Promise(()=>{});if(!online)throw Error('offline');return new Response('network:'+normalize(request));}});
+ return {root,stores,caches,requests,offline(){online=false;},hang(on=true){hang=on;},timers,flush(){while(timers.length)timers.shift().fn();},get claimed(){return claimed;},get skipped(){return skipped;},async lifecycle(name){let pending;handlers[name]({waitUntil(p){pending=p;}});await pending;},message(data){handlers.message({data});},async request(path,mode='navigate'){let response;handlers.fetch({request:{method:'GET',url:new URL(path,root).href,mode},waitUntil(){},respondWith(p){response=p;}});return await response;}};
 }
 test('PWA shell supports subdirectories, installs no simulator and claims clients',async()=>{
  const h=harness();await h.lifecycle('install');assert.ok([...h.stores.values()].every(map=>[...map.keys()].every(url=>url.startsWith(h.root)&&!url.includes('/simulators/')&&!url.includes('/vendor/'))));
@@ -32,7 +32,7 @@ test('Updates preserve visited laboratories, remove only EEVL caches',async()=>{
 test('Studio directory and index URLs share a cache entry; versioned modules work offline without precaching the Studio',async()=>{
  const h=harness();await h.lifecycle('install');await h.lifecycle('activate');
  assert.ok([...h.stores.values()].every(map=>[...map.keys()].every(url=>!url.includes('/experiments/script-studio/'))));
- for(const path of ['experiments/script-studio/index.html','experiments/script-studio/app.js?v=1.1.62','experiments/script-studio/locales.json?v=1.1.62','assets/js/script/exec/runtime-worker.js'])await h.request(path);
+ for(const path of ['experiments/script-studio/index.html','experiments/script-studio/app.js?v=1.1.63','experiments/script-studio/locales.json?v=1.1.63','assets/js/script/exec/runtime-worker.js'])await h.request(path);
  h.offline();
  for(const path of ['experiments/script-studio/','experiments/script-studio/index.html','experiments/script-studio/app.js?v=other','experiments/script-studio/locales.json?v=other','assets/js/script/exec/runtime-worker.js'])assert.equal((await h.request(path)).status,200,path);
 });
@@ -60,4 +60,21 @@ test('All official translations and shared modules are available offline in a su
   const response=await h.request(path,'cors');assert.equal(response.status,200);assert.match(await response.text(),/shell:/);
  }
  const missing=await h.request('simulators/not-visited/index.html');const html=await missing.text();assert.equal(missing.status,503);assert.match(html,/lang="es"/);assert.match(html,/todavía no se ha guardado/);
+});
+
+test('A connection that never answers falls back to the saved copy instead of loading forever',async()=>{
+ const h=harness();await h.lifecycle('install');await h.lifecycle('activate');
+ const lab='simulators/control-systems/siso/index.html';
+ await h.request(lab);await h.request('experiments/script-studio/app.js');
+ h.hang();
+ const pending=h.request(lab);await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(h.timers.at(-1).ms,2500,'bounded wait before using the saved copy');h.flush();
+ assert.equal(await (await pending).text(),'network:'+h.root+lab);
+ // Connection already known to be down: later requests use the saved copy without waiting 2.5 s again.
+ h.hang(false);h.offline();await h.request('index.html');h.hang();
+ const quick=h.request('experiments/script-studio/app.js');await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(h.timers.at(-1).ms,0);h.flush();assert.equal((await quick).status,200);
+ // Never saved: keep waiting for the network, no premature 503.
+ const unsaved=h.request('simulators/never-visited/index.html');await new Promise(resolve=>setImmediate(resolve));h.flush();
+ const settled=await Promise.race([unsaved.then(()=>'done'),new Promise(resolve=>setImmediate(()=>resolve('waiting')))]);assert.equal(settled,'waiting');
 });
