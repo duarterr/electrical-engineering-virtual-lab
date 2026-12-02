@@ -186,8 +186,7 @@ body.s-tab-dragging,body.s-tab-dragging *{cursor:grabbing!important;user-select:
 .s-ftab-err{font-style:normal;min-width:1.5em;padding:0 5px;border-radius:9px;background:var(--s-err);color:var(--paper);font-size:11px;font-weight:700;text-align:center}
 .s-problems{flex:none;border-top:1px solid var(--line);background:var(--paper);max-height:40%;display:flex;flex-direction:column}
 .s-problems-head{display:flex;align-items:center;gap:8px;min-height:32px;padding:4px 10px;border:0;background:var(--soft);color:var(--ink);font-weight:700;font-size:12px;text-align:left}
-.s-problems-head::before{content:"▸";display:inline-block;width:1em}
-.s-problems-head[aria-expanded=true]::before{content:"▾"}
+.s-problems-head>.s-panel-toggle{margin-left:auto}
 .s-count{min-width:1.6em;padding:0 6px;border-radius:9px;background:var(--line);color:var(--ink);text-align:center;font-size:11px}
 .s-problems-head .s-count-err{background:var(--line);color:var(--ink)}
 .s-problems-head.has-errors .s-count-err{background:var(--s-err);color:var(--paper)}
@@ -500,4 +499,45 @@ body.s-tab-dragging,body.s-tab-dragging *{cursor:grabbing!important;user-select:
 .s-save-btn{position:relative}
 .s-save-dot{position:absolute;top:3px;right:3px;width:9px;height:9px;border-radius:50%;background:var(--s-warn,#d97706);border:1.5px solid var(--paper);pointer-events:none}
 .s-save-dot[hidden]{display:none}
+
+/* Painéis recolhidos: a mesma linha e os mesmos símbolos nas três superfícies. */
+.s-editor-summary{display:none}
+.s-panel-toggle{position:relative;flex:none;min-width:28px;min-height:28px;width:28px;height:28px;padding:4px;border-color:transparent;background:transparent;color:var(--muted)}
+.s-panel-toggle .s-ico{width:18px;height:18px}
+.s-panel-toggle:hover{color:var(--blue);background:var(--blue-soft)}
+.s-output-dot{position:absolute;top:2px;right:2px;width:7px;height:7px;border-radius:50%;background:var(--blue);border:1px solid var(--paper)}
+.s-output-dot[hidden]{display:none}
+#console-head>.s-panel-toggle{margin-left:auto}
+@media (min-width:821px){
+  .s-editor-head,#console-head{padding-right:8px}
+  .s-ed-right{align-items:center;gap:4px;min-width:72px}
+  .s-problems{border:1px solid var(--line);border-radius:7px;margin-top:6px;max-height:30vh;overflow:hidden}
+  .s-problems-head{flex:none;box-sizing:border-box;height:34px;min-height:34px;padding:2px 8px;gap:8px;white-space:nowrap}
+  .s-problems.is-open{height:var(--s-problems-height,160px)}
+  .s-problems.is-open .s-problems-body{flex:1}
+  .s-center>.s-editor-panel.is-minimized{flex:0 0 36px;min-height:36px;height:36px;overflow:hidden}
+  .s-editor-panel.is-minimized>:not(.s-editor-head){display:none}
+  .s-editor-panel.is-minimized .s-editor-head{height:34px;min-height:34px;padding:2px 8px;flex-wrap:nowrap;border:0;container-type:normal;box-sizing:border-box}
+  .s-editor-panel.is-minimized .s-editor-head>.s-ed-left,.s-editor-panel.is-minimized .s-editor-head>.s-ed-center{display:none}
+  .s-editor-panel.is-minimized .s-ed-right{flex:none;min-width:60px}
+  .s-editor-panel.is-minimized .s-ed-right>.s-btn{height:28px;min-height:28px;min-width:28px;padding:4px}
+  .s-editor-panel.is-minimized .s-editor-summary{display:flex;align-items:center;gap:8px;min-width:0;flex:1;font-size:12px;white-space:nowrap}
+  #editor-summary-name{overflow:hidden;text-overflow:ellipsis;font-family:var(--s-mono)}
+  .s-summary-modified{flex:none;color:var(--s-warn);font-size:11px}
+  .s-summary-modified[hidden]{display:none}
+  .s-center>.s-console-panel.is-minimized{flex:0 0 36px;min-height:36px;height:36px;max-height:36px}
+  .s-console-panel.is-minimized>#console-head,.s-console-panel.is-minimized>#console,.s-console-panel.is-minimized>#copy-status{display:none}
+  .s-console-panel.is-minimized .s-cmd{height:34px;min-height:34px;padding:2px 8px;border:0;gap:6px;box-sizing:border-box}
+  .s-console-panel.is-minimized .s-cmd-input{height:28px;min-height:28px;padding:2px 6px}
+  .s-console-panel.is-minimized .s-cmd .s-btn{height:28px;min-height:28px;min-width:28px;padding:2px 4px}
+  .s-console-panel.is-minimized .s-cmd-run{display:none}
+  .s-layout.editor-minimized #split-console,.s-layout.console-minimized #split-console{display:none}
+  .s-layout.editor-minimized .s-console-panel:not(.is-minimized){flex:1 1 0;max-height:none}
+  .s-layout.console-minimized .s-console-panel{margin-top:8px}
+  .s-layout.editor-minimized.console-minimized .s-center::after{content:"";flex:1}
+}
+@media (max-width:820px){
+  #editor-minimize,#console-minimize{display:none}
+  .s-problems-head .s-panel-toggle{min-height:44px;min-width:44px}
+}
 @media (forced-colors:active){.s-save-dot{background:Highlight;border-color:Canvas;forced-color-adjust:none}}

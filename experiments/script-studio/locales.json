@@ -1,6 +1,9 @@
 {
  "pt-BR": {
   "pageTitle": "EEVL Script Studio (experimental)",
+  "panelMinimize": "Minimizar {name}",
+  "panelRestore": "Restaurar {name}",
+  "consoleNewOutput": "Há novas saídas para visualizar",
   "skip": "Ir para o editor",
   "brand": "Script Studio",
   "experimental": "Experimental",
@@ -430,6 +433,9 @@
  },
  "en": {
   "pageTitle": "EEVL Script Studio (experimental)",
+  "panelMinimize": "Minimize {name}",
+  "panelRestore": "Restore {name}",
+  "consoleNewOutput": "New output available",
   "skip": "Skip to the editor",
   "brand": "Script Studio",
   "experimental": "Experimental",
@@ -859,6 +865,9 @@
  },
  "es": {
   "pageTitle": "EEVL Script Studio (experimental)",
+  "panelMinimize": "Minimizar {name}",
+  "panelRestore": "Restaurar {name}",
+  "consoleNewOutput": "Hay nuevos resultados para ver",
   "skip": "Ir al editor",
   "brand": "Script Studio",
   "experimental": "Experimental",

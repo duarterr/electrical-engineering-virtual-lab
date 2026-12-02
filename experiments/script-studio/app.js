@@ -7,7 +7,8 @@ import { GREEK_ENTRIES, cap, isConstant, greekQuery } from './greek.js';
 import { formatDisp } from '../../assets/js/script/runtime/format.js';
 import { parseHelpCommand, helpEntry, loadHelpLang, formatHelpText, formatNotFound, helpUrl } from './help-core.js';
 import { createFigurePanel } from './figures.js?v=1.1.57';
-import { initLayout } from './layout.js';
+import { initLayout } from './layout.js?v=1.1.60';
+import { initPanelControls, renderPanelToggle } from './panel-controls.js?v=1.1.60';
 import { FONT_SIZES, FONT_KEY, parseFont } from './layout-core.js';
 import { createTabs, validateName, uniqueName, extensionOf, decodeFileBytes, FilesError, LIMITS, DEFAULT_EXTENSION } from './files-core.js';
 import { createFilesStore } from './files-store.js';
@@ -83,8 +84,9 @@ const cmHost = $('cm-host');
 let cm = null;
 let fontPicker = null;
 let panes = null; // divisórias e pasta recolhível (layout.js)
+let panelControls = null;
 const edGet = () => (cm ? cm.getValue() : editor.value);
-const edFocus = () => { if (cm) cm.focus(); else editor.focus(); };
+const edFocus = () => { panelControls?.setMinimized('editor', false); if (cm) cm.focus(); else editor.focus(); };
 
 // ---- Tradução da página ------------------------------------------------------------
 function applyLanguage() {
@@ -110,6 +112,7 @@ function applyLanguage() {
   renderWorkspace();
   renderDebug();
   renderFiles();
+  panelControls?.refresh();
 }
 
 // ---- Menus (configurações e arquivos no celular) ------------------------------------------------------
@@ -619,6 +622,7 @@ function consoleClear() {
   consoleChars = 0;
   endsNewline = true;
   dropNode = null;
+  panelControls?.clearOutput();
 }
 $('clear').addEventListener('click', consoleClear);
 $('copy').addEventListener('click', async () => {
@@ -1363,6 +1367,7 @@ function showPanel(name) {
   if (name === 'editor') { updateCursor(); if (cm) cm.refresh(); }
 }
 function markChanged(name) {
+  if (name === 'console') panelControls?.noteOutput();
   if (layout.dataset.panel === name) return;
   const t = tabs.find((x) => x.dataset.target === name);
   if (!t || !t.querySelector('.s-dot').hidden) return;
@@ -1505,6 +1510,12 @@ function tabLabel(tab) {
 }
 const tabRunning = (id) => running && id === runTabId;
 function renderTabs() {
+  const active = model.active;
+  $('editor-summary-name').textContent = active?.name || '';
+  $('editor-summary-name').title = active?.name || '';
+  const modified = !!active && model.isModified(active.id);
+  $('editor-summary-modified').hidden = !modified;
+  $('editor-summary-modified').textContent = `● ${tr('fileModified')}`;
   const list = $('filetabs');
   const focusId = document.activeElement?.dataset?.fileId;
   const scrollLeft = list.scrollLeft;
@@ -2398,9 +2409,12 @@ function renderProblems() {
   $('problems-total').textContent = String(total); // celular: um único contador, a soma
   $('problems-total').hidden = total === 0;
   $('problems-toggle').setAttribute('aria-expanded', String(problemsOpen));
-  $('problems-toggle').classList.toggle('has-errors', c.error > 0);
-  $('problems-toggle').classList.toggle('has-warnings', c.error === 0 && c.warning > 0);
-  $('problems-toggle').setAttribute('aria-label', `${tr('problemsTitle')}: ${tr('problemsSummary', { e: c.error, w: c.warning, i: c.info })}`);
+  $('problems-body').hidden = !problemsOpen;
+  $('problems').classList.toggle('is-open', problemsOpen);
+  renderPanelToggle($('problems-toggle'), !problemsOpen, tr('problemsTitle'), tr);
+  $('problems-toggle').dataset.tip += `. ${tr('problemsSummary', { e: c.error, w: c.warning, i: c.info })}`;
+  $('problems').querySelector('.s-problems-head').classList.toggle('has-errors', c.error > 0);
+  $('problems').querySelector('.s-problems-head').classList.toggle('has-warnings', c.error === 0 && c.warning > 0);
   $('st-problems').textContent = c.warning ? tr('statusProblemsW', { n: c.error, w: c.warning }) : tr('statusProblems', { n: c.error });
   $('st-problems').classList.toggle('is-error', c.error > 0);
   $('problems-info-toggle').checked = problemsShowInfo;
@@ -2440,11 +2454,18 @@ $('problems-info-toggle').addEventListener('change', (e) => {
   cm?.relint();
 });
 function goToProblem(id, line) {
+  panelControls?.setMinimized('editor', false);
   showPanel('editor');
   activateTab(id);
   if (cm) cm.gotoLine(line); else gotoLine(line);
 }
-$('problems-toggle').addEventListener('click', () => { problemsOpen = !problemsOpen; store.set(problemsOpenKey, problemsOpen ? '1' : '0'); renderProblems(); });
+$('problems-toggle').addEventListener('click', () => {
+  if (problemsOpen) $('problems').style.setProperty('--s-problems-height', `${$('problems').getBoundingClientRect().height}px`);
+  problemsOpen = !problemsOpen;
+  store.set(problemsOpenKey, problemsOpen ? '1' : '0');
+  renderProblems();
+  cm?.refresh();
+});
 
 // ---- Persistência (IndexedDB) ------------------------------------------------------------------
 function renderPersist() {
@@ -2464,8 +2485,12 @@ let persistChain = Promise.resolve();
 function persistNow() {
   clearTimeout(persistTimer);
   if (!filesStore) return Promise.resolve();
+  const pendingDoc = !!docTimer;
   if (docTimer) { clearTimeout(docTimer); docTimer = 0; }
   syncActive();
+  // Saving (including on visibilitychange) can flush the edit before its UI
+  // debounce runs. Keep the compact file status and Problems in sync as well.
+  if (pendingDoc) { renderTabs(); scheduleProblems(0); }
   persistChain = persistChain.then(async () => {
     try {
       await filesStore.save(model);
@@ -2575,6 +2600,7 @@ async function mountEditor(tab) {
 // "?" compartilha a ajuda rápida do F1; repetir abre a documentação da função.
 // Devolve o foco ao editor para manter a dica acessível por teclado após o clique.
 $('help-cursor').addEventListener('click', () => {
+  panelControls?.setMinimized('editor', false);
   if (cm) { cm.focus(); cm.showHelp(); }
   else window.open(helpUrl(null), '_blank', 'noopener');
 });
@@ -2585,13 +2611,14 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyThe
 
 (async function init() {
   try {
-    locales = await (await fetch('locales.json?v=1.1.58', { cache: 'no-cache' })).json();
+    locales = await (await fetch('locales.json?v=1.1.60', { cache: 'no-cache' })).json();
   } catch { locales = { en: {} }; }
   dict = locales[lang] || locales.en || {};
   loadHelpLang(lang);
   await initFiles();
   await mountEditor(model.active);
   panes = initLayout({ layout, store, startCollapsed: true, onResize: () => { if (cm) cm.refresh(); }, onToggle: renderFolderToggle, announce: (n) => { $('announce').textContent = tr('splitReset', { name: tr(SPLIT_LABEL[n]) }); } });
+  panelControls = initPanelControls({ layout, tr, onResize: () => { cm?.refresh(); panes?.refresh(); } });
   loadActive();
   applyLanguage();
   updateCursor();

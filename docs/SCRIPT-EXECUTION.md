@@ -196,6 +196,20 @@ Leitura dos números: o ganho é grande onde o código é escalar ou indexa com 
 - **Tamanho fixo, limites:** `A(:)`, `A(:,j)`, índices vetoriais, `A(end)` e escritas com valor ou índice não `num` ficam no caminho genérico (a variável deixa de ser içada no laço); não há prova de que `for i = 1:size(A,1)` está dentro dos limites (a verificação de limites continua em cada acesso, barata); variável usada no intervalo de um `for` interno (`for j = 1:numel(A)`) não é içada no laço externo. Linhas e colunas do crescimento (`A(:,end+1) = c`) não têm caminho próprio.
 - **Outras otimizações da seção 6.3** não implementadas: constantes calculadas na tradução, reaproveitamento de memória em `y = A*x`, funções anônimas especializadas (`ode45`), fusão de laços, `mod`/`rem` nativos, SIMD/WebAssembly.
 
+## Painéis recolhidos no computador
+
+Editor, Command Window e Problemas usam os mesmos símbolos de Minimizar e Restaurar.
+O Editor recolhido ocupa uma linha com o nome completo do arquivo ativo e a indicação
+de alteração não salva; texto, abas e ferramentas ficam ocultos. O botão `?` permanece
+na faixa e restaura o Editor para mostrar a ajuda da função sob o cursor. Problemas permanece
+independente do Editor, com os contadores na linha de status, recolhido por padrão.
+A Command Window recolhida mantém somente o prompt funcional. Histórico, mensagens e
+rolagem ficam ocultos; saídas novas acendem um ponto no botão Restaurar, sem abrir o painel.
+Restaurar mantém o conteúdo e os tamanhos anteriores das divisórias; a altura de
+Problemas também é preservada. Clicar em um diagnóstico restaura explicitamente o Editor.
+O layout de celular conserva a composição de abas existente. O espelho do apresentador
+acompanha o DOM desses estados, sem executar outra sessão.
+
 ## Depuração (fase 8)
 
 **Estado: núcleo e interface prontos** (a UI está descrita em "Interface da depuração", abaixo). Condutor, Worker, host e tradutor implementam breakpoints, passos, pilha de chamadas, variáveis locais e Run Section/Selection, cobertos por `tests/script-debug.test.mjs`. A interface da página experimental está em "Interface da depuração", abaixo.

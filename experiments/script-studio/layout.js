@@ -23,6 +23,7 @@ export function initLayout({ layout, store, startCollapsed, onResize = () => {},
   const paneOf = (name) => (name === 'ws' ? figsPane() : dom[name].pane);
   const isX = (name) => SPLITS[name].axis === 'x';
   const collapsedPx = () => (noFolder() ? 0 : state.collapsed ? 44 + SPLIT_PX : 0);
+  const disabledSplit = name => name === 'console' && (layout.classList.contains('editor-minimized') || layout.classList.contains('console-minimized'));
 
   // Tamanho do conteúdo do contêiner (sem o preenchimento) no eixo da divisória.
   function totalPx(name) {
@@ -81,7 +82,7 @@ export function initLayout({ layout, store, startCollapsed, onResize = () => {},
     layout.style.setProperty(spec.cssVar, `${state.sizes[name]}%`);
     let drag = null;
     sp.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || disabledSplit(name)) return;
       e.preventDefault();
       sp.setPointerCapture(e.pointerId);
       drag = { start: isX(name) ? e.clientX : e.clientY, startPx: sizePx(name) };
@@ -107,7 +108,7 @@ export function initLayout({ layout, store, startCollapsed, onResize = () => {},
     sp.addEventListener('lostpointercapture', end);
     sp.addEventListener('dblclick', () => { state.sizes[name] = spec.def; layout.style.setProperty(spec.cssVar, `${spec.def}%`); paintAll(); persist(); notify(); announce(name); });
     sp.addEventListener('keydown', (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || disabledSplit(name)) return;
       const target = keyTarget(e.key, sizePx(name), boundsFor(name), spec, e.shiftKey);
       if (target === null) return;
       e.preventDefault();

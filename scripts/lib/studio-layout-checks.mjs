@@ -1,7 +1,7 @@
 // Verificações do layout de computador do Script Studio (pasta, divisórias, fonte, botões de breakpoint) em Chrome real, usadas
 // por scripts/check-script-studio-browser.mjs (--only-layout). Ferramenta de desenvolvimento; fora de `npm test`.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const KEYS = { ArrowRight: [39], ArrowLeft: [37], ArrowUp: [38], ArrowDown: [40], Home: [36], End: [35], F12: [123], Escape: [27] };
+const KEYS = { ArrowRight: [39], ArrowLeft: [37], ArrowUp: [38], ArrowDown: [40], Home: [36], End: [35], F12: [123], Escape: [27], Enter: [13] };
 
 // Capturas opcionais: EEVL_SHOTS=/pasta grava PNGs (Page.captureScreenshot) nos pontos de verificação; sem a variável, nada é gravado.
 async function shot(cdp, name, clip) {
@@ -41,7 +41,7 @@ export async function runLayoutChecks({ cdp, events, base }) {
   const key = async (name) => {
     const [vk] = KEYS[name];
     const p = { key: name, code: name, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk };
-    await cdp('Input.dispatchKeyEvent', { type: 'keyDown', ...p });
+    await cdp('Input.dispatchKeyEvent', { type: 'keyDown', ...p, ...(name === 'Enter' ? { text: '\r' } : {}) });
     await cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...p });
     await sleep(60);
   };
@@ -63,6 +63,7 @@ export async function runLayoutChecks({ cdp, events, base }) {
   const rect = (sel) => ev(`(() => { const r = document.querySelector('${sel}').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
   const num = (id) => ev(`Number(document.getElementById('${id}').getAttribute('aria-valuenow'))`);
   let scriptId = null;
+  let navigation = 0;
   const open = async ({ mobile = false, w = 1366, h = 768, keep = false, expand = true, noFsa = false }) => {
     await cdp('Emulation.setDeviceMetricsOverride', mobile ? { width: 390, height: 844, deviceScaleFactor: 3, mobile: true } : { width: w, height: h, deviceScaleFactor: 1, mobile: false });
     await cdp('Emulation.setTouchEmulationEnabled', { enabled: mobile });
@@ -70,8 +71,15 @@ export async function runLayoutChecks({ cdp, events, base }) {
     if (scriptId) await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: scriptId });
     ({ identifier: scriptId } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','pt-BR');localStorage.setItem('eevl-theme','light');window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI);});${FAKE_DIR}${noFsa ? 'delete window.showDirectoryPicker;' : ''}` }));
     events.length = 0;
-    await cdp('Page.navigate', { url: `${base}/experiments/script-studio/index.html` });
-    if (!(await waitFor(`document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000))) throw new Error('a página não montou');
+    // These tests deliberately replace their synthetic scripts on navigation.
+    // Suppress only the test document's unsaved-file dialog, before navigating.
+    await ev("window.addEventListener('beforeunload', e => e.stopImmediatePropagation(), true); true");
+    // Page.navigate can return before the previous document is replaced. Do not
+    // mistake its ready editor for the new page when reopening the same URL.
+    await ev("if (document.body) document.body.dataset.ready = '0'; true");
+    const query = `?layout-check=${++navigation}`;
+    await cdp('Page.navigate', { url: `${base}/experiments/script-studio/index.html${query}` });
+    if (!(await waitFor(`location.search === ${JSON.stringify(query)} && document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000))) throw new Error('a página não montou');
     // A pasta começa recolhida (sem pasta aberta); os testes que precisam da coluna a expandem, salvo `expand: false`.
     if (expand && !mobile) { await ev("(() => { const t = document.getElementById('folder-toggle'); if (t.getAttribute('aria-expanded') === 'false') t.click(); return true; })()"); await sleep(200); }
   };
@@ -87,7 +95,7 @@ export async function runLayoutChecks({ cdp, events, base }) {
 
   let ok = true;
   try { await open({}); } catch (e) { record('layout: a página monta em 1366x768', false, e.message); ok = false; }
-  if (ok) {
+  if (ok && !process.argv.includes('--panels-only')) {
     await test('computador: sem erros de página nem violações da CSP; sem rolagem da página', async () => {
       const csp = await ev('window.__csp');
       const errs = events.filter((e) => e.method === 'Runtime.exceptionThrown' || (e.method === 'Log.entryAdded' && e.params.entry.level === 'error' && !/favicon/.test(e.params.entry.url || '')));
@@ -139,7 +147,8 @@ export async function runLayoutChecks({ cdp, events, base }) {
       const order = o['files-menu-btn'].r <= o['file-save'].x + 1 && o['file-save'].r <= o['greek-editor'].x + 1 && o['greek-editor'].x < o['fmt-indent'].x && o['fmt-indent'].r < o.run.x && o.run.r <= o['fast-run'].x + 1 && o['fast-run'].r <= o['run-section'].x + 1 && o['run-section'].r <= o['run-selection'].x + 1 && o['run-selection'].r <= o.stop.x + 1 && o.stop.r < o['help-cursor'].x;
       const mid = (o.run.x + o.stop.r) / 2; const hmid = (r.h.x + r.h.r) / 2;
       const sized = ids.every((i) => o[i].in && o[i].w >= 36 && o[i].h >= 36);
-      return order && Math.abs(mid - hmid) < 30 && sized && Math.abs(o['help-cursor'].r - (r.h.r - 10)) < 12 && r.hint[0] <= 1 && /F1/.test(r.tip) && /Tab recua/.test(r.tip) && r.greek === 'π' && r.lbl.join() === 'Run,Fast Run' ? true : JSON.stringify(r);
+      const minimize = await rect('#editor-minimize');
+      return order && Math.abs(mid - hmid) < 30 && sized && o['help-cursor'].r <= minimize.x && Math.abs(minimize.x + minimize.w - (r.h.r - 10)) < 12 && r.hint[0] <= 1 && /F1/.test(r.tip) && /Tab recua/.test(r.tip) && r.greek === 'π' && r.lbl.join() === 'Run,Fast Run' ? true : JSON.stringify(r);
     });
     await test('menu ⋯ Arquivo: aria-haspopup/expanded, itens com texto e atalho, Esc devolve o foco, Novo age; a pasta não tem mais a barra de arquivos', async () => {
       const gone = await ev("!document.getElementById('folder-bar') && !document.getElementById('files-pop') && !document.getElementById('file-new')");
@@ -340,6 +349,88 @@ export async function runLayoutChecks({ cdp, events, base }) {
       return r.sw && r.sh && r.ed > 600 ? true : JSON.stringify(r);
     });
   }
+  await open({ expand: false });
+  const setSource = async source => {
+    await ev(`${SH}.querySelector('.cm-content').focus();true`);
+    await cdp('Input.dispatchKeyEvent', {type:'keyDown',key:'a',code:'KeyA',windowsVirtualKeyCode:65,modifiers:2});
+    await cdp('Input.dispatchKeyEvent', {type:'keyUp',key:'a',code:'KeyA',windowsVirtualKeyCode:65,modifiers:2});
+    // Clear first: bulk insertText over differently highlighted spans makes
+    // Chromium synthesize an inline style during native contenteditable editing.
+    await cdp('Input.dispatchKeyEvent', {type:'keyDown',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8});
+    await cdp('Input.dispatchKeyEvent', {type:'keyUp',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8});
+    await cdp('Input.insertText', {text:source});
+  };
+  const clickReal = async id => {
+    const p = await center(id);
+    await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...p, button: 'left', clickCount: 1 });
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', ...p, button: 'left', clickCount: 1 });
+    await sleep(100);
+  };
+  await test('minimizar Editor: uma linha com arquivo e modificado, sem conteúdo; restaura tamanho e texto', async () => {
+    await setSource('x = 1;\ny = x + 2;');
+    const dirty = await waitFor("!document.querySelector('#editor-summary-modified').hidden");
+    const before = await rect('#panel-editor');
+    await clickReal('editor-minimize');
+    const info = await ev(`(()=>{const p=document.querySelector('#panel-editor');return {height:p.getBoundingClientRect().height,summary:document.querySelector('#editor-summary').textContent,name:document.querySelector('.s-ftab[aria-selected=true] .s-ftab-name').textContent,modified:!document.querySelector('#editor-summary-modified').hidden,content:getComputedStyle(document.querySelector('#editor-box')).display,expanded:document.querySelector('#editor-minimize').getAttribute('aria-expanded'),problems:document.querySelector('#problems').parentElement.id}})()`);
+    await shotBoth('paineis-editor-minimizado');
+    await clickReal('editor-minimize');
+    const after = await rect('#panel-editor');
+    const text = await ev(`(async()=>{const {EditorView}=await import('/assets/vendor/codemirror/index.js');return EditorView.findFromDOM(${SH}.querySelector('.cm-editor')).state.doc.toString()})()`);
+    return dirty && text === 'x = 1;\ny = x + 2;' && info.height === 36 && info.summary.includes(info.name) && info.modified && info.content === 'none' && info.expanded === 'false' && info.problems === 'col-center' && Math.abs(before.h-after.h)<2 ? true : JSON.stringify({dirty,text,info,before,after});
+  });
+  await test('Editor minimizado mantém ?: restaura e mostra ajuda da função sob o cursor', async () => {
+    await setSource('y = sin(1);');
+    await ev(`(async()=>{const {EditorView}=await import('/assets/vendor/codemirror/index.js');const v=EditorView.findFromDOM(${SH}.querySelector('.cm-editor'));v.dispatch({selection:{anchor:6}});return true})()`);
+    await clickReal('editor-minimize');
+    const help = await rect('#help-cursor');
+    const editor = await rect('#panel-editor');
+    await clickReal('help-cursor');
+    const shown = await waitFor(`!!${SH}.querySelector('.s-help a[href="help.html#sin"]')`);
+    await ev(`${SH}.querySelector('.cm-content').focus();true`);
+    await key('Escape');
+    return help.w>0 && help.h>0 && help.y>=editor.y && help.y+help.h<=editor.y+editor.h && shown && await ev("!document.querySelector('#panel-editor').classList.contains('is-minimized')") ? true : JSON.stringify({help,editor,shown});
+  });
+  await test('Command Window minimizada: prompt executa Enter, saída não abre painel e indicador some ao restaurar', async () => {
+    await open({ expand: false });
+    const before = await rect('#panel-console');
+    await clickReal('console-minimize');
+    await ev("document.querySelector('#cmd').focus();true");
+    await cdp('Input.insertText', {text:'1234 * 2'});
+    await key('Enter');
+    if (!(await waitFor("!document.querySelector('#cmd').disabled && document.querySelector('#console').textContent.includes('2468')", 8000))) return 'comando não executou';
+    const info = await ev("(()=>{const p=document.querySelector('#panel-console');return {height:p.getBoundingClientRect().height,expanded:document.querySelector('#console-minimize').getAttribute('aria-expanded'),output:getComputedStyle(document.querySelector('#console')).display,newOutput:!document.querySelector('#console-new-output').hidden,prompt:document.querySelector('#cmd').getBoundingClientRect().height}})()");
+    await shotBoth('paineis-console-minimizado');
+    await clickReal('console-minimize');
+    const after = await rect('#panel-console');
+    return info.height===36 && info.expanded==='false' && info.output==='none' && info.newOutput && info.prompt>0 && Math.abs(before.h-after.h)<2 && await ev("document.querySelector('#console-new-output').hidden && document.querySelector('#console').textContent.includes('2468')") ? true : JSON.stringify({info,before,after});
+  });
+  await test('Problemas: recolhido por padrão; novos erros atualizam contadores sem abrir; restaura altura anterior', async () => {
+    await open({ expand: false });
+    const initial = await ev("document.querySelector('#problems-toggle').getAttribute('aria-expanded')==='false' && document.querySelector('#problems-body').hidden");
+    await clickReal('problems-toggle');
+    const before = await rect('#problems');
+    await clickReal('problems-toggle');
+    await setSource('x = ;\n');
+    const changed = await waitFor("Number(document.querySelector('#problems-count').textContent)>0");
+    const diagnostic = changed ? null : { ...(await ev(`(async()=>{const {EditorView}=await import('/assets/vendor/codemirror/index.js');const v=EditorView.findFromDOM(${SH}.querySelector('.cm-editor'));return {text:v.state.doc.toString(),status:document.querySelector('#problems').textContent}})()`)), errors: events.filter(e=>e.method==='Runtime.exceptionThrown').map(e=>e.params) };
+    const stayed = await ev("document.querySelector('#problems-toggle').getAttribute('aria-expanded')==='false' && document.querySelector('#problems-body').hidden");
+    await clickReal('problems-toggle');
+    const after = await rect('#problems');
+    await clickReal('problems-toggle');
+    await clickReal('editor-minimize');
+    await clickReal('console-minimize');
+    await shotBoth('paineis-todos-minimizados');
+    const all = await ev("(()=>{const r=['editor-minimize','console-minimize','problems-toggle'].map(id=>document.getElementById(id).getBoundingClientRect().right);const help=document.querySelector('#help-cursor').getBoundingClientRect();const restore=document.querySelector('#editor-minimize').getBoundingClientRect();return Math.max(...r)-Math.min(...r)<1&&help.right<=restore.left&&['panel-editor','panel-console','problems'].every(id=>document.getElementById(id).getBoundingClientRect().height===36)&&document.documentElement.scrollHeight<=innerHeight})()");
+    await clickReal('editor-minimize');
+    await clickReal('console-minimize');
+    return initial && changed && stayed && Math.abs(before.h-after.h)<2 && all ? true : JSON.stringify({initial,changed,stayed,before,after,all,diagnostic});
+  });
+  await test('painéis: recolher, restaurar e executar não causam erros de página nem violações de CSP', async () => {
+    const csp = await ev('window.__csp');
+    const errors = events.filter(e => e.method === 'Runtime.exceptionThrown');
+    return !csp.length && !errors.length ? true : JSON.stringify({csp,errors});
+  });
+  if (process.argv.includes('--panels-only')) return results;
   await test('Exemplos: identificação abre pelo menu e executa no Worker em Run e Fast Run, com 3 figuras e sem violação de CSP', async () => {
     await open({ expand: false });
     await ev("document.getElementById('examples-btn').click(), true");
