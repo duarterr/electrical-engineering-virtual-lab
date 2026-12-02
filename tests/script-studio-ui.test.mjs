@@ -226,9 +226,9 @@ test('index.html: editor CodeMirror com reserva <textarea> oculta, sem afrouxar 
   assert.match(html, /<button[^>]*id="help-cursor"(?![^>]*\bhidden\b)[^>]*>/); // "?" único, sempre visível
 });
 
-test('botão "?" único: abre help.html#nome (helpUrl); F1 segue como ajuda rápida; textos pt/en/es; sem itens de ajuda/indentar no menu ⋯', async () => {
+test('botão "?" único: restaura foco e ajuda rápida do editor; textos pt/en/es; sem itens de ajuda/indentar no menu ⋯', async () => {
   const app = await read('app.js');
-  assert.match(app, /\$\('help-cursor'\)\.addEventListener\('click', \(\) => window\.open\(helpUrl\(cm \? cm\.helpWord\(\) : null\), '_blank', 'noopener'\)\)/);
+  assert.match(app, /\$\('help-cursor'\)\.addEventListener\('click', \(\) => \{\s*if \(cm\) \{ cm\.focus\(\); cm\.showHelp\(\); \}/);
   assert.ok(!/id: 'help'/.test(app) && !/id: 'indent'/.test(app), 'o menu ⋯ não traz Ajuda nem Indentar');
   assert.ok(!/help-top|help-menu/.test(app));
   assert.match(await read('editor.js'), /helpWord\(\)/);

@@ -2572,9 +2572,12 @@ async function mountEditor(tab) {
   lineCount = 0;
   rebuildGutter();
 }
-// "?" único: abre help.html em nova aba, na função sob o cursor quando é do registro (help.html#nome); senão, a página inicial.
-// F1 continua mostrando a ajuda rápida no editor.
-$('help-cursor').addEventListener('click', () => window.open(helpUrl(cm ? cm.helpWord() : null), '_blank', 'noopener'));
+// "?" compartilha a ajuda rápida do F1; repetir abre a documentação da função.
+// Devolve o foco ao editor para manter a dica acessível por teclado após o clique.
+$('help-cursor').addEventListener('click', () => {
+  if (cm) { cm.focus(); cm.showHelp(); }
+  else window.open(helpUrl(null), '_blank', 'noopener');
+});
 document.querySelector('.skip').addEventListener('click', (e) => { if (cm) { e.preventDefault(); cm.focus(); } });
 // Tema do site: a troca vem de outra aba (storage) ou do sistema; o editor segue as variáveis de cor sozinho.
 window.addEventListener('storage', (e) => { if (e.key === 'eevl-theme') applyTheme(); });
@@ -2582,7 +2585,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyThe
 
 (async function init() {
   try {
-    locales = await (await fetch('locales.json?v=1.1.57', { cache: 'no-cache' })).json();
+    locales = await (await fetch('locales.json?v=1.1.58', { cache: 'no-cache' })).json();
   } catch { locales = { en: {} }; }
   dict = locales[lang] || locales.en || {};
   loadHelpLang(lang);
