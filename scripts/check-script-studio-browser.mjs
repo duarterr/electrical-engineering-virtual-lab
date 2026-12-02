@@ -40,14 +40,21 @@ if (!haveReal) {
   OVERLAY[`${T}support.js`] = 'export function atLine(e, ln, fn) { if (e && typeof e === "object" && e.line === undefined) { e.line = ln; e.func = fn; } return e; }\n';
 }
 
+let preferencesOffline = false;
 const server = http.createServer(async (req, res) => {
   try {
-    const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    const requestUrl = new URL(req.url, 'http://x');
+    const path = decodeURIComponent(requestUrl.pathname);
+    if (process.argv.includes('--only-preferences') && path === '/__studio-test-network') {
+      preferencesOffline = requestUrl.searchParams.get('offline') === '1';
+      res.writeHead(200, { 'cache-control': 'no-store' }).end('ok'); return;
+    }
+    if (preferencesOffline) { res.destroy(); return; }
     let body;
-    if (OVERLAY[path] !== undefined) body = Buffer.from(OVERLAY[path]);
+    if (!process.argv.includes('--only-preferences') && OVERLAY[path] !== undefined) body = Buffer.from(OVERLAY[path]);
     else if (path === `${T}translate.real.js` && haveReal) body = await readFile(realTranslate);
     else {
-      const file = normalize(join(root, path === '/' ? 'index.html' : path));
+      const file = normalize(join(root, path.endsWith('/') ? path + 'index.html' : path));
       if (!file.startsWith(root.endsWith(sep) ? root : root + sep) || !(await exists(file))) { res.writeHead(404).end('not found'); return; }
       body = await readFile(file);
       if (!MIME[extname(file)]) { res.writeHead(200, { 'content-type': 'application/octet-stream' }).end(body); return; }
@@ -68,7 +75,7 @@ const chrome = spawn(process.env.CHROME || '/usr/bin/google-chrome', [
   ...(/msedge/i.test(process.env.CHROME || '') ? ['--inprivate'] : []), // prevent Windows account sync dialogs in test profiles
   '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-extensions', '--no-first-run', '--disable-dev-shm-usage',
   `--remote-debugging-port=${debugPort}`, `--user-data-dir=${userDir}`, 'about:blank',
-], { stdio: ['ignore', 'ignore', 'pipe'] });
+], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
 let chromeErr = '';
 chrome.stderr.on('data', (d) => { chromeErr += d; });
 
@@ -117,7 +124,8 @@ try {
   const onlyTabs = process.argv.includes('--only-tabs');
   const onlyCtxMenu = process.argv.includes('--only-ctxmenu');
   const only3d = process.argv.includes('--only-3d');
-  const onlyCtx = onlyCtxMenu || onlyWs || onlyTabs || only3d; // qualquer um destes também pula os demais blocos
+  const onlyPreferences = process.argv.includes('--only-preferences');
+  const onlyCtx = onlyCtxMenu || onlyWs || onlyTabs || only3d || onlyPreferences; // qualquer um destes também pula os demais blocos
   const onlyEditor = process.argv.includes('--only-editor') || onlyCtx || onlyFigures || onlyDebug || onlyFiles || onlyMobile || onlyLayout || onlyI18n;
   const fresh = () => cdp('Storage.clearDataForOrigin', { origin: `http://127.0.0.1:${port}`, storageTypes: 'indexeddb,local_storage' }); // a sessão de arquivos persiste entre as páginas
   if (!onlyEditor) await cdp('Page.navigate', { url });
@@ -282,6 +290,14 @@ try {
     const f3 = r3.filter((r) => r.status === 'FAIL').length;
     console.log(`\n${r3.length - f3} PASS, ${f3} FAIL (3-D)`);
     if (f3) exitCode = 1;
+  }
+  if (onlyPreferences) {
+    const { runPreferencesChecks } = await import('./lib/studio-preferences-checks.mjs');
+    const results = await runPreferencesChecks({ cdp, base: `http://127.0.0.1:${port}` });
+    for (const r of results) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
+    const fails = results.filter(r => r.status === 'FAIL').length;
+    console.log(`\n${results.length - fails} PASS, ${fails} FAIL (preferências e offline)`);
+    if (fails) exitCode = 1;
   }
   ws.close();
 } catch (e) {

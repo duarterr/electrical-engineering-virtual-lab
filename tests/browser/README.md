@@ -10,6 +10,12 @@ workspace, persistência da sessão e limite de 10 000 linhas do console. Os tes
 
 ## Como executar
 
+Para tema e preparo offline na página real, rode
+`node scripts/check-script-studio-browser.mjs --only-preferences`.
+Esse modo não substitui o tradutor por um adaptador de teste. Confere posição do
+botão, Configurações, Claro/Escuro/Automático, idiomas, preparo com recursos reais,
+execução e ajuda após reload sem rede, diretório `/`, celular e CSP.
+
 ```text
 node scripts/check-script-studio-browser.mjs
 ```

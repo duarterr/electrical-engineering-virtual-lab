@@ -29,6 +29,14 @@ test('Updates preserve visited laboratories, remove only EEVL caches',async()=>{
  await h.lifecycle('install');await h.lifecycle('activate');h.offline();assert.equal(await (await h.request('simulators/old.html')).text(),'saved lab');assert.ok(!h.stores.has('eevl-v0-shell'));assert.ok(h.stores.has('unrelated-project'));
 });
 
+test('Studio directory and index URLs share a cache entry; versioned modules work offline without precaching the Studio',async()=>{
+ const h=harness();await h.lifecycle('install');await h.lifecycle('activate');
+ assert.ok([...h.stores.values()].every(map=>[...map.keys()].every(url=>!url.includes('/experiments/script-studio/'))));
+ for(const path of ['experiments/script-studio/index.html','experiments/script-studio/app.js?v=1.1.61','experiments/script-studio/locales.json?v=1.1.61','assets/js/script/exec/runtime-worker.js'])await h.request(path);
+ h.offline();
+ for(const path of ['experiments/script-studio/','experiments/script-studio/index.html','experiments/script-studio/app.js?v=other','experiments/script-studio/locales.json?v=other','assets/js/script/exec/runtime-worker.js'])assert.equal((await h.request(path)).status,200,path);
+});
+
 test('Shell files are served network-first and fall back to the saved copy offline',async()=>{
  const h=harness();await h.lifecycle('install');await h.lifecycle('activate');
  assert.equal(await (await h.request('data/simulators.json','cors')).text(),'network:'+h.root+'data/simulators.json');
