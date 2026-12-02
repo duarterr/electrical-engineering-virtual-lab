@@ -151,14 +151,19 @@ export async function runMobileChecks({ cdp, events, base }) {
       const r = await ev(`({ out: document.getElementById('console').textContent, dots: ${SH}.querySelectorAll('.cm-bp-dot').length, busy: document.getElementById('stop').disabled === false })`);
       return !r.dots && !r.busy && !/\S/.test(r.out) ? true : JSON.stringify(r);
     });
-    await test('celular: botão "?" único (≥ 40×44 px, nome e dica): abre help.html em nova aba; sobre linspace, help.html#linspace; nome desconhecido, help.html', async () => {
+    await test('celular: botão "?" único (≥ 40×44 px) mostra ajuda rápida; repetir abre a página; sem função abre índice', async () => {
       const el = await ev("(() => { const b = document.getElementById('help-cursor'); const r = b.getBoundingClientRect(); return { w: r.width, h: r.height, aria: b.textContent.trim() || b.getAttribute('aria-label'), tip: b.dataset.tip, gone: ['help-top', 'help-menu', 'help-btn'].filter((i) => document.getElementById(i)) }; })()");
-      if (el.w < 39.5 || el.h < 43.5 || !/Ajuda/.test(el.aria) || !/página de ajuda/.test(el.tip) || el.gone.length) return JSON.stringify(el);
+      if (el.w < 39.5 || el.h < 43.5 || !/Ajuda/.test(el.aria) || !/F1/.test(el.tip) || el.gone.length) return JSON.stringify(el);
       await ev("window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }, true");
       const urls = [];
       for (const [doc, pos] of [['% comentario\nx = linspace(0, 1, 5);\n', 0], ['x = linspace(0, 1, 5);\n', 6], ['x = zzfuncaoinexistente(1);\n', 6]]) {
         await setDoc(doc, pos);
         await ev("document.getElementById('help-cursor').click(), true");
+        if (doc.includes('linspace') && pos === 6) {
+          if (!(await waitFor(`!!${SH}.querySelector('.s-help a[href="help.html#linspace"]')`))) return 'ajuda rápida ausente';
+          if ((await ev('window.__opened.length')) !== urls.length) return 'primeiro clique abriu a página em vez da dica';
+          await ev("document.getElementById('help-cursor').click(), true");
+        }
         urls.push(await ev('window.__opened[window.__opened.length - 1]'));
       }
       const ok = urls.map((u) => u && u[0]).join() === 'help.html,help.html#linspace,help.html' && urls.every((u) => u && u[1] === '_blank');
@@ -199,7 +204,7 @@ export async function runMobileChecks({ cdp, events, base }) {
       const vis = await ev("(() => { const v = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.width > 0 && r.height > 0; }; return { total: v('problems-total'), err: v('problems-count'), warn: v('problems-warn'), info: v('problems-info'), head: Math.round(document.getElementById('problems-toggle').getBoundingClientRect().height), sw: document.documentElement.scrollWidth <= document.documentElement.clientWidth }; })()");
       return ok && vis.total && !vis.err && !vis.warn && !vis.info && vis.head >= 44 && vis.sw ? true : JSON.stringify({ ok, vis, t: await ev("document.getElementById('problems-total').textContent") });
     });
-    await test('celular: painel Figuras mantém a barra de ferramentas (6 botões ≥ 44 px) e dentro do gráfico não há menu (só pela aba)', async () => {
+    await test('celular: painel Figuras mantém as cinco ferramentas ≥ 44 px e dentro do gráfico não há menu (só pela aba)', async () => {
       await setDoc('plot(1:5, (1:5).^2)\n');
       await ev("document.getElementById('run').click(), true");
       if (!(await waitFor("!!document.querySelector('#panel-figures .main-svg')", 15000))) return 'a figura não apareceu';
@@ -211,7 +216,7 @@ export async function runMobileChecks({ cdp, events, base }) {
       const menu = await ev("!!document.querySelector('.s-ctx')");
       const hd = await ev("Math.round(document.querySelector('#panel-figures .s-panel-head').getBoundingClientRect().height)");
       await ev("document.getElementById('tab-editor') && document.getElementById('tab-editor').click(), true");
-      return b.length === 6 && b.every((x) => x.h >= 44 && x.w >= 44) && !menu && hd > 20 ? true : JSON.stringify({ b, menu, hd });
+      return b.map(x=>x.id).join() === 'fig-grid,fig-tipmode,fig-clear-tips,fig-export,fig-window' && b.every((x) => x.h >= 44 && x.w >= 44) && !menu && hd > 20 ? true : JSON.stringify({ b, menu, hd });
     });
     await test('celular: aviso temporário (aria-live) para "Nada a realinhar" e some sozinho', async () => {
       await setDoc('x = 1;\n');
@@ -256,8 +261,9 @@ export async function runMobileChecks({ cdp, events, base }) {
     await sleep(2000); // a sessão (com o breakpoint) é gravada com atraso
     await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
     await cdp('Emulation.setTouchEmulationEnabled', { enabled: true });
+    await ev('window.__mobileReloadPending = true; true');
     await cdp('Page.reload');
-    if (!(await waitFor(`document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000))) throw new Error('a página não remontou');
+    if (!(await waitFor(`!window.__mobileReloadPending && document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000))) throw new Error('a página não remontou');
     await test('celular: script com breakpoint salvo roda até o fim sem pausar (sem controles de depuração)', async () => {
       await ev("window.__sawPause = false; new MutationObserver(() => { if (!document.getElementById('continue').disabled) window.__sawPause = true; }).observe(document.getElementById('continue'), { attributes: true }), true");
       await ev("document.getElementById('run').click(), true");
@@ -309,8 +315,8 @@ export async function runMobileChecks({ cdp, events, base }) {
       return rows === 1 && !info.lang && lang && info.menu && inBar && info.dbg ? true : JSON.stringify({ rows, ...info });
     });
     await test('desktop: Run e Fast Run com ícone e texto; ícone nos demais', async () => {
-      const r = await ev("(() => { const w = (id) => document.getElementById(id).getBoundingClientRect().width; const svg = (id) => !!document.querySelector('#' + id + ' svg use'); return { run: w('run'), fast: w('fast-run'), sel: w('run-selection'), svgs: ['run','fast-run','run-section','run-selection','stop','file-save','fmt-indent'].every(svg) }; })()");
-      return r.svgs && r.run > 70 && r.fast > 90 && r.sel < 50 ? true : JSON.stringify(r);
+      const r = await ev("(() => { const w = (id) => document.getElementById(id).getBoundingClientRect().width; const svg = (id) => !!document.querySelector('#' + id + ' svg use'); const label = id => { const e = document.querySelector('#'+id+' .s-lbl'); return !!e && e.getBoundingClientRect().width > 1 && e.textContent.trim().length > 0; }; return { run: label('run'), fast: label('fast-run'), sel: w('run-selection'), svgs: ['run','fast-run','run-section','run-selection','stop','file-save','fmt-indent'].every(svg) }; })()");
+      return r.svgs && r.run && r.fast && r.sel < 50 ? true : JSON.stringify(r);
     });
   }
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
