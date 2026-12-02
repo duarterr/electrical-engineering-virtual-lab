@@ -11,6 +11,7 @@ Página experimental: console, workspace e editor para o Script Studio. A implem
 | `editor.js` | Editor CodeMirror 6 (de `assets/vendor/codemirror/`) montado num ShadowRoot: tema, atalhos, autocompletar, ajuda sob o cursor, lint, linha atual/erro |
 | `editor-language.js`, `editor-core.js`, `greek.js`, `editor-phrases.js` | Sem DOM, testados em Node: linguagem (realce e indentação, com as listas do lexer), autocompletar/palavra sob o cursor/diagnósticos, letras gregas, frases do CodeMirror em pt-BR e es |
 | `layout-core.js`, `layout.js` | Divisórias do layout de computador: `layout-core.js` (sem DOM, testado em Node) calcula limites, teclas, porcentagens, leitura/gravação do layout e os tamanhos de fonte; `layout.js` liga ao DOM (mouse, toque, teclado, pasta recolhível, `localStorage`) |
+| `panel-controls.js` | Minimizar/restaurar Editor e Command Window, ícones comuns com Problemas e indicador de novas saídas; comportamento em [SCRIPT-EXECUTION.md](../../docs/SCRIPT-EXECUTION.md#painéis-recolhidos-no-computador) |
 | `studio.css` | Layout e componentes, reutilizando os tokens de `assets/css/main.css` (tema claro/escuro) |
 | `locales.json` | Textos em pt-BR, en e es (chaves idênticas, conferidas por `tests/script-studio-ui.test.mjs`), inclusive os da ajuda |
 | `help.html`, `help.js`, `help.css`, `help-core.js` | Página de ajuda (mesma CSP), aberta pelo botão `?` e por `help`; ver abaixo |

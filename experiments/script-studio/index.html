@@ -8,7 +8,7 @@
 <title>EEVL Script Studio (experimental)</title>
 <link rel="icon" href="../../logoEEVL.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../../assets/css/main.css">
-<link rel="stylesheet" href="studio.css?v=1.1.57">
+<link rel="stylesheet" href="studio.css?v=1.1.60">
 <link rel="stylesheet" href="size-picker.css?v=1.1.57">
 <link rel="stylesheet" href="presenter-host.css?v=1.1.57">
 </head>
@@ -46,6 +46,8 @@
 <symbol id="i-enter" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5v8a2 2 0 0 1-2 2H5"/><path d="M9 10.5L4.5 15 9 19.5"/></g></symbol>
 <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-panel-minimize" viewBox="0 0 24 24"><path d="M5 18h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-panel-restore" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="1.5"/><path d="M5 9h14"/></g></symbol>
 </defs></svg>
 <a class="skip" href="#editor" data-m="skip">Ir para o editor</a>
 
@@ -111,6 +113,7 @@
   <section class="s-panel s-editor-panel" id="panel-editor" role="tabpanel" aria-labelledby="tab-editor">
     <div class="s-panel-head s-editor-head">
       <h2 data-m="editorTitle">Editor de script</h2>
+      <div class="s-editor-summary" id="editor-summary"><span data-m="navEditor">Editor</span><span aria-hidden="true">—</span><span id="editor-summary-name"></span><span id="editor-summary-modified" class="s-summary-modified" hidden></span></div>
       <div class="s-bar s-editor-bar s-ed-left" role="toolbar" data-m-aria="editorBar" aria-label="Barra do editor">
         <button type="button" class="s-btn s-files-btn" id="files-menu-btn" aria-haspopup="menu" aria-expanded="false" data-m-tip="fileMenuTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-more"/></svg><span class="sr-only" data-m="fileMenu"></span></button>
         <button type="button" class="s-btn s-save-btn" id="file-save" data-m-tip="fileSaveTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-save"/></svg><i class="s-save-dot" id="save-dot" aria-hidden="true" hidden></i></button>
@@ -120,6 +123,7 @@
       <div class="s-ed-center" id="ed-center"></div>
       <div class="s-ed-right" id="ed-right">
         <button type="button" id="help-cursor" class="s-btn" data-m-tip="helpCursorTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-help"/></svg><span class="s-lbl" data-m="helpCursorBtn"></span></button>
+        <button type="button" id="editor-minimize" class="s-btn s-panel-toggle" aria-expanded="true" aria-controls="editor-box tabbar" aria-label="Minimizar Editor"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-panel-minimize"/></svg></button>
       </div>
       <span class="s-hint" id="tab-hint" data-m="tabHint"></span>
     </div>
@@ -136,8 +140,8 @@
       <textarea id="editor" class="s-textarea" hidden wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" data-m-aria="editorLabel" aria-label="Código do script" aria-describedby="tab-hint"></textarea>
     </div>
     <section class="s-problems" id="problems" data-m-aria="problemsRegion" aria-label="Problemas">
-      <button type="button" class="s-problems-head" id="problems-toggle" aria-expanded="false" aria-controls="problems-body" data-m-tip="problemsTip"><span data-m="problemsTitle">Problemas</span> <span class="s-count s-count-err" id="problems-count">0</span><span class="s-count s-count-warn" id="problems-warn" hidden>0</span><span class="s-count s-count-info" id="problems-info" hidden>0</span><span class="s-count s-count-total" id="problems-total" hidden>0</span></button>
-      <div class="s-problems-body" id="problems-body">
+      <div class="s-problems-head"><span data-m="problemsTitle">Problemas</span> <span class="s-count s-count-err" id="problems-count">0</span><span class="s-count s-count-warn" id="problems-warn" hidden>0</span><span class="s-count s-count-info" id="problems-info" hidden>0</span><span class="s-count s-count-total" id="problems-total" hidden>0</span><button type="button" class="s-btn s-panel-toggle" id="problems-toggle" aria-expanded="false" aria-controls="problems-body" aria-label="Restaurar Problemas"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-panel-restore"/></svg></button></div>
+      <div class="s-problems-body" id="problems-body" hidden>
         <div class="s-problems-bar" id="problems-bar" hidden><label><input type="checkbox" id="problems-info-toggle" checked> <span data-m="problemsShowInfo">Mostrar dicas</span></label></div>
         <ul class="s-problems-list" id="problems-list" hidden></ul>
         <p class="s-empty" id="problems-empty" hidden data-m="problemsEmpty">Nenhum problema encontrado.</p>
@@ -147,7 +151,7 @@
 
   <div class="s-split s-split-h" id="split-console" role="separator" aria-orientation="horizontal" tabindex="0" aria-controls="panel-console" data-split="console" data-m-aria="splitConsole" data-m-tip="splitTip" aria-label="Altura da Command Window"></div>
   <section class="s-panel s-console-panel" id="panel-console" role="tabpanel" aria-labelledby="tab-console">
-    <div class="s-panel-head">
+    <div class="s-panel-head" id="console-head">
       <h2 data-m="consoleTitle">Command Window</h2>
       <div class="s-bar" role="toolbar" data-m-aria="consoleBar" aria-label="Barra da Command Window">
         <label class="s-field" for="format"><span data-m="formatLabel">Formato</span>
@@ -156,6 +160,7 @@
         <button type="button" class="s-btn" id="clear" data-m-tip="clearTip"><span data-m="clear">Limpar</span></button>
         <button type="button" class="s-btn" id="copy"><span data-m="copy">Copiar saída</span></button>
       </div>
+      <button type="button" id="console-minimize" class="s-btn s-panel-toggle" aria-expanded="true" aria-controls="console" aria-label="Minimizar Command Window"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-panel-minimize"/></svg><span class="s-output-dot" id="console-new-output" hidden aria-hidden="true"></span></button>
     </div>
     <pre class="s-console" id="console" tabindex="0" role="log" aria-live="off" data-m-aria="consoleLabel" aria-label="Saída do console"></pre>
     <form class="s-cmd" id="cmd-form" autocomplete="off">
@@ -225,6 +230,6 @@
 <ul class="s-suggest" id="suggest" role="listbox" data-m-aria="suggestList" aria-label="Sugestões" hidden></ul>
 <div class="s-tooltip" id="tooltip" role="tooltip" hidden></div>
 
-<script type="module" src="app.js?v=1.1.58"></script>
+<script type="module" src="app.js?v=1.1.60"></script>
 </body>
 </html>
