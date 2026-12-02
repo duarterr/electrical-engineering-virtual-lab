@@ -5,6 +5,8 @@ import {fileURLToPath} from 'node:url';
 const root=resolve(fileURLToPath(new URL('../',import.meta.url)));
 const pathOf=file=>relative(root,file).split(sep).join('/');
 const catalogue=JSON.parse(await readFile(resolve(root,'data/simulators.json'),'utf8'));
+// The Studio remains experimental and outside the portal catalogue; preparation is opt-in.
+const standalone=[{id:'script-studio',path:'experiments/script-studio/index.html',offlineDependencies:['assets/js/script/','assets/js/core/','assets/vendor/codemirror/']}];
 const common=['index.html','manifest.json','assets/css/main.css','assets/js/common.js','assets/js/i18n.js','assets/js/app.js','assets/js/offline.js','data/config.json','data/categories.json','data/simulators.json','data/offline-manifest.json','locales/en.json','locales/pt-BR.json','locales/es.json','assets/branding/logo-icon.svg','assets/branding/favicon.svg'];
 async function files(dir){const out=[];for(const e of await readdir(dir,{withFileTypes:true})){const p=resolve(dir,e.name);if(e.isDirectory())out.push(...await files(p));else if(e.isFile())out.push(p);}return out;}
 async function build(entry){
@@ -45,7 +47,7 @@ async function build(entry){
  }
  return [...seen].filter(p=>p!==root).map(pathOf).sort();
 }
-const simulators={};for(const entry of catalogue.filter(e=>e.status==='available'))simulators[entry.id]={path:entry.path,files:await build(entry)};
+const simulators={};for(const entry of [...catalogue.filter(e=>e.status==='available'),...standalone])simulators[entry.id]={path:entry.path,files:await build(entry)};
 const output=JSON.stringify({version:1,simulators},null,2)+'\n',target=resolve(root,'data/offline-manifest.json');
 if(process.argv.includes('--check')){const old=await readFile(target,'utf8').catch(()=>null);if(old?.replace(/\r\n/g,'\n')!==output){console.error('Offline manifest is outdated. Run npm run offline:manifest.');process.exitCode=1;}}
 else{await writeFile(target,output,'utf8');console.log(`Offline manifest: ${Object.keys(simulators).length} simulators.`);}

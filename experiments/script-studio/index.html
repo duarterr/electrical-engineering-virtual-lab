@@ -8,7 +8,7 @@
 <title>EEVL Script Studio (experimental)</title>
 <link rel="icon" href="../../logoEEVL.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../../assets/css/main.css">
-<link rel="stylesheet" href="studio.css?v=1.1.60">
+<link rel="stylesheet" href="studio.css?v=1.1.61">
 <link rel="stylesheet" href="size-picker.css?v=1.1.57">
 <link rel="stylesheet" href="presenter-host.css?v=1.1.57">
 </head>
@@ -78,6 +78,10 @@
         <div class="s-settings-section" role="group" aria-labelledby="settings-language-label">
           <label id="settings-language-label" class="s-menu-label" for="language" data-m="language">Idioma</label>
           <select id="language"><option value="pt-BR">PT-BR</option><option value="en">EN</option><option value="es">Español</option></select>
+        </div>
+        <div class="s-settings-section" role="group" aria-labelledby="settings-theme-label">
+          <label id="settings-theme-label" class="s-menu-label" for="theme" data-m="theme">Tema</label>
+          <select id="theme"><option value="light" data-m="light">Claro</option><option value="dark" data-m="dark">Escuro</option><option value="auto" data-m="auto">Automático</option></select>
         </div>
         <div class="s-font s-settings-section" id="font-field" role="group" aria-labelledby="settings-font-label">
           <label id="settings-font-label" class="s-menu-label" for="font-size-button" data-m="fontLabel">Tamanho da fonte</label>
@@ -230,6 +234,6 @@
 <ul class="s-suggest" id="suggest" role="listbox" data-m-aria="suggestList" aria-label="Sugestões" hidden></ul>
 <div class="s-tooltip" id="tooltip" role="tooltip" hidden></div>
 
-<script type="module" src="app.js?v=1.1.60"></script>
+<script type="module" src="app.js?v=1.1.61"></script>
 </body>
 </html>

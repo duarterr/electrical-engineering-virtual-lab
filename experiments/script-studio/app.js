@@ -1,4 +1,6 @@
 import { createSizePicker } from './size-picker.js';
+import { setupTheme, registerPWA } from '../../assets/js/common.js';
+import { setupOfflineButton } from '../../assets/js/offline.js';
 // EEVL Script Studio · fase 3: interface mínima (console, workspace, editor).
 // Página experimental. O editor é o CodeMirror 6 (editor.js, num ShadowRoot); o <textarea> abaixo é a reserva usada se o
 // CodeMirror não carregar. Sem scripts nem estilos inline (CSP).
@@ -44,12 +46,7 @@ function pickLanguage() {
   const nav = (navigator.language || 'en').toLowerCase();
   return nav.startsWith('pt') ? 'pt-BR' : nav.startsWith('es') ? 'es' : 'en';
 }
-function applyTheme() {
-  const saved = store.get('eevl-theme');
-  const dark = saved === 'dark' || (saved !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-}
-applyTheme();
+setupTheme();
 // Tamanho da fonte (lista "Fonte"): uma variável CSS no <html> vale para o editor, a Command Window e o Workspace.
 const FONT_LABEL = { small: 'fontSmall', medium: 'fontMedium', large: 'fontLarge', xlarge: 'fontXlarge' };
 const SPLIT_LABEL = { folder: 'splitFolder', right: 'splitRight', console: 'splitConsole', ws: 'splitWs' };
@@ -113,6 +110,7 @@ function applyLanguage() {
   renderDebug();
   renderFiles();
   panelControls?.refresh();
+  document.dispatchEvent(new CustomEvent('languagechange'));
 }
 
 // ---- Menus (configurações e arquivos no celular) ------------------------------------------------------
@@ -153,7 +151,8 @@ function placeLiteControls() {
   if (lite) {
     if (mainBar.parentNode !== topCenter) topCenter.append(mainBar, dbgBar); // execução e passos na barra superior
     for (const el of [filesBtn, saveBtn, greek]) if (el.parentNode !== topCenter) topCenter.insertBefore(el, mainBar); // ⋯, Salvar, π antes do Run
-    if (help.parentNode !== prefs.parentNode) prefs.parentNode.insertBefore(help, prefs); // "?" logo antes de Configurações
+    const offline = top.querySelector('.offline-button');
+    if (help.parentNode !== prefs.parentNode) prefs.parentNode.insertBefore(help, offline || prefs); // ajuda, offline, Configurações
     if (font.parentNode !== $('settings-pop')) $('settings-pop').append(font); // a fonte vai ao menu de configurações
   } else {
     // Computador: barra do editor, à esquerda: ⋯ Arquivo, Salvar, π, Indentar.
@@ -2605,9 +2604,7 @@ $('help-cursor').addEventListener('click', () => {
   else window.open(helpUrl(null), '_blank', 'noopener');
 });
 document.querySelector('.skip').addEventListener('click', (e) => { if (cm) { e.preventDefault(); cm.focus(); } });
-// Tema do site: a troca vem de outra aba (storage) ou do sistema; o editor segue as variáveis de cor sozinho.
-window.addEventListener('storage', (e) => { if (e.key === 'eevl-theme') applyTheme(); });
-matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
+// setupTheme compartilha a preferência com os outros aplicativos; editor e figuras seguem data-theme.
 
 (async function init() {
   try {
@@ -2621,6 +2618,8 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyThe
   panelControls = initPanelControls({ layout, tr, onResize: () => { cm?.refresh(); panes?.refresh(); } });
   loadActive();
   applyLanguage();
+  registerPWA();
+  setupOfflineButton({ before: document.querySelector('.s-prefs'), translate: tr });
   updateCursor();
   persistSoon();
   await restoreFolder();
