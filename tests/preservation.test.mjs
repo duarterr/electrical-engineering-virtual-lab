@@ -16,3 +16,23 @@ test('Source hashes are preserved and integrated files match only documented tra
  assert.equal(hash(await read(provenance.logoSource)),provenance.logoSourceSha256);
  assert.equal(hash(await read('assets/vendor/plotly-2.35.2.min.js')),provenance.plotlySha256);
 });
+
+test('Adapted simulators preserve their supplied sources', async () => {
+ const provenance = JSON.parse(await read('docs/provenance.json'));
+ for (const adaptation of provenance.adaptations) {
+  assert.equal(hash(await read(adaptation.source)), adaptation.sourceSha256, adaptation.source);
+  await read(adaptation.integrated);
+  await read(adaptation.documentation);
+ }
+});
+
+test('MRAC Design archives the original outside Pages and includes its license offline', async () => {
+ const provenance = JSON.parse(await read('docs/provenance.json'));
+ const { source, license } = provenance.adaptations.find(adaptation => adaptation.id === 'mrac-design');
+ const manifest = JSON.parse(await read('data/offline-manifest.json'));
+ assert.ok(source.startsWith('.github/sources/'));
+ assert.ok(!manifest.simulators['mrac-design'].files.includes(source));
+ assert.equal(license, 'MIT');
+ assert.ok(manifest.simulators['mrac-design'].files.includes('LICENSE'));
+ assert.match((await read('LICENSE')).toString(), /Copyright \(c\) Rodrigo Varella Tambara \(MRAC Design\)/);
+});

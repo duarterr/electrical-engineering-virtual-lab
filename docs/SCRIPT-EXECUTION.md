@@ -397,12 +397,11 @@ recursos em outra versão, manter as referências compartilhadas consistentes
 Não é necessário apagar armazenamento ou anotações para atualizar o código.
 
 **Menu Apps.** Ao lado de Exemplos na faixa superior, reutiliza o menu acessível
-(com setas, Enter e Esc). Por enquanto contém somente **SisoApp**, com breve descrição traduzida e a mesma
-miniatura `assets/images/siso.svg` do catálogo, reduzida a 72 × 45 px. Abre em
-outra guia o aplicativo existente `../../simulators/control-systems/siso/?full=1`,
-com `noopener`, sem alterar nem executar o script atual. O caminho relativo mantém
-o mesmo destino em localhost e no subdiretório do GitHub Pages. No celular, Apps
-fica no menu Arquivo, assim como Exemplos.
+(com setas, Enter e Esc). Contém **SisoApp** e **MRAC Design**, com descrições
+traduzidas e miniaturas de 72 × 45 px do catálogo. Os atalhos abrem a página
+de cada laboratório em outra guia com `noopener`, sem alterar nem executar
+o script atual. Os caminhos são relativos ao Studio e cada laboratório tem seu
+preparo offline. No celular, Apps fica no menu Arquivo, assim como Exemplos.
 
 **Página.** `createFigurePanel()` monta o painel Figuras (uma aba por figura, em `role=tablist` com setas) e a aba de navegação do celular, e o `app.js` só repassa as mensagens `fig` (`figures.apply(msg)`). Textos nos três idiomas em `figures-locales.json` (inclui as dicas da barra do Plotly, registradas como locale); idioma e tema vêm de `<html lang>` e `data-theme`, observados por `MutationObserver`. Desenho com Plotly 2.35.2 (`assets/vendor/plotly-2.35.2.min.js`, MIT, `plotly-LICENSE`), carregado sob demanda por `<script src>` relativo ao módulo; só traços SVG `scatter`, `bar`, `scatterpolar` e `contour` (nenhum WebGL; `figures-plot.js` não usa `scattergl`, `scatter3d`, `surface` nem `mesh3d`). **O 3-D não usa o Plotly** (o Plotly 3-D usa WebGL/regl, que exige `unsafe-eval`, e a CSP não foi afrouxada): ver "Figuras 3-D" abaixo. Ferramentas nos novos traços: **polar** tem grade (o botão Grade liga/desliga as grades angular e radial), hover com r e θ, zoom e PNG, mas o clique **não fixa datatip** (o ponto não tem x/y cartesianos; o clique é ignorado sem erro); **contour** tem hover e datatip fixo com x e y do ponto da grade, e a grade do botão vale para os eixos x e y; no **yyaxis** o datatip fixo vai ao eixo do lado da série (`pin.side`). A ordem padrão de cores é a paleta do site (tokens `--blue`, `--green`, vermelho e laranja do Studio, mais roxo, ocre e ciano): claro `#1264a2 #e8710a #25765c #b3261e #7b4fa3 #8a5a00 #2a8a9b`, escuro `#78beee #f0a050 #82d5b1 #ff9a92 #c4a2e8 #f0c060 #7fd0dc`; só séries sem cor explícita avançam a ordem, e preto/branco explícitos acompanham o tema escuro.
 

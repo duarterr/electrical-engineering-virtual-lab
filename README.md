@@ -28,7 +28,7 @@ Não é necessário `npm install` nem build de produção. A suíte inclui verif
 
 ## Aplicativos disponíveis
 
-O catálogo contém 17 aplicativos. Como idiomas, estado e caminhos mudam com o catálogo,
+O catálogo contém 18 aplicativos. Como idiomas, estado e caminhos mudam com o catálogo,
 consulte a lista vigente em [data/simulators.json](data/simulators.json). Nos seis
 aplicativos legados, o original preservado continua em português e a apresentação
 EN/ES é parcial. O template RC é um exemplo de contribuição, não um aplicativo listado.
