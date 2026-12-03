@@ -1625,7 +1625,9 @@
         "logoEEVL.svg",
         "manifest.json"
       ]
-    },
+    }
+  },
+  "integrations": {
     "ai-connection": {
       "path": "experiments/ai-connection/index.html",
       "files": [
