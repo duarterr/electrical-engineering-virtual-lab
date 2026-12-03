@@ -14,5 +14,15 @@ test('connection and test prompts are independently copyable',async()=>{
  const html=await read('index.html'),js=await read('app.js'),locales=JSON.parse(await read('locales.json'));
  for(const id of ['connect-prompt','test-prompt','copy-instructions','copy-example','connect-status','test-status']) assert.ok(html.includes('id="'+id+'"'),id);
  for(const [button,prompt] of [['copy-instructions','connect-prompt'],['copy-example','test-prompt']]) assert.ok(js.includes("el('"+button+"').addEventListener('click',()=>copy(el('"+prompt+"').textContent"));
- for(const lang of ['en','pt-BR','es']){assert.match(locales[lang].connectPrompt,/SKILL\.md/);assert.match(locales[lang].connectPrompt,/tools\.json/);assert.match(locales[lang].testPrompt,/Butterworth/);assert.match(locales[lang].testPrompt,/eevl-files\/1/);assert.match(locales[lang].testPrompt,/SVG/);}
+ for(const lang of ['en','pt-BR','es']){assert.ok(!Object.hasOwn(locales[lang],'connectPrompt'));assert.ok(locales[lang].skillLoadError);assert.match(locales[lang].testPrompt,/Butterworth/);assert.match(locales[lang].testPrompt,/eevl-files\/1/);assert.match(locales[lang].testPrompt,/SVG/);}
+});
+
+test('connection field loads the complete canonical Skill without translation or truncation',async()=>{
+ const html=await read('index.html'),js=await read('app.js'),skill=await read('skills/eevl/SKILL.md');
+ assert.match(skill,/tools\.json/);
+ assert.ok(js.includes("fetch('skills/eevl/SKILL.md')"));
+ assert.ok(js.includes("el('connect-prompt').textContent=skill"));
+ assert.ok(js.includes("el('copy-instructions').disabled=false"));
+ assert.ok(html.includes('id="copy-instructions" type="button" disabled'));
+ assert.ok(!html.includes('data-local="connectPrompt"'));
 });

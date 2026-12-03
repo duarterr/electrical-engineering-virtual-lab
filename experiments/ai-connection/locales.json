@@ -3,7 +3,7 @@
     "title": "AI Connection",
     "intro": "Integration infrastructure connecting external AI agents to EEVL computational tools. No AI is embedded in EEVL.",
     "skill": "Download Skill",
-    "copyInstructions": "Copy connection instructions",
+    "copyInstructions": "Copy complete Skill",
     "catalog": "Tool catalog (JSON)",
     "manual": "Use the Skill with your agent, or copy a request here and return the result to it. Review code and parameters before running. MRAC and Script Studio also support experimental computational artifact download through an authorized GitHub connector.",
     "runner": "Tool Runner",
@@ -53,19 +53,19 @@
     "localText": "Run in the browser or in a compatible AI execution environment, without an EEVL computation server.",
     "traceTitle": "Open code and traceability",
     "traceText": "Inspect versioned algorithms and contribute improvements.",
-    "connectHelp": "Copy into your conversation or agent instructions. This does not automatically install a plugin.",
-    "connectPrompt": "Use EEVL AI Connection for engineering calculations. Read the Skill at https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/ai-connection/skills/eevl/SKILL.md and the current catalog at https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/ai-connection/tools.json. Follow documented contracts and execution routes. Reuse original algorithms, report limitations and never invent results. Apply these instructions to relevant tasks in this conversation.",
+    "connectHelp": "Copy the complete Skill below and paste it into your AI conversation or agent instructions. No plugin is installed automatically.",
     "testTitle": "2. Test the connection",
     "testHelp": "Copy this example to your AI.",
     "copyExample": "Copy test example",
     "testPrompt": "Use EEVL AI Connection (https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/ai-connection/). Generate a CSV with time, a 2 Hz sine wave and the signal with additive white noise, sampled at 200 Hz for 2 seconds. Transfer the CSV via eevl-files/1 and use Script Studio to design and apply a fourth-order digital Butterworth low-pass filter with a 10 Hz cutoff. Report coefficients, poles, zeros, stability and RMSE before and after, considering delay and transients. Export the processed CSV and SVG plots of signals and frequency response (magnitude and phase). Provide resulting files, including plots; inline display is optional. Do not reimplement EEVL algorithms. Report what was actually executed and any limitations.",
-    "testCoverage": "The example tests filter design, numerical processing, file exchange and graphics generation."
+    "testCoverage": "The example tests filter design, numerical processing, file exchange and graphics generation.",
+    "skillLoadError": "Could not load the Skill. Open the download link and copy the file manually."
   },
   "pt-BR": {
     "title": "Conexão com IA",
     "intro": "Infraestrutura de integração entre agentes externos de IA e as ferramentas computacionais do EEVL. Não há IA incorporada ao EEVL.",
     "skill": "Baixar Skill",
-    "copyInstructions": "Copiar instruções de conexão",
+    "copyInstructions": "Copiar Skill completa",
     "catalog": "Catálogo (JSON)",
     "manual": "Use a Skill com seu agente ou cole uma requisição aqui e devolva o resultado. Revise código e parâmetros antes de executar. MRAC e Script Studio também permitem download experimental de módulos computacionais por um conector GitHub autorizado.",
     "runner": "Executor de ferramentas",
@@ -115,19 +115,19 @@
     "localText": "Execute no navegador ou em ambiente computacional compatível da IA, sem servidor de cálculo do EEVL.",
     "traceTitle": "Código aberto e rastreabilidade",
     "traceText": "Inspecione algoritmos versionados e contribua com melhorias.",
-    "connectHelp": "Copie e cole na conversa ou nas instruções do agente. Não instala automaticamente um plugin.",
-    "connectPrompt": "Utilize o AI Connection do EEVL para cálculos de engenharia. Leia a Skill em https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/ai-connection/skills/eevl/SKILL.md e o catálogo atualizado em https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/ai-connection/tools.json. Siga os contratos e as rotas de execução documentados. Reutilize os algoritmos originais, informe limitações e não invente resultados. Adote estas instruções nas tarefas pertinentes desta conversa.",
+    "connectHelp": "Copie a Skill integral abaixo e cole na conversa ou nas instruções do seu agente de IA. Nenhum plugin é instalado automaticamente.",
     "testTitle": "2. Teste a conexão",
     "testHelp": "Copie este exemplo para sua IA.",
     "copyExample": "Copiar exemplo de teste",
     "testPrompt": "Utilize o AI Connection do EEVL (https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/ai-connection/). Gere um CSV com tempo, uma senoide de 2 Hz e o sinal com ruído branco aditivo, amostrado a 200 Hz durante 2 segundos. Transfira o CSV via eevl-files/1 e utilize o Script Studio para projetar e aplicar um filtro digital Butterworth passa-baixas de quarta ordem, com frequência de corte de 10 Hz. Apresente coeficientes, polos, zeros, estabilidade e RMSE antes e depois, considerando atraso e transitório. Exporte o CSV processado e gráficos SVG dos sinais e da resposta em frequência (magnitude e fase). Disponibilize os arquivos resultantes, incluindo gráficos; a visualização direta é opcional. Não reimplemente os algoritmos do EEVL. Informe o que realmente executou e eventuais limitações.",
-    "testCoverage": "O exemplo testa projeto de filtros, processamento numérico, intercâmbio de arquivos e geração de gráficos."
+    "testCoverage": "O exemplo testa projeto de filtros, processamento numérico, intercâmbio de arquivos e geração de gráficos.",
+    "skillLoadError": "Não foi possível carregar a Skill. Abra o link de download e copie o arquivo manualmente."
   },
   "es": {
     "title": "Conexión con IA",
     "intro": "Infraestructura de integración entre agentes externos de IA y las herramientas computacionales de EEVL. EEVL no incorpora una IA.",
     "skill": "Descargar Skill",
-    "copyInstructions": "Copiar instrucciones de conexión",
+    "copyInstructions": "Copiar Skill completa",
     "catalog": "Catálogo (JSON)",
     "manual": "Usa la Skill con tu agente o pega una solicitud aquí y devuelve el resultado. Revisa código y parámetros antes de ejecutar. MRAC y Script Studio también permiten la descarga experimental de módulos computacionales mediante un conector GitHub autorizado.",
     "runner": "Ejecutor de herramientas",
@@ -177,12 +177,12 @@
     "localText": "Ejecuta en el navegador o en un entorno compatible de la IA, sin servidor de cálculo de EEVL.",
     "traceTitle": "Código abierto y trazabilidad",
     "traceText": "Inspecciona algoritmos versionados y contribuye con mejoras.",
-    "connectHelp": "Copia en la conversación o en las instrucciones del agente. No instala automáticamente un plugin.",
-    "connectPrompt": "Utiliza AI Connection de EEVL para cálculos de ingeniería. Lee la Skill en https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/ai-connection/skills/eevl/SKILL.md y el catálogo actualizado en https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/ai-connection/tools.json. Sigue los contratos y rutas de ejecución documentados. Reutiliza los algoritmos originales, informa limitaciones y no inventes resultados. Aplica estas instrucciones a las tareas pertinentes de esta conversación.",
+    "connectHelp": "Copia la Skill completa y pégala en la conversación o en las instrucciones de tu agente de IA. No se instala ningún plugin automáticamente.",
     "testTitle": "2. Prueba la conexión",
     "testHelp": "Copia este ejemplo a tu IA.",
     "copyExample": "Copiar ejemplo de prueba",
     "testPrompt": "Utiliza AI Connection de EEVL (https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/ai-connection/). Genera un CSV con tiempo, una senoide de 2 Hz y la señal con ruido blanco aditivo, muestreada a 200 Hz durante 2 segundos. Transfiere el CSV mediante eevl-files/1 y utiliza Script Studio para diseñar y aplicar un filtro digital Butterworth pasa-bajos de cuarto orden con frecuencia de corte de 10 Hz. Presenta coeficientes, polos, ceros, estabilidad y RMSE antes y después, considerando retardo y transitorio. Exporta el CSV procesado y gráficos SVG de las señales y respuesta en frecuencia (magnitud y fase). Proporciona los archivos resultantes, incluidos gráficos; la visualización directa es opcional. No reimplementes los algoritmos de EEVL. Informa qué ejecutaste realmente y las limitaciones.",
-    "testCoverage": "El ejemplo prueba diseño de filtros, procesamiento numérico, intercambio de archivos y generación de gráficos."
+    "testCoverage": "El ejemplo prueba diseño de filtros, procesamiento numérico, intercambio de archivos y generación de gráficos.",
+    "skillLoadError": "No se pudo cargar la Skill. Abre el enlace de descarga y copia el archivo manualmente."
   }
 }
