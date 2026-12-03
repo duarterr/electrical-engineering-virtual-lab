@@ -36,7 +36,18 @@
         "parameters": "Partial object overriding model defaults; see MRAC app and defaults link",
         "maxPoints": "integer 2–2000, default 200"
       },
-      "output": "Sampled time series including final point, model coefficients and original sample count."
+      "output": "Sampled time series including final point, model coefficients and original sample count.",
+      "computationalArtifact": {
+        "workflow": "EEVL computational modules",
+        "name": "eevl-mrac-runtime",
+        "branch": "main",
+        "event": "push",
+        "entry": "simulators/control-systems/mrac-design/model.js",
+        "export": "simulateMRAC",
+        "defaultsExport": "DEFAULT_PARAMETERS",
+        "contract": "Direct model API: merge partial parameters with DEFAULT_PARAMETERS; returns full-resolution typed arrays, not the browser JSON envelope. Run trusted module in Node.js >=22. Verify archive digest and source commit. Requires authenticated GitHub artifact download."
+      }
     }
-  ]
+  ],
+  "repository": "lucasbellinaso/electrical-engineering-virtual-lab"
 }

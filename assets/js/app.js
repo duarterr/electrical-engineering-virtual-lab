@@ -66,8 +66,6 @@ async function start() {
   const responses = await Promise.all(['data/simulators.json','data/categories.json'].map(p => fetch(new URL(p,siteRoot))));
   if (responses.some(r => !r.ok)) throw new Error('Catalog unavailable');
   [catalog,categories] = await Promise.all(responses.map(r => r.json()));
-  // AI Connection remains directly accessible while external execution is being evaluated.
-  catalog = catalog.filter(s => s.id !== 'ai-connection');
   render(); setupFeatured(); document.addEventListener('languagechange',render);
   $('#filters').addEventListener('submit',e => e.preventDefault());
   ['search','difficulty','status','sort'].forEach(id => $('#'+id).addEventListener(id === 'search' ? 'input':'change',render));
