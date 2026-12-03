@@ -59,7 +59,7 @@ export function layoutElectrical(components) {
     const reached=new Set(),queue=[];
     segments.forEach((s,i)=>{if(onSegment(pins[0],s)){reached.add(i);queue.push(i);}});
     while(queue.length){const i=queue.pop();segments.forEach((s,j)=>{if(!reached.has(j)&&touches(segments[i],s)){reached.add(j);queue.push(j);}});}
-    if(!pins.every(p=>segments.some((s,i)=>reached.has(i)&&onSegment(p,s))) warnings.push({kind:'disconnected-drawing',net});
+    if(!pins.every(p=>segments.some((s,i)=>reached.has(i)&&onSegment(p,s)))) warnings.push({kind:'disconnected-drawing',net});
   }
   // Suppress upstream global junction dots; render per-net labels at every pin instead.
   return {components:placed,wires,warnings,nets:[...nets.entries()],bounds:raw.bounds};
