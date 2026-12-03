@@ -35,6 +35,11 @@
 - Documente equações, deduções, hipóteses, unidades, coordenadas, sinais, método,
   condições iniciais, limitações, normalizações e singularidades pertinentes.
   Use LaTeX com recursos locais sem sobrecarregar a interface principal.
+- JavaScript e TypeScript são permitidos no desenvolvimento; prefira TypeScript em
+  novas infraestruturas complexas quando útil. Não migre módulos existentes sem motivo.
+  Gere JavaScript local e reproduzível antes de publicar, sem compilação no navegador.
+  Siga a política de linguagens em [ARCHITECTURE.md](ARCHITECTURE.md); remover tipos
+  não equivale a verificar tipos.
 - Evite frameworks, compiladores e dependências desnecessárias. Avalie licença,
   tamanho, manutenção e confiabilidade de bibliotecas antes de incorporá-las.
 - Preserve PWA, módulos offline e cache sob demanda. Atualize VERSION ao mudar
