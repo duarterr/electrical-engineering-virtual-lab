@@ -17,7 +17,23 @@
       "input": {
         "code": "string, max 65536 characters"
       },
-      "output": "Console text, execution statistics and errors; no file access."
+      "output": "Console text, execution statistics and errors; no file access.",
+      "computationalArtifact": {
+        "workflow": "EEVL computational modules",
+        "name": "eevl-script-studio-runtime",
+        "branch": "main",
+        "event": "push",
+        "entry": "scripts/run-computational-script.mjs",
+        "command": "node --permission --allow-fs-read=. --disallow-code-generation-from-strings --max-old-space-size=256 scripts/run-computational-script.mjs",
+        "contract": "Run from isolated extracted package root with a minimal environment and no network, only trusted MATLAB-like scripts, one JSON request on stdin, one JSON response on stdout. Enforce an external 30-second process timeout. Console output only; no host files or interactive figures. Uses existing validated translator, runtime and conductor. Node.js >=22.13. Requires authorized GitHub artifact download.",
+        "includePrefixes": [
+          "assets/js/core/",
+          "assets/js/script/"
+        ],
+        "extraFiles": [
+          "tests/helpers/run-script.mjs"
+        ]
+      }
     },
     {
       "id": "mrac-design.simulate",
