@@ -406,7 +406,7 @@ class FastGen extends Gen {
       if (t === SYNC_IN) return names.map((n) => `${ind}v_${mangle(n)} = env[${str(n)}];`);
       return [l];
     });
-    const out = ['export function main(rt, env, io) {', '  let ln = 0;'];
+    const out = [this.info.parfors?.size ? 'export async function main(rt, env, io) {' : 'export function main(rt, env, io) {', '  let ln = 0;'];
     if (names.length) {
       out.push(`  let ${names.map((n) => (this.known.has(n) ? `v_${mangle(n)} = env[${str(n)}]` : `v_${mangle(n)}`)).join(', ')};`);
     }

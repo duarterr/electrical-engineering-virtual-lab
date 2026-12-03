@@ -486,3 +486,10 @@ Ações rápidas da árvore usam `createDirectoryActionIcons` compartilhado e ap
 ## Sessão virtual de arquivos (integração interna)
 
 O condutor aceita `files: {virtual:true,virtualFiles:[{filename,mime,bytes}]}`; o host Worker aceita `run(...,{virtualFiles:records})`. As funções de dados existentes usam os mesmos ganchos, com caminhos relativos e subpastas apenas no modo virtual. Entradas e saídas são armazenadas separadamente, leitura vê primeiro a saída da própria execução. Limites de cada conjunto seguem [FILE-PROTOCOL.md](FILE-PROTOCOL.md). O modo de pasta física e mensagens `files-out` existentes não mudam. `virtual-file-adapter.js` converte o armazenamento compartilhado para registros clonáveis e coleta saídas textuais e solicitações de figuras; bytes gráficos são inseridos somente após renderização. O transporte público AI Connection ainda não foi conectado.
+
+## Regiões parfor experimentais
+
+[Contrato e limites](SCRIPT-PARFOR.md): até dois Workers auxiliares para iterações
+independentes, saídas vetoriais prealocadas e confirmação atômica. Run e Fast Run
+aceitam o subconjunto; Stop termina também os auxiliares. Pausa/passos não entram
+nas iterações. Funções com efeitos colaterais e reduções ainda são rejeitadas.

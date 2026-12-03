@@ -17,10 +17,10 @@
 
 const KEYWORDS = new Set([
   'let', 'const', 'if', 'else', 'for', 'of', 'while', 'break', 'continue', 'return', 'try', 'catch',
-  'throw', 'yield', 'function', 'export', 'true', 'false', 'null', 'undefined',
+  'throw', 'yield', 'async', 'await', 'function', 'export', 'true', 'false', 'null', 'undefined',
 ]);
 const BARE = new Set(['rt', 'env', 'io', 'main', 'args', 'nargout', 'ln', 'e']);
-const IO_PROPS = new Set(['display', 'publish', 'write', 'format', 'setFormat', 'lang', 'decls', 'clc', 'clearVars']);
+const IO_PROPS = new Set(['parfor', 'display', 'publish', 'write', 'format', 'setFormat', 'lang', 'decls', 'clc', 'clearVars']);
 const DENY_PROPS = new Set([
   'constructor', '__proto__', 'prototype', '__defineGetter__', '__defineSetter__', '__lookupGetter__',
   '__lookupSetter__', 'hasOwnProperty', 'toString', 'valueOf', 'call', 'apply', 'bind',
@@ -250,7 +250,9 @@ export function validateGenerated(code, { allowedRt = null, mode = 'debug' } = {
       }
       if (KEYWORDS.has(v)) {
         if (fast && v === 'yield') { bad("'yield' não é permitido no modo rápido", t); continue; }
-        if (v === 'export' && !(next.type === 'word' && next.value === 'function')) bad("'export' só antes de function", t);
+        if (v === 'async' && !(fast && prev.value === 'export' && next.value === 'function' && T(k+2).value === 'main')) bad('async somente em main do modo rápido', t);
+        if (v === 'await' && !(fast && next.value === 'io' && T(k+2).value === '.' && T(k+3).value === 'parfor')) bad('await somente em io.parfor', t);
+        if (v === 'export' && !(next.type === 'word' && (next.value === 'function' || (fast && next.value === 'async')))) bad("'export' só antes de function", t);
         if (v === 'function' && fast) {
           // Modo rápido: só funções comuns: function main(, function uf_x( ou function ( dos corpos anônimos.
           const named = next.type === 'word' && (next.value === 'main' || /^uf_[A-Za-z0-9_]+$/.test(next.value)) && isPunct(T(k + 2), '(');

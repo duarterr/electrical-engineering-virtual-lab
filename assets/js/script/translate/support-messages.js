@@ -1,3 +1,4 @@
+import { parforMessage } from '../messages/parfor.js';
 // Mensagens pt-BR dos erros de execução e de tradução do tradutor (support.js). Módulo sem dependências, para que a
 // página (lint, idiomas) e o catálogo trilíngue (../messages/index.js) o carreguem sem trazer o runtime inteiro.
 
@@ -33,6 +34,8 @@ export const SUPPORT_MESSAGES_PT = {
   declAfterUse: (p) => `A variável ${q(p.name)} é declarada depois de já ter sido atribuída; declare antes do primeiro uso.`,
   nestingTooDeep: (p) => `O script tem aninhamento profundo demais (${p.depth} níveis; o máximo é ${p.max}). Divida a expressão ou o bloco em partes.`,
   nameCollision: (p) => `Os nomes ${q(p.a)} e ${q(p.b)} geram o mesmo identificador interno; renomeie um deles.`,
+  parforFailed: p => parforMessage(p, 'pt-BR'),
+  parforUnsupported: () => 'parfor exige atribuições independentes y(i), temporários locais e funções numéricas sem efeitos colaterais.',
   unsupportedMode: (p) => `Modo de tradução ${q(p.mode)} não é suportado por este tradutor ('debug' e 'fast').`,
   // Depuração (docs/SCRIPT-EXECUTION.md, "Depuração")
   noSection: (p) => `Não há seção (%%) na linha ${p.line}.`,

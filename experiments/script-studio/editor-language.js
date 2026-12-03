@@ -14,9 +14,9 @@ import { KEYWORDS, DECL_TYPES, DECL_MODIFIER, OCTAVE_END_WORDS, CONSTANT_NAMES, 
 
 export const ATOM_WORDS = new Set([...CONSTANT_NAMES, 'pi', 'eps', 'Inf', 'NaN', 'true', 'false']);
 const NOT_STUDIO = new Set([...OCTAVE_END_WORDS, 'printf']);
-const OPENERS = new Map([['if', 1], ['for', 1], ['while', 1], ['function', 1], ['switch', 2]]);
+const OPENERS = new Map([['if', 1], ['for', 1], ['parfor', 1], ['while', 1], ['function', 1], ['switch', 2]]);
 const STMT_RESTART = new Set(['else', 'otherwise']);
-const BLOCK_START_RE = /^(end|function|if|for|while|else|elseif|switch|case|otherwise)\b/;
+const BLOCK_START_RE = /^(end|function|if|for|parfor|while|else|elseif|switch|case|otherwise)\b/;
 const IS_WORD_START = /^[A-Za-z_¡-￿]/;
 
 // Fluxo mínimo (a parte da API do StringStream que o modo octave usa) só para descobrir o tokenizador "depois de valor".
@@ -126,7 +126,7 @@ export function createStudioParser(octave, options = {}) {
     if (state.collect && !KEYWORDS.has(word)) addVar(state, word); // cabeçalho de function, declaração
     if (KEYWORDS.has(word)) {
       if (word === 'function') state.collect = true;
-      else if (word === 'for') state.forVar = true;
+      else if (word === 'for' || word === 'parfor') state.forVar = true;
       if (state.depth === 0) {
         if (OPENERS.has(word)) state.stack.push(OPENERS.get(word));
         else if (word === 'end' && state.stack.length) state.stack.pop();

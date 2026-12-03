@@ -121,7 +121,7 @@ export const TUTORIALS_EN = {
     'tut-flow': {
       title: 'Flow control',
       blocks: [
-        '`if`/`elseif`/`else`, `for`, `while`, `switch`, `break`, `continue` and `return` are available. `try`/`catch` is not supported in this version.',
+        '`if`/`elseif`/`else`, `for`, `while`, `switch`, `break`, `continue` and `return` are available. `try`/`catch` is not supported in this version. Experimental `parfor` accepts only independent numerical iterations, with preallocated vector outputs and no reductions, figures or files inside the body.',
         null,
         null,
       ],

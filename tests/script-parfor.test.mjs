@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { translate } from '../assets/js/script/translate/translate.js';
+import { runScript } from './helpers/run-script.mjs';
+import * as runtime from '../assets/js/script/runtime/runtime.js';
+import * as support from '../assets/js/script/translate/support.js';
+import { executeParforTask } from '../assets/js/script/exec/parfor-task.js';
+import { prepareParfor, mergeParfor, PARFOR_LIMITS } from '../assets/js/script/exec/parfor-data.js';
+import { validateGenerated } from '../assets/js/script/translate/validate.js';
+const rt = { ...runtime, ...support };
+const loadCode = code => import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
+const parfor = async (text, bounds, inputs, outputs) => {
+  const { count } = prepareParfor(text, bounds, inputs, outputs);
+  if (!count) return outputs;
+  const values = await executeParforTask({ text, start: bounds[0], end: bounds[2], inputs }, rt, loadCode);
+  return mergeParfor(outputs, bounds, values);
+};
+for (const mode of ['debug', 'fast']) {
+  test(`parfor ${mode}: broadcast, local temporaries, multiple real slices and deterministic results`, async () => {
+    const source = 'n=8; a=1:8; y=zeros(1,n); z=zeros(n,1); i=99; t=123; parfor i=1:n; t=sin(a(i)); y(i)=t*t; z(i)=i^2; end; disp(y); disp(z);';
+    const parallel = await runScript(source, { mode, parfor });
+    const serial = await runScript(source.replace('parfor', 'for'), { mode });
+    assert.equal(parallel.ok, true, JSON.stringify(parallel.error)); assert.equal(parallel.text, serial.text);
+    assert.deepEqual(parallel.env.y.re, serial.env.y.re); assert.deepEqual(parallel.env.z.re, serial.env.z.re);
+    assert.equal(parallel.env.i, 99); assert.equal(parallel.env.t, 123);
+  });
+  test(`parfor ${mode}: empty range preserves outputs and does not schedule Workers`, async () => {
+    const result = await runScript('y=ones(1,3); parfor i=1:0; y(i)=i; end', { mode, parfor });
+    assert.equal(result.ok, true); assert.deepEqual([...result.env.y.re], [1, 1, 1]);
+  });
+  test(`parfor ${mode}: failed iteration leaves all original slices unchanged`, async () => {
+    const result = await runScript('a=[1 2]; y=ones(1,3); z=ones(1,3);\nparfor i=1:3\ny(i)=i;\nz(i)=a(i);\nend', { mode, parfor });
+    assert.equal(result.ok, false); assert.equal(result.error.code, 'parforFailed');
+    assert.deepEqual([...result.env.y.re], [1,1,1]); assert.deepEqual([...result.env.z.re], [1,1,1]);
+    assert.equal(result.error.line, 4);
+  });
+  test(`parfor ${mode}: runtime interval, preallocation and transport limits are enforced`, async () => {
+    for (const source of ['y=zeros(1,3); parfor i=1:2:3; y(i)=i; end', 'y=zeros(1,2); parfor i=1:3; y(i)=i; end',
+      `y=zeros(1,3); parfor i=1:${PARFOR_LIMITS.iterations+1}; y(i)=i; end`, 'y=zeros(2,2); parfor i=1:4; y(i)=i; end']) {
+      const result = await runScript(source, { mode, parfor }); assert.equal(result.error?.code, 'parforFailed', source);
+    }
+  });
+}
+test('dependence analysis rejects unsafe or unimplemented loop forms before execution in both modes', () => {
+  for (const body of ['y(i)=y(i-1)+1;', 's=s+i;', 'y(i+1)=i;', 'y(i)=rand();', 'disp(i);', 'plot(i);',
+    "y(i)=readmatrix('x.csv');", 'if i>1; y(i)=i; end', 'for j=1:2; y(i)=j; end', 't=t+1; y(i)=t;',
+    'y(i)=feval(@sin,i);', 'break;', 'return;']) {
+    for (const mode of ['debug','fast']) {
+      const result = translate(`y=zeros(1,4); s=0; parfor i=1:4; ${body} end`, { mode });
+      assert.equal(result.ok, false, body); assert.equal(result.errors[0].code, 'parforUnsupported', body);
+    }
+  }
+  assert.equal(translate('for j=1:2; parfor i=1:2; y(i)=i; end; end').ok, false);
+});
+test('child revalidates source and cannot execute side effects from a forged plan', async () => {
+  const text = JSON.stringify({ index:'i',inputs:[],outputs:['y'],line:1,bodyLine:2,body:'y(i)=rand();' });
+  await assert.rejects(executeParforTask({ text,start:1,end:1,inputs:[] },rt,loadCode));
+});
+test('generated-code validator still rejects asynchronous capability access', () => {
+  for (const code of ['export async function main(rt,env,io){ await fetch("x"); }', 'export async function main(rt,env,io){ await io.write("x"); }', 'export async function* main(rt,env,io){}']) {
+    assert.equal(validateGenerated(code,{mode:'fast'}).ok,false);
+  }
+});
+
+test('all declaration checks complete before committing any output', async () => {
+ for(const mode of ['debug','fast']) {
+  const result=await runScript('real y=ones(1,2); int z=zeros(1,2); parfor i=1:2; y(i)=i*2; z(i)=1.5; end',{mode,parfor});
+  assert.equal(result.ok,false); assert.deepEqual([...result.env.y.re],[1,1]);
+ }
+});
+test('numeric-only adapter reports unavailable execution explicitly in the requested language',async()=>{
+ for(const lang of ['pt-BR','en','es']) {
+  const result=await runScript('y=zeros(1,2); parfor i=1:2; y(i)=i; end',{mode:'fast',lang});
+  assert.equal(result.error.code,'parforFailed');assert.ok(!result.error.message.includes('undefined'));
+ }
+});
+
+test('asynchronous fast completion preserves rejection even for non-Error values',async()=>{
+ const {Conductor}=await import('../assets/js/script/exec/conductor.js');const messages=[];const conductor=new Conductor({post:m=>messages.push(m)});
+ await conductor.runFast(()=>Promise.reject(null));assert.equal(messages.find(m=>m.type==='done').stats.ok,false);assert.equal(messages.find(m=>m.type==='error').error.code,'internalError');
+});
+
+test('formatter indents parfor as a block without changing its code',async()=>{
+ const {formatIndentation}=await import('../assets/js/script/format.js');
+ const result=formatIndentation('y=zeros(1,4);\nparfor i=1:4\ny(i)=i;\nend');
+ assert.equal(result.ok,true);assert.match(result.text,/\n +y\(i\)=i;/);
+});

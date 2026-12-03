@@ -58,6 +58,15 @@ Progresso só repassa mensagens reais, sem estimativa automática. Detalhes, lim
 inventário, piloto RC/RL/RLC e medições em [WORKER-EXECUTION.md](WORKER-EXECUTION.md).
 Não é pool, agendador de tempo virtual, interpretador ou substituto da sessão do Studio.
 
+## parfor no Script Studio
+
+`parfor` experimental está disponível em Run/Fast Run no navegador, com análise
+conservadora de independência, capturas numéricas reais, saídas vetoriais y(i) e
+limites de recursos. Não é uma API de execução arbitrária do gerenciador comum.
+Contrato: [SCRIPT-PARFOR.md](SCRIPT-PARFOR.md). `createSession` gerencia os auxiliares
+e Stop/dispose os encerram. Funções locais, reduções e efeitos colaterais dentro da
+região não são suportados. Adaptador Node numérico rejeita a execução explicitamente.
+
 ## Apresentador: assets/js/presenter/
 
 Infraestrutura de navegador, sem dependência dos aplicativos consumidores. Os consumidores são Script Studio e SISO. Captura passiva, composição da vista e

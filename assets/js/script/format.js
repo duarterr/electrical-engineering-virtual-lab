@@ -48,7 +48,7 @@ function splitLines(source) {
 
 const OPEN = new Set(['[', '(', '{']);
 const CLOSE = new Set([']', ')', '}']);
-const BODY_KW = new Set(['if', 'for', 'while', 'function']);
+const BODY_KW = new Set(['if', 'for', 'parfor', 'while', 'function']);
 
 export function formatIndentation(source, options = {}) {
   const tabSize = toWidth(options.tabSize, DEFAULT_TAB, DEFAULT_TAB) || DEFAULT_TAB;

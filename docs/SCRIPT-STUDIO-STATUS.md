@@ -9,6 +9,24 @@ trabalhar no Studio.
 **Baseline conferido:** `b96e73f` (PR #90, inclui `c2dm` e conversões compartilhadas). Página experimental disponível em:
 <https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/script-studio/> (ajuda em `help.html`).
 
+## parfor experimental: implementação local (03/12/2026)
+
+Branch `codex/studio-parfor`, base `1eb6954` (PR #129), VERSION 1.1.92.
+Run/Fast Run aceitam regiões numéricas independentes com saídas y(i) prealocadas,
+sem converter for ou modelos em paralelo. Host controla até dois Workers filhos;
+Stop cancela todos. Capturas reais, temporários por iteração e confirmação atômica.
+[Contrato, sintaxe e limites](SCRIPT-PARFOR.md). parfor ainda não é compatibilidade
+integral MATLAB/Octave; funções locais, reduções, controle de fluxo, arquivos e figuras
+dentro da região são rejeitados. Node numérico informa executor indisponível.
+
+Oito cenários de navegador passaram no Edge 158.0.4370.45, incluindo
+Run/Fast Run, equivalência, falha sem resultado parcial, Stop/recuperação, rejeição
+de dependências, execução pelo editor e offline em subpasta. Grupos de depuração 17/17 e editor 24/24. Suíte geral: 5.375 aprovados, zero falhas, 2 ignorados e 12 TODO em Node
+26.13.1 / npm 11.20.0. Apresentador: 37/37 na regressão. Pacote numérico Node
+confirmou rejeição explícita de parfor e execução normal de script sequencial. Não ensaiado manualmente
+em Firefox/Safari ou dispositivos físicos. O relato do apresentador abaixo não
+constitui validação de parfor.
+
 ## Apresentador: entrega encerrada (03/12/2026)
 
 As 10 etapas do plano de extração e integração foram concluídas pela

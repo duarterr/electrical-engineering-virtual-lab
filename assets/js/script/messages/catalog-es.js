@@ -1,3 +1,4 @@
+import { parforMessage } from './parfor.js';
 // Mensagens em espanhol (es). Mesmos códigos e parâmetros das tabelas pt-BR e do catálogo en (um teste confere).
 // Terminologia: ventana de comandos, espacio de trabajo, punto de interrupción; nomes de função, variáveis, unidades
 // e símbolos não são traduzidos. Tradução automática, ainda não revisada por pessoa (docs/I18N.md).
@@ -140,6 +141,8 @@ const support = {
   declAfterUse: (p) => `La variable ${q(p.name)} se declara después de haber sido asignada; declárela antes del primer uso.`,
   nestingTooDeep: (p) => `El script tiene un anidamiento demasiado profundo (${p.depth} niveles; el máximo es ${p.max}). Divida la expresión o el bloque en partes.`,
   nameCollision: (p) => `Los nombres ${q(p.a)} y ${q(p.b)} generan el mismo identificador interno; cambie el nombre de uno de ellos.`,
+  parforFailed: p => parforMessage(p, 'es'),
+  parforUnsupported: () => 'parfor requiere asignaciones independientes y(i), temporales locales y funciones numéricas sin efectos secundarios.',
   unsupportedMode: (p) => `El modo de traducción ${q(p.mode)} no es compatible con este traductor ('debug' y 'fast').`,
   noSection: (p) => `No hay sección (%%) en la línea ${p.line}.`,
   emptySelection: () => 'La selección está vacía: no hay nada que ejecutar.',

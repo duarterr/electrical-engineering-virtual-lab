@@ -239,7 +239,7 @@ function analyzeScope(body, ctx, scope) {
         block(s.body);
         loops.pop();
         return;
-      case 'For': {
+      case 'For': case 'Parfor': {
         read(s.iterable);
         const v = s.variable;
         const name = v.type === 'Ident' ? v.name : v.callee.name;

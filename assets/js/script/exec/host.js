@@ -17,6 +17,7 @@
 // - Console: no máximo 10 000 linhas; as mais antigas são descartadas. Cada mensagem `out` recebe
 //   `dropped` (total de linhas descartadas desde o último clc) e, se > 0, `notice` (texto traduzido).
 
+import { createParforExecutor } from './parfor-executor.js';
 import { hostMessage } from '../messages/index.js';
 
 export const MAX_CONSOLE_LINES = 10000;
@@ -106,6 +107,25 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
     if (blobUrl) { try { URL.revokeObjectURL(blobUrl); } catch { /* ignora */ } blobUrl = null; }
   }
 
+  let parallel = null;
+  function cancelParallel() { parallel?.dispose(); parallel = null; }
+  function parallelRequest(source, message) {
+    if (!parallel) parallel = createParforExecutor({ createWorker: () => {
+      if (createWorker) return createWorker(absUrl);
+      const url=URL.createObjectURL(new Blob([`import ${JSON.stringify(absUrl)};`],{type:'text/javascript'}));
+      const child=new Worker(url,{type:'module'});
+      const release=()=>URL.revokeObjectURL(url);
+      child.addEventListener('message',release,{once:true}); child.addEventListener('error',release,{once:true});
+      const terminate=child.terminate.bind(child); child.terminate=()=>{release();terminate();};
+      return child;
+    }});
+    parallel.run(message).then(values=>{
+      if(!disposed&&(source===worker||source===fast?.worker))source.postMessage({type:'parfor-result',id:message.id,values},[values.buffer]);
+    },error=>{
+      if(!disposed&&(source===worker||source===fast?.worker))source.postMessage({type:'parfor-result',id:message.id,error:{code:error.code?.startsWith('parfor')?error.code:'parforFailed',params:error.params||{detail:error.message},message:error.message,line:error.line}});
+    });
+  }
+
   function post(m) {
     if (disposed || !worker) return;
     if (!ready) queue.push(m); else worker.postMessage(m);
@@ -134,6 +154,7 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
 
   function handleWorkerMessage(gen, m) {
     if (gen !== generation || disposed || !m) return;
+    if (m.type === 'parfor') { parallelRequest(worker, m); return; }
     if (m.type === 'ready') {
       ready = true;
       const q = queue; queue = [];
@@ -163,6 +184,7 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
 
   // ---- Fast Run ----
   function killFast() {
+    cancelParallel();
     if (!fast) return;
     const f = fast;
     fast = null;
@@ -175,6 +197,7 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
 
   function handleFastMessage(f, m) {
     if (fast !== f || disposed || !m) return;
+    if (m.type === 'parfor') { parallelRequest(f.worker, m); return; }
     if (m.type === 'ready') {
       f.ready = true;
       for (const x of f.queue) f.worker.postMessage(x);
@@ -236,6 +259,7 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
   }
 
   function kill() {
+    cancelParallel();
     if (worker) {
       worker.onmessage = null;
       worker.onerror = null;

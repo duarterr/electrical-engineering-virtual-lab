@@ -53,11 +53,13 @@ try {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: "window.__controlledAtStart=!!navigator.serviceWorker.controller;localStorage.setItem('eevl-language','en');window.__csp=[];document.addEventListener('securitypolicyviolation',e=>window.__csp.push(e.effectiveDirective));" });
   const base = `http://127.0.0.1:${port}/subdir`;
-  await cdp('Page.navigate', { url: `${base}/tests/browser/worker-tasks.html` });
+  const parforFixture=process.argv.includes('--parfor');
+  await cdp('Page.navigate', { url: `${base}/tests/browser/${parforFixture?'script-parfor':'worker-tasks'}.html` });
   const checks = await wait(() => ev('window.__workerChecks'), 'Worker fixture');
   for (const check of checks) console.log(`${check.passed ? 'PASS' : 'FAIL'}  ${check.name}${check.error ? ': ' + check.error : ''}`);
   if (checks.some(check => !check.passed)) throw Error('Worker fixture failed');
   console.log(`Browser: ${(await json('/json/version')).Browser}`);
+  if (!parforFixture) {
   if (process.argv.includes('--benchmark')) {
     const result = await ev('window.__workerBenchmark()');
     const path = resolve(root, 'artifacts/worker-benchmark.json');
@@ -96,6 +98,29 @@ try {
   console.log('PASS  shared manager and circuit Worker run offline under a subdirectory');
   const exceptions = events.filter(event => event.method === 'Runtime.exceptionThrown');
   if (exceptions.length) throw Error(JSON.stringify(exceptions.map(event => event.params.exceptionDetails.text)));
+  }
+  if (parforFixture) {
+    await ev(`navigator.serviceWorker.register(${JSON.stringify(base + '/service-worker.js')},{scope:${JSON.stringify(base + '/')}}).then(()=>navigator.serviceWorker.ready).then(()=>true)`);
+    await wait(() => ev('!!navigator.serviceWorker.controller'), 'PWA before Studio parfor');
+    await cdp('Page.navigate', {url:`${base}/experiments/script-studio/`});
+    await wait(() => ev("window.__controlledAtStart && document.body.dataset.ready==='1' && !!document.querySelector('#cm-host')?.shadowRoot?.querySelector('.cm-editor')"), 'Studio parfor UI');
+    for (const button of ['run','fast-run']) {
+      await ev(`(async()=>{const {EditorView}=await import('../../assets/vendor/codemirror/index.js');const view=EditorView.findFromDOM(document.querySelector('#cm-host').shadowRoot.querySelector('.cm-editor'));view.dispatch({changes:{from:0,to:view.state.doc.length,insert:'y=zeros(1,6); parfor i=1:6; y(i)=i^2; end; disp(sum(y));'}});document.querySelector('#clear').click();document.querySelector('#${button}').click();return true;})()`);
+      await wait(()=>ev("document.querySelector('#stop').disabled && /91/.test(document.querySelector('#console').textContent)"),`${button} parfor from editor`);
+      console.log(`PASS  ${button}: parfor executes through the Studio editor`);
+    }
+    await wait(()=>ev("!!document.querySelector('.offline-button')&&!document.querySelector('.offline-button').disabled"),'Studio offline control');
+    await ev("document.querySelector('.offline-button').click();true");
+    await wait(()=>ev("document.querySelector('.offline-button').dataset.state==='offlineReady'"),'Studio parfor offline preparation',60000);
+    offline=true;
+    await ev('window.__controlledAtStart=false;true');
+    await cdp('Page.navigate',{url:`${base}/experiments/script-studio/`});
+    await wait(()=>ev("window.__controlledAtStart && document.body.dataset.ready==='1'"),'offline Studio reload');
+    await ev("document.querySelector('#clear').click();document.querySelector('#fast-run').click();true");
+    await wait(()=>ev("document.querySelector('#stop').disabled && /91/.test(document.querySelector('#console').textContent)"),'offline parfor');
+    if(!await ev('window.__csp.length===0'))throw Error('Studio parfor CSP');
+    console.log('PASS  parfor and child runtime resources work offline in a subdirectory');
+  }
   console.log(`${checks.length + 3} PASS, 0 FAIL`);
 } catch (error) {
   console.error('FAIL  ' + error.message);

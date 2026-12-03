@@ -212,7 +212,7 @@ class Parser {
     if (tok.type === 'kw') {
       switch (tok.value) {
         case 'if': return this.parseIf();
-        case 'for': return this.parseFor();
+        case 'for': case 'parfor': return this.parseFor();
         case 'while': return this.parseWhile();
         case 'switch': return this.parseSwitch();
         case 'break': case 'continue': case 'return': {
@@ -275,7 +275,7 @@ class Parser {
     const r = this.parseBlock(BLOCK_END);
     if (!r.stop) this.missingEnd('for', start);
     else { this.next(); this.eatTerminator(); }
-    return this.mk('For', { variable, iterable, body: r.body }, start.start);
+    return this.mk(start.value === 'parfor' ? 'Parfor' : 'For', { variable, iterable, body: r.body }, start.start);
   }
 
   parseWhile() {
