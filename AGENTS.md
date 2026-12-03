@@ -14,7 +14,9 @@
 
 - Ao criar ou modificar um aplicativo, consulte a skill [eevl-simulator](.agents/skills/eevl-simulator/SKILL.md) e siga [CONTRIBUTING.md](CONTRIBUTING.md). A skill aponta para as fontes do projeto; não substitui suas regras.
 - Antes de implementar cálculos, consulte [docs/API.md](docs/API.md) e `assets/js/core/`. Reutilize funções adequadas e proponha na PR a inclusão de funções gerais ausentes, conforme o guia de contribuição.
-- Toda infraestrutura de uso geral ou potencialmente reutilizável deve ser implementada em módulos compartilhados do EEVL, independentemente do aplicativo que motivou seu desenvolvimento. Isso inclui gerenciadores, processamento paralelo, Web Workers, recursos computacionais, algoritmos, armazenamento e componentes genéricos. Os aplicativos devem consumir essa infraestrutura por meio de APIs comuns, evitando duplicação e dependências entre aplicativos.
+- **Separação entre infraestrutura compartilhada e funcionalidades específicas:** algoritmos, serviços, gerenciadores e componentes de propósito geral, cuja responsabilidade seja independente de um aplicativo específico, devem ser implementados em módulos compartilhados, com APIs bem definidas e testes próprios, mesmo quando inicialmente utilizados por apenas um aplicativo.
+- Funcionalidades vinculadas à lógica, aos requisitos, à interface ou ao fluxo de trabalho de um aplicativo devem permanecer em seus módulos específicos.
+- Antes de criar uma infraestrutura, verifique se já existe uma equivalente. Evite tanto a duplicação de funcionalidades genéricas quanto a generalização prematura de funcionalidades específicas. A infraestrutura compartilhada não deve depender dos aplicativos que a utilizam.
 - Leia e grave textos em UTF-8; preserve acentos, símbolos e traduções. Confira o conteúdo gravado ao usar ferramentas ou shells com codificação diferente.
 
 ## Implementação e experiência
