@@ -80,6 +80,15 @@ for(const mode of ['debug','fast'])await check(`${mode}: multiple vector and mat
  assert(!p.error,JSON.stringify(p.error));assert(!s.error,JSON.stringify(s.error));assert(p.text===s.text,'slice result differs');
  }finally{fixture.session.dispose();}
 });
+for(const mode of ['debug','fast'])await check(`${mode}: batch simulation with multiple vector inputs and outputs`,async()=>{
+ const fixture=setup();try{
+ const source="N=8; T=20; dt=0.05;\nR=ones(T,N); D=zeros(T,N); P=zeros(2,N); X0=zeros(2,N);\nfor k=1:N\n    R(:,k)=k*ones(T,1);\n    R(11:T,k)=2*k;\n    D(6:T,k)=0.1*k;\n    P(:,k)=[1+0.1*k;0.5+0.05*k];\n    X0(:,k)=[0.1*k;-0.05*k];\nend\nY=zeros(T,N); U=zeros(T,N); X=zeros(2*T,N); J=zeros(1,N);\nparfor (i=1:N, workers=4)\n    [Y(:,i),U(:,i),states,J(i)]=simulate(R(:,i),D(:,i),P(:,i),X0(:,i),dt);\n    X(:,i)=states(:);\nend\ndisp(Y); disp(U); disp(X); disp(J);\nfunction [y,u,xhist,j]=simulate(r,d,p,x,dt)\n    n=length(r);\n    y=zeros(n,1); u=zeros(n,1); xhist=zeros(2,n); j=0;\n    for t=1:n\n        u(t)=p(1)*(r(t)-x(1))-p(2)*x(2);\n        x=x+dt*[x(2);u(t)+d(t)-x(1)];\n        y(t)=x(1);\n        xhist(:,t)=x;\n        j=j+dt*(r(t)-y(t))^2;\n    end\nend";
+ const before=fixture.workers.length;
+ const p=await fixture.run(source,mode),count=fixture.workers.length-before;
+ const s=await fixture.run(source.replace('parfor (i=1:N, workers=4)','for i=1:N'),mode);
+ assert(!p.error,JSON.stringify(p.error));assert(!s.error,JSON.stringify(s.error));assert(p.text===s.text,'batch trajectories differ');assert(count>=4,'missing calculation Workers');
+ }finally{fixture.session.dispose();}
+});
 window.__workerChecks=checks;document.getElementById('results').textContent=JSON.stringify(checks);
 
 if(window.__csp?.length)checks.push({name:'CSP',passed:false,error:JSON.stringify(window.__csp)});

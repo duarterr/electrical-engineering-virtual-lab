@@ -179,3 +179,19 @@ test('slice shape failure preserves all outputs',async()=>{
  const p=await runScript('Y=ones(3,2); J=ones(1,2); parfor i=1:2; J(i)=i; Y(:,i)=[i;i]; end',{mode:'fast',parfor});
  assert.equal(p.ok,false);assert.deepEqual([...p.env.Y.re],[1,1,1,1,1,1]);assert.deepEqual([...p.env.J.re],[1,1]);
 });
+
+const batchSimulationSource = "N=8; T=20; dt=0.05;\nR=ones(T,N); D=zeros(T,N); P=zeros(2,N); X0=zeros(2,N);\nfor k=1:N\n    R(:,k)=k*ones(T,1);\n    R(11:T,k)=2*k;\n    D(6:T,k)=0.1*k;\n    P(:,k)=[1+0.1*k;0.5+0.05*k];\n    X0(:,k)=[0.1*k;-0.05*k];\nend\nY=zeros(T,N); U=zeros(T,N); X=zeros(2*T,N); J=zeros(1,N);\nparfor (i=1:N, workers=4)\n    [Y(:,i),U(:,i),states,J(i)]=simulate(R(:,i),D(:,i),P(:,i),X0(:,i),dt);\n    X(:,i)=states(:);\nend\ndisp(Y); disp(U); disp(X); disp(J);\nfunction [y,u,xhist,j]=simulate(r,d,p,x,dt)\n    n=length(r);\n    y=zeros(n,1); u=zeros(n,1); xhist=zeros(2,n); j=0;\n    for t=1:n\n        u(t)=p(1)*(r(t)-x(1))-p(2)*x(2);\n        x=x+dt*[x(2);u(t)+d(t)-x(1)];\n        y(t)=x(1);\n        xhist(:,t)=x;\n        j=j+dt*(r(t)-y(t))^2;\n    end\nend";
+for(const mode of ['debug','fast'])test(`parfor ${mode}: batch trajectories with independent references, disturbances, parameters and initial states`,async()=>{
+ const p=await runScript(batchSimulationSource,{mode,parfor}),s=await runScript(batchSimulationSource.replace('parfor (i=1:N, workers=4)','for i=1:N'),{mode});
+ assert.equal(p.ok,true,JSON.stringify(p.error));assert.equal(s.ok,true,JSON.stringify(s.error));
+ for(const name of ['R','D','P','X0','Y','U','X','J'])assert.deepEqual(p.env[name].re,s.env[name].re,name);
+ const {Y,U,X,J}=p.env;
+ assert.deepEqual([Y.rows,Y.cols,U.rows,U.cols,X.rows,X.cols],[20,8,20,8,40,8]);
+ for(let k=1;k<=8;k++){
+  const u=(1+0.1*k)*(k-0.1*k)-(0.5+0.05*k)*(-0.05*k);
+  assert.ok(Math.abs(U.re[(k-1)*20]-u)<1e-12);
+  assert.ok(Math.abs(Y.re[(k-1)*20]-(0.1*k-0.05*0.05*k))<1e-12);
+  assert.equal(X.re[(k-1)*40],Y.re[(k-1)*20]);
+  assert.ok(Number.isFinite(J.re[k-1]));
+ }
+});

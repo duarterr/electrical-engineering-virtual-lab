@@ -87,6 +87,41 @@ end
 
 A linguagem ainda é 2D: matrizes por iteração são linearizadas por coluna e recuperadas com reshape. Não há Y(:,:,i). A transferência usa buffers contíguos com largura validada para cada fatia, preserva valores fora do intervalo e confirma todas as saídas atomicamente. O limite de 16 MiB continua contando entradas, saídas e resultados; não representa limite total de RAM.
 
+## Simulação em lote com múltiplas entradas
+
+Cada coluna de R, D, P e X0 contém uma referência, perturbação, vetor de parâmetros e estado inicial próprios. dt é comum a todas as simulações. Y e U armazenam trajetórias e X guarda a matriz de estados linearizada por coluna; J é opcional para análise de desempenho. Não é necessário executar uma otimização para usar parfor.
+
+```matlab
+N=8; T=20; dt=0.05;
+R=ones(T,N); D=zeros(T,N); P=zeros(2,N); X0=zeros(2,N);
+for k=1:N
+    R(:,k)=k*ones(T,1);
+    R(11:T,k)=2*k;
+    D(6:T,k)=0.1*k;
+    P(:,k)=[1+0.1*k;0.5+0.05*k];
+    X0(:,k)=[0.1*k;-0.05*k];
+end
+Y=zeros(T,N); U=zeros(T,N); X=zeros(2*T,N); J=zeros(1,N);
+parfor (i=1:N, workers=4)
+    [Y(:,i),U(:,i),states,J(i)]=simulate(R(:,i),D(:,i),P(:,i),X0(:,i),dt);
+    X(:,i)=states(:);
+end
+disp(Y); disp(U); disp(X); disp(J);
+function [y,u,xhist,j]=simulate(r,d,p,x,dt)
+    n=length(r);
+    y=zeros(n,1); u=zeros(n,1); xhist=zeros(2,n); j=0;
+    for t=1:n
+        u(t)=p(1)*(r(t)-x(1))-p(2)*x(2);
+        x=x+dt*[x(2);u(t)+d(t)-x(1)];
+        y(t)=x(1);
+        xhist(:,t)=x;
+        j=j+dt*(r(t)-y(t))^2;
+    end
+end
+```
+
+As matrizes de entrada são capturadas por valor e replicadas por bloco; cada iteração lê sua coluna. A divisão de capturas por fatia é uma otimização futura, não parte deste contrato. Os testes comparam todas as trajetórias e entradas com for e conferem analiticamente o primeiro passo de cada simulação. A documentação não implica validação científica geral.
+
 ## Quantidade de Workers
 
 Sem opção, `parfor i=1:n` ou `parfor (i=1:n)` pede dois Workers auxiliares.
