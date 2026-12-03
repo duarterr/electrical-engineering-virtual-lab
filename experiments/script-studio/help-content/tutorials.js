@@ -43,7 +43,7 @@ export const TUTORIALS = {
       id: 'tut-flow',
       title: 'Controle de fluxo',
       blocks: [
-        { k: 'p', t: 'Estão disponíveis `if`/`elseif`/`else`, `for`, `while`, `switch`, `break`, `continue` e `return`. `try`/`catch` não é suportado nesta versão.' },
+        { k: 'p', t: 'Estão disponíveis `if`/`elseif`/`else`, `for`, `while`, `switch`, `break`, `continue` e `return`. `try`/`catch` não é suportado nesta versão. O `parfor` experimental aceita somente iterações numéricas independentes, com saídas vetoriais pré-alocadas e sem reduções, gráficos ou arquivos no corpo. Usa dois Workers por padrão; `parfor (i=1:n, workers=4)` escolhe a quantidade por laço (inteiro de 1 a 32). A forma `parfor (i=1:n, 4)` também é aceita.' },
         { k: 'code', id: 'tut-flow-1', code: "soma = 0;\nfor k = 1:5\n  if mod(k, 2) == 0\n    continue\n  end\n  soma = soma + k;\nend\nfprintf('soma dos ímpares: %d\\n', soma);\nn = 0;\nwhile n < 3\n  n = n + 1;\nend\nfprintf('n = %d\\n', n);" },
         { k: 'code', id: 'tut-flow-2', code: "tipo = 'c';\nswitch tipo\n  case 'a'\n    disp('A')\n  case {'b', 'c'}\n    disp('B ou C')\n  otherwise\n    disp('outro')\nend" },
       ],

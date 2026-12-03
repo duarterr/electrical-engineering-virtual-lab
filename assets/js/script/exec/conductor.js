@@ -11,6 +11,7 @@
 // Sem APIs de Worker nem de DOM: roda em Node nos testes. O relógio e a devolução de controle ao
 // laço de eventos são injetáveis, para testes determinísticos.
 
+import { parforError } from './parfor-data.js';
 import { formatValue } from '../runtime/format.js';
 import { resolveBreakpoints } from './debug.js';
 import { createFileSession } from './files-session.js';
@@ -192,6 +193,7 @@ export class Conductor {
     this.lastFlush = 0;
     this.timeFlush = false; // modo rápido: a saída é descarregada por tempo (a cada flushMs), não por instrução
     this.rt = o.rt || null; // runtime (módulo ou objeto congelado); sem ele o condutor não instala canais
+    this.parfor = o.parfor || (() => Promise.reject(parforError('parfor execution is unavailable')));
     this.fileCfg = o.files || null; // sessão de arquivos da execução ({files, folder, problems}); ver runtime/files.js
     this.fileSess = null; // sessão de arquivos da execução em curso (files-session.js)
     this.filesSentAt = -Infinity; // instante do último `files-out` (envio parcial limitado por tempo)
@@ -252,6 +254,7 @@ export class Conductor {
   #makeIo() {
     const self = this;
     return {
+      parfor: (...args) => self.parfor(...args),
       env: self.env,
       decls: self.decls,
       get format() { return self.format; },
@@ -415,7 +418,10 @@ export class Conductor {
   // -- execução --
 
   #step(gen) {
-    const r = gen.next();
+    const error=this.resumeError, value=this.resumeValue, rejected=this.resumeRejected;
+    this.resumeError=null;this.resumeValue=undefined;this.resumeRejected=false;
+    const r = rejected ? gen.throw(error) : gen.next(value);
+    if (!r.done && r.value && typeof r.value.then === 'function') { this.pendingAwait = r.value; return false; }
     if (r.done) return true;
     if (typeof r.value === 'number') {
       this.line = r.value;
@@ -456,6 +462,7 @@ export class Conductor {
    * `opts.executableLines`: linhas com instrução (ajuste dos breakpoints); `opts.name`: nome do script na pilha.
    */
   async run(gen, opts = {}) {
+    this.pendingAwait=null;this.resumeError=null;this.resumeValue=undefined;this.resumeRejected=false;
     const t0 = this.now();
     this.lastFlush = t0;
     this.statements = 0;
@@ -481,6 +488,11 @@ export class Conductor {
         let n = 0;
         for (;;) {
           if (this.#step(gen)) { finished = true; break; }
+          if (this.pendingAwait) {
+            try { this.resumeValue = await this.pendingAwait; } catch (error) { this.resumeError = error; this.resumeRejected=true; }
+            this.pendingAwait = null;
+            continue;
+          }
           const reason = this.#pauseReason();
           if (reason) {
             await this.#pausedLoop(reason);
@@ -527,21 +539,17 @@ export class Conductor {
     this.state = 'running';
     this.outBytes = 0;
     this.timeFlush = true;
-    let failed = false;
-    let err = null;
+    const finish = (error, failed=false) => {
+      this.timeFlush = false; this.state = 'idle'; this.flush(); this.#sendFiles();
+      if (failed) this.send({ type: 'error', error: errorToMessage(error, null, this.lang) });
+      this.send({ type: 'done', stats: { ms: this.now() - t0, statements: 0, ok: !failed } });
+    };
     try {
       this.installRuntime();
-      callMain();
-    } catch (e) {
-      failed = true;
-      err = e;
-    }
-    this.timeFlush = false;
-    this.state = 'idle';
-    this.flush();
-    this.#sendFiles();
-    if (failed) this.send({ type: 'error', error: errorToMessage(err, null, this.lang) });
-    this.send({ type: 'done', stats: { ms: this.now() - t0, statements: 0, ok: !failed } });
+      const result = callMain();
+      if (result && typeof result.then === 'function') return result.then(() => finish(), error=>finish(error,true));
+    } catch (error) { finish(error,true); return; }
+    finish();
   }
 
   /** `{env, decls}` clonáveis; valores opacos (funções) ficam de fora e seus nomes em `skipped`. */

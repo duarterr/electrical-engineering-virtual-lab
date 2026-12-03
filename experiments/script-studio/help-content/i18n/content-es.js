@@ -120,7 +120,7 @@ export const TUTORIALS_ES = {
     'tut-flow': {
       title: 'Control de flujo',
       blocks: [
-        'Están disponibles `if`/`elseif`/`else`, `for`, `while`, `switch`, `break`, `continue` y `return`. `try`/`catch` no es compatible en esta versión.',
+        'Están disponibles `if`/`elseif`/`else`, `for`, `while`, `switch`, `break`, `continue` y `return`. `try`/`catch` no es compatible en esta versión. El `parfor` experimental solo acepta iteraciones numéricas independientes, con salidas vectoriales preasignadas y sin reducciones, figuras ni archivos dentro del cuerpo. Usa dos Workers por defecto; `parfor (i=1:n, workers=4)` elige la cantidad por bucle (entero de 1 a 32). También se acepta `parfor (i=1:n, 4)`.',
         null,
         null,
       ],

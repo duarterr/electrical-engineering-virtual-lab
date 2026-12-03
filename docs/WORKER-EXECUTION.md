@@ -78,12 +78,10 @@ Medições e decisão sobre paralelismo: [validation/worker-execution.md](valida
 1. Consolidar este piloto com limites explícitos e regressão de resultados.
 2. Adaptar a chamada MRAC de AI Connection e a magnetostática, preservando seus
    contratos e testes; depois avaliar o host visual de MRAC e suas transferências.
-3. Priorizar paralelismo explícito por um futuro `parfor` no Studio, com iterações
-   independentes e limites de memória, antes de qualquer paralelismo automático
-   nos simuladores. As medições desta entrega não implementam esse recurso:
-   atualmente `parfor` dá unsupportedKeyword, conforme [gramática](SCRIPT-GRAMMAR.md).
-   Semântica de variáveis, reduções, ordem e efeitos em arquivos/figuras ainda exige
-   projeto e testes próprios. A sessão/depuração do Studio continua específica.
+3. O paralelismo explícito do `parfor` experimental do Studio tem iterações independentes e limites de memória. As medições do piloto RC/RL/RLC
+   não medem esse recurso; o novo subconjunto experimental é descrito em [SCRIPT-PARFOR.md](SCRIPT-PARFOR.md).
+   Reduções, funções locais e efeitos em arquivos/figuras dentro da região continuam
+   pendentes, sem paralelismo automático nos simuladores. A sessão/depuração do Studio continua específica.
 
 AI Connection já expõe MRAC e cálculo genérico via Studio. Gerenciamento de tarefas
 não é uma nova ferramenta científica; não se acrescentou entrada redundante ao

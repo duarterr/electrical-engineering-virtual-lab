@@ -15,6 +15,7 @@
 // (escrita) e se alguma leitura tem nome não literal (files.js); constante NO_FILES, sem custo, quando o texto não usa essas funções.
 // `executableLines`: linhas com instrução (modo de depuração; vazio no rápido), para ajustar breakpoints.
 
+import { analyzeParfors } from './parfor.js';
 import { parse } from '../parser.js';
 import { resolve } from './resolve.js';
 import { generateDebug } from './codegen-debug.js';
@@ -81,6 +82,9 @@ export function translate(source, options = {}) {
     if (depth > MAX_DEPTH) return tooDeep(depth);
     resolved = resolve(parsed.ast, { knownVariables });
     if (resolved.errors.length) return fail(resolved.errors);
+    const parallel = analyzeParfors(parsed.ast, resolved.info, String(source));
+    if (parallel.errors.length) return fail(parallel.errors);
+    resolved.info.parfors = parallel.plans;
     // Colisão de nomes do script depois da conversão para ASCII (ω e _u03C9): erro nos DOIS modos (requisito 1:
     // um script que roda num modo roda no outro), embora só o modo rápido use locais v_<mangled>.
     const clash = scriptNameCollision(resolved.info);
@@ -107,6 +111,7 @@ export function translate(source, options = {}) {
     sections: collectSections(parsed.ast),
     executableLines: [...execLines].sort((a, b) => a - b), // modo debug: linhas onde um breakpoint pode parar
     functions: [...info.funcs.keys()],
+    async: mode === 'fast' && info.parfors.size > 0,
     files: mayUseFiles(source) ? collectFileNames(parsed.ast, info) : NO_FILES,
     name,
   };

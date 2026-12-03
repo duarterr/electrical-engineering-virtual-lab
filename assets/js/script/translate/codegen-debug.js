@@ -317,6 +317,7 @@ export class Gen {
       case 'If': this.ifStmt(s); break;
       case 'While': this.whileStmt(s); break;
       case 'For': this.forStmt(s); break;
+      case 'Parfor': this.parforStmt(s); break;
       case 'Switch': this.switchStmt(s); break;
       case 'Break': this.at(s); this.emit('break;'); break;
       case 'Continue': this.at(s); this.emit('continue;'); break;
@@ -490,6 +491,21 @@ export class Gen {
     this.block(s.body);
     this.ind--;
     this.emit('}');
+  }
+
+  parforStmt(s) {
+    this.at(s);
+    const { targets, ...plan } = this.info.parfors.get(s);
+    const bounds = [this.expr(s.iterable.start), s.iterable.step ? this.expr(s.iterable.step) : '1', this.expr(s.iterable.stop)];
+    const temporary = this.temp();
+    const suspension = this.fnKeyword === 'function' ? 'await' : 'yield';
+    this.emit(`${temporary} = ${suspension} io.parfor(${str(JSON.stringify(plan))}, [${bounds.join(', ')}], [${plan.inputs.map(n => this.varRef(n)).join(', ')}], [${plan.outputs.map(n => this.varRef(n)).join(', ')}]${s.workers ? ', ' + this.expr(s.workers) : ''});`);
+    const checked = plan.outputs.map((name, i) => {
+      const value = this.temp();
+      this.emit(`${value} = ${this.checked(name, `${temporary}[${i}]`, this.info.checked.has(targets[i]))};`);
+      return value;
+    });
+    plan.outputs.forEach((name, i) => this.emit(`${this.varRef(name)} = ${checked[i]};`));
   }
 
   switchStmt(s) {

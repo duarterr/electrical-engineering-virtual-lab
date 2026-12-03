@@ -251,8 +251,9 @@ export function resolve(ast, { knownVariables = [] } = {}) {
         return;
       }
       case 'While': expr(s.condition, scope, ctx); block(s.body, scope, ctx, loop + 1); return;
-      case 'For': {
+      case 'For': case 'Parfor': {
         expr(s.iterable, scope, ctx);
+        if (s.workers) expr(s.workers, scope, ctx);
         target(s.variable, scope, ctx);
         block(s.body, scope, ctx, loop + 1);
         return;

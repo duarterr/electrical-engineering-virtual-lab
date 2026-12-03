@@ -22,7 +22,7 @@ export const MATLAB_KEYWORDS = new Set([
 // são identificadores comuns; no futuro serão palavras-chave contextuais só dentro de um bloco `model`.
 export const FUTURE_RESERVED = new Set(['classdef', 'model']);
 // Existem no MATLAB, mas não na v1.
-export const UNSUPPORTED_V1 = new Set(['try', 'catch', 'global', 'persistent', 'parfor', 'spmd']);
+export const UNSUPPORTED_V1 = new Set(['try', 'catch', 'global', 'persistent', 'spmd']);
 export const KEYWORDS = new Set([...MATLAB_KEYWORDS, ...FUTURE_RESERVED]);
 // Palavras de declaração: só valem no início da instrução, seguidas de identificador.
 export const DECL_TYPES = new Set(['int', 'real', 'complex', 'bool', 'char', 'sys']);

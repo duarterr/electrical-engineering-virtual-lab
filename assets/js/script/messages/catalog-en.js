@@ -1,3 +1,4 @@
+import { parforMessage } from './parfor.js';
 // Mensagens em inglês (en). Mesmos códigos e mesmos parâmetros das tabelas pt-BR (um teste confere). O segundo
 // argumento `t` traduz parâmetros que são frases em pt-BR. Terminologia do MATLAB/Octave; nomes de função, variáveis,
 // unidades e símbolos não são traduzidos. Tradução automática, ainda não revisada por pessoa (docs/I18N.md).
@@ -140,6 +141,8 @@ const support = {
   declAfterUse: (p) => `The variable ${q(p.name)} is declared after it was already assigned; declare it before its first use.`,
   nestingTooDeep: (p) => `The script is nested too deeply (${p.depth} levels; the maximum is ${p.max}). Split the expression or the block into parts.`,
   nameCollision: (p) => `The names ${q(p.a)} and ${q(p.b)} produce the same internal identifier; rename one of them.`,
+  parforFailed: p => parforMessage(p, 'en'),
+  parforUnsupported: () => 'parfor requires independent y(i) assignments, local temporaries and pure numerical functions.',
   unsupportedMode: (p) => `Translation mode ${q(p.mode)} is not supported by this translator ('debug' and 'fast').`,
   noSection: (p) => `There is no section (%%) at line ${p.line}.`,
   emptySelection: () => 'The selection is empty: there is nothing to run.',

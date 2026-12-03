@@ -8,6 +8,8 @@
 //   4. a cada `run`: traduz o texto (com `knownVariables`), carrega o módulo emitido por Blob URL
 //      `import()` (único caminho de código dinâmico permitido) e entrega o gerador ao Conductor.
 
+import { prepareParfor, mergeParfor, parforError, PARFOR_LIMITS } from './parfor-data.js';
+import { executeParforTask } from './parfor-task.js';
 import * as runtime from '../runtime/runtime.js';
 import * as translator from '../translate/translate.js';
 import * as support from '../translate/support.js';
@@ -24,6 +26,30 @@ const makeChannel = ChannelCtor ? () => new ChannelCtor() : null;
 const createBlobUrl = URL.createObjectURL.bind(URL);
 const revokeBlobUrl = URL.revokeObjectURL.bind(URL);
 const loadModule = (url) => import(url); // `import()` do Blob URL: só o texto emitido pelo tradutor chega aqui
+
+let parallelSequence = 0;
+const parallelRequests = new Map();
+async function requestParfor(text, bounds, inputs, outputs, workers = PARFOR_LIMITS.workers) {
+  const { count } = prepareParfor(text, bounds, inputs, outputs, workers);
+  if (!count) return outputs;
+  const values = await new Promise((resolve, reject) => {
+    const id = ++parallelSequence; parallelRequests.set(id, { resolve, reject });
+    rawPost({ type: 'parfor', id, text, bounds, inputs, workers, lang: session.lang });
+  });
+  return mergeParfor(outputs, bounds, values);
+}
+async function iterationTask(message) {
+  try {
+    rt.setWarningSink(()=>{throw parforError('warnings unsupported in parallel iteration');});
+    const values = await executeParforTask(message, rt, async code => {
+      const url = createBlobUrl(new Blob([code], { type: 'text/javascript' }));
+      try { return await loadModule(url); } finally { revokeBlobUrl(url); }
+    });
+    rawPost({ type: 'parfor-task-result', id: message.id, values }, [values.buffer]);
+  } catch (error) {
+    rawPost({ type: 'parfor-task-result', id: message.id, error: { code: error.code || 'parforFailed', params: error.params || {detail:String(error)}, message: error.message || 'iteration failed', line: error.line } });
+  }
+}
 
 /** Substitui capacidades de rede/armazenamento/threads por versões que lançam erro. */
 function neutralize() {
@@ -211,6 +237,7 @@ async function doRun(m) {
       yieldFn: yielder,
       rt,
       files: fileConfig(m),
+      parfor: requestParfor,
     });
     if (Array.isArray(m.breakpoints)) breakpoints = m.breakpoints;
     lastExecLines = tr.executableLines;
@@ -272,8 +299,9 @@ async function doRunFast(m) {
       yieldFn: yielder,
       rt,
       files: fileConfig(m),
+      parfor: requestParfor,
     });
-    conductor.runFast(() => { mod.main(rt, session.env, conductor.io); });
+    await conductor.runFast(() => mod.main(rt, session.env, conductor.io));
   } finally {
     conductor = null;
     busy = false;
@@ -283,6 +311,8 @@ async function doRunFast(m) {
 self.onmessage = (ev) => {
   const m = ev.data;
   switch (m && m.type) {
+    case 'parfor-task': if (!busy) { busy=true; iterationTask(m).finally(()=>{busy=false;}); } break;
+    case 'parfor-result': { const request=parallelRequests.get(m.id); if(request){ parallelRequests.delete(m.id); m.error ? request.reject(Object.assign(new rt.ScriptError(m.error.code || 'parforFailed',m.error.params),m.error)) : request.resolve(m.values); } break; }
     case 'run': if (!busy) { if (m.mode === 'fast') doRunFast(m); else doRun(m); } break;
     case 'pause': case 'step': case 'continue':
       if (busy && m.type === 'pause' && (!conductor || conductor.state === 'idle')) pendingPause = true;

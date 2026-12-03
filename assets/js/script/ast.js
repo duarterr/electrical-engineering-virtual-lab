@@ -8,7 +8,7 @@ export const NODE_TYPES = Object.freeze([
   'Program', 'Section', 'Function', 'Param', 'ArgumentsBlock', 'ArgumentDecl',
   // Instruções
   'ExprStmt', 'Assign', 'Ignore', 'Decl', 'Declarator',
-  'If', 'ElseIf', 'For', 'While', 'Switch', 'Case', 'Otherwise', 'Break', 'Continue', 'Return',
+  'If', 'ElseIf', 'For', 'Parfor', 'While', 'Switch', 'Case', 'Otherwise', 'Break', 'Continue', 'Return',
   // Expressões
   'Number', 'String', 'Ident', 'Colon', 'End', 'Range', 'Binary', 'Unary', 'Postfix',
   'CallOrIndex', 'Field', 'Matrix', 'AnonFn', 'FuncHandle', 'NamedArg', 'Paren',
