@@ -14,6 +14,7 @@
 
 - Ao criar ou modificar um aplicativo, consulte a skill [eevl-simulator](.agents/skills/eevl-simulator/SKILL.md) e siga [CONTRIBUTING.md](CONTRIBUTING.md). A skill aponta para as fontes do projeto; não substitui suas regras.
 - Antes de implementar cálculos, consulte [docs/API.md](docs/API.md) e `assets/js/core/`. Reutilize funções adequadas e proponha na PR a inclusão de funções gerais ausentes, conforme o guia de contribuição.
+- Toda infraestrutura de uso geral ou potencialmente reutilizável deve ser implementada em módulos compartilhados do EEVL, independentemente do aplicativo que motivou seu desenvolvimento. Isso inclui gerenciadores, processamento paralelo, Web Workers, recursos computacionais, algoritmos, armazenamento e componentes genéricos. Os aplicativos devem consumir essa infraestrutura por meio de APIs comuns, evitando duplicação e dependências entre aplicativos.
 - Leia e grave textos em UTF-8; preserve acentos, símbolos e traduções. Confira o conteúdo gravado ao usar ferramentas ou shells com codificação diferente.
 
 ## Implementação e experiência
