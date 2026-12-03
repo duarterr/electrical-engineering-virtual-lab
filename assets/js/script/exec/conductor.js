@@ -212,6 +212,7 @@ export class Conductor {
     }
     if (typeof rt.resetWarningState === 'function') rt.resetWarningState();
     if (typeof rt.setActiveIo === 'function') rt.setActiveIo(self.io);
+    if (typeof rt.resetFigureExportLimits === 'function') rt.resetFigureExportLimits();
     if (typeof rt.setFigureHook === 'function') rt.setFigureHook(() => { if (self.timeFlush) self.#tickFlush(); });
     // Arquivos da execução: ganchos readTextFile/writeTextFile da sessão (as funções de dados do runtime só chamam estes).
     self.fileSess = createFileSession(self.fileCfg || {}, { onWrite: () => self.#tickFiles() });
@@ -401,6 +402,8 @@ export class Conductor {
     }
     const fig = this.rt && typeof this.rt.takeFigureOps === 'function' ? this.rt.takeFigureOps() : null;
     if (fig) this.send({ type: 'fig', ops: fig.ops, current: fig.current });
+    const exports = this.rt?.takeFigureExports?.();
+    if (exports?.length) this.send({ type: 'fig-export', requests: exports });
     if (this.line !== null && this.line !== this.sentLine) {
       this.sentLine = this.line;
       this.send({ type: 'line', line: this.line });

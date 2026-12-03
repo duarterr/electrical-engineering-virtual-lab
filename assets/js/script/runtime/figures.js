@@ -24,6 +24,9 @@ const figs = new Map();
 let current = 0;
 let ops = [];
 let hook = null;
+let exportsPending = [];
+let exportCount = 0;
+let exportPoints = 0;
 
 const bad = (name, detail) => fail('badArgument', { name, detail });
 
@@ -38,6 +41,7 @@ function touch(fig) {
 /** Esquece todas as figuras (início de cada Run do editor). A página recebe {op:'reset'}. */
 export function resetFigures() {
   figs.clear();
+  exportsPending = []; exportCount = 0; exportPoints = 0;
   current = 0;
   ops = [{ op: 'reset' }];
   if (hook) hook();
@@ -50,6 +54,21 @@ export function takeFigureOps() {
   ops = [];
   return out.length ? { ops: out, current } : null;
 }
+
+/** Capture at the call, not when the UI eventually renders. */
+export function requestFigureExport(id, options) {
+  const fig = figs.get(id);
+  if (!fig) bad('exportgraphics', 'Figure does not exist');
+  const points = figurePoints(fig);
+  if (exportCount >= 32 || exportPoints + points > 1000000) bad('exportgraphics', 'Export limit exceeded');
+  exportCount++; exportPoints += points;
+  exportsPending.push({ ...options, spec: figureSpec(fig) });
+  if (hook) hook();
+}
+export function takeFigureExports() {
+  const requests = exportsPending; exportsPending = []; return requests;
+}
+export function resetFigureExportLimits() { exportsPending = []; exportCount = 0; exportPoints = 0; }
 
 /** Cópia (clonável) da figura: {id, sgtitle, current, axes:[...]}. */
 export function figureSpec(fig) {

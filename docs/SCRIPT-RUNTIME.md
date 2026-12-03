@@ -395,3 +395,7 @@ O Plotly 3-D usa WebGL/regl, que gera código com `new Function` e precisa de `u
 | `tests/core-signal-butter.test.mjs` | `butter`, `filtfilt`, `lfilterZi` e `lfilter` com `zi` contra o scipy ([fixtures/signal-scipy-refs.json](../tests/fixtures/signal-scipy-refs.json), gerado por `python3 scripts/build-scipy-signal-refs.py`) |
 
 As referências de mpmath/numpy são geradas por `python3 scripts/build-numpy-refs.py` (ferramenta de desenvolvimento; exige numpy e mpmath), que cobre as funções novas enquanto não há Octave disponível para elas. As referências do Octave são geradas por `node scripts/build-octave-refs.mjs` (ferramenta de desenvolvimento) e comparadas com tolerância relativa de 10⁻¹², relativa à escala da matriz.
+
+### Exportação programática de figuras
+
+`exportgraphics(gcf, 'figura.svg')`, `exportgraphics(2, 'figuras/bode.png', 'Resolution', 300, 'BackgroundColor', 'none')`. Captura a figura no instante da chamada e exporta na interface com renderizadores existentes, tamanho fixo de 640 × 480 pixels lógicos (96 DPI), paleta clara, fundo branco por padrão, PNG de 1 a 600 DPI com metadados pHYs. Caminhos relativos criam subpastas na pasta aberta; sem pasta, download com `/` substituído por `__`. Sobrescrita segue a política existente. Máximo 32 pedidos e 1 milhão de pontos por execução. Erros de gravação/renderização aparecem na interface; a exportação não bloqueia a execução numérica. AI Connection headless ainda não exporta figuras.

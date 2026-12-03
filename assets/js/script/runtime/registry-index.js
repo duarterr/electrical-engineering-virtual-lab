@@ -278,6 +278,7 @@ export const REGISTRY_INDEX = Object.freeze({
     "fminbnd",
     "figure",
     "gcf",
+    "exportgraphics",
     "clf",
     "cla",
     "close",
@@ -2815,6 +2816,15 @@ export const REGISTRY_INDEX = Object.freeze({
       "minIn": 0,
       "maxIn": 0,
       "maxOut": 1
+    },
+    "exportgraphics": {
+      "name": "exportgraphics",
+      "aliases": [],
+      "doc": "Exporta a figura para SVG ou PNG na pasta de trabalho ou por download.",
+      "example": "exportgraphics(gcf, \"figura.svg\")",
+      "minIn": 2,
+      "maxIn": 6,
+      "maxOut": 0
     },
     "clf": {
       "name": "clf",
