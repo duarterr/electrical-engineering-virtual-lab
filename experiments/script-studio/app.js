@@ -24,6 +24,7 @@ import { createFolderStore } from './folder-store.js';
 import { menuPlan, valueLiteral, validateVarName, plotKind, cmdDisplay, cmdClear, cmdClearAll, cmdPlot, cmdRename } from './ws-core.js';
 import { allDiagnostics } from './editor-core.js';
 import { needsFiles, prepareRunFiles, createFileWriter, downloadText } from './files-io.js';
+import { listVisibleDirectory, imageMime, downloadFile, renameDirectoryFile, validLeaf, createImageViewer } from '../../assets/js/project-directory.js';
 import { saveProject } from '../../assets/js/project-files.js';
 import { createPresenterControls } from './presenter-host.js?v=1.1.57';
 import { createMirrorCapture } from './presenter-mirror.js?v=1.1.57';
@@ -1797,6 +1798,10 @@ const folderDb = () => {
   return folderStore || null;
 };
 let dirEntries = [];
+let treeEntries = [];
+const expandedPaths = new Set();
+let directoryRevision = 0;
+let imageViewer = null;
 let dirErr = '';
 let pickerOpen = 0; // seletores de arquivo/pasta abertos (a atualização automática da lista espera)
 let listing = false;
@@ -1868,10 +1873,11 @@ function renderFolder() {
   $('folder-pick-big-lbl').textContent = v.primary === 'reopen' ? tr('folderReopen', { name }) : tr('folderPick');
   $('folder-other').hidden = !v.showOther;
   const note = $('folder-disk-note');
-  note.textContent = dirErr ? tr(dirErr, { name: dirErrName }) : !dirHandle ? (savedDir ? tr('folderReopenNote', { name }) : tr('folderNoDir')) : !dirEntries.length ? tr('folderEmpty') : '';
+  note.textContent = dirErr ? tr(dirErr, { name: dirErrName }) : !dirHandle ? (savedDir ? tr('folderReopenNote', { name }) : tr('folderNoDir')) : !treeEntries.length ? tr('folderEmpty') : '';
   note.classList.toggle('is-error', !!dirErr);
   $('folder-empty').hidden = !note.textContent && big.hidden;
-  $('folder-disk').replaceChildren(...dirEntries.map((en) => {
+  $('folder-disk').replaceChildren(...treeEntries.map((en) => {
+    if(en.kind==='directory' || imageMime(en.name) || en.depth>0) return renderTreeEntry(en);
     if (!en.openable) {
       const li = document.createElement('li');
       const sp = document.createElement('span');
@@ -1889,23 +1895,64 @@ function renderFolder() {
       { icon: 'i-trash', label: 'folderActDelete', tip: 'folderActDeleteTip', name: en.name, danger: true, onClick: () => folderDelete(en) },
     ] });
   }));
+  if (focused && focused.path) document.querySelector(`#folder-disk [data-path="${CSS.escape(focused.path)}"]`)?.focus();
   if (focused && focused.name) document.querySelector(`#folder-disk [data-name="${CSS.escape(focused.name)}"]`)?.focus();
 }
+// Generic tree entries use full relative paths; the script editor retains its root-file tab contract.
+function renderTreeEntry(en) {
+  const directory=en.kind==='directory', image=!!imageMime(en.name);
+  const li=folderItem(en.name,{onClick:()=>directory?toggleDirectory(en):image?previewImage(en):downloadEntry(en),actions:[]});
+  const b=li.querySelector('button');b.dataset.path=en.path;delete b.dataset.name;
+  b.style.paddingLeft=(10+en.depth*14)+'px';
+  const marker=document.createElement('span');marker.setAttribute('aria-hidden','true');marker.textContent=directory?(expandedPaths.has(en.path)?'▾ 📁':'▸ 📁'):image?'▧':'·';b.prepend(marker);
+  if(directory)b.setAttribute('aria-expanded',String(expandedPaths.has(en.path)));
+  b.title=en.path;
+  return li;
+}
+function toggleDirectory(en){if(expandedPaths.has(en.path))expandedPaths.delete(en.path);else expandedPaths.add(en.path);listFolder();}
+async function previewImage(en){
+  try{if(!imageViewer)imageViewer=createImageViewer({closeLabel:tr('directoryClosePreview'),downloadLabel:tr('directoryDownload')});await imageViewer.open(en);}
+  catch{say('fileOpenErr_read',{name:en.name},true);}
+}
+async function downloadEntry(en){try{downloadFile(en.name,await en.handle.getFile());}catch{say('fileOpenErr_read',{name:en.name},true);}}
+async function renameTreeEntry(en){
+  const raw=window.prompt(tr('folderRenamePrompt'),en.name);if(raw===null)return;
+  const ext=imageMime(en.name)?en.name.slice(en.name.lastIndexOf('.')):'';
+  const name=ext&&!raw.toLowerCase().endsWith(ext.toLowerCase())?raw+ext:raw;
+  if(!validLeaf(name)){say('folderRenameErr',{name:en.name},true);return;}
+  try{await renameDirectoryFile(en,name);await listFolder();say('folderRenamed',{name:en.name,to:name});}catch{say('folderRenameErr',{name:en.name},true);}
+}
+async function deleteTreeEntry(en){
+  if(!window.confirm(tr('folderDeleteConfirm',{name:en.path})))return;
+  try{await en.parent.removeEntry(en.name);await listFolder();say('folderDeleted',{name:en.name});}catch{say('folderDeleteErr',{name:en.name},true);}
+}
+bindContextMenu($('folder-disk'),'button.s-fitem[data-path]',t=>{
+  const en=treeEntries.find(e=>e.path===t.dataset.path);if(!en)return null;
+  if(en.kind==='directory')return {title:en.path,returnFocus:t,items:[{id:'toggle',label:tr(expandedPaths.has(en.path)?'directoryCollapse':'directoryExpand'),onSelect:()=>toggleDirectory(en)}]};
+  return {title:en.path,returnFocus:t,items:[
+    ...(imageMime(en.name)?[{id:'preview',label:tr('fileOpen'),onSelect:()=>previewImage(en)}]:[]),
+    {id:'download',label:tr('directoryDownload'),onSelect:()=>downloadEntry(en)},
+    {id:'rename',label:tr('folderMenuRename'),onSelect:()=>renameTreeEntry(en)},
+    {id:'delete',label:tr('folderMenuDelete'),danger:true,onSelect:()=>deleteTreeEntry(en)}
+  ]};
+});
 async function listFolder() {
-  dirErr = '';
-  listing = true;
-  lastList = Date.now();
-  try {
-    const out = [];
-    for await (const [name, h] of dirHandle.entries()) if (h.kind === 'file') out.push({ name, handle: h, openable: !!extensionOf(name) });
-    out.sort((a, b) => a.name.localeCompare(b.name, lang, { numeric: true, sensitivity: 'base' }));
-    dirEntries = out;
-  } catch { dirEntries = []; dirErr = 'folderReadErr'; }
-  listing = false;
-  renderFolder();
+  const root=dirHandle,revision=++directoryRevision;
+  if(!root)return;
+  dirErr='';listing=true;lastList=Date.now();
+  try{
+    const entries=await listVisibleDirectory(root,new Set(expandedPaths),lang);
+    if(revision!==directoryRevision||root!==dirHandle)return;
+    treeEntries=entries;
+    dirEntries=entries.filter(e=>e.depth===0&&e.kind==='file').map(e=>({...e,openable:!!extensionOf(e.name)}));
+    // The root editor entries use the existing editor actions.
+    treeEntries=treeEntries.map(e=>e.depth===0&&e.kind==='file'?dirEntries.find(x=>x.name===e.name):e);
+  }catch{if(revision!==directoryRevision||root!==dirHandle)return;treeEntries=[];dirEntries=[];dirErr='folderReadErr';}
+  listing=false;renderFolder();
 }
 // Adota `h` como pasta aberta: lista, guarda o handle (substitui o anterior), expande a coluna e religa abas. `key` é a mensagem.
 async function openHandle(h, key) {
+  if(dirHandle!==h)expandedPaths.clear();
   dirHandle = h;
   dirErrName = h.name;
   await listFolder();
@@ -1924,6 +1971,7 @@ async function openHandle(h, key) {
 // Esquece a pasta guardada (some do IndexedDB) e volta ao "Abrir pasta", com a mensagem.
 function forgetFolder(key, name) {
   dirHandle = null;
+  directoryRevision++;listing=false;expandedPaths.clear();treeEntries=[];
   dirEntries = [];
   savedDir = null;
   dirErr = key;

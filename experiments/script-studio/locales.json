@@ -441,7 +441,11 @@
   "offlineProgress": "Salvando {done}/{total}",
   "offlineError": "Falha. Tentar novamente",
   "offlineUnsupported": "Offline indisponível",
-  "offlineNeedsUpdate": "Atualizar para baixar"
+  "offlineNeedsUpdate": "Atualizar para baixar",
+  "directoryClosePreview": "Fechar",
+  "directoryDownload": "Baixar",
+  "directoryExpand": "Expandir",
+  "directoryCollapse": "Recolher"
  },
  "en": {
   "pageTitle": "EEVL Script Studio (experimental)",
@@ -885,7 +889,11 @@
   "offlineProgress": "Saving {done}/{total}",
   "offlineError": "Failed. Retry",
   "offlineUnsupported": "Offline unavailable",
-  "offlineNeedsUpdate": "Update to download"
+  "offlineNeedsUpdate": "Update to download",
+  "directoryClosePreview": "Close",
+  "directoryDownload": "Download",
+  "directoryExpand": "Expand",
+  "directoryCollapse": "Collapse"
  },
  "es": {
   "pageTitle": "EEVL Script Studio (experimental)",
@@ -1329,6 +1337,10 @@
   "offlineProgress": "Guardando {done}/{total}",
   "offlineError": "Error. Reintentar",
   "offlineUnsupported": "Sin conexión no disponible",
-  "offlineNeedsUpdate": "Actualizar para descargar"
+  "offlineNeedsUpdate": "Actualizar para descargar",
+  "directoryClosePreview": "Cerrar",
+  "directoryDownload": "Descargar",
+  "directoryExpand": "Expandir",
+  "directoryCollapse": "Contraer"
  }
 }

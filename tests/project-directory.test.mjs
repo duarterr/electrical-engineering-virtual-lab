@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {imageMime,validLeaf,listVisibleDirectory,writeDirectoryFile} from '../assets/js/project-directory.js';
+function folder(name,entries={}){return {name,kind:'directory',async *entries(){yield* Object.entries(entries)},async getDirectoryHandle(n,{create}={}){if(!entries[n]&&create)entries[n]=folder(n);return entries[n]},async getFileHandle(n,{create}={}){if(!entries[n]&&create)entries[n]={kind:'file',name:n,async createWritable(){return {write:async v=>{entries[n].data=v},close:async()=>{},abort:async()=>{}}}};return entries[n]}}}
+test('lazy tree, directories first, path identity and binary writes',async()=>{
+ const root=folder('root',{a:{kind:'file'},figures:folder('figures',{a:{kind:'file'}})});
+ assert.deepEqual((await listVisibleDirectory(root,new Set())).map(e=>e.path),['figures','a']);
+ assert.deepEqual((await listVisibleDirectory(root,new Set(['figures']))).map(e=>e.path),['figures','figures/a','a']);
+ const bytes=new Blob(['png']);const file=await writeDirectoryFile(root,'figures/out.png',bytes);assert.equal(file.data,bytes);
+ await assert.rejects(writeDirectoryFile(root,'../bad.png',bytes));
+ assert.equal(imageMime('FIG.SVG'),'image/svg+xml');assert.equal(imageMime('a.evls'),null);
+ assert.equal(validLeaf('a b.png'),true);assert.equal(validLeaf('a/b'),false);
+});
