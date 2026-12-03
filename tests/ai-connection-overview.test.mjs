@@ -49,3 +49,10 @@ test('tool examples load on selection and initially without a load button',async
  assert.ok(js.includes("el('tool').disabled=true"));
  assert.ok(js.includes("el('tool').disabled=false"));
 });
+
+test('Script Studio prompts encourage targeted MATLAB/Octave knowledge reuse',async()=>{
+ const locales=JSON.parse(await read('locales.json')),skill=await read('skills/eevl/SKILL.md');
+ for(const lang of ['en','pt-BR','es'])assert.match(locales[lang].testPrompt,/MATLAB\/Octave/);
+ assert.match(skill,/not full MATLAB\/Octave compatibility/);
+ assert.match(skill,/Do not read the entire help by default/);
+});
