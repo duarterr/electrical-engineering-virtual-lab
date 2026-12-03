@@ -35,6 +35,11 @@ jobs:
       - run: node scripts/package-computational-module.mjs script-studio.run artifact
       - name: Test isolated Script Studio package
         run: node scripts/check-computational-script.mjs artifact
+      - name: Verify browser figure exports
+        env:
+          CHROME: /usr/bin/google-chrome
+          EEVL_CHROME_NO_SANDBOX: '1'
+        run: node scripts/check-computational-figures.mjs artifact
       - uses: actions/upload-artifact@v4
         with:
           name: eevl-script-studio-runtime

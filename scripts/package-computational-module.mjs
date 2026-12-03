@@ -11,7 +11,8 @@ if (!spec) throw Error('No computational artifact for '+toolId);
 const offline=JSON.parse(await readFile(resolve(root,'data/offline-manifest.json'),'utf8'));
 const app=offline.simulators[toolId.split('.')[0]];
 if (!app) throw Error('No offline inventory');
-const files=[...new Set([...app.files.filter(p=>(spec.includePrefixes??['assets/js/core/']).some(prefix=>p.startsWith(prefix)) && p.endsWith('.js')),spec.entry,...(spec.extraFiles??[]),'LICENSE'])].sort();
+const renderFiles=spec.browserArtifact?offline.simulators['ai-connection'].files.filter(p=>!p.startsWith('experiments/ai-connection/skills/')&&!p.endsWith('.md')):[];
+const files=[...new Set([...app.files.filter(p=>(spec.includePrefixes??['assets/js/core/']).some(prefix=>p.startsWith(prefix)) && p.endsWith('.js')),spec.entry,...(spec.extraFiles??[]),...renderFiles,'LICENSE'])].sort();
 await mkdir(out);
 for(const file of files){
   const src=resolve(root,file), dst=resolve(out,file);

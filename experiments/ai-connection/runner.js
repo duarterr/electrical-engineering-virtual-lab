@@ -4,6 +4,38 @@ export {DEFAULT_PARAMETERS};
 const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 function fields(v, allowed) { if (!object(v) || Object.keys(v).some(k=>!allowed.includes(k))) throw Error('Invalid input fields'); }
 function workerRun(url, input, signal) { return new Promise((resolve,reject)=>{ const w=new Worker(url,{type:'module'}); let timer; const abort=()=>finish(Error('Cancelled')); function finish(error,result){clearTimeout(timer);signal?.removeEventListener('abort',abort);w.terminate();error?reject(error):resolve(result);} timer=setTimeout(()=>finish(Error('Execution timeout')),30000);w.onmessage=e=>e.data.error?finish(Error(JSON.stringify(e.data.error))):finish(null,e.data.result);w.onerror=()=>finish(Error('Worker failed'));signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();else w.postMessage(input); }); }
-function script(input,signal){fields(input,['code']);if(typeof input.code!=='string'||input.code.length>65536)throw Error('Invalid code');return new Promise((resolve,reject)=>{let session,timer,consoleText='',errors=[],truncated=false;const abort=()=>finish(Error('Cancelled'));function finish(error,result){clearTimeout(timer);signal?.removeEventListener('abort',abort);session?.dispose();error?reject(error):resolve(result);}session=createSession({onMessage:m=>{if(m.type==='out'){consoleText+=String(m.text??'');if(consoleText.length>200000){consoleText=consoleText.slice(-200000);truncated=true;}if(m.dropped)truncated=true;}else if(m.type==='clc'){consoleText='';truncated=false;}else if(m.type==='error')errors.push(m.error);else if(m.type==='done')finish(null,{ok:!!m.stats?.ok,console:consoleText,truncated,errors,stats:m.stats});else if(m.type==='stopped')finish(Error('Stopped'));}});timer=setTimeout(()=>finish(Error('Execution timeout')),30000);signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();else try{session.run(input.code,{mode:'fast',format:'long',lang:'en'});}catch(e){finish(e);} });}
+function script(input,signal,onFile){
+ fields(input,['code']);if(typeof input.code!=='string'||input.code.length>65536)throw Error('Invalid code');
+ return new Promise((resolve,reject)=>{
+  let session,timer,consoleText='',errors=[],truncated=false,settled=false,queue=Promise.resolve(),files=new Map(),fileBytes=0;
+  const abort=()=>finish(Error('Cancelled'));
+  function finish(error,result){if(settled)return;settled=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);session?.dispose();error?reject(error):resolve(result);}
+  session=createSession({onMessage:m=>{
+    if(settled)return;
+    if(m.type==='out'){consoleText+=String(m.text??'');if(consoleText.length>200000){consoleText=consoleText.slice(-200000);truncated=true;}if(m.dropped)truncated=true;}
+    else if(m.type==='clc'){consoleText='';truncated=false;}
+    else if(m.type==='error')errors.push(m.error);
+    else if(m.type==='fig-export'){
+      queue=queue.then(async()=>{
+        if(!onFile)throw Error('Figure export requires a file receiver');
+        const {renderExportRequest}=await import('../script-studio/figures.js');
+        for(const request of m.requests){
+          if(settled)throw Error('Cancelled');
+          const blob=await renderExportRequest(request);
+          if(blob.size>20*1024*1024||fileBytes+blob.size>40*1024*1024)throw Error('Figure export size limit exceeded');
+          fileBytes+=blob.size;
+          if(settled)throw Error('Cancelled');
+          await onFile({filename:request.filename,mime:blob.type,size:blob.size},blob);
+          files.set(request.filename,{filename:request.filename,mime:blob.type,size:blob.size});
+        }
+      });queue.catch(e=>finish(e));
+    }
+    else if(m.type==='done'){queue.then(()=>finish(null,{ok:!!m.stats?.ok,console:consoleText,truncated,errors,stats:m.stats,files:[...files.values()]}),e=>finish(e));}
+    else if(m.type==='stopped')finish(Error('Stopped'));
+  }});
+  timer=setTimeout(()=>finish(Error('Execution or export timeout')),30000);
+  signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();else try{session.run(input.code,{mode:'fast',format:'long',lang:'en'});}catch(e){finish(e);}
+ });
+}
 async function mrac(input,signal){fields(input,['parameters','maxPoints']);const params=input.parameters??{};fields(params,Object.keys(DEFAULT_PARAMETERS));for(const [k,v] of Object.entries(params)){const d=DEFAULT_PARAMETERS[k];if(Array.isArray(d)?(!Array.isArray(v)||v.length>8||!v.every(Number.isFinite)):typeof v!==typeof d)throw Error('Invalid parameter: '+k);}const max=input.maxPoints??200;if(!Number.isInteger(max)||max<2||max>2000)throw Error('Invalid maxPoints');const result=await workerRun(new URL('../../simulators/control-systems/mrac-design/worker.js',import.meta.url),{...DEFAULT_PARAMETERS,...params},signal);const n=result.time.length, count=Math.min(n,max),indices=Array.from({length:count},(_,i)=>Math.round(i*(n-1)/(count-1)));const sample=a=>indices.map(i=>a[i]);return {N:result.N,ts:result.ts,plant:result.plant,model:result.model,indices,time:sample(result.time),r:sample(result.r),series:result.series.map(group=>group.map(sample)),seriesNames:[['theta1','theta2','thetay','thetar'],['y','ym'],['e1'],['u'],['p11','p22','p33','p44'],['w1','w2'],['normtheta','M0','2M0'],['m'],['E1']]};}
-export async function runRequest(request,{signal}={}){let tool;try{fields(request,['tool','input']);tool=request.tool;const input=request.input??{};if(signal?.aborted)throw Error('Cancelled');let result;if(tool==='script-studio.run')result=await script(input,signal);else if(tool==='mrac-design.simulate')result=await mrac(input,signal);else throw Error('Unknown tool');return {protocol:'eevl-tools/1',tool,ok:result.ok!==false,result};}catch(e){return {protocol:'eevl-tools/1',tool:typeof tool==='string'?tool:null,ok:false,error:String(e.message??e)};}}
+export async function runRequest(request,{signal,onFile}={}){let tool;try{fields(request,['tool','input']);tool=request.tool;const input=request.input??{};if(signal?.aborted)throw Error('Cancelled');let result;if(tool==='script-studio.run')result=await script(input,signal,onFile);else if(tool==='mrac-design.simulate')result=await mrac(input,signal);else throw Error('Unknown tool');return {protocol:'eevl-tools/1',tool,ok:result.ok!==false,result};}catch(e){return {protocol:'eevl-tools/1',tool:typeof tool==='string'?tool:null,ok:false,error:String(e.message??e)};}}
