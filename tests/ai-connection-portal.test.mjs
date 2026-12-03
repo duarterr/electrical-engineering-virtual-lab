@@ -9,6 +9,8 @@ test('AI Connection is a dedicated integration link, not a simulator', async () 
   assert.ok(!catalogue.some(entry => entry.id === 'ai-connection'));
   const manifest = JSON.parse(await read('data/offline-manifest.json'));
   assert.ok(!Object.hasOwn(manifest.simulators, 'ai-connection'));
+  assert.equal(manifest.integrations['ai-connection'].path, 'experiments/ai-connection/index.html');
+  assert.ok(manifest.integrations['ai-connection'].files.includes('experiments/ai-connection/render-exports.js'));
   for (const lang of ['en','pt-BR','es']) assert.ok(JSON.parse(await read('locales/'+lang+'.json')).aiConnection);
   assert.ok((await read('experiments/ai-connection/index.html')).includes('AI Connection'));
 });
