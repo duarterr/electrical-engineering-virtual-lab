@@ -1209,7 +1209,7 @@
       "pt-BR": "Ambiente de programação e computação numérica com linguagem inspirada no MATLAB e no GNU Octave, desenvolvido especialmente para professores e estudantes. Permite executar scripts, realizar cálculos matriciais, criar gráficos 2D e 3D e utilizar o modo apresentador para demonstrações interativas em sala de aula.",
       "es": "Entorno de programación y cálculo numérico con un lenguaje inspirado en MATLAB y GNU Octave, diseñado especialmente para profesores y estudiantes. Permite ejecutar scripts, realizar cálculos matriciales, crear gráficos 2D y 3D y utilizar el modo presentador para demostraciones interactivas en el aula."
     },
-    "category": "numerical-methods",
+    "category": "programming-design",
     "keywords": {
       "en": [
         "MATLAB",
