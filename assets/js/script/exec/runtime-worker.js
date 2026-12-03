@@ -30,13 +30,13 @@ const loadModule = (url) => import(url); // `import()` do Blob URL: só o texto 
 let parallelSequence = 0;
 const parallelRequests = new Map();
 async function requestParfor(text, bounds, inputs, outputs, workers = PARFOR_LIMITS.workers) {
-  const { count } = prepareParfor(text, bounds, inputs, outputs, workers);
+  const { count, plan, widths } = prepareParfor(text, bounds, inputs, outputs, workers);
   if (!count) return outputs;
   const values = await new Promise((resolve, reject) => {
     const id = ++parallelSequence; parallelRequests.set(id, { resolve, reject });
-    rawPost({ type: 'parfor', id, text, bounds, inputs, workers, lang: session.lang });
+    rawPost({ type: 'parfor', id, text, bounds, inputs, workers, widths, lang: session.lang });
   });
-  return mergeParfor(outputs, bounds, values);
+  return mergeParfor(outputs, bounds, values, plan);
 }
 async function iterationTask(message) {
   try {
