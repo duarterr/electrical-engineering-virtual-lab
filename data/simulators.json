@@ -1246,7 +1246,9 @@
     "updated": "2026-12-03",
     "difficulty": "intermediate",
     "languages": [
-      "pt-BR"
+      "pt-BR",
+      "en",
+      "es"
     ],
     "status": "available",
     "validation": [
