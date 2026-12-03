@@ -4,6 +4,101 @@
 // fontes pelo tradutor + runtime reais e confere que o código sem comentários e sem strings é idêntico entre idiomas.
 
 export const EXAMPLES = Object.freeze([
+  Object.freeze({ id: "exportgraphics", file: "exemplo_exportgraphics.evls",
+    title: Object.freeze({"pt-BR":"Exportação de figuras para artigos","en":"Exporting figures for papers","es":"Exportación de figuras para artículos"}),
+    summary: Object.freeze({"pt-BR":"Resposta ao degrau de um circuito RC; exportação SVG e PNG a 300 DPI com formatação científica.","en":"RC circuit step response; SVG and 300 DPI PNG export with scientific formatting.","es":"Respuesta al escalón de un circuito RC; exportación SVG y PNG a 300 DPI con formato científico."}),
+    source: Object.freeze({
+      "pt-BR": String.raw`%% Resposta ao degrau de um circuito RC
+% Escolha a pasta de trabalho; sem pasta, os arquivos serão baixados.
+% Tensão no capacitor: vc(t) = V*(1-exp(-t/(R*C))).
+
+R = 1000;
+C = 10e-6;
+V = 5;
+τ = R*C;
+t = linspace(0, 5*τ, 501);
+vc = V*(1-exp(-t/τ));
+
+figure(1);
+clf;
+plot(t*1000, vc, 'b-', 'LineWidth', 2);
+hold on;
+% A linha tracejada representa a tensão final.
+plot([0 5*τ*1000], [V V], 'k--', 'LineWidth', 1);
+hold off;
+title('Resposta ao degrau de um circuito RC');
+xlabel('t (ms)');
+ylabel('v_C (V)');
+legend('Capacitor', 'Valor final', 'Location', 'southeast');
+xlim([0 5*τ*1000]);
+ylim([0 1.1*V]);
+grid on;
+
+% SVG vetorial e PNG a 300 DPI, com fundo branco.
+exportgraphics(gcf, 'figures/rc_step.svg');
+exportgraphics(gcf, 'figures/rc_step.png', 'Resolution', 300);
+`,
+      "en": String.raw`%% RC circuit step response
+% Choose a working folder; without one, files will be downloaded.
+% Capacitor voltage: vc(t) = V*(1-exp(-t/(R*C))).
+
+R = 1000;
+C = 10e-6;
+V = 5;
+τ = R*C;
+t = linspace(0, 5*τ, 501);
+vc = V*(1-exp(-t/τ));
+
+figure(1);
+clf;
+plot(t*1000, vc, 'b-', 'LineWidth', 2);
+hold on;
+% The dashed line represents the final voltage.
+plot([0 5*τ*1000], [V V], 'k--', 'LineWidth', 1);
+hold off;
+title('RC circuit step response');
+xlabel('t (ms)');
+ylabel('v_C (V)');
+legend('Capacitor', 'Final value', 'Location', 'southeast');
+xlim([0 5*τ*1000]);
+ylim([0 1.1*V]);
+grid on;
+
+% Vector SVG and 300 DPI PNG with white background.
+exportgraphics(gcf, 'figures/rc_step.svg');
+exportgraphics(gcf, 'figures/rc_step.png', 'Resolution', 300);
+`,
+      "es": String.raw`%% Respuesta al escalón de un circuito RC
+% Seleccione la carpeta de trabajo; sin carpeta, los archivos se descargarán.
+% Tensión del capacitor: vc(t) = V*(1-exp(-t/(R*C))).
+
+R = 1000;
+C = 10e-6;
+V = 5;
+τ = R*C;
+t = linspace(0, 5*τ, 501);
+vc = V*(1-exp(-t/τ));
+
+figure(1);
+clf;
+plot(t*1000, vc, 'b-', 'LineWidth', 2);
+hold on;
+% La línea discontinua representa la tensión final.
+plot([0 5*τ*1000], [V V], 'k--', 'LineWidth', 1);
+hold off;
+title('Respuesta al escalón de un circuito RC');
+xlabel('t (ms)');
+ylabel('v_C (V)');
+legend('Capacitor', 'Valor final', 'Location', 'southeast');
+xlim([0 5*τ*1000]);
+ylim([0 1.1*V]);
+grid on;
+
+% SVG vectorial y PNG a 300 DPI con fondo blanco.
+exportgraphics(gcf, 'figures/rc_step.svg');
+exportgraphics(gcf, 'figures/rc_step.png', 'Resolution', 300);
+`,
+    }) }),
   Object.freeze({ id: "fast-run", file: "exemplo_fast_run.evls",
     title: Object.freeze({"pt-BR": "Fast Run: circuito RLC com 3 milhões de passos", "en": "Fast Run: RLC circuit with 3 million steps", "es": "Fast Run: circuito RLC con 3 millones de pasos"}),
     summary: Object.freeze({"pt-BR": "Laço escalar pesado de engenharia elétrica: compare o tempo do Run com o do Fast Run.", "en": "Heavy scalar loop from electrical engineering: compare the time of Run and Fast Run.", "es": "Lazo escalar pesado de ingeniería eléctrica: compare el tiempo de Run y de Fast Run."}),
