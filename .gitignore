@@ -5,7 +5,3 @@ __pycache__/
 Thumbs.db
 artifacts/
 
-# Generated from pinned schematic TypeScript by the Pages workflow
-/assets/vendor/spice-ts/schematic/layout.js
-/assets/vendor/spice-ts/schematic/symbols.js
-/assets/vendor/spice-ts/schematic/symbol-styles.js
