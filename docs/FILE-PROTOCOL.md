@@ -1,6 +1,6 @@
 # Shared file protocol — eevl-files/1
 
-Status: foundation only. The module `assets/js/virtual-files.js` implements the in-memory file store and byte-exact Base64 bundle. AI Connection and Script Studio adapters, direct binary and ZIP transports, and headless graphics rendering are later phases; current eevl-tools/1 requests remain unchanged.
+Status: foundation only. The module `assets/js/virtual-files.js` implements the in-memory file store and byte-exact Base64 bundle. An internal Script Studio adapter is implemented; AI Connection transport, direct binary and ZIP transports, and headless graphics rendering are later phases; current eevl-tools/1 requests remain unchanged.
 
 ## Contract
 
@@ -22,3 +22,5 @@ Browser secure contexts and Node >=22 supply Web Crypto, TextEncoder, atob and b
 ## Validation
 
 `node --test tests/virtual-files.test.mjs` covers text, PNG fixture, SVG, all 256 byte values, empty files, SHA-256 known vector, malformed Base64, tampering, quotas, collision and copy isolation. Actual AI transfer and generated graphics are separate integration tests still pending.
+
+Script Studio internal integration: see [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md#sessão-virtual-de-arquivos-integração-interna). Public runner contracts are unchanged.

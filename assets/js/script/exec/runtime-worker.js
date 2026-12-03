@@ -85,6 +85,7 @@ function fileConfig(m) {
       if (p && typeof p.code === 'string') problems[k] = { code: p.code, params: p.params && typeof p.params === 'object' ? p.params : {} };
     }
   }
+  if (m.virtual === true) return { virtual: true, virtualFiles: m.virtualFiles };
   return { files, folder: typeof m.folder === 'string' ? m.folder : null, problems };
 }
 
