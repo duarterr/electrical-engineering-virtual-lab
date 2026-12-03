@@ -256,9 +256,24 @@ Integração sobre a base `bb23103` em 01/12/2026:
 | [`app.js`](../experiments/script-studio/app.js) | Centralizar captura de aba ativa, saída, figuras, preferências e estado de execução já recebido do Worker |
 | [`host.js`](../assets/js/script/exec/host.js) | Continua sendo o acesso do professor ao Worker. A projeção não cria outra sessão de execução |
 
-Organização do protótipo: `presenter.html`/`presenter-view.js`, adaptador do
-professor em `presenter-host.js`, canal/validação em `presenter-channel.js` e
-`presenter-core.js`, anotações em `presenter-annotations*.js`, independentes da matemática.
+Organização atual: `presenter.html`/`presenter-view.js`, adaptador do professor em
+`presenter-host.js`, validação do Studio em `presenter-core.js` e adaptador de canal
+em `presenter-channel.js`. Sessão, atualização e janela de projeção usam o gerenciador
+compartilhado `assets/js/presenter/manager.js`, com transporte em `channel.js` e
+posicionamento em `screens.js`; contratos em [API.md](API.md#apresentador-assetsjspresenter).
+O protocolo v1 e os snapshots do Studio são preservados. Controles de diálogo,
+comandos e tela cheia usam `assets/js/presenter/controls.js`; persistência opcional
+usa `preferences.js`, com normalizador/chave fornecidos pelo aplicativo. Ícones e
+mensagens genéricas também são comuns. Estilos de host/vista ficam em
+`assets/css/presenter/`; o seletor de tamanho existente usa `assets/js/size-picker.js`.
+Os antigos pontos de entrada do Studio permanecem como adaptadores de compatibilidade.
+Anotações usam `assets/js/annotations/` (modelo, esquema, sessão, renderizador,
+ferramentas/eventos e mensagens), com `assets/css/annotations.css`, sem depender do
+Studio ou do apresentador. `presenter-annotations*.js` reexportam o componente por
+compatibilidade. O Studio aplica ações à sessão comum e inclui seu snapshot no
+protocolo existente; captura passiva, vista e comandos agora são comuns; os adaptadores preservam
+a ligação ao estado e aos datatips de cada aplicativo. O SISO é o segundo consumidor.
+Guia: [PRESENTER-INTEGRATION.md](PRESENTER-INTEGRATION.md). Contratos em [API.md](API.md#anotações-assetsjsannotations).
 Extrair apenas o que for compartilhado de fato; não copiar todo o editor nem
 generalizar os laboratórios nesta entrega. Todos os recursos serão locais, com
 caminhos relativos e a CSP vigente, sem `eval`, `Function` ou dependência remota.

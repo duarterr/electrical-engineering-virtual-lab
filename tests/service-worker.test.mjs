@@ -32,9 +32,10 @@ test('Updates preserve visited laboratories, remove only EEVL caches',async()=>{
 test('Studio directory and index URLs share a cache entry; versioned modules work offline without precaching the Studio',async()=>{
  const h=harness();await h.lifecycle('install');await h.lifecycle('activate');
  assert.ok([...h.stores.values()].every(map=>[...map.keys()].every(url=>!url.includes('/experiments/script-studio/'))));
- for(const path of ['experiments/script-studio/index.html','experiments/script-studio/app.js?v=1.1.63','experiments/script-studio/locales.json?v=1.1.63','assets/js/script/exec/runtime-worker.js'])await h.request(path);
+ assert.ok([...h.stores.values()].every(map=>[...map.keys()].every(url=>!url.includes('/assets/js/presenter/'))));
+ for(const path of ['experiments/script-studio/index.html','experiments/script-studio/app.js?v=1.1.63','experiments/script-studio/locales.json?v=1.1.63','assets/js/script/exec/runtime-worker.js','assets/js/presenter/manager.js?v=1.1.83','assets/js/presenter/channel.js','assets/js/presenter/screens.js','assets/js/annotations/view.js?v=1.1.87','assets/js/annotations/session.js','assets/css/annotations.css'])await h.request(path);
  h.offline();
- for(const path of ['experiments/script-studio/','experiments/script-studio/index.html','experiments/script-studio/app.js?v=other','experiments/script-studio/locales.json?v=other','assets/js/script/exec/runtime-worker.js'])assert.equal((await h.request(path)).status,200,path);
+ for(const path of ['experiments/script-studio/','experiments/script-studio/index.html','experiments/script-studio/app.js?v=other','experiments/script-studio/locales.json?v=other','assets/js/script/exec/runtime-worker.js','assets/js/presenter/manager.js?v=other','assets/js/presenter/channel.js','assets/js/presenter/screens.js','assets/js/annotations/view.js?v=1.1.87','assets/js/annotations/session.js','assets/css/annotations.css'])assert.equal((await h.request(path)).status,200,path);
 });
 
 test('Shell files are served network-first and fall back to the saved copy offline',async()=>{

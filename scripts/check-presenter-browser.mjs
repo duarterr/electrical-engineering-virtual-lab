@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml' };
-let legacyCacheProbe = false;
+let legacyCacheProbe = false, networkUnavailable = false;
 const legacyAssets = {
   '/experiments/script-studio/app.js': ['text/javascript', 'window.__legacyStudioLoaded=true;'],
   '/experiments/script-studio/presenter-annotations-core.js': ['text/javascript', "export const TOOLS=['pointer','pen'];"],
@@ -19,8 +19,10 @@ const legacyAssets = {
 };
 const server = http.createServer(async (req, res) => {
   try {
+    if (networkUnavailable) { req.socket.destroy(); return; }
     const requestUrl = new URL(req.url, 'http://localhost');
-    const pathname = decodeURIComponent(requestUrl.pathname);
+    const requestedPath = decodeURIComponent(requestUrl.pathname);
+    const pathname = requestedPath.startsWith('/subdir/') ? requestedPath.slice('/subdir'.length) : requestedPath;
     if (pathname === '/cache-warm.html') {
       res.writeHead(200, {'content-type':'text/html','cache-control':'no-store'}).end(`<script type="module">import '/experiments/script-studio/app.js';import '/experiments/script-studio/presenter-annotations-core.js';await fetch('/experiments/script-studio/locales.json');window.__cachePrimed=true;</script>`);return;
     }
@@ -76,7 +78,13 @@ let exitCode = 1;
 async function runChecks() {
   const targets = await wait(async () => { if (browserFailure) throw browserFailure; try { return await json('/json/list'); } catch { return null; } }, `DevTools não respondeu: ${browserErr.slice(0, 400)}`);
   const teacher = await connect(targets.find(t => t.type === 'page'));
-  await teacher.cdp('Page.addScriptToEvaluateOnNewDocument', {source:`localStorage.setItem('eevl-language','pt-BR');localStorage.setItem('eevl-theme','light');window.__csp=[];document.addEventListener('securitypolicyviolation',e=>window.__csp.push(e.effectiveDirective+' '+e.blockedURI));`});
+  await teacher.cdp('Page.addScriptToEvaluateOnNewDocument', {source:`localStorage.setItem('eevl-language','pt-BR');localStorage.setItem('eevl-theme','light');window.__controlledAtStart=!!navigator.serviceWorker?.controller;window.__csp=[];document.addEventListener('securitypolicyviolation',e=>window.__csp.push(e.effectiveDirective+' '+e.blockedURI));`});
+  if (process.argv.includes('--only-siso')) {
+    const { runSisoPresenterChecks } = await import('./lib/siso-presenter-checks.mjs');
+    await runSisoPresenterChecks({ teacher, connect, json, wait, check, assert,
+      base: process.env.PRESENTER_BASE || `${base}/subdir`, setOffline: value => { networkUnavailable = value; } });
+    return;
+  }
   if (!process.env.PRESENTER_BASE) {
   legacyCacheProbe = true;
   await teacher.cdp('Page.navigate', {url:`${base}/cache-warm.html`});
@@ -85,11 +93,38 @@ async function runChecks() {
   assert(await teacher.ev("(async()=>{const a=await(await fetch('/experiments/script-studio/app.js')).text(),l=await(await fetch('/experiments/script-studio/locales.json')).json();return a.includes('__legacyStudioLoaded')&&!l['pt-BR'].appsMenu})()"),'legacy resources not retained in fresh HTTP cache');
   }
   await teacher.cdp('Page.navigate', {url:`${base}/experiments/script-studio/`});
-  await wait(() => teacher.ev("document.body?.dataset.ready === '1' && !!window.__presenterHost && !!document.querySelector('#cm-host')?.shadowRoot?.querySelector('.cm-editor')"), 'Studio e host');
+  // The first service-worker activation reloads the page. Do not start against
+  // its short-lived editor; wait for a document already controlled at startup.
+  try {
+    await wait(() => teacher.ev("window.__controlledAtStart && document.body?.dataset.ready === '1' && !!window.__presenterHost && !!document.querySelector('#cm-host')?.shadowRoot?.querySelector('.cm-editor')"), 'Studio e host após ativação do service worker');
+  } catch (error) {
+    const errors = teacher.events.filter(e => e.method === 'Runtime.exceptionThrown').map(e => e.params.exceptionDetails.exception?.description || e.params.exceptionDetails.text);
+    throw new Error(`${error.message}\n${errors.join('\n').slice(0,3000)}`);
+  }
   console.log(`Navegador: ${(await json('/json/version')).Browser}`);
   if (!process.env.PRESENTER_BASE) await check('new release bypasses fresh cached app, translations and annotation modules', async () => {
     assert(await teacher.ev("document.querySelector('#apps-btn').textContent.trim()==='Apps' && document.querySelector('#apps-btn').getAttribute('data-tooltip')!=='appsMenuTip'"),'stale Apps translations');
     assert(await teacher.ev('!window.__legacyStudioLoaded'),'cached app entry executed');
+  });
+  await check('shared controls and annotations work without Studio and release their listeners', async () => {
+    const target = await json(`/json/new?${encodeURIComponent(`${base}/tests/browser/presenter-controls.html`)}`, {method:'PUT'});
+    try {
+      const page = await connect(target);
+      const checks = await wait(() => page.ev('window.__sharedPresenterChecks'), 'shared controls fixture');
+      assert(checks.length === 7 && checks.every(check => check.passed), JSON.stringify(checks));
+      await page.ev("window.__annotationDemo.view.setTool('line');document.querySelector('.presenter-annotation-surface').addEventListener('pointerdown',e=>window.__annotationPointerId=e.pointerId,{once:true});true");
+      const r = await page.ev("(()=>{const r=window.__annotationDemo.host.getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height}})()");
+      const from = { x: r.x + r.w * .2, y: r.y + r.h * .2 }, to = { x: r.x + r.w * .7, y: r.y + r.h * .7 };
+      await page.cdp('Input.dispatchMouseEvent', {type:'mousePressed',...from,button:'left',buttons:1,clickCount:1});
+      await page.cdp('Input.dispatchMouseEvent', {type:'mouseMoved',...to,buttons:1});
+      await page.ev("document.querySelector('.presenter-annotation-surface').dispatchEvent(new PointerEvent('pointercancel',{pointerId:window.__annotationPointerId}));true");
+      await page.cdp('Input.dispatchMouseEvent', {type:'mouseReleased',...to,button:'left',buttons:0,clickCount:1});
+      assert(await page.ev('window.__annotationDemo.view.getDocument().length===0'), 'cancelled gesture was committed');
+      await page.cdp('Input.dispatchMouseEvent', {type:'mousePressed',...from,button:'left',buttons:1,clickCount:1});
+      await page.cdp('Input.dispatchMouseEvent', {type:'mouseMoved',...to,buttons:1});
+      await page.cdp('Input.dispatchMouseEvent', {type:'mouseReleased',...to,button:'left',buttons:0,clickCount:1});
+      assert(await page.ev("window.__annotationDemo.session.snapshot().annotations.screen.length===1"), 'standalone drawing not committed');
+    } finally { await json(`/json/close/${target.id}`); await teacher.cdp('Page.bringToFront'); }
   });
   await check('Apps is beside Examples and opens SisoApp in a separate tab', async () => {
     assert(await teacher.ev("(()=>{const e=document.querySelector('#examples-btn').getBoundingClientRect(),a=document.querySelector('#apps-btn').getBoundingClientRect();return a.left>=e.right&&Math.abs(a.top-e.top)<2})()"),'Apps position');

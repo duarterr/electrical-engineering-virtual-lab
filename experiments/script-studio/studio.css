@@ -297,9 +297,9 @@ body.s-tab-dragging,body.s-tab-dragging *{cursor:grabbing!important;user-select:
 .s-tabbar{flex:none}
 
 /* Celular: uma única linha de botões, na ordem do computador sem os não aplicáveis (⋯ Arquivo, Salvar, π, Run, Fast Run, Run
-   Section, Stop, ?, Configurações), sem logo, sem barra de
+   Section, Stop, ?, Offline, Configurações), sem logo, sem barra de
    status (o estado fica em Run/Stop e no aria-live; problemas no resumo inferior) e abas de arquivo compactas.
-   Abaixo de 360 px a linha rola na horizontal. */
+   Quando os dez controles não cabem, somente a barra rola na horizontal; o foco mantém o alvo visível. */
 @media (max-width:820px){
   .s-top{flex-wrap:nowrap;justify-content:space-between;gap:0;padding:2px 1px;overflow-x:auto;scrollbar-width:none}
   .s-top>*{flex:none}
@@ -311,10 +311,10 @@ body.s-tab-dragging,body.s-tab-dragging *{cursor:grabbing!important;user-select:
   .s-ftab{min-height:44px;padding:2px 8px 2px 12px}
 }
 @media (max-width:820px) and (min-width:380px){.s-top{padding:2px 4px}.s-main-bar{gap:3px}}
-/* Nove botões de 44 px (396 px com folgas) não cabem em 390 px: abaixo de 400 px a largura mínima dos botões da linha cai para 40 px.
-   A altura segue 44 px; 40 x 44 px atende WCAG 2.5.8 (alvo mínimo 24 x 24 px) com folga. Abaixo de ~360 px a linha rola. */
+/* Dez botões de 44 px (440 px sem folgas) não cabem em 390 px: abaixo de 400 px a largura mínima dos botões da linha cai para 40 px.
+   A altura segue 44 px; 40 x 44 px atende WCAG 2.5.8 (alvo mínimo 24 x 24 px) com folga. A linha permite rolagem sem reduzir mais os alvos. */
 @media (max-width:399px){.s-top .s-btn{min-width:40px}}
-/* Em 360 px, 9 × 40 px = 360 px: sem folgas laterais nem entre botões (as bordas de 1 px separam) para a linha caber sem rolar. */
+/* Em telas menores, remover folgas reduz a rolagem; preservar dez alvos de 40 × 44 px. */
 @media (max-width:379px){.s-top{padding:2px 0}.s-main-bar{gap:0}}
 
 /* ---- Tamanho da fonte (lista "Fonte"): editor, Command Window e Workspace usam --s-fs; a altura da linha acompanha ---- */

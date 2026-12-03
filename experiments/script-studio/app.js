@@ -1,4 +1,4 @@
-import { createSizePicker } from './size-picker.js';
+import { createSizePicker } from '../../assets/js/size-picker.js?v=1.1.87';
 import { setupTheme, registerPWA } from '../../assets/js/common.js';
 import { setupOfflineButton } from '../../assets/js/offline.js';
 // EEVL Script Studio · fase 3: interface mínima (console, workspace, editor).
@@ -8,7 +8,7 @@ import { createSession } from '../../assets/js/script/exec/host.js';
 import { GREEK_ENTRIES, cap, isConstant, greekQuery } from './greek.js';
 import { formatDisp } from '../../assets/js/script/runtime/format.js';
 import { parseHelpCommand, helpEntry, loadHelpLang, formatHelpText, formatNotFound, helpUrl } from './help-core.js';
-import { createFigurePanel } from './figures.js?v=1.1.57';
+import { createFigurePanel } from './figures.js?v=1.1.90';
 import { initLayout } from './layout.js?v=1.1.60';
 import { initPanelControls, renderPanelToggle } from './panel-controls.js?v=1.1.60';
 import { FONT_SIZES, FONT_KEY, parseFont } from './layout-core.js';
@@ -26,8 +26,8 @@ import { allDiagnostics } from './editor-core.js';
 import { needsFiles, prepareRunFiles, createFileWriter, downloadText } from './files-io.js';
 import { listVisibleDirectory, imageMime, downloadFile, renameDirectoryEntry, duplicateDirectoryFile, removeDirectoryEntry, createDirectoryActionIcons, validLeaf, createImageViewer } from '../../assets/js/project-directory.js?v=1.1.78';
 import { saveProject } from '../../assets/js/project-files.js';
-import { createPresenterControls } from './presenter-host.js?v=1.1.57';
-import { createMirrorCapture } from './presenter-mirror.js?v=1.1.57';
+import { createPresenterControls } from './presenter-host.js?v=1.1.90';
+import { createMirrorCapture } from './presenter-mirror.js?v=1.1.90';
 const figures = createFigurePanel(); // painel Figuras (figures.js): recebe as mensagens `fig` do Worker
 document.getElementById('col-right').append(figures.panel); // computador: Figuras na coluna direita, abaixo do Workspace (no celular a coluna é transparente)
 
@@ -163,6 +163,17 @@ function placeLiteControls() {
     if (mainBar.parentNode !== $('ed-center')) $('ed-center').append(mainBar, dbgBar);
   }
 }
+// display:contents groups do not consistently scroll their focused descendants
+// into the toolbar's scrollport. Keep every compact control reachable by keyboard.
+document.querySelector('.s-top').addEventListener('focusin', event => {
+  if (!narrowMq.matches || !event.target.matches('button')) return;
+  const top = event.currentTarget, button = event.target;
+  queueMicrotask(() => {
+    const bounds = top.getBoundingClientRect(), target = button.getBoundingClientRect();
+    if (target.right > bounds.right) top.scrollLeft += target.right - bounds.right + 2;
+    else if (target.left < bounds.left) top.scrollLeft -= bounds.left - target.left + 2;
+  });
+});
 function syncMenuRoles() {
   placeLiteControls();
   for (const m of menus) {

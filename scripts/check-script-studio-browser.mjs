@@ -45,6 +45,9 @@ const server = http.createServer(async (req, res) => {
   try {
     const requestUrl = new URL(req.url, 'http://x');
     const path = decodeURIComponent(requestUrl.pathname);
+    if (path === '/__browser_ready__.html') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end('<!doctype html><title>Browser check</title>'); return;
+    }
     if (process.argv.includes('--only-preferences') && path === '/__studio-test-network') {
       preferencesOffline = requestUrl.searchParams.get('offline') === '1';
       res.writeHead(200, { 'cache-control': 'no-store' }).end('ok'); return;
@@ -128,6 +131,16 @@ try {
   const onlyCtx = onlyCtxMenu || onlyWs || onlyTabs || only3d || onlyPreferences; // qualquer um destes também pula os demais blocos
   const onlyEditor = process.argv.includes('--only-editor') || onlyCtx || onlyFigures || onlyDebug || onlyFiles || onlyMobile || onlyLayout || onlyI18n;
   const fresh = () => cdp('Storage.clearDataForOrigin', { origin: `http://127.0.0.1:${port}`, storageTypes: 'indexeddb,local_storage' }); // a sessão de arquivos persiste entre as páginas
+  // Activate the real PWA before opening a consumer. Otherwise its first claim
+  // can reload an already mounted editor in the middle of the first assertion.
+  await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/__browser_ready__.html` });
+  let controlled = false;
+  for (let i = 0; i < 150 && !controlled; i++) {
+    const r = await cdp('Runtime.evaluate', { expression: "location.pathname==='/__browser_ready__.html' && (navigator.serviceWorker.controller ? true : (navigator.serviceWorker.register('/service-worker.js').catch(()=>{}), false))", returnByValue: true });
+    controlled = r.result.value === true;
+    if (!controlled) await sleep(100);
+  }
+  if (!controlled) throw new Error('A PWA não ativou antes do checador');
   if (!onlyEditor) await cdp('Page.navigate', { url });
 
   let state = null;
@@ -166,6 +179,7 @@ try {
     if (editorFails) exitCode = 1;
   }
   // ---- depuração (breakpoints, passos, pilha, seções) na página real ----
+  if (process.argv.includes('--only-editor')) { ws.close(); await cleanup(); process.exit(exitCode); }
   if (!onlyFigures && !onlyFiles && !onlyMobile && !onlyLayout && !onlyI18n && !onlyCtx) {
     await fresh();
     console.log('\nDepuração do Script Studio (margem de breakpoints, pausa, passos, pilha, Run Section/Selection):');

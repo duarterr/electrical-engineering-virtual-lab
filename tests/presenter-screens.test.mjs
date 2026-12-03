@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {otherScreenBounds,requestScreenPlacement,placeOnScreen} from '../experiments/script-studio/presenter-screens.js';
+import {otherScreenBounds,requestScreenPlacement,placeOnScreen} from '../assets/js/presenter/screens.js';
 test('selects another display with signed coordinates and available work area',()=>{
   const current={isPrimary:true,availLeft:0,availTop:0,availWidth:1366,availHeight:728};
   const projector={isPrimary:false,availLeft:-1920,availTop:-200,availWidth:1920,availHeight:1040};

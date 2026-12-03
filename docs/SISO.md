@@ -109,3 +109,14 @@ internas. Ainda não extraídos do SISO: `closedLoopSS`, `simulate`, `computeLoc
 `stepResponse` (dependentes de configuração/estado do aplicativo). Consulte o inventário
 da [API compartilhada](API.md) para contratos e testes; regressão não altera a
 classificação experimental do SISO.
+
+## Apresentação compartilhada (03/12/2026)
+
+A página `index.html` adiciona botão de apresentação pelo adaptador `presenter.js`
+e estilos `presenter.css`. Captura o iframe da mesma origem, sem modificar
+`app.html`, os originais ou os cálculos. A vista passiva e a camada de anotações
+são as mesmas do Studio; hover consulta o Plotly da origem. As traduções dos
+controles comuns não ampliam os idiomas revisados do simulador legado.
+Guia e limites: [PRESENTER-INTEGRATION.md](PRESENTER-INTEGRATION.md).
+Regressão: `node scripts/check-presenter-browser.mjs --only-siso` (7 cenários,
+Edge 158.0.4370.45), incluindo desenho/undo, recarga e offline em subpasta.

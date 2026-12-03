@@ -1,3 +1,4 @@
+import { hoverPlotlyAt } from '../../assets/js/presenter/plotly-hover.js?v=1.1.90';
 // Script Studio · figura individual e barra de ferramentas, compartilhadas pelo painel Figuras (figures.js), pela sobreposição
 // "expandir" e pela janela da figura (figure-window.html). Desenha com figures-plot.js; sem estilos nem scripts inline (CSP).
 // Regras (docs/SCRIPT-EXECUTION.md, "Figuras"): a grade do botão e o modo datatip são só visualização e não mudam o runtime.
@@ -252,18 +253,7 @@ export function createFigureView(ctx, id, spec, div) {
     for (const cell of v.cells || []) cell.view?.hoverAt(point);
     if (!plots.some(div => div._fullLayout)) return;
     const P = await ctx.getPlotly();
-    for (const div of plots) {
-      const r = div.getBoundingClientRect(); let hit = false;
-      for (const [id, subplot] of Object.entries(div._fullLayout?._plots || {})) {
-        const xa = subplot.xaxis, ya = subplot.yaxis;
-        const x = point ? point.x - r.left - xa._offset : -Infinity;
-        const y = point ? point.y - r.top - ya._offset : -Infinity;
-        if (x >= 0 && x <= xa._length && y >= 0 && y <= ya._length) {
-          P.Fx.hover(div, { xval: xa.p2d(x), yval: ya.p2d(y) }, [id]); hit = true; break;
-        }
-      }
-      if (!hit) P.Fx.unhover(div);
-    }
+    hoverPlotlyAt(P, plots, point);
   };
 
   /** SVG da figura 3-D/mista: um <svg> por célula (eixos 3-D pelo nosso renderizador, eixos 2-D pelo `toImage` do Plotly) sob o título geral. */

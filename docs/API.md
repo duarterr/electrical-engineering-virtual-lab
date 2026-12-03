@@ -44,6 +44,108 @@ Páginas com interface própria podem chamar `setupTheme()` (seletor opcional
 `setupOfflineButton({before, translate})`; os padrões continuam sendo o seletor
 `#language` e `t` do portal. O Studio fornece seu destino na barra e seu tradutor.
 
+## Apresentador: assets/js/presenter/
+
+Infraestrutura de navegador, sem dependência dos aplicativos consumidores. Os consumidores são Script Studio e SISO. Captura passiva, composição da vista e
+comandos são comuns; os adaptadores mantêm documento/console/figuras e ligação ao
+aplicativo. Guia: [PRESENTER-INTEGRATION.md](PRESENTER-INTEGRATION.md). Controles,
+persistência opcional e estilos genéricos são compartilhados. Anotações usam os
+módulos independentes descritos na seção seguinte.
+
+| Exportação | Contrato e limites |
+|---|---|
+| `controller.js`: `createPresenterController({button,getContent,getContentSignature?,validateState?,validateAction?,presentationUrl?,source?,preferenceKey?,onHover?,announce?,onDestroy?})` | Compõe sessão, ferramentas, preferências, controles e gerenciador. `getContent()` fornece mirror/lang/theme/options; acrescenta snapshot das anotações. Validadores e página comuns por padrão. API: open/close/preview/closeAnnotations/refresh/snapshot/destroy. `onHover` recebe pixels do viewport capturado ou null. |
+| `mirror.js`: `createMirrorCapture({source?,exclude?,cursorHidden?,getContext?})` | Captura DOM passivo e estilos locais; `capture()` retorna snapshot validável; `destroy()` desconecta observadores/listeners. Não copia scripts, iframe, canvas, handles ou execução. `getContext(root)` fornece identidade opcional do conteúdo sem dependência de seletores do Studio. |
+| `schema.js`, `mirror-schema.js` | `validPresentationState` valida os oito campos mínimos; `validPresentationAction` aceita somente ferramentas, anotações, desfazer, limpeza e ponteiro. `validPlainData` rejeita ciclos e objetos não simples; permite números não finitos em dados científicos. `validMirror` limita árvores, profundidade, texto e vocabulário DOM passivo. |
+| `view.js`, `mirror-view.js` | Factories da vista de apresentação e receptor passivo; entradas estáticas em `assets/presenter/`. A vista recebe validadores opcionais para consumidores com campos adicionais. `destroy()` libera canal, controles, observadores e listeners. |
+| `commands.js` | Ponte síncrona de mesma origem para open/close/closeAnnotations, versão 1 e sessão de 128 bits; controles verificam janela do iframe e sessão antes de agir. Não contém execução ou arquivos. |
+| `plotly-hover.js`: `hoverPlotlyAt(Plotly,plots,point)` | Converte pixels do viewport da origem pelas escalas dos eixos já existentes; chama hover/unhover, sem carregar Plotly ou calcular modelo. |
+| `manager.js`: `createPresenterManager(options)` | Recebe `presentationUrl` absoluto (string ou URL), `getState()`, `validateState(state)` e `validateAction(action)` obrigatórios. `getSignature(state)` opcional, padrão `JSON.stringify`, deve identificar toda mudança visível. Callbacks: `onAction`, `onStatus`, `onWarning` e `onSync(valid)`. `source` opcional é a janela do professor (padrão `window`). |
+| API do gerenciador | `open()` abre/reutiliza a projeção por gesto explícito; retorna janela ou null. `previewUrl()` inicia/reutiliza a sessão e retorna URL com `session`/`preview=1`, sem montar UI. `close()` fecha somente a projeção. `refresh(force=false)` publica mudanças válidas; retorna false quando inativo, inalterado ou inválido. `snapshot()` retorna `{session,status}`. `destroy()` encerra comunicação, temporizador, janela e listeners; é idempotente e impede reabertura. |
+| `channel.js`: `createPresenterHost({session?,getState,validateState,validateAction,onAction?,onStatus?})` | Retorna `{session,publish,dispose}`. `publish()` captura por `getState`; `publish(state)` valida e publica o snapshot fornecido. Estado inválido não é enviado. `onAction(action) === true` indica que o adaptador já tratou a publicação; outro retorno provoca publicação do estado atual. |
+| `channel.js`: `createPresenterClient({session,validateState,validateAction,onState?,onStatus?})` | Retorna `{sendAction,requestState,destroy}`. Valida conteúdo recebido e ações enviadas. Sem validadores explícitos, host e cliente lançam TypeError; não existe aceitação genérica por padrão. |
+| `screens.js` | `otherScreenBounds(details)`, `requestScreenPlacement(source=window)` e `placeOnScreen(popup,bounds)`. Posicionamento é melhor esforço; API ausente, permissão negada ou movimento bloqueado não impedem a janela normal. Dados de telas não são transmitidos. |
+| `controls.js`: `createPresenterHostControls({button,open,close,previewUrl,refresh,announce?,id?})` | Monta diálogo e iframe na página do botão, com nomes pt-BR/en/es e foco devolvido ao fechar. `previewUrl()` fornece URL ou null. Retorna `preview()`, `closeAnnotations()`, `setStatus(status)`, `setWarning(key)`, `sync(valid)` e `destroy()`. Observa idioma/tema e solicita `refresh(true)`. Não cria sessão nem conhece o conteúdo apresentado. `id` padrão `presenter-preview`; usar IDs diferentes para múltiplas instâncias. |
+| `controls.js`: `createPresenterViewControls({header,statusElement,fullscreenButton,stageFrame,preview,translate,onCommand?})` | `header` contém um `strong` de identificação e os elementos fornecidos. Na prévia, cria comandos `open`, `close`, `closeAnnotations` por callback; o consumidor verifica a sessão e a autorização. Na projeção, oculta a barra e oferece tela cheia por duplo clique ou F no palco. Falha de tela cheia mantém a janela e informa o status. Retorna `retext()` e `destroy()`, que remove listeners e restaura a estrutura original. |
+| `preferences.js`: `createPresenterPreferences({key,normalize,storage?})` | `key` não vazia e `normalize(value)` obrigatórios; `storage()` padrão acessa sessionStorage dentro de tratamento de erro. `get()` e `set(value)` retornam cópias independentes; `set` normaliza e tenta persistir. JSON corrompido usa o padrão do normalizador. Acesso negado mantém o valor em memória. O esquema e a chave pertencem ao consumidor; não muda automaticamente o escopo entre aplicativos. |
+| `messages.js`, `icons.js` | Mensagens genéricas de host/vista e `presenterText(lang,key)` com fallback inglês; `presenterIcon(name,document?)` gera SVG local. As mensagens específicas de editor/figuras ficam no adaptador do Studio. |
+
+Estilos em `assets/css/presenter/host.css` e `view.css`, usando os tokens do portal.
+O CSS de vista destina-se à página de apresentação, não à página principal do app.
+A decisão de ocultar o botão do Studio no celular permanece no adaptador local.
+O seletor simbólico já existente foi movido para `assets/js/size-picker.js` e
+`assets/css/size-picker.css`: `createSizePicker({button,options,value,label,onChange,preserveFocus?})`
+retorna `setValue`, `close` e `destroy`. Cada opção possui `value` e `label` (texto
+ou função); rótulos podem ser atualizados ao mudar o idioma. Mantém navegação por
+setas/Home/End/Enter/Esc e a opção de preservar foco durante edição.
+
+As ferramentas/cores/tamanhos do Studio mantêm o normalizador existente e a chave
+`eevl-presenter-tools-v1` na sessão da aba. O documento de anotações não é salvo por
+esse serviço. Estado, histórico e renderização de anotações são compartilhados em
+`assets/js/annotations/`; a captura passiva e a vista estão no módulo comum.
+
+O gerenciador cria a sessão somente ao abrir a projeção ou pedir a URL da prévia.
+Consulta mudanças a cada 150 ms enquanto conectado, sem garantia de latência.
+Perda de foco/visibilidade publica após os listeners do mesmo evento; `pagehide`
+encerra o canal, preservando a última vista no cliente. Fechar/reabrir a projeção
+mantém a mesma sessão enquanto o professor está aberto. Conteúdo e histórico são
+responsabilidade do adaptador; o gerenciador não salva nem interpreta anotações.
+
+O protocolo existente permanece v1, com sessão aleatória de 128 bits, sequência,
+heartbeat de 2 s e timeout de 8 s, na mesma origem e navegador. A sessão evita
+mistura acidental; não isola código malicioso da mesma origem. Validadores de
+cada consumidor devem limitar tipos, tamanhos e ações permitidas. A infraestrutura
+não oferece execução nem acesso a arquivos por conta própria. O canal deve usar
+o mesmo contrato nos dois lados; não é uma API de rede remota.
+
+Os recursos ficam offline sob demanda, sem precache de todos os aplicativos.
+Testes: `tests/presenter-manager.test.mjs`, `tests/presenter-storage.test.mjs`,
+`tests/browser/presenter-controls.html`, `tests/presenter-channel.test.mjs`,
+`tests/presenter-screens.test.mjs`, `tests/offline-manifest.test.mjs` e
+`tests/service-worker.test.mjs`. Estado da integração e ensaios de navegador em
+[PRESENTER-MODE.md](PRESENTER-MODE.md).
+
+## Anotações: assets/js/annotations/
+
+Componente independente do apresentador, editor, runtime e matemática do Studio.
+Usar `assets/css/annotations.css` e os estilos do seletor de tamanho; o consumidor
+fornece o elemento `host` que recebe o SVG e o elemento `toolbar`. A camada usa
+coordenadas normalizadas de 0 a 1, em um viewBox de 1600 × 900, preservando a
+geometria, larguras, cores, opacidade e tamanhos de texto do componente original.
+Seu redimensionamento é proporcional à superfície; não ancora desenhos ao conteúdo.
+
+| Módulo/API | Contrato |
+|---|---|
+| `core.js` | `TOOLS`, `COLORS`, `TEXT_SIZES`, `ANNOTATION_VIEWBOX`, `ANNOTATION_LIMITS`, `defaultToolColor`, `toolPreferences`, `normalizeDocument` e `createAnnotationState`. O normalizador copia itens válidos e descarta inválidos/excedentes; não é o validador estrito do transporte. O estado local oferece `get`, `replace`, `add`, `remove`, `clear` e `undo`, com até 20 passos; `replace` reinicia seu histórico. |
+| `schema.js` | `validItems`, `validPoint`, `validToolPreferences` e `validAnnotationAction`: validação estrita, sem alterar dados. Rejeita chaves extras, tipos desconhecidos e limites excedidos. Ações: `annotations` (substituição completa), `annotation-undo`, `pointer`, `tool`, `color` e `text-size`. Não aceita comandos de execução ou arquivos. |
+| `session.js`: `createAnnotationSession({context='screen',preferences?,onPreferences?})` | Estado oficial de uma camada e histórico compartilhado entre vistas. `apply(action)` valida e aplica; retorna false para ação inválida, contexto incorreto ou documento idêntico. `snapshot()` copia `{annotations,annotationContext,pointer,toolPrefs}`. `getRevision()` muda ao alterar/desfazer o documento; ponteiro e preferências não entram no histórico do desenho. `onPreferences(value)` recebe cópia normalizada para persistência opcional pelo consumidor. |
+| `renderer.js`: `createAnnotationRenderer(document?)` | Retorna `svgElement`, `renderItem` e `textElement`. Recebe itens já normalizados/validados; gera SVG e texto literal em foreignObject por `textContent`, sem interpretar HTML. Usa o documento fornecido (padrão global). |
+| `view.js`: `createAnnotations({host,toolbar,lang?,onChange?,onAction?,onUndo?,onPointer?})` | Monta ferramentas, paleta, texto e SVG. `onChange(items)` fornece o documento completo após uma edição; `onAction` informa operações locais e preferências. `onUndo` opcional delega ao histórico oficial; ausente, usa o histórico local. `onPointer` fornece ponto normalizado ou null. O componente não exige canal, janela de projeção, Worker nem armazenamento. |
+| API da vista | `setContext`, `setDocument`, `getDocument`, `setPointer`, `setPreferences`, `setLanguage`, `setTool`, `getTool`, `undo`, `clear`, `destroy`. Mudar contexto cancela o rascunho e limpa o estado local; o chamador reaplica o snapshot da nova camada. Não mudar contexto ao editar/rolar/trocar conteúdo. `setDocument` rejeita documentos com itens inválidos/excedentes, preservando a vista e anunciando o limite. `destroy` cancela gestos, descarta texto em edição, remove elementos/listeners e restaura o posicionamento do host. |
+| `messages.js` | `ANNOTATION_LABELS` em pt-BR/en/es; ferramentas, paleta, cores, tamanhos e anúncios acessíveis existentes. |
+
+Limites preservados: 5.000 itens, 100.000 pontos no documento, 10.000 por traço e
+2.000 caracteres por texto. A sessão oficial limita o histórico a 20 passos e
+500.000 pontos retidos, descartando os mais antigos. O helper local preserva seu
+limite original de 20 passos; para várias vistas e orçamento agregado, usar a sessão
+oficial e delegar `onUndo`. Anotações não têm salvamento em disco nem refazer.
+
+Para sincronizar duas vistas, o consumidor aplica em uma sessão as substituições
+de `onChange` e as ações de ferramenta/cor/tamanho, e redistribui o snapshot.
+Mapear o desfazer para `annotation-undo`; o transporte do apresentador já leva
+essas mensagens no protocolo v1. Não transmitir `add`/`remove`/`clear` locais
+como comandos novos: são notificações da UI, e o documento vai por `onChange`.
+Os handlers de teclado pertencem à superfície/barra; edição de texto mantém seus
+atalhos. Pointer Events usam captura, cancelamento e tolerância de borracha por
+objeto. A vista e o seletor usam o documento do host, inclusive em iframe.
+
+O Studio fornece apenas captura, consulta visual de datatips e os adaptadores do
+seu estado/protocolo. Os antigos `presenter-annotations*.js` são reexportações e o
+CSS local importa o estilo comum. Testes: `tests/annotations-session.test.mjs`,
+`tests/presenter-annotations.test.mjs` e `tests/browser/presenter-controls.html`
+(inclui duas vistas, texto literal, geometria, foco, teclado e descarte). O checador
+do apresentador também desenha/cancela com mouse real na página independente.
+
 ## Circuitos dinâmicos: simulators/electrical-circuits/shared/model.js
 
 API local de laboratório, versão 1.0.0, não motor genérico de simulação.

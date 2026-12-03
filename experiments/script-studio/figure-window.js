@@ -5,7 +5,7 @@
 // Studio -> {type:'state', fig, spec|null, lang, theme} | {type:'prefs', lang, theme} | {type:'studio'}. Sem estilos nem scripts inline (CSP).
 import { loadPlotly, FIGURE_CHANNEL } from './figures.js';
 import { DEFAULT_THEME } from './figures-plot.js';
-import { createFigureView, createToolbar, el, readTheme, currentLang, makeTr, loadLocales, registerPlotlyLocales } from './figure-view.js';
+import { createFigureView, createToolbar, el, readTheme, currentLang, makeTr, loadLocales, registerPlotlyLocales } from './figure-view.js?v=1.1.90';
 
 const fig = Number(new URLSearchParams(location.search).get('fig'));
 const wid = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;

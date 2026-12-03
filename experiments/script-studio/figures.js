@@ -6,7 +6,7 @@
 // o Plotly então lança em `insertRule`). Em vez de afrouxar a CSP, `installStyleShim` entrega ao Plotly folhas de estilo construídas
 // (CSSStyleSheet + adoptedStyleSheets), que não são estilo inline. Detalhes em docs/SCRIPT-EXECUTION.md.
 import { DEFAULT_THEME } from './figures-plot.js';
-import { createFigureView, createToolbar, el, readTheme, currentLang, makeTr, loadLocales, registerPlotlyLocales } from './figure-view.js?v=1.1.57';
+import { createFigureView, createToolbar, el, readTheme, currentLang, makeTr, loadLocales, registerPlotlyLocales } from './figure-view.js?v=1.1.90';
 import { ensureFigureSprite, figureIcon } from './figure-icons.js?v=1.1.57';
 import { bindContextMenu } from './context-menu.js?v=1.1.57';
 import { showUndo } from './undo-toast.js';

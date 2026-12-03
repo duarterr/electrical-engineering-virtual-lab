@@ -17,6 +17,10 @@ test('experimental Studio prepares editor, runtime, lazy help, figures and prese
  const {simulators}=await read('../data/offline-manifest.json'),catalogue=await read('../data/simulators.json');
  assert.ok(catalogue.some(entry=>entry.id==='script-studio' && entry.status==='available' && entry.validation.includes('experimental')));
  const files=simulators['script-studio'].files;
+ for(const name of ['manager','channel','screens','controls','preferences','icons','messages'])assert.ok(files.includes(`assets/js/presenter/${name}.js`),name);
+ for(const name of ['core','schema','session','renderer','messages','view'])assert.ok(files.includes(`assets/js/annotations/${name}.js`),name);
+ assert.ok(files.includes('assets/css/annotations.css'));
+ for(const path of ['assets/js/size-picker.js','assets/css/size-picker.css','assets/css/presenter/host.css','assets/css/presenter/view.css'])assert.ok(files.includes(path),path);
  for(const path of ['experiments/script-studio/help.html','experiments/script-studio/help-content/i18n/docs-es.js','experiments/script-studio/presenter.html','experiments/script-studio/presenter-mirror.html','experiments/script-studio/figure-window.html','assets/js/script/exec/runtime-worker.js','assets/js/script/runtime/registry.js','assets/vendor/codemirror/index.js','assets/vendor/plotly-2.35.2.min.js','assets/js/core/discretization.js'])assert.ok(files.includes(path),path);
 });
 test('lazy workers, local mathematical typesetting fonts and plotting bundle are included',async()=>{

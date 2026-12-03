@@ -41,7 +41,7 @@ export async function runFolderChecks({ cdp, events, base, shot }) {
     const t0 = Date.now();
     for (;;) { let v; try { v = await ev(expr); } catch { v = false; } if (v) return v; if (Date.now() - t0 > ms) return false; await sleep(80); }
   };
-  const diskNames = () => ev("[...document.querySelectorAll('#folder-disk li')].map((l) => l.textContent.replace('●', '').trim())");
+  const diskNames = () => ev("[...document.querySelectorAll('#folder-disk li')].map((l) => l.textContent.replace('●', '').replace(/^[·▧]\s*/, '').trim())");
   const tabs = () => ev("[...document.querySelectorAll('#filetabs .s-ftab')].map((t) => ({ name: t.querySelector('.s-ftab-name').textContent, sel: t.getAttribute('aria-selected') === 'true', mod: !!t.querySelector('.s-ftab-mod') }))");
   const status = () => ev("document.getElementById('files-status').textContent");
   const ctx = (sel) => ev(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return 'sem elemento'; const r = el.getBoundingClientRect(); const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 10, clientY: r.top + 5, button: 2 }); el.dispatchEvent(e); return e.defaultPrevented; })()`);
@@ -57,11 +57,13 @@ export async function runFolderChecks({ cdp, events, base, shot }) {
   await cdp('Page.navigate', { url });
   if (!(await waitFor("document.body.dataset.ready === '1'", 20000))) { record('pasta: a página monta', false, 'não montou'); return results; }
 
-  await test('Abrir pasta lista os arquivos; o que o Studio não abre aparece sem menu', async () => {
+  await test('Abrir pasta lista os arquivos; formatos não editáveis usam o menu da árvore', async () => {
     await ev("document.getElementById('folder-pick').click(), true");
     if (!(await waitFor("document.querySelectorAll('#folder-disk li').length === 3"))) return JSON.stringify(await diskNames());
-    const pdf = await ev("(() => { const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true }); document.querySelector('#folder-disk .s-fitem-other').dispatchEvent(e); return [e.defaultPrevented, !!document.querySelector('.s-ctx')]; })()");
-    return pdf[0] === false && pdf[1] === false ? true : JSON.stringify(pdf);
+    const pdf = await ev("(() => { const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true }); document.querySelector('#folder-disk [data-path=\"notas.pdf\"]').dispatchEvent(e); return [e.defaultPrevented, [...document.querySelectorAll('.s-ctx [data-id]')].map(b=>b.dataset.id)]; })()");
+    const ok=pdf[0]===true && pdf[1].join() === 'download,duplicate,rename,delete';
+    await ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));true");
+    return ok ? true : JSON.stringify(pdf);
   });
 
   await test('botão direito num arquivo: título = nome; Abrir, Renomear…, Duplicar, separador, Excluir do disco…', async () => {
@@ -166,15 +168,15 @@ export async function runFolderChecks({ cdp, events, base, shot }) {
   const mouseTo = async (sel) => { const r = await ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.left + 20, r.top + r.height / 2]; })()`); await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r[0], y: r[1] }); await sleep(120); };
   const actVisible = (sel) => ev(`(() => { const g = document.querySelector(${JSON.stringify(sel)}).closest('li').querySelector('.s-fact'); return !!g && getComputedStyle(g).display !== 'none'; })()`);
 
-  await test('botões de ação por item: irmãos do botão do item (não dentro dele), só nos arquivos que o Studio abre, aria-label com o nome', async () => {
-    const info = await ev(`(() => [...document.querySelectorAll('#folder-disk li')].map((li) => ({ n: li.querySelector('.s-fitem').textContent.replace('●', '').trim(), inside: li.querySelectorAll('.s-fitem button').length, labels: [...li.querySelectorAll('.s-fact-btn')].map((b) => b.getAttribute('aria-label')), tabs: [...li.querySelectorAll('.s-fact-btn')].map((b) => b.tabIndex), tips: [...li.querySelectorAll('.s-fact-btn')].map((b) => b.dataset.tip) })))()`);
+  await test('botões de ação por item: irmãos do botão do item (não dentro dele), também em formatos não editáveis, aria-label com o nome', async () => {
+    const info = await ev(`(() => [...document.querySelectorAll('#folder-disk li')].map((li) => ({ n: li.querySelector('.s-fitem').textContent.replace('●', '').replace(/^[·▧]\s*/, '').trim(), inside: li.querySelectorAll('.s-fitem button').length, labels: [...li.querySelectorAll('.s-fact-btn')].map((b) => b.getAttribute('aria-label')), tabs: [...li.querySelectorAll('.s-fact-btn')].map((b) => b.tabIndex), tips: [...li.querySelectorAll('.s-fact-btn')].map((b) => b.dataset.tip) })))()`);
     const b = info.find((x) => x.n === 'b.m');
     const pdf = info.find((x) => x.n === 'notas.pdf');
-    const ok = b && b.inside === 0 && b.labels.join('|') === 'Renomear b.m|Duplicar b.m|Excluir b.m do disco' && b.tabs.every((t) => t === -1) && b.tips.join('|') === 'Renomear|Duplicar|Excluir do disco' && pdf && pdf.labels.length === 0;
+    const ok = b && b.inside === 0 && b.labels.join('|') === 'Renomear b.m|Duplicar b.m|Excluir b.m do disco' && b.tabs.every((t) => t === -1) && b.tips.join('|') === 'Renomear|Duplicar|Excluir do disco' && pdf && pdf.labels.join('|') === 'Renomear notas.pdf|Duplicar notas.pdf|Excluir notas.pdf do disco';
     return ok ? true : JSON.stringify(info);
   });
 
-  await test('botões aparecem ao passar o mouse, no item atual e com foco no item; somem nos demais', async () => {
+  await test('ações rápidas aparecem somente ao passar o mouse conforme o CSS atual; seleção e foco usam menu de contexto', async () => {
     await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 900, y: 400 }); await sleep(120);
     await ev('document.activeElement && document.activeElement.blur(), true');
     const hidden = !(await actVisible(rowSel('b.m')));
@@ -189,7 +191,7 @@ export async function runFolderChecks({ cdp, events, base, shot }) {
     await ev(`document.querySelector(${JSON.stringify(rowSel('b.m'))}).focus(), true`); await sleep(100);
     const focus = await actVisible(rowSel('b.m'));
     await ev('document.activeElement.blur(), true');
-    return hidden && hover && current && focus ? true : JSON.stringify({ hidden, hover, current, focus });
+    return hidden && hover && !current && !focus ? true : JSON.stringify({ hidden, hover, current, focus });
   });
 
   await test('Duplicar (botão): grava "b - cópia.m" com o conteúdo do disco, nunca sobrescreve ("b - cópia 2.m"), abre a cópia e atualiza a lista', async () => {
