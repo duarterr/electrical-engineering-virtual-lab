@@ -44,6 +44,20 @@ Páginas com interface própria podem chamar `setupTheme()` (seletor opcional
 `setupOfflineButton({before, translate})`; os padrões continuam sendo o seletor
 `#language` e `t` do portal. O Studio fornece seu destino na barra e seu tradutor.
 
+## Tarefas em Worker: assets/js/workers/
+
+`task-manager.js` exporta `createWorkerTaskManager({createWorker,encode?,decode,maxQueue=2,timeoutMs=30000})`.
+API retornada: `submit(payload,{signal?,transfer=[],onProgress?})` → Promise,
+`cancelAll()`, `snapshot()` → `{running,queued,disposed}` e `dispose()` idempotente.
+Um Worker novo por tarefa; somente uma tarefa ativa, fila FIFO limitada e prazo
+real desde o início da execução. Cancelamento termina o Worker e rejeita AbortError.
+Excesso de fila, prazo e descarte usam códigos queue-full, timeout e disposed;
+falhas nativas usam worker/message. Modelo, URL, protocolo e validações de domínio
+pertencem ao adaptador. Payload e buffers devem ficar estáveis até o envio.
+Progresso só repassa mensagens reais, sem estimativa automática. Detalhes, limites,
+inventário, piloto RC/RL/RLC e medições em [WORKER-EXECUTION.md](WORKER-EXECUTION.md).
+Não é pool, agendador de tempo virtual, interpretador ou substituto da sessão do Studio.
+
 ## Apresentador: assets/js/presenter/
 
 Infraestrutura de navegador, sem dependência dos aplicativos consumidores. Os consumidores são Script Studio e SISO. Captura passiva, composição da vista e
@@ -182,7 +196,8 @@ const finalVoltage = result.samples.at(-1).vc; // aproximadamente 4.966 V
 ```
 
 `shared/worker.js` recebe `{id, parameters}` e responde `{id,result}` ou `{id,error}`.
-O chamador gerencia cancelamento e respostas obsoletas. `shared/equations.js` exporta
+`shared/execution.js` adapta esse protocolo ao gerenciador comum de tarefas; a UI
+cancela a execução anterior e mantém somente o resultado da solicitação mais recente. `shared/equations.js` exporta
 `equations(topology)` como pares [chave de tradução, LaTeX]. diagram/chart são helpers
 de UI/DOM, não algoritmos de controle nem interpretador simbólico genérico.
 

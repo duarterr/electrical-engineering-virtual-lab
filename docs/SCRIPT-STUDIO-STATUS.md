@@ -9,6 +9,19 @@ trabalhar no Studio.
 **Baseline conferido:** `b96e73f` (PR #90, inclui `c2dm` e conversões compartilhadas). Página experimental disponível em:
 <https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/script-studio/> (ajuda em `help.html`).
 
+## Apresentador: entrega encerrada (03/12/2026)
+
+As 10 etapas do plano de extração e integração foram concluídas pela
+[PR #128](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/128),
+integrada à main em `968a3ba`, com verificações do GitHub aprovadas.
+O usuário relatou nesta data teste manual satisfatório no **Edge e Firefox,
+com dois monitores e uso das ferramentas de apresentação/anotação**. Trata-se de
+validação de uso relatada pelo autor; versões, hardware, duração e cada ferramenta
+individual não foram informados. Isso complementa os testes automatizados abaixo.
+Não implica ensaio com leitor de tela, Safari, caneta/toque físicos ou validação
+científica dos simuladores. As limitações indicadas nas seções anteriores da entrega
+referem-se ao momento dos testes automatizados e devem ser lidas com esta atualização.
+
 ## Integração local dos componentes comuns (03/12/2026)
 
 Continuação das etapas 5–9 do plano de 10 etapas, na branch

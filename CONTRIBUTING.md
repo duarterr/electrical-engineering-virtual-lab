@@ -31,6 +31,9 @@ Quando faltar uma função de uso geral necessária ao experimento, apresente no
 Para adicionar apresentação ou anotações, reutilize os componentes existentes conforme
 [guia de integração](docs/PRESENTER-INTEGRATION.md), com contratos em [API.md](docs/API.md).
 
+Para tarefas de cálculo sem estado de sessão, consulte o [gerenciador de Workers](docs/WORKER-EXECUTION.md)
+antes de repetir criação, cancelamento, prazo e tratamento de mensagens.
+
 ## Exemplo de registro no catálogo
 
 Os textos abaixo ilustram o formato completo. Ajuste `languages` à implementação real: neste exemplo, a interface está disponível em EN/PT-BR, sem espanhol.

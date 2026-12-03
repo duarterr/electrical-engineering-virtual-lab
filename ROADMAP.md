@@ -13,7 +13,7 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
 |---|---|---|
 | Aplicativos e PWA | 18 aplicativos; cache sob demanda e botão offline por aplicativo | Validar caminhos dinâmicos e limites de armazenamento por aplicativo |
 | Matemática | Matrizes, complexos, FFT/Bluestein, filtros, interpolação 1D/2D, quantização, solvers, ODE45 (Dormand–Prince 5(4)), ODE23 (Bogacki–Shampine 3(2)), otimização BFGS e ajuste de curvas; veja a API | Detecção/localização de eventos e integração híbrida; outras funções conforme casos concretos |
-| Cálculo em segundo plano | Workers próprios em circuitos e magnetostática | Gerenciador comum, fila, cancelamento, progresso e limites |
+| Cálculo em segundo plano | Piloto de fila/cancelamento/prazo compartilhado em RC/RL/RLC; Workers específicos em outros apps | Adoção incremental e pool somente com cargas independentes comprovadas |
 | Arquivos | JSON e recuperação local na busca de mínimo e no fotovoltaico; o fotovoltaico tem Novo e recentes; o Script Studio experimental tem abas, sessão IndexedDB, abrir/salvar arquivos e pasta para leitura/gravação de dados | Adoção de projetos e pastas em outros aplicativos, formatos/migrações compartilhados e ZIP/múltiplos arquivos conforme necessidade |
 | Interface | Idiomas, temas, KaTeX, gráficos e componentes pontualmente compartilhados | Extrair controles repetidos de maneira gradual |
 | Modelos e linguagem | Modelos puros em vários apps; o Script Studio experimental implementa parser/AST, tradutor, runtime, depuração e funções matemáticas próprias; parsers de campos no SISO | Contrato compartilhado de modelos, netlists e motor genérico de simulação; a proposta de [LANGUAGE.md](docs/LANGUAGE.md) não é executável |
@@ -22,9 +22,12 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
 
 1. **Arquivos e projetos:** JSON e recuperação explícita já existem na busca de mínimo e no fotovoltaico; recentes/permissões no fotovoltaico e abas/sessão/arquivos/pasta de dados no Script Studio experimental. Avaliar adoção por outros apps e formatos/migrações compartilhados; ZIP e múltiplos arquivos continuam opções futuras, com testes. Evitar perda de dados e documentar
    que downloads não confirmam gravação. Não exigir pasta nem enviar dados ao GitHub.
-2. **Workers:** inventariar protocolos existentes; extrair primeiro fila e cancelamento
-   com um consumidor real; depois pool limitado, progresso e transferência de buffers.
-   Cálculo sequencial não se torna automaticamente paralelo. Separar tempo virtual e real.
+2. **Workers:** inventário e piloto RC/RL/RLC implementados, com fila limitada,
+   cancelamento, prazo e contrato de progresso/transferências. Próxima adoção:
+   AI Connection/MRAC e magnetostática, preservando seus adaptadores. Avaliar pool
+   somente com cargas independentes e medições; priorizar um futuro `parfor` explícito
+   no Studio (ainda não suportado), preservando laços e integração sequenciais.
+   Ver [WORKER-EXECUTION.md](docs/WORKER-EXECUTION.md).
 3. **Interface:** extrair controles de arquivos e progresso após validação do piloto;
    gradualmente campos numéricos, tabelas e gráficos comuns, com idiomas e temas.
 4. **Benchmarks:** medições reproduzíveis de matrizes, integração, sistemas lineares,
@@ -48,13 +51,15 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
 11. **IA:** documentação, skills, APIs e validação determinística primeiro. Integrações
     futuras não podem exigir IA nem expor credenciais no repositório.
 
-## Modo Apresentador (planejado)
+## Modo Apresentador (entregue; manutenção incremental)
 
-Detalhamento para revisão em [docs/PRESENTER-MODE.md](docs/PRESENTER-MODE.md):
-escopo inicial, composição, anotações, foco/atalhos, sincronização, reconexão e
-entregas com critérios de aceitação. O Script Studio tem uma implementação
-experimental com espelho completo e anotações presas à tela como transparência.
-Ensaios físicos em dois monitores e a validação completa em aula continuam pendentes.
+A extração compartilhada para Studio e SISO foi integrada pela PR #128; as 10
+etapas dessa entrega estão concluídas. Em 03/12/2026 o autor relatou testes
+satisfatórios no Edge e Firefox, com dois monitores e ferramentas. Evidências,
+escopo e limitações em [SCRIPT-STUDIO-STATUS.md](docs/SCRIPT-STUDIO-STATUS.md) e
+[PRESENTER-MODE.md](docs/PRESENTER-MODE.md). Ensaios de acessibilidade e outros
+navegadores podem ampliar a cobertura; não são pré-requisito retroativo para
+encerrar este plano. A classificação experimental do Studio permanece.
 
 ## Dependências e riscos
 
