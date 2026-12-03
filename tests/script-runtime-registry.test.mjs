@@ -564,7 +564,7 @@ test('todas as entradas funcionam via callFunction com valores básicos', () => 
     strncmpi: ['a', 'a', 1], strrep: ['a', 'a', 'b'], str2double: ['1'], warning: ['x'], assert: [1], strcat: ['a', 'b'], strtrim: [' a '],
   };
   Object.assign(sample, {
-    figure: [], gcf: [], clf: [], cla: [], close: ['all'], hold: ['on'], subplot: [2, 1, 1], scatter: [1, 2], title: ['t'], xlabel: ['x'],
+    figure: [], gcf: [], exportgraphics: [1, 'test.svg'], clf: [], cla: [], close: ['all'], hold: ['on'], subplot: [2, 1, 1], scatter: [1, 2], title: ['t'], xlabel: ['x'],
     ylabel: ['y'], sgtitle: ['s'], legend: ['show'], grid: ['on'], axis: [fromRows([[0, 1, 0, 1]])], xlim: [fromRows([[0, 1]])],
     ylim: [fromRows([[0, 1]])], text: [1, 2, 'a'], drawnow: [],
     errorbar: [1, 0.1], yyaxis: ['left'], polar: [0, 1], fill: [fromRows([[0, 1, 1]]), fromRows([[0, 0, 1]]), 'r'],
@@ -577,6 +577,7 @@ test('todas as entradas funcionam via callFunction com valores básicos', () => 
   for (const n of names()) {
     if (n === 'error') continue; // sempre lança; coberto em script-runtime-fn-text.test.mjs
     const args = sample[n] || [2];
+    if (n === 'exportgraphics') { args[0] = call('gcf'); }
     if (n === 'exist') { // consulta a sessão
       setSession({ format: () => 'short', setFormat() {}, lang: () => 'pt-BR', clc() {}, clearVars() {}, variableNames: () => ['x'] });
       try { assert.deepEqual(callFunction(n, ['x', 'var'], 1), [1]); } finally { setSession(null); }

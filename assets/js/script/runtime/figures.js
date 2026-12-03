@@ -58,9 +58,9 @@ export function takeFigureOps() {
 /** Capture at the call, not when the UI eventually renders. */
 export function requestFigureExport(id, options) {
   const fig = figs.get(id);
-  if (!fig) bad('exportgraphics', 'Figure does not exist');
+  if (!fig) bad('exportgraphics', 'A figura não existe.');
   const points = figurePoints(fig);
-  if (exportCount >= 32 || exportPoints + points > 1000000) bad('exportgraphics', 'Export limit exceeded');
+  if (exportCount >= 32 || exportPoints + points > 1000000) bad('exportgraphics', 'Limite de exportações excedido.');
   exportCount++; exportPoints += points;
   exportsPending.push({ ...options, spec: figureSpec(fig) });
   if (hook) hook();
