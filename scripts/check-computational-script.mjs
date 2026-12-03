@@ -19,3 +19,8 @@ const files=createVirtualFiles();files.write('dados/input.csv','1,2\n3,4\n');
 const response=run("A=readmatrix('dados/input.csv'); writematrix(2*A,'out/result.csv');",await encodeVirtualFiles(files));
 assert.equal(response.ok,true,JSON.stringify(response));const out=await decodeVirtualFiles(response.result.fileBundle);assert.equal(out.readText('out/result.csv'),'2,4\n6,8\n');
 const bad=await encodeVirtualFiles(files);bad.files[0].sha256='0'.repeat(64);assert.equal(run('disp(1);',bad).ok,false);
+
+const fig=run("t=linspace(0,10,100); plot(t,sin(t)); title('Headless sine'); xlabel('t (s)'); ylabel('Amplitude'); exportgraphics(gcf,'figures/sine.svg');");
+assert.equal(fig.ok,true,JSON.stringify(fig));const svg=(await decodeVirtualFiles(fig.result.fileBundle)).readText('figures/sine.svg');
+assert.match(svg,/<svg /);assert.match(svg,/Headless sine/);assert.match(svg,/<path d="M/);assert.match(svg,/t \(s\)/);
+assert.equal(run("plot([1 2],[3 4]); exportgraphics(gcf,'a.png');").ok,false);
