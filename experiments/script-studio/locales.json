@@ -445,7 +445,11 @@
   "directoryClosePreview": "Fechar",
   "directoryDownload": "Baixar",
   "directoryExpand": "Expandir",
-  "directoryCollapse": "Recolher"
+  "directoryCollapse": "Recolher",
+  "directoryEdit": "Editar",
+  "directoryPreview": "Visualizar",
+  "directoryDeleteConfirm": "Excluir permanentemente a pasta {name} e TODOS os seus arquivos e subpastas? Não é possível desfazer.",
+  "directoryRenameErr": "Não foi possível renomear {name}. O navegador pode não permitir renomear pastas não vazias."
  },
  "en": {
   "pageTitle": "EEVL Script Studio (experimental)",
@@ -893,7 +897,11 @@
   "directoryClosePreview": "Close",
   "directoryDownload": "Download",
   "directoryExpand": "Expand",
-  "directoryCollapse": "Collapse"
+  "directoryCollapse": "Collapse",
+  "directoryEdit": "Edit",
+  "directoryPreview": "Preview",
+  "directoryDeleteConfirm": "Permanently delete the folder {name} and ALL its files and subfolders? This cannot be undone.",
+  "directoryRenameErr": "Could not rename {name}. The browser may not support renaming nonempty folders."
  },
  "es": {
   "pageTitle": "EEVL Script Studio (experimental)",
@@ -1341,6 +1349,10 @@
   "directoryClosePreview": "Cerrar",
   "directoryDownload": "Descargar",
   "directoryExpand": "Expandir",
-  "directoryCollapse": "Contraer"
+  "directoryCollapse": "Contraer",
+  "directoryEdit": "Editar",
+  "directoryPreview": "Vista previa",
+  "directoryDeleteConfirm": "¿Eliminar permanentemente la carpeta {name} y TODOS sus archivos y subcarpetas? No se puede deshacer.",
+  "directoryRenameErr": "No se pudo renombrar {name}. El navegador puede no admitir el cambio de nombre de carpetas no vacías."
  }
 }
