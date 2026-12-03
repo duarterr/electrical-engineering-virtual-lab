@@ -49,6 +49,22 @@ export function layoutElectrical(components) {
         warnings.push({kind:'foreign-pin-crossing',net:w.net,component:c.id,port:p.id});
     }
   }
+  // Distinct nets must not share a geometric segment or cross without an explicit bridge.
+  const intersects = (a,b) =>
+    Math.max(Math.min(a.x1,a.x2),Math.min(b.x1,b.x2))<=Math.min(Math.max(a.x1,a.x2),Math.max(b.x1,b.x2)) &&
+    Math.max(Math.min(a.y1,a.y2),Math.min(b.y1,b.y2))<=Math.min(Math.max(a.y1,a.y2),Math.max(b.y1,b.y2));
+  for (let i=0;i<wires.length;i++) for (let j=i+1;j<wires.length;j++) {
+    const a=wires[i],b=wires[j];
+    if(a.net!==b.net && a.segments.some(s=>b.segments.some(t=>intersects(s,t))))
+      warnings.push({kind:'distinct-net-intersection',nets:[a.net,b.net]});
+  }
+  for(let i=0;i<placed.length;i++) for(let j=i+1;j<placed.length;j++) {
+    const a=placed[i],b=placed[j];
+    if(a.x<b.x+b.width && b.x<a.x+a.width && a.y<b.y+b.height && b.y<a.y+a.height)
+      warnings.push({kind:'component-overlap',components:[a.id,b.id]});
+    if(a.pins.some(p=>b.pins.some(q=>p.net!==q.net&&samePoint(p,q))))
+      warnings.push({kind:'distinct-pin-overlap',components:[a.id,b.id]});
+  }
   // Same-net coverage and connected segment graph, including T intersections.
   for(const [net,ports] of nets) {
     if(net==='0'||ports.length<2) continue;
