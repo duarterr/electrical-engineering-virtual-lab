@@ -4,3 +4,8 @@
 .eevl-image-viewer header strong{flex:1;overflow-wrap:anywhere}
 .eevl-image-viewer button{padding:6px 12px;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:4px}
 .eevl-image-viewer img{display:block;max-width:100%;max-height:72vh;margin:auto;object-fit:contain;background:#fff}
+
+.eevl-directory-actions{display:inline-flex;align-items:center;gap:1px}
+.eevl-directory-action{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;background:transparent;color:var(--muted);cursor:pointer}
+.eevl-directory-action svg{width:15px;height:15px}
+@media (hover:none){.s-frow>.eevl-directory-actions{display:inline-flex;position:static;transform:none}.s-frow:has(>.eevl-directory-actions){display:flex;align-items:center}.s-frow:has(>.eevl-directory-actions)>.s-fitem{min-width:0;flex:1}}

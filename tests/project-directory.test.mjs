@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {imageMime,validLeaf,listVisibleDirectory,writeDirectoryFile} from '../assets/js/project-directory.js';
+import {imageMime,validLeaf,listVisibleDirectory,writeDirectoryFile,duplicateDirectoryFile,renameDirectoryEntry,removeDirectoryEntry} from '../assets/js/project-directory.js';
 function folder(name,entries={}){return {name,kind:'directory',async *entries(){yield* Object.entries(entries)},async getDirectoryHandle(n,{create}={}){if(!entries[n]&&create)entries[n]=folder(n);return entries[n]},async getFileHandle(n,{create}={}){if(!entries[n]&&create)entries[n]={kind:'file',name:n,async createWritable(){return {write:async v=>{entries[n].data=v},close:async()=>{},abort:async()=>{}}}};return entries[n]}}}
 test('lazy tree, directories first, path identity and binary writes',async()=>{
  const root=folder('root',{a:{kind:'file'},figures:folder('figures',{a:{kind:'file'}})});
@@ -10,4 +10,16 @@ test('lazy tree, directories first, path identity and binary writes',async()=>{
  await assert.rejects(writeDirectoryFile(root,'../bad.png',bytes));
  assert.equal(imageMime('FIG.SVG'),'image/svg+xml');assert.equal(imageMime('a.evls'),null);
  assert.equal(validLeaf('a b.png'),true);assert.equal(validLeaf('a/b'),false);
+});
+
+test('directory operations preserve originals and require explicit recursive deletion',async()=>{
+ const payload=new Blob(['image']);const original={kind:'file',name:'a.png',getFile:async()=>payload};
+ const root=folder('root',{'a.png':original,'a - copy.png':{kind:'file'},empty:folder('empty'),full:folder('full',{a:original})});
+ const removed=[];root.removeEntry=async(name,opts)=>{removed.push([name,opts]);};
+ const entries=await listVisibleDirectory(root,new Set());const get=name=>entries.find(e=>e.name===name);
+ const copy=await duplicateDirectoryFile(get('a.png'));assert.equal(copy.name,'a - copy 2.png');assert.equal(copy.handle.data,payload);
+ await assert.rejects(renameDirectoryEntry(get('full'),'other'));
+ await renameDirectoryEntry(get('empty'),'new');assert.deepEqual(removed.pop(),['empty',undefined]);
+ await removeDirectoryEntry(get('full'));assert.deepEqual(removed.pop(),['full',{recursive:false}]);
+ await removeDirectoryEntry(get('full'),{recursive:true});assert.deepEqual(removed.pop(),['full',{recursive:true}]);
 });

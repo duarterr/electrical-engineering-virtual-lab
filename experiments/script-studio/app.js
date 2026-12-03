@@ -24,7 +24,7 @@ import { createFolderStore } from './folder-store.js';
 import { menuPlan, valueLiteral, validateVarName, plotKind, cmdDisplay, cmdClear, cmdClearAll, cmdPlot, cmdRename } from './ws-core.js';
 import { allDiagnostics } from './editor-core.js';
 import { needsFiles, prepareRunFiles, createFileWriter, downloadText } from './files-io.js';
-import { listVisibleDirectory, imageMime, downloadFile, renameDirectoryFile, validLeaf, createImageViewer } from '../../assets/js/project-directory.js';
+import { listVisibleDirectory, imageMime, downloadFile, renameDirectoryEntry, duplicateDirectoryFile, removeDirectoryEntry, createDirectoryActionIcons, validLeaf, createImageViewer } from '../../assets/js/project-directory.js';
 import { saveProject } from '../../assets/js/project-files.js';
 import { createPresenterControls } from './presenter-host.js?v=1.1.57';
 import { createMirrorCapture } from './presenter-mirror.js?v=1.1.57';
@@ -1815,25 +1815,7 @@ function renderFolderToggle() {
 // Cada linha: <li class="s-frow"> com o botão do item (.s-fitem) e, como irmão (botão dentro de botão é inválido), o grupo de ações
 // (.s-fact: lápis, copiar, lixeira ou ×), que aparece ao passar o mouse, no item atual e quando o item tem foco. As ações ficam com
 // tabindex=-1 (não multiplicam as paradas de Tab: o teclado usa Shift+F10/tecla Menu no item, que abre o mesmo menu de contexto).
-function folderActions(actions) {
-  const g = document.createElement('span');
-  g.className = 's-fact';
-  g.setAttribute('role', 'group');
-  for (const a of actions) {
-    const x = document.createElement('button');
-    x.type = 'button';
-    x.className = 's-fact-btn';
-    x.tabIndex = -1;
-    x.setAttribute('aria-label', tr(a.label, { name: a.name }));
-    x.dataset.tip = a.disabled ? (a.disabledTip || tr(a.tip)) : tr(a.tip);
-    if (a.disabled) x.disabled = true;
-    if (a.danger) x.classList.add('is-danger');
-    x.innerHTML = `<svg class="s-ico" aria-hidden="true" focusable="false"><use href="#${a.icon}"/></svg>`;
-    x.addEventListener('click', (e) => { e.stopPropagation(); a.onClick(); });
-    g.append(x);
-  }
-  return g;
-}
+function folderActions(actions) { return createDirectoryActionIcons(actions,{translate:tr}); }
 function folderItem(name, { tab, mod, current, onClick, actions }) {
   const li = document.createElement('li');
   li.className = 's-frow';
@@ -1877,7 +1859,7 @@ function renderFolder() {
   note.classList.toggle('is-error', !!dirErr);
   $('folder-empty').hidden = !note.textContent && big.hidden;
   $('folder-disk').replaceChildren(...treeEntries.map((en) => {
-    if(en.kind==='directory' || imageMime(en.name) || en.depth>0) return renderTreeEntry(en);
+    if(en.kind==='directory' || imageMime(en.name) || en.depth>0 || !en.openable) return renderTreeEntry(en);
     if (!en.openable) {
       const li = document.createElement('li');
       const sp = document.createElement('span');
@@ -1890,6 +1872,7 @@ function renderFolder() {
     }
     const tab = folderTab(en.name);
     return folderItem(en.name, { tab: null, mod: !!tab && model.isModified(tab.id), current: !!tab && tab.id === model.activeId, onClick: () => openFolderEntry(en), actions: [
+      { icon: 'i-edit', label: 'directoryEdit', tip: 'directoryEdit', name: en.name, onClick: () => openFolderEntry(en) },
       { icon: 'i-rename', label: 'folderActRename', tip: 'folderActRenameTip', name: en.name, onClick: () => folderRename(en) },
       { icon: 'i-copy', label: 'folderActDuplicate', tip: 'folderActDuplicateTip', name: en.name, onClick: () => folderDuplicate(en) },
       { icon: 'i-trash', label: 'folderActDelete', tip: 'folderActDeleteTip', name: en.name, danger: true, onClick: () => folderDelete(en) },
@@ -1901,7 +1884,14 @@ function renderFolder() {
 // Generic tree entries use full relative paths; the script editor retains its root-file tab contract.
 function renderTreeEntry(en) {
   const directory=en.kind==='directory', image=!!imageMime(en.name);
-  const li=folderItem(en.name,{onClick:()=>directory?toggleDirectory(en):image?previewImage(en):downloadEntry(en),actions:[]});
+  const open=()=>directory?toggleDirectory(en):image?previewImage(en):downloadEntry(en);
+  const actions=[
+    {icon:directory?(expandedPaths.has(en.path)?'i-chev-d':'i-chev-r'):image?'i-preview':'i-download',label:directory?(expandedPaths.has(en.path)?'directoryCollapse':'directoryExpand'):image?'directoryPreview':'directoryDownload',tip:directory?(expandedPaths.has(en.path)?'directoryCollapse':'directoryExpand'):image?'directoryPreview':'directoryDownload',name:en.name,onClick:open},
+    {icon:'i-rename',label:'folderActRename',tip:'folderActRenameTip',name:en.name,onClick:()=>renameTreeEntry(en)},
+    ...(!directory?[{icon:'i-copy',label:'folderActDuplicate',tip:'folderActDuplicateTip',name:en.name,onClick:()=>duplicateTreeEntry(en)}]:[]),
+    {icon:'i-trash',label:'folderActDelete',tip:'folderActDeleteTip',name:en.name,danger:true,onClick:()=>deleteTreeEntry(en)}
+  ];
+  const li=folderItem(en.name,{onClick:open,actions});
   const b=li.querySelector('button');b.dataset.path=en.path;delete b.dataset.name;
   b.style.paddingLeft=(10+en.depth*14)+'px';
   const marker=document.createElement('span');marker.setAttribute('aria-hidden','true');marker.textContent=directory?(expandedPaths.has(en.path)?'▾ 📁':'▸ 📁'):image?'▧':'·';b.prepend(marker);
@@ -1920,18 +1910,21 @@ async function renameTreeEntry(en){
   const ext=imageMime(en.name)?en.name.slice(en.name.lastIndexOf('.')):'';
   const name=ext&&!raw.toLowerCase().endsWith(ext.toLowerCase())?raw+ext:raw;
   if(!validLeaf(name)){say('folderRenameErr',{name:en.name},true);return;}
-  try{await renameDirectoryFile(en,name);await listFolder();say('folderRenamed',{name:en.name,to:name});}catch{say('folderRenameErr',{name:en.name},true);}
+  try{await renameDirectoryEntry(en,name);if(en.kind==='directory'){const next=en.path.slice(0,en.path.length-en.name.length)+name;for(const path of [...expandedPaths])if(path===en.path||path.startsWith(en.path+'/')){expandedPaths.delete(path);expandedPaths.add(next+path.slice(en.path.length));}}await listFolder();say('folderRenamed',{name:en.name,to:name});}catch{say(en.kind==='directory'?'directoryRenameErr':'folderRenameErr',{name:en.name},true);}
 }
+async function duplicateTreeEntry(en){try{const r=await duplicateDirectoryFile(en,tr('folderCopyWord'));await listFolder();say('folderDuplicated',{name:r.name});}catch{say('folderDuplicateErr',{name:en.name},true);}}
 async function deleteTreeEntry(en){
-  if(!window.confirm(tr('folderDeleteConfirm',{name:en.path})))return;
-  try{await en.parent.removeEntry(en.name);await listFolder();say('folderDeleted',{name:en.name});}catch{say('folderDeleteErr',{name:en.name},true);}
+  const directory=en.kind==='directory';
+  if(!window.confirm(tr(directory?'directoryDeleteConfirm':'folderDeleteConfirm',{name:en.path})))return;
+  try{await removeDirectoryEntry(en,{recursive:directory});if(directory)for(const path of [...expandedPaths])if(path===en.path||path.startsWith(en.path+'/'))expandedPaths.delete(path);await listFolder();say('folderDeleted',{name:en.name});}catch{say('folderDeleteErr',{name:en.name},true);}
 }
 bindContextMenu($('folder-disk'),'button.s-fitem[data-path]',t=>{
   const en=treeEntries.find(e=>e.path===t.dataset.path);if(!en)return null;
-  if(en.kind==='directory')return {title:en.path,returnFocus:t,items:[{id:'toggle',label:tr(expandedPaths.has(en.path)?'directoryCollapse':'directoryExpand'),onSelect:()=>toggleDirectory(en)}]};
+  if(en.kind==='directory')return {title:en.path,returnFocus:t,items:[{id:'toggle',label:tr(expandedPaths.has(en.path)?'directoryCollapse':'directoryExpand'),onSelect:()=>toggleDirectory(en)},{id:'rename',label:tr('folderMenuRename'),onSelect:()=>renameTreeEntry(en)},{id:'delete',label:tr('folderMenuDelete'),danger:true,onSelect:()=>deleteTreeEntry(en)}]};
   return {title:en.path,returnFocus:t,items:[
     ...(imageMime(en.name)?[{id:'preview',label:tr('fileOpen'),onSelect:()=>previewImage(en)}]:[]),
     {id:'download',label:tr('directoryDownload'),onSelect:()=>downloadEntry(en)},
+    {id:'duplicate',label:tr('folderMenuDuplicate'),onSelect:()=>duplicateTreeEntry(en)},
     {id:'rename',label:tr('folderMenuRename'),onSelect:()=>renameTreeEntry(en)},
     {id:'delete',label:tr('folderMenuDelete'),danger:true,onSelect:()=>deleteTreeEntry(en)}
   ]};
