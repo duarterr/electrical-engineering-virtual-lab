@@ -61,7 +61,7 @@ Não é pool, agendador de tempo virtual, interpretador ou substituto da sessão
 ## parfor no Script Studio
 
 `parfor` experimental está disponível em Run/Fast Run no navegador, com análise
-conservadora de independência, capturas numéricas reais, saídas vetoriais y(i) e
+conservadora de independência, capturas numéricas reais, saídas reais fatiadas y(i), Y(:,i), Y(i,:) e atribuições múltiplas e
 limites de recursos. Dois auxiliares por padrão; `parfor (i=1:n, workers=4)`
 ou `parfor (i=1:n, 4)` selecionam a quantidade daquela região. Não é uma API de execução arbitrária do gerenciador comum.
 Contrato: [SCRIPT-PARFOR.md](SCRIPT-PARFOR.md). `createSession` gerencia os auxiliares

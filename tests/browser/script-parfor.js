@@ -73,6 +73,13 @@ for(const mode of ['debug','fast'])await check(`${mode}: independent local simul
  assert(!p.error,JSON.stringify(p.error));assert(!s.error,JSON.stringify(s.error));assert(p.text===s.text,'simulation differs');assert(count>=5,'missing calculation Workers');
  }finally{fixture.session.dispose();}
 });
+for(const mode of ['debug','fast'])await check(`${mode}: multiple vector and matrix simulation outputs`,async()=>{
+ const fixture=setup();try{
+ const source='n=4; Y=zeros(3,n); U=zeros(n,2); M=zeros(4,n); J=zeros(1,n); parfor i=1:n; [Y(:,i),U(i,:),J(i),v]=simulate(i); M(:,i)=v(:); end; disp(Y); disp(U); disp(M); disp(J);\nfunction [y,u,j,m]=simulate(k)\ny=[k;k+1;k+2];\nu=[2*k,3*k];\nj=k^2;\nm=[k,2*k;3*k,4*k];\nend';
+ const p=await fixture.run(source,mode),s=await fixture.run(source.replace('parfor','for'),mode);
+ assert(!p.error,JSON.stringify(p.error));assert(!s.error,JSON.stringify(s.error));assert(p.text===s.text,'slice result differs');
+ }finally{fixture.session.dispose();}
+});
 window.__workerChecks=checks;document.getElementById('results').textContent=JSON.stringify(checks);
 
 if(window.__csp?.length)checks.push({name:'CSP',passed:false,error:JSON.stringify(window.__csp)});

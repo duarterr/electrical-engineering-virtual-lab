@@ -10,10 +10,10 @@ import { validateGenerated } from '../assets/js/script/translate/validate.js';
 const rt = { ...runtime, ...support };
 const loadCode = code => import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
 const parfor = async (text, bounds, inputs, outputs, workers) => {
-  const { count } = prepareParfor(text, bounds, inputs, outputs, workers);
+  const { count, plan, widths } = prepareParfor(text, bounds, inputs, outputs, workers);
   if (!count) return outputs;
-  const values = await executeParforTask({ text, start: bounds[0], end: bounds[2], inputs }, rt, loadCode);
-  return mergeParfor(outputs, bounds, values);
+  const values = await executeParforTask({ text, start: bounds[0], end: bounds[2], inputs, widths }, rt, loadCode);
+  return mergeParfor(outputs, bounds, values, plan);
 };
 for (const mode of ['debug', 'fast']) {
   test(`parfor ${mode}: worker count accepts named and positional expressions without assigning a variable`, async () => {
@@ -167,4 +167,15 @@ test('local simulation call graph rejects effects, recursion and nested parfor',
 test('forged dependency source is rejected by child validation',async()=>{
  const text=JSON.stringify({index:'i',inputs:[],outputs:['y'],line:1,bodyLine:2,body:'y(i)=f(i);',functions:[{name:'f',source:'function z=f(k)\nz=rand();\nend',line:4}]});
  await assert.rejects(executeParforTask({text,start:1,end:1,inputs:[]},rt,loadCode));
+});
+
+for(const mode of ['debug','fast'])test(`parfor ${mode}: vector slices, matrix results flattened and multiple outputs`,async()=>{
+ const source='n=4; Y=zeros(3,n); U=zeros(n,2); M=zeros(4,n); J=zeros(1,n); parfor i=1:n; [Y(:,i),U(i,:),J(i),v]=simulate(i); M(:,i)=v(:); end; disp(Y); disp(U); disp(M); disp(J);\nfunction [y,u,j,m]=simulate(k)\ny=[k;k+1;k+2];\nu=[2*k,3*k];\nj=k^2;\nm=[k,2*k;3*k,4*k];\nend';
+ const p=await runScript(source,{mode,parfor}),s=await runScript(source.replace('parfor','for'),{mode});
+ assert.equal(p.ok,true,JSON.stringify(p.error));assert.equal(s.ok,true,JSON.stringify(s.error));
+ for(const name of ['Y','U','M','J'])assert.deepEqual(p.env[name].re,s.env[name].re,name);
+});
+test('slice shape failure preserves all outputs',async()=>{
+ const p=await runScript('Y=ones(3,2); J=ones(1,2); parfor i=1:2; J(i)=i; Y(:,i)=[i;i]; end',{mode:'fast',parfor});
+ assert.equal(p.ok,false);assert.deepEqual([...p.env.Y.re],[1,1,1,1,1,1]);assert.deepEqual([...p.env.J.re],[1,1]);
 });

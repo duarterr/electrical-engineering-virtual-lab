@@ -66,15 +66,19 @@ export function analyzeParfors(ast, info, source) {
     if (node.type !== 'Parfor') return;
     try {
       if (!ast.body.includes(node) || node.iterable.type !== 'Range' || !node.body.length) reject(node);
-      const index = node.variable.name, outputs = [], targets = [], temporary = new Set(), inputs = new Set(), dependencies = new Map(), visiting = new Set();
+      const index = node.variable.name, outputs = [], slices = [], targets = [], temporary = new Set(), inputs = new Set(), dependencies = new Map(), visiting = new Set();
       for (const statement of node.body) {
-        if (statement.type !== 'Assign' || statement.targets.length !== 1) reject(statement);
-        const target = statement.targets[0];
-        if (target.type === 'Ident' && target.name !== index) temporary.add(target.name);
-        else if (target.type === 'CallOrIndex' && target.callee.type === 'Ident' && target.args.length === 1 && target.args[0].type === 'Ident' && target.args[0].name === index) {
-          if (outputs.includes(target.callee.name) || target.callee.name === index) reject(target);
-          outputs.push(target.callee.name); targets.push(target);
-        } else reject(target);
+        if (statement.type !== 'Assign' || !statement.targets.length) reject(statement);
+        for (const target of statement.targets) {
+          if (target.type === 'Ignore') continue;
+          if (target.type === 'Ident' && target.name !== index) temporary.add(target.name);
+          else if (target.type === 'CallOrIndex' && target.callee.type === 'Ident') {
+            const args=target.args, idx=a=>a?.type==='Ident' && a.name===index, colon=a=>a?.type==='Colon';
+            const slice=args.length===1 && idx(args[0])?'scalar':args.length===2 && idx(args[0]) && colon(args[1])?'row':args.length===2 && colon(args[0]) && idx(args[1])?'column':null;
+            if (!slice || outputs.includes(target.callee.name) || target.callee.name===index) reject(target);
+            outputs.push(target.callee.name); slices.push(slice); targets.push(target);
+          } else reject(target);
+        }
       }
       if (!outputs.length || outputs.some(name => temporary.has(name))) reject(node);
       const assigned = new Set([index]);
@@ -89,8 +93,7 @@ export function analyzeParfors(ast, info, source) {
           }
           if (value.type === 'Ident') inspect(value);
         });
-        const target = statement.targets[0];
-        if (target.type === 'Ident') assigned.add(target.name);
+        for (const target of statement.targets) if (target.type === 'Ident') assigned.add(target.name);
       }
       function inspect(value) {
         const name = value.name;
@@ -111,7 +114,7 @@ export function analyzeParfors(ast, info, source) {
           if (v.type === 'Ident') inspect(v);
         });
       }
-      const plan = { index, outputs, inputs: [...inputs], body: source.slice(node.body[0].loc.start, node.body.at(-1).loc.end), bodyLine: node.body[0].loc.line, line: node.loc.line, functions: [...dependencies.values()] };
+      const plan = { index, outputs, slices, inputs: [...inputs], body: source.slice(node.body[0].loc.start, node.body.at(-1).loc.end), bodyLine: node.body[0].loc.line, line: node.loc.line, functions: [...dependencies.values()] };
       plans.set(node, { ...plan, targets });
     } catch (error) { errors.push(error); }
     return false;

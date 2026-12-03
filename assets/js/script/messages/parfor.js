@@ -1,4 +1,7 @@
 const reasons = {
+  'preallocated real output slices required': ['pré-aloque saídas reais com dimensões válidas','preallocate real outputs with valid dimensions','preasigna salidas reales con dimensiones válidas'],
+  'real output slice shape mismatch': ['a saída não corresponde à dimensão da fatia real','real output does not match the slice dimensions','la salida no coincide con las dimensiones de la sección real'],
+  'invalid result layout': ['layout de resultado inválido','invalid result layout','disposición de resultado inválida'],
   'workers must be an integer from 1 to 32': ['workers deve ser um inteiro de 1 a 32', 'workers must be an integer from 1 to 32', 'workers debe ser un entero de 1 a 32'],
   'positive consecutive integer range required': ['use um intervalo crescente de inteiros positivos com passo 1', 'use ascending positive integers with step 1', 'use enteros positivos ascendentes con paso 1'],
   'preallocated real output vectors required': ['pré-aloque vetores de saída reais', 'preallocate real output vectors', 'preasigne vectores de salida reales'],

@@ -20,9 +20,7 @@ disp(y)
 - Região no nível principal do script, com intervalo `inicio:fim` ou
   `inicio:1:fim`. Limites inteiros, início positivo, fim não negativo e passo 1.
   `1:0` não executa iterações. Não aceita lista arbitrária de índices.
-- Corpo com atribuições simples a temporários ou saídas `y(i)`; uma atribuição
-  por saída e iteração. Saídas devem existir previamente como vetores reais
-  double, linha ou coluna, com espaço para todos os índices. Até 16 saídas.
+- Corpo com atribuições a temporários ou fatias `y(i)`, `Y(:,i)` e `Y(i,:)`, inclusive atribuições múltiplas. Uma atribuição por saída e iteração. Saídas reais double prealocadas, até 16.
 - Entradas escalares reais/lógicas e matrizes reais, capturadas antes da região
   e somente para leitura. Funções, objetos/sistemas, structs e texto não são
   transportados. Cada iteração recebe temporários novos. Índice e temporários
@@ -30,8 +28,7 @@ disp(y)
   nomes permanecem intactos. Use as saídas para obter os resultados.
 - Expressões numéricas e funções da lista explícita `PARFOR_PURE` em
   `translate/parfor.js`, incluindo trigonometria, FFT, operações matriciais e
-  álgebra linear. Intermediários podem ser complexos, mas cada saída `y(i)` deve
-  ser um escalar real double. Resultados NaN/Inf continuam possíveis conforme a
+  álgebra linear. Intermediários podem ser complexos, mas cada fatia deve receber um escalar real double ou, para linha/coluna, um vetor real de tamanho correspondente. Resultados NaN/Inf continuam possíveis conforme a
   operação; isso não equivale a uma solução física válida.
 
 São rejeitados na tradução: dependências como `y(i)=y(i-1)+1`, leitura da própria
@@ -52,7 +49,7 @@ As restrições locais acima são mais estreitas e constituem o contrato dispon�
 
 ## Simulações em funções locais
 
-O corpo de atribuições pode chamar funções locais numéricas, incluindo outras funções locais. O tradutor valida transitivamente as dependências e o auxiliar recompila somente as funções necessárias uma vez por bloco. Dentro das funções são permitidos laços sequenciais, condicionais, matrizes e múltiplos resultados locais. As atribuições devem terminar com ponto e vírgula; não há console, arquivos, gráficos, aleatoriedade, declarações, handles, recursão ou parfor aninhado. As saídas da região continuam escalares reais em vetores prealocados. Funções locais não recebem o workspace do script.
+O corpo de atribuições pode chamar funções locais numéricas, incluindo outras funções locais. O tradutor valida transitivamente as dependências e o auxiliar recompila somente as funções necessárias uma vez por bloco. Dentro das funções são permitidos laços sequenciais, condicionais, matrizes e múltiplos resultados locais. As atribuições devem terminar com ponto e vírgula; não há console, arquivos, gráficos, aleatoriedade, declarações, handles, recursão ou parfor aninhado. As saídas podem ser escalares e vetores reais em matrizes prealocadas. Funções locais não recebem o workspace do script.
 
 ```matlab
 K = linspace(0.1,10,100);
@@ -69,6 +66,26 @@ function j=simular(k)
     j=(x-1)^2;
 end
 ```
+
+## Trajetórias e matrizes de simulação
+
+```matlab
+Y=zeros(3,100);
+M=zeros(4,100);
+J=zeros(1,100);
+parfor i=1:100
+    [Y(:,i),A,J(i)]=simular(i);
+    M(:,i)=A(:);
+end
+A1=reshape(M(:,1),2,2);
+function [y,a,j]=simular(k)
+    y=[k;k+1;k+2];
+    a=[k,2*k;3*k,4*k];
+    j=k^2;
+end
+```
+
+A linguagem ainda é 2D: matrizes por iteração são linearizadas por coluna e recuperadas com reshape. Não há Y(:,:,i). A transferência usa buffers contíguos com largura validada para cada fatia, preserva valores fora do intervalo e confirma todas as saídas atomicamente. O limite de 16 MiB continua contando entradas, saídas e resultados; não representa limite total de RAM.
 
 ## Quantidade de Workers
 

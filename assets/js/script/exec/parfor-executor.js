@@ -1,5 +1,5 @@
 import { createWorkerTaskManager } from '../../workers/task-manager.js';
-import { PARFOR_LIMITS, readPlan, numericBytes, parforError, validateParforWorkers } from './parfor-data.js';
+import { PARFOR_LIMITS, readPlan, numericBytes, parforError, validateParforWorkers, resultWidths } from './parfor-data.js';
 
 // Host-side ownership makes Stop/dispose terminate all calculation Workers explicitly.
 export function createParforExecutor({ createWorker, workers = PARFOR_LIMITS.workers } = {}) {
@@ -16,13 +16,14 @@ export function createParforExecutor({ createWorker, workers = PARFOR_LIMITS.wor
   });
   let busy = false, disposed = false;
   return {
-    async run({ text, bounds, inputs, lang, workers: requestedWorkers = workers }) {
+    async run({ text, bounds, inputs, lang, widths: requestedWidths, workers: requestedWorkers = workers }) {
       if (disposed) throw parforError('parallel executor disposed');
       if (busy) throw parforError('parallel region already active');
       validateParforWorkers(requestedWorkers);
       const plan = readPlan(text), count = bounds[2] - bounds[0] + 1;
+      const widths=resultWidths(plan,requestedWidths), stride=widths.reduce((a,b)=>a+b,0);
       if (!Number.isSafeInteger(count) || count < 0 || count > PARFOR_LIMITS.iterations || bounds[1] !== 1 || bounds[0] < 1 ||
-          inputs.length !== plan.inputs.length || inputs.reduce((sum, value) => sum + numericBytes(value), 0) + count * plan.outputs.length * 8 > PARFOR_LIMITS.bytes) throw parforError('invalid parallel request');
+          inputs.length !== plan.inputs.length || inputs.reduce((sum, value) => sum + numericBytes(value), 0) + count * stride * 8 > PARFOR_LIMITS.bytes) throw parforError('invalid parallel request');
       busy = true;
       try {
         const activeWorkers = Math.min(requestedWorkers, count), chunks = [];
@@ -30,12 +31,12 @@ export function createParforExecutor({ createWorker, workers = PARFOR_LIMITS.wor
           const start = bounds[0] + Math.floor(lane * count / activeWorkers);
           const end = bounds[0] + Math.floor((lane + 1) * count / activeWorkers) - 1;
           if (!lanes[lane]) lanes[lane] = createLane();
-          chunks.push(lanes[lane].submit({ text, start, end, inputs, lang }).then(values => {
-            if (values.length !== (end - start + 1) * plan.outputs.length) throw parforError('chunk size');
+          chunks.push(lanes[lane].submit({ text, start, end, inputs, lang, widths }).then(values => {
+            if (values.length !== (end - start + 1) * stride) throw parforError('chunk size');
             return values;
           }));
         }
-        const result = new Float64Array(count * plan.outputs.length); let offset = 0;
+        const result = new Float64Array(count * stride); let offset = 0;
         for (const values of await Promise.all(chunks)) { result.set(values, offset); offset += values.length; }
         return result;
       } catch (error) { lanes.forEach(lane => lane.cancelAll()); throw error; }

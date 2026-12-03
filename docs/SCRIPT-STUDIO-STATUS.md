@@ -11,7 +11,7 @@ trabalhar no Studio.
 
 ## Extensão proposta nesta entrega: simulações em funções locais
 
-A região pode chamar funções locais numéricas com dependências estáticas, laços sequenciais e condicionais. Mantidos os limites, saída escalar por índice, validação no auxiliar e cancelamento. Testes novos aguardam CI; não há evidência de desempenho adicional.
+A região pode chamar funções locais numéricas com dependências estáticas, laços sequenciais e condicionais. Mantidos os limites, saídas fatiadas escalares e vetoriais, múltiplas atribuições e matrizes linearizadas, validação no auxiliar e cancelamento. Testes novos aguardam CI; não há evidência de desempenho adicional.
 
 ## parfor experimental: implementação local (03/12/2026)
 

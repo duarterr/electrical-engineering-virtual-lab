@@ -121,7 +121,7 @@ export const TUTORIALS_EN = {
     'tut-flow': {
       title: 'Flow control',
       blocks: [
-        '`if`/`elseif`/`else`, `for`, `while`, `switch`, `break`, `continue` and `return` are available. `try`/`catch` is not supported in this version. Experimental `parfor` supports numerical local functions with sequential loops and conditionals, and accepts only independent numerical iterations, with preallocated vector outputs and no reductions, figures or files inside the body. It uses two Workers by default; `parfor (i=1:n, workers=4)` selects the count per loop (integer from 1 to 32). The form `parfor (i=1:n, 4)` is also accepted.',
+        '`if`/`elseif`/`else`, `for`, `while`, `switch`, `break`, `continue` and `return` are available. `try`/`catch` is not supported in this version. Experimental `parfor` supports numerical local functions with sequential loops and conditionals, and accepts only independent numerical iterations, with preallocated scalar/row/column slices y(i), Y(:,i), Y(i,:) and multiple assignments and no reductions, figures or files inside the body. It uses two Workers by default; `parfor (i=1:n, workers=4)` selects the count per loop (integer from 1 to 32). The form `parfor (i=1:n, 4)` is also accepted.',
         null,
         null,
       ],
