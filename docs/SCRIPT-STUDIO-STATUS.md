@@ -9,6 +9,168 @@ trabalhar no Studio.
 **Baseline conferido:** `b96e73f` (PR #90, inclui `c2dm` e conversões compartilhadas). Página experimental disponível em:
 <https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/script-studio/> (ajuda em `help.html`).
 
+## Integração local dos componentes comuns (03/12/2026)
+
+Continuação das etapas 5–9 do plano de 10 etapas, na branch
+`codex/shared-presenter-manager`, baseada em `551d536` (PR #127). Os merges #126 e
+#127 foram incorporados preservando as alterações locais e cópias em stash.
+Entrega autorizada pelo autor para commit, push e PR. A revisão usa cópia isolada para preservar a branch concorrente. VERSION: 1.1.90.
+
+- Studio usa controlador, captura passiva, vista, ponte de comandos e hover Plotly
+  comuns. Seus adaptadores conservam documento/seleções, console, figuras e
+  validadores específicos. As páginas comuns não importam o Studio.
+- SISO consome os mesmos componentes pelo wrapper; seu arquivo de execução e os
+  originais permanecem intactos. Revisões do espelho crescem mesmo após recarga do
+  iframe. Diagramas preservam marcadores SVG e subscritos.
+- Projeção não reexecuta scripts, cálculos ou Workers. Anotações pertencem à sessão
+  do professor; comandos da prévia verificam origem, janela e sessão. A camada de
+  anotações também funciona em página independente, sem Studio ou apresentador.
+- Recursos comuns entram no preparo offline sob demanda. Teste SISO força a falha
+  do servidor HTTP após preparo e reabre aplicativo/projeção numa subpasta.
+- Barra móvel conserva dez controles, inclusive offline: 40×44 px abaixo de
+  400 px, com rolagem restrita à barra e alcance por foco. Não cabem dez alvos de
+  40 px numa largura de 360 px sem essa rolagem. Testes medem a geometria e o
+  alcance; os testes antigos contavam nove controles.
+- Checadores de layout, figuras, 3-D, arquivos e celular aguardam o documento já
+  controlado pela PWA. A primeira ativação pode recarregar uma página já montada.
+  Testes de teclado trazem a página para frente. O teste de menu aguarda dois
+  quadros após focar o botão: rolar a barra agenda um evento que fecha menus
+  ancorados, e não deve coincidir artificialmente com a abertura por teclado.
+
+Contratos em [API.md](API.md#apresentador-assetsjspresenter); exemplo de adoção e
+responsabilidades em [PRESENTER-INTEGRATION.md](PRESENTER-INTEGRATION.md).
+
+Verificação em Node 26.13.1 / npm 11.20.0 e Edge 158.0.4370.45:
+
+| Verificação | Resultado observado |
+|---|---|
+| npm.cmd test após PR #127 | 5.346 aprovados, 0 falhas, 2 ignorados, 12 TODO |
+| Apresentador Studio | 37/37 |
+| Segundo consumidor SISO | 7/7 (inclui subpasta e offline real) |
+| Preservação e módulos específicos selecionados | 29/29 |
+| Layout | 29/29 |
+| Figuras 2-D e datatips | 44/44 |
+| Gráficos 3-D | 22/22 |
+| Celular e retorno ao desktop | 22/22 |
+| Preferências e offline | 6/6 |
+| Abas | 19/19 |
+| Idiomas | 11/11 |
+| Editor | 24/24 |
+| Depuração | 17/17 |
+| Workspace | 17/17 |
+| Menu de contexto | 30/30 |
+| Pasta | 29/29 |
+| Arquivos | 21/21 |
+
+Os dois casos Bode antes registrados como falha passaram ao entrar 2 px na área
+de hover: a primeira amostra logarítmica está exatamente na borda de recorte.
+O modelo e os exemplos não foram alterados.
+
+O checador de arquivos confirmou o download em UTF-8. O Edge aceitou a
+configuração da pasta temporária, mas informou pelo CDP a conclusão na pasta de
+download padrão. O teste usa somente o GUID do download da fixture local,
+confere os bytes esperados e remove esse artefato recém-gerado. Também foram
+removidas as cópias de teste desta rodada após confirmar conteúdo e data de criação.
+Não se usa a mensagem da interface como prova de gravação.
+
+Os três testes antigos de pasta foram alinhados aos contratos já implementados:
+PDF usa `data-path` e menu download/duplicate/rename/delete; ações rápidas também
+existem em formatos não editáveis e o CSS atual as mostra somente no hover
+(`studio.css`, regras finais). Nenhum comportamento de pasta foi alterado.
+
+O checador central agora ativa a PWA em página vazia antes de iniciar os grupos,
+e `--only-editor` encerra após o editor (antes prosseguia para os outros grupos e
+podia ficar aguardando figuras). Rodada isolada do editor: 24/24. Não usar a rodada
+interrompida desse checador antigo como evidência de aprovação integral.
+
+A etapa 6 passou nos grupos automatizados listados, sem alterar cálculos ou
+exemplos. Limitações: não foram realizados Firefox/Safari, leitor de tela, toque/caneta físicos ou dois
+monitores reais; posicionamento multitelas foi simulado no checador. As medições
+3-D desta rodada não são benchmark isolado: houve checadores concorrentes.
+
+A entrega remota da etapa 10 foi autorizada pelo autor conforme AGENTS.md; não fazer merge automático. Antes de continuar, conferir novamente a
+main do GitHub. As seções anteriores abaixo são registros das etapas locais.
+
+## Extração local do sistema de anotações (03/12/2026)
+
+Etapa 4 de 10, na base `b8a8dcb` (inclui PR #125), preservando as etapas 2 e 3. Modelo, validação,
+sessão oficial/histórico, renderização SVG, ferramentas, eventos e mensagens foram
+extraídos para `assets/js/annotations/`; estilos em `assets/css/annotations.css`.
+O Studio conserva captura de conteúdo e consulta de datatips, delegando o estado
+da camada ao módulo comum e mantendo os mesmos snapshots/ações do protocolo v1.
+Os pontos de entrada anteriores reexportam os módulos, sem segunda implementação.
+
+Mantém uma transparência presa à tela, sem novos recursos, refazer ou persistência
+do documento. O helper local de estado conserva 20 passos; a sessão oficial mantém
+também o orçamento agregado de 500.000 pontos, como antes no host do Studio.
+Handlers da edição de texto são removidos ao concluir/descartar cada rascunho;
+o descarte do componente remove eventos e controles. Vista, renderizador e seletor
+usam o documento do host, incluindo iframe. Contratos em [API.md](API.md#anotações-assetsjsannotations).
+
+Validação na base `b8a8dcb`: Node 26.13.1, `npm.cmd test` com 5.339 aprovações,
+nenhuma falha, 2 ignorados e 12 TODO; 52 testes específicos aprovados. Edge
+158.0.4370.45: apresentador 37/37, incluindo sete cenários internos na página
+independente dos controles/anotações e desenho/cancelamento por mouse real nessa
+página. Cobertura nova: geometria SVG preservada, texto literal, duas vistas com
+borracha/desfazer compartilhados, rejeição atômica, cópias independentes, limites
+do histórico e descarte de handlers de rascunhos. O manifesto foi regenerado;
+recursos comuns continuam sob demanda, sem precache de todos os aplicativos.
+Mantêm-se as limitações físicas/offline e as três falhas preexistentes dos
+checadores de layout/celular registradas na etapa 3.
+
+Próxima etapa do plano: consolidar a integração do Studio aos módulos comuns.
+Depois: regressão completa, adoção no SISO, ajustes de UI/offline, documentação e
+verificações/PR. Nenhuma dessas etapas posteriores foi declarada concluída.
+
+## Extração local de controles, estilos e preferências (03/12/2026)
+
+Etapa 3, sobre a `main` com PR #124 (`735b6d9`), preservando a etapa 2:
+diálogo, barra de comandos, tela cheia, ícones e mensagens genéricas em
+`assets/js/presenter/`; estilos em `assets/css/presenter/`; seletor simbólico em
+`assets/js/size-picker.js`. Persistência compartilhada recebe normalizador e chave
+do Studio, conservando `eevl-presenter-tools-v1` e o fallback em memória. A página
+de projeção não carrega mais os estilos do editor/figuras; o espelho continua
+recebendo o CSS do conteúdo do professor. Ferramentas e documento de anotações,
+captura do espelho e integração com SISO continuam pendentes.
+
+O checador inclui uma página sem Studio que exercita os controles compartilhados,
+suas traduções, foco, teclado, recusa de tela cheia e descarte de listeners.
+Sua preparação agora aguarda o documento iniciado sob controle do service worker:
+a primeira ativação provoca recarga em `registerPWA()`, e o checador antes podia
+avançar contra o editor que seria substituído. A página de teste do diálogo aguarda
+o evento `close`, em vez de presumir entrega após um temporizador de zero ms.
+
+Validação local em Node 26.13.1: `npm.cmd test` com 5.330 aprovações, nenhuma
+falha, 2 ignorados e 12 TODO; 50 testes específicos de apresentador, preferências,
+layout, manifesto e service worker aprovados. Edge 158.0.4370.45: apresentador
+37/37, incluindo quatro cenários internos na página independente dos controles.
+O cenário Apps/SISO também passou após estabilizar a preparação da PWA.
+Layout: 28 aprovações e 1 falha no cenário de listagem/abertura da pasta;
+interface compacta: 20 aprovações e 2 falhas (largura da barra de celular e
+expectativas da barra/configurações ao voltar ao desktop). Os mesmos resultados,
+incluindo mensagens e geometria da barra, foram reproduzidos em checkout temporário
+intacto da `main` em `735b6d9`, sem as etapas 2 e 3. Essas três falhas não foram
+corrigidas nesta extração. Permanecem pendentes os ensaios físicos e em outros
+navegadores listados em [PRESENTER-MODE.md](PRESENTER-MODE.md).
+
+## Extração local do gerenciador do apresentador (03/12/2026)
+
+Etapa 2 do plano: sessão, transporte e posicionamento da projeção em
+`assets/js/presenter/`, consumidos por `presenter-host.js`. O Studio conserva
+captura, validação, diálogo, estilos, preferências e ferramentas de anotação;
+essas extrações e a integração com SISO continuam pendentes. O contrato compartilhado
+está em [API.md](API.md#apresentador-assetsjspresenter); o comportamento e os ensaios
+permanecem em [PRESENTER-MODE.md](PRESENTER-MODE.md).
+
+Validação local sobre `4614231`: Node 26.13.1, suíte completa com 5.320 aprovações,
+nenhuma falha, 2 ignorados e 12 TODO; 39 verificações específicas de apresentador,
+manifesto offline e service worker aprovadas. O índice gerado da ajuda foi normalizado
+em LF antes da suíte, sem alteração de conteúdo versionado. Edge 158.0.4370.45:
+35 aprovações e 1 timeout no carregamento da miniatura do SISO no menu Apps,
+também observado antes da extração. Os cenários de apresentação/anotações passaram.
+Dois monitores físicos, caneta/toque reais, leitor de tela, outros navegadores e
+ensaio offline completo continuam pendentes; testes de cache não os substituem.
+
 ## Publicação no catálogo (03/12/2026)
 
 O Studio passa a integrar o catálogo como aplicativo experimental, mantendo o endereço existente. O autor relatou validação bem-sucedida do funcionamento offline na versão anterior; isso não substitui a regressão desta integração. As traduções en/es continuam disponíveis na interface, mas não foram revisadas por humanos.

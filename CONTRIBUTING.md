@@ -28,6 +28,9 @@ Quando faltar uma função de uso geral necessária ao experimento, apresente no
 >
 > **ES:** Consulte la API compartida antes de implementar cálculos. Si falta una función reutilizable, proponga su incorporación en la solicitud de cambios, con su contrato y validación; cuando sea posible, impleméntela y documéntela en la biblioteca compartida y utilícela desde la aplicación.
 
+Para adicionar apresentação ou anotações, reutilize os componentes existentes conforme
+[guia de integração](docs/PRESENTER-INTEGRATION.md), com contratos em [API.md](docs/API.md).
+
 ## Exemplo de registro no catálogo
 
 Os textos abaixo ilustram o formato completo. Ajuste `languages` à implementação real: neste exemplo, a interface está disponível em EN/PT-BR, sem espanhol.

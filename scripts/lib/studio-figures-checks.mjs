@@ -51,11 +51,11 @@ export async function runFigureChecks({ cdp, events, base, debugPort = 0, lang =
     return { x: r.left + xa._offset + xa.d2p(t.x[${j}]), y: r.top + ya._offset + ya.d2p(t.y[${j}]), vx: t.x[${j}], vy: t.y[${j}] }; })()`);
   const mouse = async (type, x, y, extra = {}) => { await cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, ...extra }); await sleep(120); };
 
-  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','${lang}');localStorage.setItem('eevl-theme','${theme}');window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI+' '+(e.sample||''));});` });
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','${lang}');localStorage.setItem('eevl-theme','${theme}');window.__controlledAtStart=!!navigator.serviceWorker.controller;window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI+' '+(e.sample||''));});` });
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
   events.length = 0;
   await cdp('Page.navigate', { url: `${base}/experiments/script-studio/index.html` });
-  const mounted = await waitFor(`!!(${SH} && ${SH}.querySelector('.cm-content')) && !!document.getElementById('panel-figures')`, 20000);
+  const mounted = await waitFor(`window.__controlledAtStart && document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content')) && !!document.getElementById('panel-figures')`, 20000);
   record('página com editor e painel Figuras montados', !!mounted);
   if (!mounted) return results;
   await setDoc(SCRIPT);
@@ -664,7 +664,9 @@ figure(7); contourf(X, Y, Z, 6); title('contourf');
       await runWith(button);
       if (!(await waitFor("!!document.querySelector('#panel-figures .s-fig-plot:not([hidden])')?.data?.[0]?.customdata?.[0]?.includes('Linear gain: 1.41421')", 10000))) return 'Bode sem ganho linear';
       const b = await point(0, 0, 0);
-      await mouse('mouseMoved', b.x, b.y);
+      // The first logarithmic sample sits exactly on the subplot clip boundary.
+      // Enter its hit area instead of dispatching on the adjacent axis border.
+      await mouse('mouseMoved', b.x + 2, b.y);
       return await waitFor("document.querySelector('.hoverlayer')?.textContent.includes('Linear gain: 1.41421')", 4000) ? true : 'hover do Bode sem ganho linear';
     });
   }

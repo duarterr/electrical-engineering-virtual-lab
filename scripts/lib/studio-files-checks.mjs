@@ -18,7 +18,7 @@ export async function runFilesChecks({ cdp, events, base, lang = 'en', theme = '
   const record = (name, ok, detail = '') => results.push({ name, status: ok ? 'PASS' : 'FAIL', detail: ok ? '' : String(detail) });
   const test = async (name, fn) => { try { const r = await fn(); record(name, r === undefined || r === true, r); } catch (e) { record(name, false, e && e.message || e); } };
   const ev = async (expression) => {
-    const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+    const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true });
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
     return r.result.value;
   };
@@ -59,10 +59,10 @@ export async function runFilesChecks({ cdp, events, base, lang = 'en', theme = '
   const { mkdir } = await import('node:fs/promises');
   await mkdir(downloads); await mkdir(uploads);
   try {
-    try { await cdp('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads }); } catch { await cdp('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads }); }
+    try { await cdp('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads, eventsEnabled: true }); } catch { await cdp('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads }); }
     // Seletores de arquivo do navegador não funcionam sem pessoa: usa o caminho de reserva (input/download), exceto onde o
     // teste instala um seletor falso. confirm/prompt são controláveis.
-    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','${lang}');localStorage.setItem('eevl-theme','${theme}');window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI+' '+(e.sample||''));});
+    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','${lang}');localStorage.setItem('eevl-theme','${theme}');window.__controlledAtStart=!!navigator.serviceWorker.controller;window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI+' '+(e.sample||''));});
       Object.defineProperty(window,'showSaveFilePicker',{value:undefined,configurable:true,writable:true});Object.defineProperty(window,'showOpenFilePicker',{value:undefined,configurable:true,writable:true});
       window.__confirm=true;window.__prompt=null;window.__asked=[];window.confirm=function(m){window.__asked.push(m);return window.__confirm;};window.prompt=function(m,d){return window.__prompt===null?d:window.__prompt;};` });
     await cdp('Network.enable').catch(() => {});
@@ -70,8 +70,9 @@ export async function runFilesChecks({ cdp, events, base, lang = 'en', theme = '
     const url = `${base}/experiments/script-studio/index.html`;
     const origin = new URL(url).origin;
     await cdp('Storage.clearDataForOrigin', { origin, storageTypes: 'indexeddb,local_storage' });
-    const load = async () => { await cdp('Page.navigate', { url }); return waitFor(`document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000); };
+    const load = async () => { await ev("if(document.body)document.body.dataset.ready='0';true"); await cdp('Page.navigate', { url }); return waitFor(`window.__controlledAtStart && document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000); };
     const mounted = await load();
+    await cdp('Page.bringToFront');
 
     await test('abre com um arquivo (exemplo.evls → example.evls em en), aba selecionada com role=tab, sem violações da CSP', async () => {
       if (!mounted) return 'a página não montou';
@@ -197,8 +198,19 @@ export async function runFilesChecks({ cdp, events, base, lang = 'en', theme = '
       await click('file-save');
       let files = [];
       for (let i = 0; i < 50 && !files.some((f) => f === 'dois.evls'); i++) { await sleep(100); files = await readdir(downloads); }
-      if (!files.includes('dois.evls')) return `sem download: ${files}`;
-      const text = await readFile(join(downloads, 'dois.evls'), 'utf8');
+      const expected = '% τ = RC, ação\ny = 2;\n';
+      let artifact = files.includes('dois.evls') ? join(downloads, 'dois.evls') : null;
+      // Edge can report completion in its configured download folder despite
+      // accepting setDownloadBehavior. Use only the matching test download GUID;
+      // validate the exact fixture before removing that newly generated artifact.
+      if (!artifact) {
+        const began = events.find(e => e.method === 'Browser.downloadWillBegin' && e.params.suggestedFilename === 'dois.evls' && e.params.url.startsWith('blob:' + base));
+        const completed = began && events.find(e => e.method === 'Browser.downloadProgress' && e.params.guid === began.params.guid && e.params.state === 'completed');
+        artifact = completed?.params.filePath || null;
+      }
+      if (!artifact) return 'download não confirmado pelo navegador';
+      const text = await readFile(artifact, 'utf8');
+      if (text === expected && artifact !== join(downloads, 'dois.evls')) await rm(artifact);
       await sleep(200);
       const t = await tabs();
       return text === '% τ = RC, ação\ny = 2;\n' && !t[1].mod && /dois\.evls/.test(await status()) ? true : JSON.stringify({ text, t });

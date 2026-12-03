@@ -46,16 +46,17 @@ export async function runMobileChecks({ cdp, events, base }) {
     await cdp('Emulation.setTouchEmulationEnabled', { enabled: mobile });
     await cdp('Storage.clearDataForOrigin', { origin: base, storageTypes: 'indexeddb,local_storage' });
     if (scriptId) await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: scriptId });
-    ({ identifier: scriptId } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','${lang}');localStorage.setItem('eevl-theme','${theme}');window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI);});` }));
+    ({ identifier: scriptId } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','${lang}');localStorage.setItem('eevl-theme','${theme}');window.__controlledAtStart=!!navigator.serviceWorker.controller;window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI);});` }));
     events.length = 0;
     await cdp('Page.navigate', { url: `${base}/experiments/script-studio/index.html` });
-    const ok = await waitFor(`document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000);
+    const ok = await waitFor(`window.__controlledAtStart && document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000);
     if (!ok) throw new Error('a página não montou');
+    await cdp('Page.bringToFront');
   };
   const setDoc = (text, anchor = 0) => ev(`(async () => { const { EditorView } = await import('/assets/vendor/codemirror/index.js'); const v = EditorView.findFromDOM(${SH}.querySelector('.cm-editor'));
     v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: ${JSON.stringify(text)} }, selection: { anchor: ${anchor} } }); return true; })()`);
   // Botões visíveis (com caixa) dentro de um seletor, com retângulo.
-  const visibleButtons = (scope) => ev(`[...document.querySelectorAll('${scope} .s-btn, ${scope} button')].filter((b) => { const r = b.getBoundingClientRect(); const cs = getComputedStyle(b); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden'; }).map((b) => { const r = b.getBoundingClientRect(); return { id: b.id, top: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; })`);
+  const visibleButtons = (scope) => ev(`[...document.querySelectorAll('${scope} .s-btn, ${scope} button')].filter((b) => { const r = b.getBoundingClientRect(); const cs = getComputedStyle(b); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden'; }).map((b) => { const r = b.getBoundingClientRect(); return { id: b.id, top: Math.round(r.top), center: r.top + r.height / 2, w: Math.round(r.width), h: Math.round(r.height) }; })`);
   const focusId = () => ev('document.activeElement && document.activeElement.id');
   const nearEq = (a, b) => Math.abs(a - b) < 3;
 
@@ -73,8 +74,9 @@ export async function runMobileChecks({ cdp, events, base }) {
       if (errs.length) return `erros: ${errs.map((e) => e.params.entry?.text || e.params.exceptionDetails?.text).join('; ')}`;
       return w[0] <= w[1] ? true : `rolagem horizontal ${w}`;
     });
-    await test('celular: uma única linha de botões na ordem do computador (⋯ Arquivo, Salvar, π, Run, Fast Run, Run Section, Stop, ?, Configurações), sem logo, sem rolagem horizontal em 390 e 360 px; alvos 40×44 px abaixo de 400 px', async () => {
-      const order = ['files-menu-btn', 'file-save', 'greek-editor', 'run', 'fast-run', 'run-section', 'stop', 'help-cursor', 'settings-btn'];
+    await test('celular: dez controles em uma linha rolável, incluindo offline antes de Configurações, alcançáveis em 390 e 360 px; alvos 40×44 px', async () => {
+      const order = ['files-menu-btn', 'file-save', 'greek-editor', 'run', 'fast-run', 'run-section', 'stop', 'help-cursor', 'studio-offline', 'settings-btn'];
+      await ev("document.querySelector('.offline-button').id='studio-offline';true");
       const widths = [];
       for (const w of [390, 360]) {
         await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: 844, deviceScaleFactor: 3, mobile: true });
@@ -87,8 +89,12 @@ export async function runMobileChecks({ cdp, events, base }) {
         if (r.rows !== 1) return `${w}px: ${r.rows} linhas`;
         if (!r.sorted) return `${w}px: ordem/sobreposição`;
         if (r.small.length) return `${w}px: alvos pequenos (mín. 40×44 px) ${r.small}`;
-        if (w === 390 && !r.inside) return `${w}px: botão fora da tela ${JSON.stringify(r.rs)}`;
-        if (r.sw > r.cw || r.topSw > r.topCw) return `${w}px: rolagem horizontal ${JSON.stringify([r.sw, r.cw, r.topSw, r.topCw])}`;
+
+        if (r.sw > r.cw) return `${w}px: rolagem horizontal ${JSON.stringify([r.sw, r.cw, r.topSw, r.topCw])}`;
+        await ev("document.getElementById('files-menu-btn').focus();document.getElementById('settings-btn').focus();true");
+        const reachable = await waitFor("(()=>{const r=document.getElementById('settings-btn').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1})()");
+        if (!reachable) return `${w}px: Configurações inacessível após foco`;
+        await ev("document.querySelector('.s-top').scrollLeft=0;true");
         if (r.lang !== 0 || r.brand !== 0) return `${w}px: idioma/logo visíveis`;
         const extra = await ev(`({ pi: document.getElementById('greek-editor').textContent, aria: document.getElementById('greek-editor').getAttribute('aria-label'), cmd: document.getElementById('greek-cmd').textContent, strip: getComputedStyle(document.getElementById('app-strip')).display, inTop: document.getElementById('main-bar').parentElement.id })`);
         await shot(cdp, `celular-${w}`);
@@ -182,10 +188,10 @@ export async function runMobileChecks({ cdp, events, base }) {
       const closed = await ev("document.getElementById('settings-btn').getAttribute('aria-expanded') === 'false' && document.activeElement.id === 'settings-btn' && document.getElementById('language').getBoundingClientRect().width === 0");
       return inView && closed ? true : `dentro da tela=${inView} fechou=${closed}`;
     });
-    await test('celular: menu de arquivos (setas, Esc, comando fecha o menu e age)', async () => {
-      await ev("document.getElementById('files-menu-btn').focus(), true");
+    await test('celular: menu de arquivos por Espaço (setas, Esc, comando fecha o menu e age)', async () => {
+      await ev("document.getElementById('files-menu-btn').focus();new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))");
       await key('Space');
-      if (!(await ev("document.getElementById('files-menu-btn').getAttribute('aria-expanded') === 'true' && document.activeElement.dataset.id === 'new' && document.querySelector('.s-ctx').getAttribute('role') === 'menu'"))) return 'não abriu com o foco no primeiro item';
+      if (!(await waitFor("document.getElementById('files-menu-btn').getAttribute('aria-expanded') === 'true' && document.activeElement.dataset.id === 'new' && document.querySelector('.s-ctx').getAttribute('role') === 'menu'", 3000))) return 'não abriu com o foco no primeiro item: '+JSON.stringify(await ev("({focus:document.activeElement.id,item:document.activeElement.dataset.id,expanded:document.getElementById('files-menu-btn').getAttribute('aria-expanded'),hasFocus:document.hasFocus()})"));
       await key('ArrowDown');
       if ((await ev('document.activeElement.dataset.id')) !== 'open') return `seta para baixo foi para ${await ev('document.activeElement.dataset.id')}`;
       const tall = await ev("[...document.querySelectorAll('.s-ctx [role=menuitem]')].every((b) => b.getBoundingClientRect().height >= 43.5)");
@@ -263,7 +269,7 @@ export async function runMobileChecks({ cdp, events, base }) {
     await cdp('Emulation.setTouchEmulationEnabled', { enabled: true });
     await ev('window.__mobileReloadPending = true; true');
     await cdp('Page.reload');
-    if (!(await waitFor(`!window.__mobileReloadPending && document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000))) throw new Error('a página não remontou');
+    if (!(await waitFor(`!window.__mobileReloadPending && window.__controlledAtStart && document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000))) throw new Error('a página não remontou');
     await test('celular: script com breakpoint salvo roda até o fim sem pausar (sem controles de depuração)', async () => {
       await ev("window.__sawPause = false; new MutationObserver(() => { if (!document.getElementById('continue').disabled) window.__sawPause = true; }).observe(document.getElementById('continue'), { attributes: true }), true");
       await ev("document.getElementById('run').click(), true");
@@ -306,7 +312,7 @@ export async function runMobileChecks({ cdp, events, base }) {
   if (deskOk) {
     await test('desktop: barra superior numa linha, Configurações abre o idioma, ⋯ Arquivo e Salvar na barra do editor', async () => {
       const bs = await visibleButtons('.s-top');
-      const rows = new Set(bs.map((b) => b.top)).size;
+      const rows = Math.max(...bs.map(b=>b.center))-Math.min(...bs.map(b=>b.center)) < 3 ? 1 : 2;
       const info = await ev("({ lang: document.getElementById('language').getBoundingClientRect().width > 0, menu: document.getElementById('settings-btn').getBoundingClientRect().width > 0, files: document.getElementById('files-menu-btn').getBoundingClientRect().width > 0, dbg: document.getElementById('dbg-bar').hidden })");
       await ev("document.getElementById('settings-btn').click(), true");
       const lang = await ev("document.getElementById('language').getBoundingClientRect().width > 0 && document.getElementById('settings-btn').getAttribute('aria-expanded') === 'true'");

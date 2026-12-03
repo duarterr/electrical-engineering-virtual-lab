@@ -51,11 +51,11 @@ export async function run3dChecks({ cdp, events, base, lang = process.env.STUDIO
     await sleep(400);
   };
 
-  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','${lang}');localStorage.setItem('eevl-theme','light');window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI+' '+(e.sample||'')+' @'+e.sourceFile+':'+e.lineNumber+':'+e.columnNumber);});` });
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','${lang}');localStorage.setItem('eevl-theme','light');window.__controlledAtStart=!!navigator.serviceWorker.controller;window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI+' '+(e.sample||'')+' @'+e.sourceFile+':'+e.lineNumber+':'+e.columnNumber);});` });
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
   events.length = 0;
   await cdp('Page.navigate', { url: `${base}/experiments/script-studio/index.html` });
-  const mounted = await waitFor(`!!(${SH} && ${SH}.querySelector('.cm-content')) && !!document.getElementById('panel-figures')`, 20000);
+  const mounted = await waitFor(`window.__controlledAtStart && document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content')) && !!document.getElementById('panel-figures')`, 20000);
   record('página com editor e painel Figuras montados', !!mounted);
   if (!mounted) return results;
 

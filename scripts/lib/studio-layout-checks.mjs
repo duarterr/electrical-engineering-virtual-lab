@@ -69,7 +69,7 @@ export async function runLayoutChecks({ cdp, events, base }) {
     await cdp('Emulation.setTouchEmulationEnabled', { enabled: mobile });
     if (!keep) await cdp('Storage.clearDataForOrigin', { origin: base, storageTypes: 'indexeddb,local_storage' });
     if (scriptId) await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: scriptId });
-    ({ identifier: scriptId } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','pt-BR');localStorage.setItem('eevl-theme','light');window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI);});${FAKE_DIR}${noFsa ? 'delete window.showDirectoryPicker;' : ''}` }));
+    ({ identifier: scriptId } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','pt-BR');localStorage.setItem('eevl-theme','light');window.__controlledAtStart=!!navigator.serviceWorker.controller;window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI);});${FAKE_DIR}${noFsa ? 'delete window.showDirectoryPicker;' : ''}` }));
     events.length = 0;
     // These tests deliberately replace their synthetic scripts on navigation.
     // Suppress only the test document's unsaved-file dialog, before navigating.
@@ -79,7 +79,7 @@ export async function runLayoutChecks({ cdp, events, base }) {
     await ev("if (document.body) document.body.dataset.ready = '0'; true");
     const query = `?layout-check=${++navigation}`;
     await cdp('Page.navigate', { url: `${base}/experiments/script-studio/index.html${query}` });
-    if (!(await waitFor(`location.search === ${JSON.stringify(query)} && document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000))) throw new Error('a página não montou');
+    if (!(await waitFor(`window.__controlledAtStart && location.search === ${JSON.stringify(query)} && document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000))) throw new Error('a página não montou');
     // A pasta começa recolhida (sem pasta aberta); os testes que precisam da coluna a expandem, salvo `expand: false`.
     if (expand && !mobile) { await ev("(() => { const t = document.getElementById('folder-toggle'); if (t.getAttribute('aria-expanded') === 'false') t.click(); return true; })()"); await sleep(200); }
   };
@@ -218,18 +218,18 @@ export async function runLayoutChecks({ cdp, events, base }) {
       await shotBoth('com-pasta');
       return !r.collapsed && r.exp === 'true' && r.title === 'Pasta: meus-scripts' && r.tip === 'Pasta: meus-scripts' && r.refresh && r.big && r.w > 150 ? true : JSON.stringify(r);
     });
-    await test('pasta do computador: Abrir pasta lista os arquivos, clique abre numa aba e destaca; outros formatos só listados', async () => {
+    await test('pasta do computador: Abrir pasta lista os arquivos, clique abre numa aba e destaca; outros formatos usam ações da árvore', async () => {
       await open({});
       await ev("document.getElementById('folder-pick').click(), true");
       if (!(await waitFor("document.querySelectorAll('#folder-disk li').length === 3"))) return 'lista não apareceu';
-      const names = await ev("[...document.querySelectorAll('#folder-disk li')].map((l) => l.textContent.trim())");
-      const pdf = await ev("document.querySelector('#folder-disk .s-fitem-other').getAttribute('aria-disabled') + document.querySelector('#folder-disk .s-fitem-other').tagName");
+      const names = await ev("[...document.querySelectorAll('#folder-disk li')].map((l) => l.querySelector('.s-fname')?.textContent.trim() || l.querySelector('button.s-fitem').textContent.replace(/^[·▧]\s*/, '').trim())");
+      const pdf = await ev("document.querySelector('#folder-disk [data-path=\"doc.pdf\"]').tagName");
       await ev("document.querySelector('#folder-disk [data-name=\"b.m\"]').click(), true");
       if (!(await waitFor("document.querySelector('.s-ftab[aria-selected=true] .s-ftab-name')?.textContent === 'b.m'"))) return 'b.m não abriu numa aba';
       const code = await ev(`${SH}.querySelector('.cm-content').textContent`);
       const cur = await ev("document.querySelector('#folder-disk [data-name=\"b.m\"]').getAttribute('aria-current')");
       const title = await ev("document.getElementById('folder-title').textContent");
-      return names.join() === 'a.evls,b.m,doc.pdf' && pdf === 'trueSPAN' && /y = 42/.test(code) && cur === 'true' && /meus-scripts/.test(title) ? true : JSON.stringify({ names, pdf, code, cur, title });
+      return names.join() === 'a.evls,b.m,doc.pdf' && pdf === 'BUTTON' && /y = 42/.test(code) && cur === 'true' && /meus-scripts/.test(title) ? true : JSON.stringify({ names, pdf, code, cur, title });
     });
     await test('divisórias: role=separator, aria-orientation, valores e foco visível por teclado', async () => {
       const r = await ev(`['folder', 'right', 'console', 'ws'].map((n) => { const s = document.getElementById('split-' + n); return [s.getAttribute('role'), s.getAttribute('aria-orientation'), s.tabIndex, !!s.getAttribute('aria-label'), +s.getAttribute('aria-valuenow') > 0, +s.getAttribute('aria-valuemin') < +s.getAttribute('aria-valuenow'), +s.getAttribute('aria-valuemax') > +s.getAttribute('aria-valuenow')].join(); })`);
