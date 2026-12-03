@@ -11,3 +11,7 @@ The EEVL computational modules workflow packages the original MRAC model and Scr
 ## Figure exports
 
 Use `exportgraphics(gcf,'figures/curve.svg')` or PNG with `'Resolution',300`. The browser runner returns metadata and download links. For local automation use the catalog's browserArtifact command from the extracted package, with a new output directory and trusted code. This command uses the same Worker and renderer as the browser, including Plotly and the original SVG-to-PNG conversion; only a loopback static server is started. No external network is needed; enforce isolation externally. Node numerical command refuses exports rather than silently dropping them. Export limit 20 MiB per image and 40 MiB per run. No arbitrary file input. Browser output filenames are relative, and the local adapter does not overwrite existing files. The workflow checks SVG text and PNG dimensions/DPI; further visual comparisons remain experimental.
+
+## Universal file transport (foundation)
+
+See [FILE-PROTOCOL.md](FILE-PROTOCOL.md) for the shared eevl-files/1 bundle and virtual store. This phase does not change accepted runner requests, output contracts or the computational artifact. Integration, binary/ZIP adapters and browser-independent rendering remain pending.
