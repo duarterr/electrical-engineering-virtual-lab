@@ -211,3 +211,5 @@ e limites físicos em detalhes acessíveis sem sobrecarregar a tela principal.
 Critérios científicos e evidências em [docs/VALIDATION.md](docs/VALIDATION.md).
 Registros históricos em SPECIFICATION e IMPLEMENTATION-REPORT não são certificações
 atuais. Nesta entrega, nenhuma equação ou algoritmo de aplicativo foi modificado.
+
+A infraestrutura compartilhada de arquivos virtuais em memória (`assets/js/virtual-files.js`) e o contrato [eevl-files/1](docs/FILE-PROTOCOL.md) formam a base do transporte binário independente de aplicativo. Ainda não estão conectados aos runners nem ao disco.
