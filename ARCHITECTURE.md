@@ -164,9 +164,10 @@ Nunca enviar arquivos pessoais automaticamente ao GitHub. O gerenciador completo
 O contrato de modelo deve separar matemática da interface e identificar entradas,
 saídas, portas físicas acausais, parâmetros, estados, unidades, dimensões, referenciais,
 períodos, equações, eventos e versão. Será validado com consumidores reais antes de
-qualquer motor universal. Workers existentes são específicos; um futuro gerenciador
-poderá oferecer fila, progresso, cancelamento, pool e transferência de buffers, sem
-presumir paralelismo em cálculos sequenciais. Tempo virtual é distinto de tempo real.
+qualquer motor universal. Os protocolos dos Workers continuam específicos. O piloto em
+`assets/js/workers/task-manager.js` oferece uma fila FIFO limitada, uma tarefa ativa,
+cancelamento, prazo real e encaminhamento de progresso/buffers, consumido por RC/RL/RLC.
+Pool e paralelismo permanecem futuros; ver [WORKER-EXECUTION.md](docs/WORKER-EXECUTION.md). Tempo virtual é distinto de tempo real.
 
 Diagramas futuros terão layout interno de componentes e conexões, layout externo
 do símbolo e portas públicas, e posição/rotação/escala/espelhamento por instância.

@@ -1,5 +1,14 @@
 # Modo Apresentador — protótipo local e evolução
 
+## Entrega e ensaio do autor (03/12/2026)
+
+Plano de extração compartilhada concluído em 10 etapas; PR #128 integrada em
+`968a3ba`. O usuário relatou uso satisfatório em Edge e Firefox,
+com dois monitores e testes das ferramentas. Versões e hardware não informados;
+não extrapolar para Safari, leitor de tela ou caneta/toque físicos. O relato
+complementa os ensaios automatizados e atualiza as pendências históricas abaixo.
+Estado consolidado: [SCRIPT-STUDIO-STATUS.md](SCRIPT-STUDIO-STATUS.md).
+
 **Estado: implementação experimental no Script Studio, com ensaios de aula e monitores físicos pendentes.** Este documento detalha o
 [roadmap](../ROADMAP.md#modo-apresentador-planejado). As regras de execução,
 segurança, caminhos e dependências continuam em [ARCHITECTURE.md](../ARCHITECTURE.md),

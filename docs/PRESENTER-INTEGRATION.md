@@ -74,4 +74,6 @@ O segundo consumidor tem checagem separada:
 `node scripts/check-presenter-browser.mjs --only-siso`, incluindo hospedagem em
 subpasta, desenho por ponteiro real, desfazer, recarga, tema/idioma e reabertura
 offline com o servidor HTTP indisponível. Os testes usam perfil temporário.
-Ensaios físicos com dois monitores/caneta e outros navegadores continuam necessários.
+O autor relatou aprovação manual em Edge/Firefox, dois monitores e ferramentas
+em 03/12/2026; ver [estado](SCRIPT-STUDIO-STATUS.md). Safari, leitor de tela e
+caneta/toque físicos não estão cobertos por esse relato.
