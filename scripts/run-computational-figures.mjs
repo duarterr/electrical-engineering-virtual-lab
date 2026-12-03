@@ -5,7 +5,8 @@ import {spawn} from 'node:child_process';
 import {readFile,mkdir,mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {resolve,extname,dirname,sep} from 'node:path';
 import {tmpdir} from 'node:os';
-import {validLeaf} from '../assets/js/project-directory.js';
+import {decodeVirtualFiles} from '../assets/js/virtual-files.js';
+import {MAX_FILE_REQUEST_BYTES} from '../assets/js/file-transport.js';
 const root=resolve(import.meta.dirname,'..');
 const tool='script-studio.run';
 let server,chrome,profile,ws,deadline;
@@ -13,8 +14,8 @@ const envelope=(ok,payload)=>({protocol:'eevl-tools/1',tool,ok,...payload});
 let output;
 try {
  const dest=process.argv[2];if(!dest)throw Error('Specify a new output directory');
- let input='';for await(const chunk of process.stdin){input+=chunk.toString('utf8');if(input.length>400000)throw Error('Request too large');}
- const request=JSON.parse(input);if(request.tool!==tool)throw Error('Invalid tool');
+ let size=0;const chunks=[];for await(const chunk of process.stdin){size+=chunk.length;if(size>MAX_FILE_REQUEST_BYTES)throw Error('Request too large');chunks.push(chunk);}
+ const request=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));if(request.tool!==tool)throw Error('Invalid tool');
  const out=resolve(dest);await mkdir(out);
  const allowed=new Set(JSON.parse(await readFile(resolve(root,'runtime-manifest.json'),'utf8')).files);
  const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.json':'application/json','.css':'text/css','.svg':'image/svg+xml','.woff2':'font/woff2'};
@@ -44,10 +45,11 @@ try {
  const evaluate=async(expression)=>{const r=await cdp('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
  for(let i=0;i<100;i++){if(await evaluate('typeof window.renderEEVL === "function"'))break;if(i===99)throw Error('Renderer failed to load');await new Promise(r=>setTimeout(r,100));}
  const result=await evaluate('window.renderEEVL('+JSON.stringify(request)+')');
- for(const file of result.files){
-   const parts=file.filename.split('/');if(!parts.every(validLeaf))throw Error('Invalid output filename');
+ const store=await decodeVirtualFiles({protocol:'eevl-files/1',files:result.files.map(({base64,...meta})=>({...meta,content:base64}))});
+ for(const file of store.list()){
+   const parts=file.filename.split('/');
    const target=resolve(out,...parts);if(!target.startsWith(out+sep))throw Error('Invalid output path');
-   const bytes=Buffer.from(file.base64,'base64');if(bytes.length!==file.size||bytes.length>20*1024*1024)throw Error('Invalid file bytes');
+   const bytes=store.read(file.filename).bytes;
    await mkdir(dirname(target),{recursive:true});await writeFile(target,bytes,{flag:'wx'});
  }
  output=result.envelope;

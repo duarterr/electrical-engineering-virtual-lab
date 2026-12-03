@@ -1657,6 +1657,7 @@
         "assets/js/core/solvers.js",
         "assets/js/core/special.js",
         "assets/js/core/timeresp.js",
+        "assets/js/file-transport.js",
         "assets/js/i18n.js",
         "assets/js/offline.js",
         "assets/js/script/ast.js",
