@@ -1,0 +1,66 @@
+import {layoutSchematic} from '../../vendor/spice-ts/schematic/layout.js';
+import {getSymbol} from '../../vendor/spice-ts/schematic/symbols.js';
+import {indexNets} from './connectivity.js';
+import {isOrthogonal,crossesRect} from './geometry.js';
+
+const supported = new Set(['R','L','C','V','I','D']);
+const onSegment = (p,s) => p.x >= Math.min(s.x1,s.x2) && p.x <= Math.max(s.x1,s.x2) &&
+  p.y >= Math.min(s.y1,s.y2) && p.y <= Math.max(s.y1,s.y2);
+const samePoint = (a,b) => a.x===b.x && a.y===b.y;
+
+// Conservative initial electrical adapter. Logical nets are never inferred from geometry.
+export function layoutElectrical(components) {
+  const nets = indexNets(components);
+  if (components.length > 100) throw new RangeError('Experimental layout supports at most 100 components');
+  for (const c of components) {
+    if (!supported.has(c.type) || c.ports.length !== 2 ||
+        c.ports[0].net === c.ports[1].net) throw new TypeError('Unsupported layout device or self-loop: '+c.id);
+    if (c.displayValue !== undefined && typeof c.displayValue !== 'string') throw new TypeError('Expected displayValue string');
+  }
+  const raw = layoutSchematic({components:components.map(c=>({
+    id:c.id,type:c.type,displayValue:c.displayValue??'',ports:c.ports.map(p=>({net:p.net}))
+  }))});
+  const byId = new Map(components.map(c=>[c.id,c]));
+  const warnings=[];
+  const placed=raw.components.map(p=>{
+    const c=byId.get(p.component.id);
+    const symbol=getSymbol(c.type,c.displayValue??'',p.horizontal,p.stretchH,p.stretchW,p.flipped);
+    if (p.pins.length!==2 || ![p.x,p.y,symbol.width,symbol.height].every(Number.isFinite))
+      throw new Error('Invalid upstream placement: '+c.id);
+    const pins=c.ports.map(port=>{
+      const q=p.pins.find(pin=>pin.net===port.net);
+      if (!q || ![q.x,q.y].every(Number.isFinite)) throw new Error('Missing pin: '+c.id);
+      if (!symbol.pins.some(sp=>samePoint(q,{x:p.x+sp.dx,y:p.y+sp.dy}))) throw new Error('Pin geometry mismatch: '+c.id);
+      return {...q,id:port.id};
+    });
+    // Upstream source symbol assumes positive terminal is symbol pin 0.
+    if (['V','I'].includes(c.type) && !samePoint(pins[0],{x:p.x+symbol.pins[0].dx,y:p.y+symbol.pins[0].dy}))
+      warnings.push({kind:'source-polarity',component:c.id});
+    return {id:c.id,type:c.type,displayValue:c.displayValue??'',x:p.x,y:p.y,
+      width:symbol.width,height:symbol.height,pins,elements:symbol.elements};
+  });
+  if (placed.length!==components.length) throw new Error('Missing component placement');
+  const wires=raw.wires.map(w=>({net:w.net,segments:w.segments.map(s=>({...s}))}));
+  for(const w of wires) {
+    if(!nets.has(w.net)||w.net==='0'||w.segments.some(s=>!isOrthogonal(s))) throw new Error('Invalid upstream wire');
+    for(const c of placed) {
+      if(w.segments.some(s=>crossesRect(s,c))) warnings.push({kind:'body-crossing',net:w.net,component:c.id});
+      for(const p of c.pins) if(p.net!==w.net && w.segments.some(s=>onSegment(p,s)))
+        warnings.push({kind:'foreign-pin-crossing',net:w.net,component:c.id,port:p.id});
+    }
+  }
+  // Same-net coverage and connected segment graph, including T intersections.
+  for(const [net,ports] of nets) {
+    if(net==='0'||ports.length<2) continue;
+    const pins=placed.flatMap(c=>c.pins.filter(p=>p.net===net));
+    const segments=wires.filter(w=>w.net===net).flatMap(w=>w.segments);
+    const touches=(a,b)=>Math.max(Math.min(a.x1,a.x2),Math.min(b.x1,b.x2))<=Math.min(Math.max(a.x1,a.x2),Math.max(b.x1,b.x2)) &&
+      Math.max(Math.min(a.y1,a.y2),Math.min(b.y1,b.y2))<=Math.min(Math.max(a.y1,a.y2),Math.max(b.y1,b.y2));
+    const reached=new Set(),queue=[];
+    segments.forEach((s,i)=>{if(onSegment(pins[0],s)){reached.add(i);queue.push(i);}});
+    while(queue.length){const i=queue.pop();segments.forEach((s,j)=>{if(!reached.has(j)&&touches(segments[i],s)){reached.add(j);queue.push(j);}});}
+    if(!pins.every(p=>segments.some((s,i)=>reached.has(i)&&onSegment(p,s))) warnings.push({kind:'disconnected-drawing',net});
+  }
+  // Suppress upstream global junction dots; render per-net labels at every pin instead.
+  return {components:placed,wires,warnings,nets:[...nets.entries()],bounds:raw.bounds};
+}
