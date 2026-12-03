@@ -13,6 +13,24 @@ function setup() {
   const run=async(source,mode='debug')=>{messages.length=0;session.run(source,{mode,lang:'en'});await wait(()=>messages.some(m=>m.type==='done'));return {text:messages.filter(m=>m.type==='out').map(m=>m.text).join(''),error:messages.find(m=>m.type==='error')?.error,snapshot:messages.find(m=>m.type==='snapshot')};};
   return {session,messages,workers,run};
 }
+for(const mode of ['debug','fast'])await check(`${mode}: explicit worker counts, defaults and per-region changes create the requested real Workers`,async()=>{
+  const fixture=setup();try{
+    for(const [option,count,n] of [['',2,32],[', workers = 4',4,32],[', 10',10,32],[', workers = 1',1,32],[', workers = 10',2,2],['',2,32]]){
+      const before=fixture.workers.length;
+      const result=await fixture.run(`y=zeros(1,${n}); parfor (i=1:${n}${option}); y(i)=i^2; end; disp(sum(y));`,mode);
+      assert(!result.error,JSON.stringify(result.error));
+      assert(Number(result.text.trim())===n*(n+1)*(2*n+1)/6,'wrong slices');
+      assert(fixture.workers.length-before===count+(mode==='fast'?1:0),'wrong Worker count: '+option);
+      assert(fixture.workers.slice(before).every(w=>w.terminated),'calculation Worker survived completion');
+    }
+    for(const end of [0,2]){
+      const before=fixture.workers.length;
+      const result=await fixture.run(`y=ones(1,2); parfor (i=1:${end}, workers=33); y(i)=i; end;`,mode);
+      assert(result.error?.code==='parforFailed','invalid Worker count accepted');
+      assert(fixture.workers.length-before===(mode==='fast'?1:0),'child created for invalid Worker count');
+    }
+  }finally{fixture.session.dispose();}
+});
 for(const mode of ['debug','fast'])await check(`${mode}: two real child Workers compute deterministic slices under inherited CSP`,async()=>{
   const fixture=setup();
   try{
@@ -34,10 +52,10 @@ await check('iteration failure preserves original outputs and reports source lin
 });
 await check('Stop terminates parent and child Workers and the next run succeeds',async()=>{
   const fixture=setup();try{
-    fixture.session.run('y=zeros(1,2000); parfor i=1:2000; t=svd(eye(150)); y(i)=sum(t); end');
-    await wait(()=>fixture.workers.length>=3);await new Promise(resolve=>setTimeout(resolve,150));fixture.session.stop();
+    fixture.session.run('y=zeros(1,2000); parfor (i=1:2000, workers=4); t=svd(eye(150)); y(i)=sum(t); end');
+    await wait(()=>fixture.workers.length>=5);await new Promise(resolve=>setTimeout(resolve,150));fixture.session.stop();
     await wait(()=>fixture.messages.some(m=>m.type==='stopped'));
-    assert(fixture.workers.slice(0,3).every(w=>w.terminated),'Worker survived Stop');
+    assert(fixture.workers.slice(0,5).every(w=>w.terminated),'Worker survived Stop');
     const next=await fixture.run('disp(42)');assert(!next.error&&next.text.trim()==='42','session did not recover');
   }finally{fixture.session.dispose();}
 });

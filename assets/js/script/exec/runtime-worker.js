@@ -8,7 +8,7 @@
 //   4. a cada `run`: traduz o texto (com `knownVariables`), carrega o módulo emitido por Blob URL
 //      `import()` (único caminho de código dinâmico permitido) e entrega o gerador ao Conductor.
 
-import { prepareParfor, mergeParfor, parforError } from './parfor-data.js';
+import { prepareParfor, mergeParfor, parforError, PARFOR_LIMITS } from './parfor-data.js';
 import { executeParforTask } from './parfor-task.js';
 import * as runtime from '../runtime/runtime.js';
 import * as translator from '../translate/translate.js';
@@ -29,12 +29,12 @@ const loadModule = (url) => import(url); // `import()` do Blob URL: só o texto 
 
 let parallelSequence = 0;
 const parallelRequests = new Map();
-async function requestParfor(text, bounds, inputs, outputs) {
-  const { count } = prepareParfor(text, bounds, inputs, outputs);
+async function requestParfor(text, bounds, inputs, outputs, workers = PARFOR_LIMITS.workers) {
+  const { count } = prepareParfor(text, bounds, inputs, outputs, workers);
   if (!count) return outputs;
   const values = await new Promise((resolve, reject) => {
     const id = ++parallelSequence; parallelRequests.set(id, { resolve, reject });
-    rawPost({ type: 'parfor', id, text, bounds, inputs, lang: session.lang });
+    rawPost({ type: 'parfor', id, text, bounds, inputs, workers, lang: session.lang });
   });
   return mergeParfor(outputs, bounds, values);
 }

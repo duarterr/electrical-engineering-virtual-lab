@@ -489,7 +489,8 @@ O condutor aceita `files: {virtual:true,virtualFiles:[{filename,mime,bytes}]}`; 
 
 ## Regiões parfor experimentais
 
-[Contrato e limites](SCRIPT-PARFOR.md): até dois Workers auxiliares para iterações
+[Contrato e limites](SCRIPT-PARFOR.md): dois Workers auxiliares por padrão, com
+quantidade opcional por laço (forma nomeada EEVL ou posicional MATLAB), para iterações
 independentes, saídas vetoriais prealocadas e confirmação atômica. Run e Fast Run
 aceitam o subconjunto; Stop termina também os auxiliares. Pausa/passos não entram
 nas iterações. Funções com efeitos colaterais e reduções ainda são rejeitadas.

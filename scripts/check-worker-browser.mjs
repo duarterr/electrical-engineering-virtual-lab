@@ -105,7 +105,7 @@ try {
     await cdp('Page.navigate', {url:`${base}/experiments/script-studio/`});
     await wait(() => ev("window.__controlledAtStart && document.body.dataset.ready==='1' && !!document.querySelector('#cm-host')?.shadowRoot?.querySelector('.cm-editor')"), 'Studio parfor UI');
     for (const button of ['run','fast-run']) {
-      await ev(`(async()=>{const {EditorView}=await import('../../assets/vendor/codemirror/index.js');const view=EditorView.findFromDOM(document.querySelector('#cm-host').shadowRoot.querySelector('.cm-editor'));view.dispatch({changes:{from:0,to:view.state.doc.length,insert:'y=zeros(1,6); parfor i=1:6; y(i)=i^2; end; disp(sum(y));'}});document.querySelector('#clear').click();document.querySelector('#${button}').click();return true;})()`);
+      await ev(`(async()=>{const {EditorView}=await import('../../assets/vendor/codemirror/index.js');const view=EditorView.findFromDOM(document.querySelector('#cm-host').shadowRoot.querySelector('.cm-editor'));view.dispatch({changes:{from:0,to:view.state.doc.length,insert:'y=zeros(1,6); parfor (i=1:6, workers=4); y(i)=i^2; end; disp(sum(y));'}});document.querySelector('#clear').click();document.querySelector('#${button}').click();return true;})()`);
       await wait(()=>ev("document.querySelector('#stop').disabled && /91/.test(document.querySelector('#console').textContent)"),`${button} parfor from editor`);
       console.log(`PASS  ${button}: parfor executes through the Studio editor`);
     }

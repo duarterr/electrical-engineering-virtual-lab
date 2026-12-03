@@ -11,18 +11,23 @@ trabalhar no Studio.
 
 ## parfor experimental: implementação local (03/12/2026)
 
-Branch `codex/studio-parfor`, base `1eb6954` (PR #129), VERSION 1.1.92.
+Branch `codex/studio-parfor`, base `1eb6954` (PR #129), VERSION 1.1.93.
 Run/Fast Run aceitam regiões numéricas independentes com saídas y(i) prealocadas,
-sem converter for ou modelos em paralelo. Host controla até dois Workers filhos;
+sem converter for ou modelos em paralelo. Host usa dois Workers filhos por padrão;
+`parfor (i=1:n, workers=4)` ou `parfor (i=1:n, 4)` escolhem de 1 a 32 por laço;
 Stop cancela todos. Capturas reais, temporários por iteração e confirmação atômica.
 [Contrato, sintaxe e limites](SCRIPT-PARFOR.md). parfor ainda não é compatibilidade
 integral MATLAB/Octave; funções locais, reduções, controle de fluxo, arquivos e figuras
 dentro da região são rejeitados. Node numérico informa executor indisponível.
 
-Oito cenários de navegador passaram no Edge 158.0.4370.45, incluindo
+Dez cenários de navegador passaram no Edge 158.0.4370.45, incluindo
 Run/Fast Run, equivalência, falha sem resultado parcial, Stop/recuperação, rejeição
-de dependências, execução pelo editor e offline em subpasta. Grupos de depuração 17/17 e editor 24/24. Suíte geral: 5.375 aprovados, zero falhas, 2 ignorados e 12 TODO em Node
-26.13.1 / npm 11.20.0. Apresentador: 37/37 na regressão. Pacote numérico Node
+de dependências, escolha de 1/2/4/10 auxiliares, retorno ao padrão por região,
+execução pelo editor e offline em subpasta. Regressão do editor nesta atualização:
+24/24 no Edge. Suíte geral: 5.382 aprovados, zero
+falhas, 2 ignorados e 12 TODO em Node
+26.13.1 / npm 11.20.0. Na entrega inicial: grupos de depuração 17/17, editor 24/24
+e apresentador 37/37. Pacote numérico Node
 confirmou rejeição explícita de parfor e execução normal de script sequencial. Não ensaiado manualmente
 em Firefox/Safari ou dispositivos físicos. O relato do apresentador abaixo não
 constitui validação de parfor.

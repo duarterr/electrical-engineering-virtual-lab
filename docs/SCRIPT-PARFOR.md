@@ -19,8 +19,7 @@ disp(y)
 
 - Região no nível principal do script, com intervalo `inicio:fim` ou
   `inicio:1:fim`. Limites inteiros, início positivo, fim não negativo e passo 1.
-  `1:0` não executa iterações. Não aceita lista arbitrária de índices nem opção
-  de quantidade de Workers na sintaxe.
+  `1:0` não executa iterações. Não aceita lista arbitrária de índices.
 - Corpo com atribuições simples a temporários ou saídas `y(i)`; uma atribuição
   por saída e iteração. Saídas devem existir previamente como vetores reais
   double, linha ou coluna, com espaço para todos os índices. Até 16 saídas.
@@ -51,11 +50,41 @@ GNU Octave. As referências de projeto são a documentação MathWorks sobre
 e [variáveis fatiadas](https://www.mathworks.com/help/parallel-computing/sliced-variable.html).
 As restrições locais acima são mais estreitas e constituem o contrato disponível.
 
+## Quantidade de Workers
+
+Sem opção, `parfor i=1:n` ou `parfor (i=1:n)` pede dois Workers auxiliares.
+Para escolher por região, são aceitas estas formas:
+
+```matlab
+y = zeros(1, 100);
+parfor (i = 1:100, workers = 4)
+    y(i) = i^2;
+end
+
+parfor (i = 1:100, 4)
+    y(i) = i^2;
+end
+```
+
+A segunda forma segue a sintaxe MATLAB; `workers = 4` é uma extensão explícita do
+EEVL. O rótulo não atribui uma variável no workspace. O argumento pode ser uma
+expressão escalar numérica (por exemplo `k+1`), avaliada uma vez antes da região,
+e deve resultar em inteiro de 1 a 32. Valores inválidos dão erro, inclusive em
+intervalos vazios, antes de criar auxiliares. Zero não é aceito: diferentemente
+do MATLAB, não existe modo sequencial de `parfor`; para isso, use `for`.
+
+O valor vale só para aquele laço; o próximo sem opção volta a dois. A quantidade
+real é o mínimo entre o pedido e o número de iterações; intervalos vazios não
+criam Workers. O host distribui blocos contíguos com tamanhos que diferem em no
+máximo uma iteração. Não há ajuste por `hardwareConcurrency`, pool persistente
+nem garantia de que o sistema execute todos fisicamente ao mesmo tempo. Mais
+Workers podem aumentar tempo e memória, mesmo em uma máquina com muitos núcleos.
+
 ## Execução, segurança e limites
 
-O runtime suspende a região e pede trabalho ao host. Até dois Workers auxiliares
-executam blocos contíguos de iterações independentes; máquinas com menos recursos
-usam um. Há um Worker novo por bloco. O host reutiliza o gerenciador compartilhado
+O runtime suspende a região e pede trabalho ao host. Por padrão dois Workers auxiliares
+executam blocos contíguos de iterações independentes, com opção de 1 a 32 por laço.
+Há um Worker novo por bloco. O host reutiliza o gerenciador compartilhado
 de tarefas, guarda todas as referências e termina os auxiliares em Stop/dispose.
 Falha em um bloco cancela os demais. O Worker da sessão continua responsável por
 todo código sequencial, workspace, figuras e depuração.
@@ -71,7 +100,7 @@ Limites de `exec/parfor-data.js`:
 |---|---:|
 | Iterações por região | 100.000 |
 | Dados numéricos capturados + saídas existentes + resultado estimado | 16 MiB |
-| Workers auxiliares por sessão/região | até 2 |
+| Workers auxiliares por região | padrão 2; opção de 1 a 32, limitada às iterações |
 | Prazo real por bloco, incluindo carga/tradução | 30 s |
 | Elementos por nova matriz dentro de uma iteração | 262.144 |
 | Texto do plano validado | 65.536 unidades UTF-16 |
@@ -97,7 +126,8 @@ anteriores mantêm o caminho síncrono e as regras de publicação/console.
 
 `tests/script-parfor.test.mjs` cobre equivalência com for, capturas/temporários,
 saídas múltiplas, intervalo vazio, erro e confirmação atômica, prealocação, limites,
-dependências, código forjado e validação do JavaScript emitido. O condutor pode
+dependências, código forjado, opções nomeadas/posicionais, contagem e partição de
+Workers, diagnósticos e validação do JavaScript emitido. O condutor pode
 receber um executor injetado nesses testes Node; isso não representa paralelismo
 real no Node.
 

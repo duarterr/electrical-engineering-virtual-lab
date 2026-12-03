@@ -138,5 +138,7 @@ Regra confirmada pelo autor. Gera erro com sugestão da forma MATLAB, mas o lexe
 ## parfor experimental
 
 `parfor` aceita um subconjunto numérico independente no nível principal do script,
-em Run e Fast Run. Sintaxe, limites e divergências deliberadas em
+em Run e Fast Run. Aceita `parfor i=1:n`, `parfor (i=1:n)` e
+`parfor (i=1:n, 4)`, com alias nomeado EEVL `parfor (i=1:n, workers=4)`.
+O argumento opcional é expressão, não atribuição. Sintaxe, limites e divergências deliberadas em
 [SCRIPT-PARFOR.md](SCRIPT-PARFOR.md). Não é um alias sequencial de for.

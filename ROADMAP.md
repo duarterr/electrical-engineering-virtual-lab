@@ -25,8 +25,8 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
 2. **Workers:** inventário e piloto RC/RL/RLC implementados, com fila limitada,
    cancelamento, prazo e contrato de progresso/transferências. Próxima adoção:
    AI Connection/MRAC e magnetostática, preservando seus adaptadores. Avaliar pool
-   somente com cargas independentes e medições; `parfor` experimental do Studio usa até dois
-   auxiliares em um subconjunto independente, preservando for e integração sequenciais.
+   somente com cargas independentes e medições; `parfor` experimental do Studio usa dois auxiliares por padrão
+   e aceita quantidade por laço em um subconjunto independente, preservando for e integração sequenciais.
    Expandir apenas com análise e regressão; ver [SCRIPT-PARFOR.md](docs/SCRIPT-PARFOR.md).
    Ver [WORKER-EXECUTION.md](docs/WORKER-EXECUTION.md).
 3. **Interface:** extrair controles de arquivos e progresso após validação do piloto;

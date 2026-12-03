@@ -1,7 +1,11 @@
 import { ScriptError } from '../runtime/errors.js';
 // Numeric-only transport and atomic merge. No generated code or browser dependency.
-export const PARFOR_LIMITS = Object.freeze({ iterations: 100000, bytes: 16 * 1024 * 1024, workers: 2, timeoutMs: 30000, elements: 262144 });
+export const PARFOR_LIMITS = Object.freeze({ iterations: 100000, bytes: 16 * 1024 * 1024, workers: 2, maxWorkers: 32, timeoutMs: 30000, elements: 262144 });
 export const parforError = detail => Object.assign(new ScriptError('parforFailed', { detail }), { message: detail });
+export function validateParforWorkers(workers) {
+  if (!Number.isSafeInteger(workers) || workers < 1 || workers > PARFOR_LIMITS.maxWorkers) throw parforError('workers must be an integer from 1 to 32');
+  return workers;
+}
 export function readPlan(text) {
   if (typeof text !== 'string' || text.length > 65536) throw parforError('plan size');
   const plan = JSON.parse(text), name = value => typeof value === 'string' && /^[\p{L}_][\p{L}\p{N}_]*$/u.test(value);
@@ -16,7 +20,8 @@ export function numericBytes(value) {
       Number.isSafeInteger(value.cols) && value.rows >= 0 && value.cols >= 0 && value.rows * value.cols === value.re.length) return value.re.buffer.byteLength;
   throw parforError('real numerical data required');
 }
-export function prepareParfor(text, bounds, inputs, outputs) {
+export function prepareParfor(text, bounds, inputs, outputs, workers = PARFOR_LIMITS.workers) {
+  validateParforWorkers(workers);
   const plan = readPlan(text);
   if (!Array.isArray(bounds) || bounds.length !== 3 || !bounds.every(Number.isSafeInteger) || bounds[0] < 1 || bounds[1] !== 1 || bounds[2] < 0) throw parforError('positive consecutive integer range required');
   const count = Math.max(0, bounds[2] - bounds[0] + 1);

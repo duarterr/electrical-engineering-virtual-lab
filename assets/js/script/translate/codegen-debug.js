@@ -499,7 +499,7 @@ export class Gen {
     const bounds = [this.expr(s.iterable.start), s.iterable.step ? this.expr(s.iterable.step) : '1', this.expr(s.iterable.stop)];
     const temporary = this.temp();
     const suspension = this.fnKeyword === 'function' ? 'await' : 'yield';
-    this.emit(`${temporary} = ${suspension} io.parfor(${str(JSON.stringify(plan))}, [${bounds.join(', ')}], [${plan.inputs.map(n => this.varRef(n)).join(', ')}], [${plan.outputs.map(n => this.varRef(n)).join(', ')}]);`);
+    this.emit(`${temporary} = ${suspension} io.parfor(${str(JSON.stringify(plan))}, [${bounds.join(', ')}], [${plan.inputs.map(n => this.varRef(n)).join(', ')}], [${plan.outputs.map(n => this.varRef(n)).join(', ')}]${s.workers ? ', ' + this.expr(s.workers) : ''});`);
     const checked = plan.outputs.map((name, i) => {
       const value = this.temp();
       this.emit(`${value} = ${this.checked(name, `${temporary}[${i}]`, this.info.checked.has(targets[i]))};`);

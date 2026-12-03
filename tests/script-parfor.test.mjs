@@ -9,13 +9,35 @@ import { prepareParfor, mergeParfor, PARFOR_LIMITS } from '../assets/js/script/e
 import { validateGenerated } from '../assets/js/script/translate/validate.js';
 const rt = { ...runtime, ...support };
 const loadCode = code => import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
-const parfor = async (text, bounds, inputs, outputs) => {
-  const { count } = prepareParfor(text, bounds, inputs, outputs);
+const parfor = async (text, bounds, inputs, outputs, workers) => {
+  const { count } = prepareParfor(text, bounds, inputs, outputs, workers);
   if (!count) return outputs;
   const values = await executeParforTask({ text, start: bounds[0], end: bounds[2], inputs }, rt, loadCode);
   return mergeParfor(outputs, bounds, values);
 };
 for (const mode of ['debug', 'fast']) {
+  test(`parfor ${mode}: worker count accepts named and positional expressions without assigning a variable`, async () => {
+    for (const option of ['workers = k+1', 'k+1']) {
+      let requested;
+      const result = await runScript(`k=3; workers=99; y=zeros(1,5); parfor (i=1:5, ${option}); y(i)=i^2; end`, {
+        mode, parfor: (...args) => { requested = args[4]; return parfor(...args); },
+      });
+      assert.equal(result.ok, true, JSON.stringify(result.error));
+      assert.equal(requested, 4); assert.equal(result.env.workers, 99);
+      assert.deepEqual([...result.env.y.re], [1,4,9,16,25]);
+    }
+    const result = await runScript('y=zeros(1,2); parfor (i=1:2, workers=1); y(i)=i; end', {mode, parfor});
+    assert.equal(result.ok,true); assert.equal(Object.hasOwn(result.env,'workers'),false);
+  });
+  test(`parfor ${mode}: invalid worker counts fail even for an empty region and preserve outputs`, async () => {
+    for (const count of ['0','-1','1.5','33','Inf','NaN','true','[2 4]',"'4'"]) {
+      for (const end of [0,2]) {
+        const result = await runScript(`y=ones(1,2); parfor (i=1:${end}, workers=${count}); y(i)=i; end`,{mode,parfor});
+        assert.equal(result.ok,false,count); assert.equal(result.error.code,'parforFailed',count);
+        assert.deepEqual([...result.env.y.re],[1,1]);
+      }
+    }
+  });
   test(`parfor ${mode}: broadcast, local temporaries, multiple real slices and deterministic results`, async () => {
     const source = 'n=8; a=1:8; y=zeros(1,n); z=zeros(n,1); i=99; t=123; parfor i=1:n; t=sin(a(i)); y(i)=t*t; z(i)=i^2; end; disp(y); disp(z);';
     const parallel = await runScript(source, { mode, parfor });
@@ -51,6 +73,51 @@ test('dependence analysis rejects unsafe or unimplemented loop forms before exec
     }
   }
   assert.equal(translate('for j=1:2; parfor i=1:2; y(i)=i; end; end').ok, false);
+});
+
+test('worker option syntax rejects unknown, duplicate and missing options and options on for', () => {
+  for(const header of ['parfor (i=1:2, threads=4)','parfor (i=1:2, workers=2, workers=4)', 'parfor (i=1:2, workers=)', 'for (i=1:2, workers=4)']) {
+    assert.equal(translate(`y=zeros(1,2); ${header}; y(i)=i; end`).ok,false,header);
+  }
+});
+
+test('executor balances every iteration across requested lanes and validates counts at the host boundary', async () => {
+  const { createParforExecutor } = await import('../assets/js/script/exec/parfor-executor.js');
+  let created=0;
+  const chunks=[];
+  class WorkerStub extends EventTarget {
+    postMessage(message) {
+      chunks.push([message.start,message.end]);
+      setTimeout(()=>this.dispatchEvent(Object.assign(new Event('message'),{data:{type:'parfor-task-result',id:message.id,values:Float64Array.from({length:message.end-message.start+1},(_,i)=>message.start+i)}})),message.start%3);
+    }
+    terminate() {}
+  }
+  const executor=createParforExecutor({createWorker:()=>{created++;return new WorkerStub();}});
+  const text=JSON.stringify({index:'i',inputs:[],outputs:['y'],body:'y(i)=i;',line:1,bodyLine:1});
+  try {
+    for(const workers of [undefined,4,10,1,32,undefined]) {
+      const before=created;chunks.length=0;
+      const values=await executor.run({text,bounds:[2,1,34],inputs:[],workers});
+      assert.equal(created-before,workers??2);
+      assert.deepEqual([...values],Array.from({length:33},(_,i)=>i+2));
+      const lengths=chunks.map(([start,end])=>end-start+1);
+      assert.ok(Math.max(...lengths)-Math.min(...lengths)<=1);
+    }
+    const before=created;
+    await executor.run({text,bounds:[1,1,0],inputs:[],workers:32});
+    assert.equal(created,before);
+    for(const workers of [0,33,NaN,'4',true])await assert.rejects(executor.run({text,bounds:[1,1,2],inputs:[],workers}));
+    assert.equal(created,before);
+  }finally{executor.dispose();}
+  await assert.rejects(executor.run({text,bounds:[1,1,2],inputs:[]}));
+});
+
+test('worker count expressions participate in editor name diagnostics',async()=>{
+  const {analyze}=await import('../assets/js/script/translate/diagnostics.js');
+  const diagnostics=analyze('k=4; y=zeros(1,2); parfor (i=1:2, workers=k); y(i)=i; end');
+  assert.ok(!diagnostics.some(d=>d.code==='unusedVariable'&&d.params.name==='k'));
+  assert.ok(!diagnostics.some(d=>d.code==='undefinedBeforeUse'&&d.params.name==='workers'));
+  assert.ok(analyze('y=zeros(1,2); parfor (i=1:2, workers=missing); y(i)=i; end').some(d=>d.code==='undefinedBeforeUse'));
 });
 test('child revalidates source and cannot execute side effects from a forged plan', async () => {
   const text = JSON.stringify({ index:'i',inputs:[],outputs:['y'],line:1,bodyLine:2,body:'y(i)=rand();' });

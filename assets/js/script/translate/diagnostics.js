@@ -241,6 +241,7 @@ function analyzeScope(body, ctx, scope) {
         return;
       case 'For': case 'Parfor': {
         read(s.iterable);
+        if (s.workers) read(s.workers);
         const v = s.variable;
         const name = v.type === 'Ident' ? v.name : v.callee.name;
         addDef(name, s.loc.start, 'full');

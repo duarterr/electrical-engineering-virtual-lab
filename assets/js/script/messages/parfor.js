@@ -1,4 +1,5 @@
 const reasons = {
+  'workers must be an integer from 1 to 32': ['workers deve ser um inteiro de 1 a 32', 'workers must be an integer from 1 to 32', 'workers debe ser un entero de 1 a 32'],
   'positive consecutive integer range required': ['use um intervalo crescente de inteiros positivos com passo 1', 'use ascending positive integers with step 1', 'use enteros positivos ascendentes con paso 1'],
   'preallocated real output vectors required': ['pré-aloque vetores de saída reais', 'preallocate real output vectors', 'preasigne vectores de salida reales'],
   'output index exceeds preallocation': ['o índice ultrapassa a saída pré-alocada', 'index exceeds the preallocated output', 'el índice supera la salida preasignada'],

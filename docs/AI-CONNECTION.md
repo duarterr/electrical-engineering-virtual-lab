@@ -27,6 +27,6 @@ The numerical adapter now renders static Cartesian 2D SVG via the shared `assets
 ## Browser parfor subset
 
 The browser route supports the restricted numerical parfor subset through Studio,
-including cancellation of child Workers. See [SCRIPT-PARFOR.md](SCRIPT-PARFOR.md).
+including per-loop worker counts (default two) and cancellation of child Workers. See [SCRIPT-PARFOR.md](SCRIPT-PARFOR.md).
 The numerical Node command reports unavailable parallel execution explicitly; it
 does not skip the loop. No new redundant tool or automatic parallelism is added.
