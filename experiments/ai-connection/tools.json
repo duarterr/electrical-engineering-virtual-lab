@@ -26,7 +26,7 @@
         "event": "push",
         "entry": "scripts/run-computational-script.mjs",
         "command": "node --permission --allow-fs-read=. --disallow-code-generation-from-strings --max-old-space-size=512 scripts/run-computational-script.mjs",
-        "contract": "Run from isolated extracted package root with a minimal environment and no network, only trusted MATLAB-like scripts, one JSON request on stdin, one JSON response on stdout. Enforce an external 30-second process timeout. Numerical command returns console and generated data files as a verified Base64 bundle; use browserArtifact command for exportgraphics. No arbitrary host files. Uses existing validated translator, runtime and conductor. Node.js >=22.13. Requires authorized GitHub artifact download.",
+        "contract": "Run from isolated extracted package root with a minimal environment and no network, only trusted MATLAB-like scripts, one JSON request on stdin, one JSON response on stdout. Enforce an external 30-second process timeout. Numerical command returns console and generated data files as a verified Base64 bundle; Headless exportgraphics supports a limited Cartesian 2D SVG subset; unsupported figures and PNG require browserArtifact. No arbitrary host files. Uses existing validated translator, runtime and conductor. Node.js >=22.13. Requires authorized GitHub artifact download.",
         "includePrefixes": [
           "assets/js/core/",
           "assets/js/script/"
@@ -38,7 +38,9 @@
           "assets/js/virtual-files.js",
           "assets/js/script/exec/virtual-file-adapter.js",
           "assets/js/file-transport.js",
-          "scripts/run-computational-files.mjs"
+          "scripts/run-computational-files.mjs",
+          "experiments/script-studio/headless-figures.js",
+          "assets/js/graphics/cartesian-svg.js"
         ],
         "browserArtifact": {
           "command": "node scripts/run-computational-figures.mjs NEW_OUTPUT_DIRECTORY",
@@ -46,7 +48,7 @@
         },
         "fileArtifact": {
           "command": "node scripts/run-computational-files.mjs binary|zip MANIFEST INPUT NEW_OUTPUT_DIRECTORY",
-          "contract": "Trusted local adapter, from isolated package root. stdin existing code-only JSON. Explicit input manifest (eevl-files/1 metadata without content/encoding), INPUT directory or STORE ZIP, new output directory. Writes manifest.json and files/ or files.zip; no binary data in stdout. ZIP subset is uncompressed STORE only. No graphics rendering in numerical child."
+          "contract": "Trusted local adapter, from isolated package root. stdin existing code-only JSON. Explicit input manifest (eevl-files/1 metadata without content/encoding), INPUT directory or STORE ZIP, new output directory. Writes manifest.json and files/ or files.zip; no binary data in stdout. ZIP subset is uncompressed STORE only. Limited headless Cartesian 2D SVG exports supported; PNG requires browser renderer."
         }
       }
     },

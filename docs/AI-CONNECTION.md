@@ -15,3 +15,7 @@ Use `exportgraphics(gcf,'figures/curve.svg')` or PNG with `'Resolution',300`. Th
 ## Universal file transport (foundation)
 
 See [FILE-PROTOCOL.md](FILE-PROTOCOL.md) for the shared eevl-files/1 bundle and virtual store. Optional input.files and result.fileBundle are now implemented. The trusted local fileArtifact command supports direct binary files and a strict uncompressed STORE ZIP subset. See the catalog and FILE-PROTOCOL.md. Browser-independent graphics rendering remains pending.
+
+## Browser-independent SVG (initial subset)
+
+The numerical adapter now renders static Cartesian 2D SVG via the shared `assets/js/graphics/cartesian-svg.js` renderer and Studio's existing `buildPlot` normalization. Supports line, stairs and simple scatter, linear/log axes, explicit ranges, basic grid/labels/legend and subplots. Unsupported markers, 3-D, polar, dual axes, equal aspect, minor grid, text annotations, bars, contours and PNG are rejected rather than omitted. SVG is returned through the same verified file bundle and local binary/ZIP transport. Browser renderer remains unchanged and is the full-featured route; visual equivalence is not claimed. PNG rasterization without a browser is still pending. Package CI checks real script export and rejects PNG explicitly.
