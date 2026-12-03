@@ -14,3 +14,11 @@ test('AI Connection is a dedicated integration link, not a simulator', async () 
   for (const lang of ['en','pt-BR','es']) assert.ok(JSON.parse(await read('locales/'+lang+'.json')).aiConnection);
   assert.ok((await read('experiments/ai-connection/index.html')).includes('AI Connection'));
 });
+
+test('portal navigation places AI Connection immediately before Contribute', async()=>{
+ for(const path of ['index.html','about.html','contribute.html','experiments/ai-connection/index.html']){
+ const html=await read(path),nav=html.match(/<nav\b[\s\S]*?<\/nav>/)?.[0];
+ assert.ok(nav,path);assert.match(nav,/data-i18n="aiConnection"[^>]*>[^<]*<\/a><a[^>]*data-i18n="contribute"/,path);
+ }
+ const html=await read('experiments/ai-connection/index.html');assert.ok(html.includes('class="document ai-page"'));assert.ok(html.includes('aria-current="page"'));
+});

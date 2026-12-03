@@ -19,3 +19,6 @@ body.is-full{display:flex;flex-direction:column;height:100vh;overflow:hidden}bod
 .offline-button{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:32px;width:auto;height:32px;flex:none;border:1px solid #64727c;border-radius:6px;background:#64727c;color:#fff;padding:0 6px}.offline-button[data-state=offlineReady]{background:#1b7f48;border-color:#1b7f48;color:#fff}.offline-button[data-state=offlineError]{background:#ba3535;border-color:#ba3535;color:#fff}.offline-button[data-state=offlineNeedsUpdate]{background:#f2b705;border-color:#f2b705;color:#1d2328}.offline-button:disabled{cursor:default}.offline-button[data-state=offlinePreparing]{cursor:wait}.offline-progress{font-size:10px;font-variant-numeric:tabular-nums}
 
 .featured-controls{display:flex;gap:5px}.featured-controls button{min-width:30px;min-height:30px;border:1px solid #b7ccd9;border-radius:4px;background:#fff;color:#17364b;font-weight:600}.hero-visual>#featured-image{aspect-ratio:560/350;object-fit:contain;background:#edf4f8}
+
+/* Four portal destinations must fit or wrap on small screens. */
+@media(max-width:760px){.header nav{flex-wrap:wrap;gap:0 18px}.header nav a{white-space:nowrap;padding:9px 0}}

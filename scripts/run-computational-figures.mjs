@@ -29,10 +29,12 @@ try {
  const origin='http://127.0.0.1:'+server.address().port;
  profile=await mkdtemp(resolve(tmpdir(),'eevl-render-'));
  const bin=process.env.CHROME||'/usr/bin/chromium';
- chrome=spawn(bin,['--headless=new','--disable-gpu','--disable-dev-shm-usage','--disable-background-networking','--disable-extensions','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,...(process.env.EEVL_CHROME_NO_SANDBOX==='1'?['--no-sandbox']:[]),'about:blank'],{stdio:'ignore'});
- let spawnError=null;chrome.on('error',e=>spawnError=e);
- let debugPort;for(let i=0;i<100;i++){if(spawnError)throw spawnError;try{debugPort=(await readFile(resolve(profile,'DevToolsActivePort'),'utf8')).split('\n')[0];break;}catch{await new Promise(r=>setTimeout(r,100));}}
- if(!debugPort)throw Error('Chromium did not start');
+ chrome=spawn(bin,['--headless=new','--disable-gpu','--disable-dev-shm-usage','--disable-background-networking','--disable-extensions','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,...(process.env.EEVL_CHROME_NO_SANDBOX==='1'?['--no-sandbox']:[]),'about:blank'],{stdio:['ignore','ignore','pipe']});
+ let spawnError=null,chromeExit=null,chromeStderr='';chrome.on('error',e=>spawnError=e);
+ chrome.on('exit',(code,signal)=>{chromeExit=String(code??signal);});
+ chrome.stderr.on('data',chunk=>{chromeStderr=(chromeStderr+chunk.toString()).slice(-4000);});
+ let debugPort;for(let i=0;i<200;i++){if(spawnError)throw spawnError;if(chromeExit!==null)throw Error('Chromium exited ('+chromeExit+'): '+chromeStderr);try{debugPort=(await readFile(resolve(profile,'DevToolsActivePort'),'utf8')).split('\n')[0];if(debugPort)break;}catch{}await new Promise(r=>setTimeout(r,100));}
+ if(!debugPort)throw Error('Chromium did not start: '+chromeStderr);
  const targets=await (await fetch('http://127.0.0.1:'+debugPort+'/json/list')).json();
  ws=new WebSocket(targets.find(x=>x.type==='page').webSocketDebuggerUrl);
  await new Promise((ok,bad)=>{ws.onopen=ok;ws.onerror=()=>bad(Error('DevTools unavailable'));});
