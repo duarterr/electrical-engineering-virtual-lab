@@ -24,9 +24,8 @@ para novas infraestruturas com contratos complexos, quando a tipagem trouxer ben
 não há migração obrigatória dos módulos JavaScript existentes.
 
 O navegador continua consumindo exclusivamente JavaScript estático. Fontes TypeScript
-devem gerar módulos JavaScript locais e reproduzíveis antes da publicação; os arquivos
- gerados não precisam ser versionados quando a CI os produz no artefato estático.
-A conversão oficial ocorre no GitHub Actions (`publish-pages.yml`); também pode ocorrer localmente; não deve exigir compilação no
+devem gerar módulos JavaScript locais, versionados e reproduzíveis antes da publicação.
+A conversão ocorre durante o desenvolvimento; a CI pode verificar a reprodução dos arquivos; não deve exigir compilação no
 navegador, backend, CDN, nem instalação de pacotes para executar o site. Preserve caminhos
 relativos, CSP e funcionamento offline. A remoção de tipos pelo Node não substitui a
 verificação estática: quando adotado um compilador para código próprio, fixe sua versão
