@@ -81,7 +81,7 @@ export function isValidOutputPath(name) {
 
 /** Nome válido ou erro `badFileName`. */
 export function checkFileName(name) {
-  if (!isValidFileName(name)) fail('badFileName', { name: typeof name === 'string' ? name : '' });
+  if (!(typeof session?.validFileName === 'function' ? session.validFileName(name) : isValidFileName(name))) fail('badFileName', { name: typeof name === 'string' ? name : '' });
   return name;
 }
 

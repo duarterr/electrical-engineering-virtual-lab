@@ -33,7 +33,9 @@
         "extraFiles": [
           "tests/helpers/run-script.mjs",
           "scripts/run-computational-figures.mjs",
-          "assets/js/project-directory.js"
+          "assets/js/project-directory.js",
+          "assets/js/virtual-files.js",
+          "assets/js/script/exec/virtual-file-adapter.js"
         ],
         "browserArtifact": {
           "command": "node scripts/run-computational-figures.mjs NEW_OUTPUT_DIRECTORY",

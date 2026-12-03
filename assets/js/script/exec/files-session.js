@@ -8,6 +8,7 @@
 //   - `writeTextFile` acumula em memória (o último vence) e atualiza `files`: uma leitura posterior no mesmo script vê o escrito;
 //   - `take()` devolve (e esquece) o que foi escrito desde a última chamada; o condutor o envia à página em `files-out`.
 // O nome é validado só pelo runtime (io.js) antes de chamar os ganchos. Também exporta o que a página reutiliza: validação de nome e limites.
+import { createVirtualFiles, validateFilePath, FILE_LIMITS as VIRTUAL_LIMITS } from '../../virtual-files.js';
 import { fail } from '../runtime/errors.js';
 import { isValidFileName } from '../runtime/io.js';
 
@@ -33,6 +34,7 @@ const has = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
  * @param {{onWrite?: (nome: string) => void}} [opts]
  */
 export function createFileSession(cfg = {}, { onWrite = null } = {}) {
+  if (cfg.virtual === true) return createVirtualFileSession(cfg, { onWrite });
   const files = Object.create(null);
   if (cfg.files) for (const k of Object.keys(cfg.files)) files[k] = cfg.files[k];
   const problems = cfg.problems || null;
@@ -67,5 +69,38 @@ export function createFileSession(cfg = {}, { onWrite = null } = {}) {
       return out;
     },
     writtenNames() { return [...written.keys()]; },
+  };
+}
+
+/** Explicit virtual mode. Host passes validated structured-clone records, not a host path. */
+function createVirtualFileSession(cfg,{onWrite}) {
+  const inputs=createVirtualFiles(), outputs=createVirtualFiles();
+  if(!Array.isArray(cfg.virtualFiles))throw new TypeError('Invalid virtual file input');
+  for(const record of cfg.virtualFiles)inputs.write(record.filename,record.bytes,{mime:record.mime});
+  let dirty=new Set();
+  const valid=name=>{try{validateFilePath(name);return true;}catch{return false;}};
+  const check=name=>{if(!valid(name))fail('badFileName',{name});};
+  return {
+    validFileName:valid,
+    readTextFile(name){
+      check(name);
+      const store=outputs.has(name)?outputs:inputs;
+      if(!store.has(name))return fail('fileNotFound',{name,noFolder:false});
+      try{return store.readText(name);}catch{return fail('fileReadError',{name});}
+    },
+    writeTextFile(name,text){
+      check(name);const t=String(text),bytes=utf8Length(t);
+      if(bytes>VIRTUAL_LIMITS.maxFileBytes)return fail('fileTooLarge',{name,mb:Math.ceil(bytes/1048576),limit:VIRTUAL_LIMITS.maxFileBytes/1048576});
+      if(!outputs.has(name)&&outputs.count>=VIRTUAL_LIMITS.maxFiles)return fail('tooManyFiles',{limit:VIRTUAL_LIMITS.maxFiles});
+      if(outputs.totalBytes-(outputs.has(name)?outputs.read(name).bytes.length:0)+bytes>VIRTUAL_LIMITS.maxTotalBytes)return fail('fileTooLarge',{name,mb:Math.ceil((outputs.totalBytes+bytes)/1048576),limit:VIRTUAL_LIMITS.maxTotalBytes/1048576});
+      try{outputs.write(name,t,{overwrite:true});}catch{return fail('badFileName',{name});}
+      dirty.add(name);if(onWrite)onWrite(name);
+    },
+    take(){
+      if(!dirty.size)return null;
+      const out=Object.create(null);for(const name of dirty)out[name]=outputs.readText(name);
+      dirty=new Set();return out;
+    },
+    writtenNames(){return outputs.list().map(f=>f.filename);},
   };
 }

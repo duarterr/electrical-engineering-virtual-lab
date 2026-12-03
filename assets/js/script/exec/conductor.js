@@ -218,6 +218,7 @@ export class Conductor {
     self.fileSess = createFileSession(self.fileCfg || {}, { onWrite: () => self.#tickFiles() });
     if (typeof rt.setSession === 'function') {
       rt.setSession({
+        ...(self.fileSess.validFileName ? { validFileName: self.fileSess.validFileName } : {}),
         readTextFile: (name) => self.fileSess.readTextFile(name),
         writeTextFile: (name, text) => self.fileSess.writeTextFile(name, text),
         format: () => self.format,
