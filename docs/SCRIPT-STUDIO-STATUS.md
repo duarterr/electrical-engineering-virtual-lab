@@ -9,6 +9,10 @@ trabalhar no Studio.
 **Baseline conferido:** `b96e73f` (PR #90, inclui `c2dm` e conversões compartilhadas). Página experimental disponível em:
 <https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/script-studio/> (ajuda em `help.html`).
 
+## Extensão proposta nesta entrega: simulações em funções locais
+
+A região pode chamar funções locais numéricas com dependências estáticas, laços sequenciais e condicionais. Mantidos os limites, saída escalar por índice, validação no auxiliar e cancelamento. Testes novos aguardam CI; não há evidência de desempenho adicional.
+
 ## parfor experimental: implementação local (03/12/2026)
 
 Branch `codex/studio-parfor`, base `1eb6954` (PR #129), VERSION 1.1.93.

@@ -65,6 +65,14 @@ await check('dependent loops and side effects are rejected before child creation
     assert(result.error?.code==='parforUnsupported','dependency accepted');assert(fixture.workers.length===1,'child launched for invalid source');
   }finally{fixture.session.dispose();}
 });
+for(const mode of ['debug','fast'])await check(`${mode}: independent local simulations on real Workers`,async()=>{
+ const fixture=setup();try{
+ const source='n=8; y=zeros(1,n); parfor (i=1:n, workers=4); y(i)=simulate(i); end; disp(y);\nfunction j=simulate(k)\nx=0;\nfor t=1:100\nx=advance(x,k);\nend\nif x>0\nj=x*x;\nelse\nj=0;\nend\nend\nfunction z=advance(x,k)\nz=x+0.01*(k-x);\nend';
+ const p=await fixture.run(source,mode), count=fixture.workers.length;
+ const s=await fixture.run(source.replace('parfor (i=1:n, workers=4)','for i=1:n'),mode);
+ assert(!p.error,JSON.stringify(p.error));assert(!s.error,JSON.stringify(s.error));assert(p.text===s.text,'simulation differs');assert(count>=5,'missing calculation Workers');
+ }finally{fixture.session.dispose();}
+});
 window.__workerChecks=checks;document.getElementById('results').textContent=JSON.stringify(checks);
 
 if(window.__csp?.length)checks.push({name:'CSP',passed:false,error:JSON.stringify(window.__csp)});

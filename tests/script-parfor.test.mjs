@@ -152,3 +152,19 @@ test('formatter indents parfor as a block without changing its code',async()=>{
  const result=formatIndentation('y=zeros(1,4);\nparfor i=1:4\ny(i)=i;\nend');
  assert.equal(result.ok,true);assert.match(result.text,/\n +y\(i\)=i;/);
 });
+
+for(const mode of ['debug','fast'])test(`parfor ${mode}: independent local simulations and transitive functions match serial`,async()=>{
+ const source='n=8; y=zeros(1,n); parfor (i=1:n, workers=4); y(i)=simulate(i); end; disp(y);\nfunction j=simulate(k)\nx=0;\nfor t=1:100\nx=advance(x,k);\nend\nif x>0\nj=x*x;\nelse\nj=0;\nend\nend\nfunction z=advance(x,k)\nz=x+0.01*(k-x);\nend';
+ const parallel=await runScript(source,{mode,parfor}), serial=await runScript(source.replace('parfor (i=1:n, workers=4)','for i=1:n'),{mode});
+ assert.equal(parallel.ok,true,JSON.stringify(parallel.error));assert.equal(serial.ok,true,JSON.stringify(serial.error));assert.deepEqual(parallel.env.y.re,serial.env.y.re);
+});
+test('local simulation call graph rejects effects, recursion and nested parfor',()=>{
+ for(const body of ['z=rand();','disp(k); z=k;','z=k','z=f(k);','z=missing(k);','z=readmatrix(1);','parfor i=1:2; z(i)=i; end']) {
+  const source='y=zeros(1,2); parfor i=1:2; y(i)=f(i); end;\nfunction z=f(k)\n'+body+'\nend';
+  assert.equal(translate(source).ok,false,body);
+ }
+});
+test('forged dependency source is rejected by child validation',async()=>{
+ const text=JSON.stringify({index:'i',inputs:[],outputs:['y'],line:1,bodyLine:2,body:'y(i)=f(i);',functions:[{name:'f',source:'function z=f(k)\nz=rand();\nend',line:4}]});
+ await assert.rejects(executeParforTask({text,start:1,end:1,inputs:[]},rt,loadCode));
+});

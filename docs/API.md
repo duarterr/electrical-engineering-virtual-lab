@@ -65,8 +65,7 @@ conservadora de independência, capturas numéricas reais, saídas vetoriais y(i
 limites de recursos. Dois auxiliares por padrão; `parfor (i=1:n, workers=4)`
 ou `parfor (i=1:n, 4)` selecionam a quantidade daquela região. Não é uma API de execução arbitrária do gerenciador comum.
 Contrato: [SCRIPT-PARFOR.md](SCRIPT-PARFOR.md). `createSession` gerencia os auxiliares
-e Stop/dispose os encerram. Funções locais, reduções e efeitos colaterais dentro da
-região não são suportados. Adaptador Node numérico rejeita a execução explicitamente.
+e Stop/dispose os encerram. Funções locais numéricas e suas dependências estáticas são admitidas; reduções e efeitos colaterais dentro da região não são suportados. Adaptador Node numérico rejeita a execução explicitamente.
 
 ## Apresentador: assets/js/presenter/
 

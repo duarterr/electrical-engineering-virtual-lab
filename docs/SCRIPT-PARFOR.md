@@ -37,7 +37,7 @@ disp(y)
 São rejeitados na tradução: dependências como `y(i)=y(i-1)+1`, leitura da própria
 saída, reduções/acumuladores, alteração do índice, escrita em broadcast, índices
 de saída calculados, laços/regiões aninhados, condicionais, break/continue/return,
-declarações dentro da região, funções locais/anônimas/handles, aleatoriedade,
+declarações dentro da região, funções anônimas/handles, aleatoriedade,
 gráficos, console, arquivos e funções fora da lista permitida. Um aviso numérico
 emitido durante a iteração encerra a região com erro; não é descartado. Use `for`
 para inspecionar esse caso. Não se adaptaram exemplos do autor para contornar
@@ -49,6 +49,26 @@ GNU Octave. As referências de projeto são a documentação MathWorks sobre
 [variável do laço](https://www.mathworks.com/help/parallel-computing/loop-variable.html)
 e [variáveis fatiadas](https://www.mathworks.com/help/parallel-computing/sliced-variable.html).
 As restrições locais acima são mais estreitas e constituem o contrato disponível.
+
+## Simulações em funções locais
+
+O corpo de atribuições pode chamar funções locais numéricas, incluindo outras funções locais. O tradutor valida transitivamente as dependências e o auxiliar recompila somente as funções necessárias uma vez por bloco. Dentro das funções são permitidos laços sequenciais, condicionais, matrizes e múltiplos resultados locais. As atribuições devem terminar com ponto e vírgula; não há console, arquivos, gráficos, aleatoriedade, declarações, handles, recursão ou parfor aninhado. As saídas da região continuam escalares reais em vetores prealocados. Funções locais não recebem o workspace do script.
+
+```matlab
+K = linspace(0.1,10,100);
+J = zeros(1,numel(K));
+parfor (i=1:numel(K), workers=4)
+    J(i)=simular(K(i));
+end
+[Jmin,idx]=min(J);
+function j=simular(k)
+    x=0;
+    for t=1:1000
+        x=x+0.001*(k-x);
+    end
+    j=(x-1)^2;
+end
+```
 
 ## Quantidade de Workers
 

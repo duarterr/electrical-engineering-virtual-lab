@@ -11,6 +11,7 @@ export function readPlan(text) {
   const plan = JSON.parse(text), name = value => typeof value === 'string' && /^[\p{L}_][\p{L}\p{N}_]*$/u.test(value);
   if (!plan || !name(plan.index) || typeof plan.body !== 'string' || !Array.isArray(plan.inputs) || !Array.isArray(plan.outputs) ||
       !plan.outputs.length || plan.outputs.length > 16 || ![...plan.inputs, ...plan.outputs].every(name) ||
+      (plan.functions !== undefined && (!Array.isArray(plan.functions) || plan.functions.length > 128 || !plan.functions.every(fn => fn && name(fn.name) && typeof fn.source === 'string' && Number.isSafeInteger(fn.line) && fn.line > 0) || new Set(plan.functions.map(fn=>fn.name)).size !== plan.functions.length)) ||
       !Number.isSafeInteger(plan.line) || !Number.isSafeInteger(plan.bodyLine)) throw parforError('invalid plan');
   return plan;
 }

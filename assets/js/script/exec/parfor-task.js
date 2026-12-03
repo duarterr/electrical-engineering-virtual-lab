@@ -10,14 +10,15 @@ export async function executeParforTask(message, rt, loadCode) {
   const plan = readPlan(message.text), { start, end, inputs } = message;
   if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start || end - start + 1 > PARFOR_LIMITS.iterations ||
       !Array.isArray(inputs) || inputs.length !== plan.inputs.length || inputs.reduce((n, v) => n + numericBytes(v), 0) > PARFOR_LIMITS.bytes) throw parforError('invalid chunk');
-  const source = `parfor ${plan.index}=1:1\n${plan.body}\nend`;
+  const functions = plan.functions || [];
+  const source = `parfor ${plan.index}=1:1\n${plan.body}\nend` + functions.map(fn => '\n' + fn.source).join('');
   const parsed = parse(source, { knownVariables: plan.inputs.concat(plan.outputs) });
-  if (!parsed.ok || parsed.ast.body.length !== 1 || parsed.ast.functions.length) throw parforError('invalid iteration source');
+  if (!parsed.ok || parsed.ast.body.length !== 1 || parsed.ast.functions.length !== functions.length) throw parforError('invalid iteration source');
   const resolution = resolve(parsed.ast, { knownVariables: plan.inputs.concat(plan.outputs) });
   if (resolution.errors.length) throw resolution.errors[0];
   const analysis = analyzeParfors(parsed.ast, resolution.info, source), region = parsed.ast.body[0];
   const checked = analysis.plans.get(region);
-  if (analysis.errors.length || !checked || JSON.stringify(checked.inputs) !== JSON.stringify(plan.inputs) || JSON.stringify(checked.outputs) !== JSON.stringify(plan.outputs)) throw parforError('iteration validation failed');
+  if (analysis.errors.length || !checked || JSON.stringify(checked.inputs) !== JSON.stringify(plan.inputs) || JSON.stringify(checked.outputs) !== JSON.stringify(plan.outputs) || JSON.stringify(checked.functions.map(fn=>[fn.name,fn.source])) !== JSON.stringify(functions.map(fn=>[fn.name,fn.source]))) throw parforError('iteration validation failed');
   // Replace sliced assignments only in the validated AST, never with JavaScript strings.
   for (const statement of region.body) {
     const target = statement.targets[0];
@@ -35,7 +36,7 @@ export async function executeParforTask(message, rt, loadCode) {
   try {
     for (let index = start; index <= end; index++) {
       const env = Object.create(null);
-      plan.inputs.forEach((name, i) => { env[name] = inputs[i]; }); env[plan.index] = index;
+      plan.inputs.forEach((name, i) => { const v=inputs[i]; env[name] = typeof v === 'object' ? {...v, owner:null} : v; }); env[plan.index] = index;
       try {
         mod.main(rt, env, { decls: Object.create(null), lang: message.lang || 'en' });
         plan.outputs.forEach((name, column) => {
@@ -43,7 +44,10 @@ export async function executeParforTask(message, rt, loadCode) {
           values[(index - start) * plan.outputs.length + column] = env[name];
         });
       } catch (error) {
-        throw Object.assign(parforError(`iteration ${index}: ${localizeError(error.code,error.params,message.lang||'en',error.message||'failed')}`), { line: plan.bodyLine + (error.line || 2) - 2 });
+        const fn = error.func && parsed.ast.functions.find(fn=>fn.name===error.func);
+        const original = fn && functions.find(item=>item.name===fn.name);
+        const line = original ? original.line + (error.line || fn.loc.line) - fn.loc.line : plan.bodyLine + (error.line || 2) - 2;
+        throw Object.assign(parforError(`iteration ${index}: ${localizeError(error.code,error.params,message.lang||'en',error.message||'failed')}`), { line });
       }
     }
   } finally { rt.setLimits({ maxElements: oldLimit }); }
