@@ -1,0 +1,42 @@
+{
+  "protocol": "eevl-tools/1",
+  "runner": "index.html",
+  "tools": [
+    {
+      "id": "script-studio.run",
+      "status": "available",
+      "app": "Script Studio",
+      "description": "Execute a MATLAB-like script in the existing isolated Script Studio runtime. Use disp or print for numerical output.",
+      "documentation": "../script-studio/help.html",
+      "example": {
+        "tool": "script-studio.run",
+        "input": {
+          "code": "A = [1 2; 3 4];\ndisp(A*A);"
+        }
+      },
+      "input": {
+        "code": "string, max 65536 characters"
+      },
+      "output": "Console text, execution statistics and errors; no file access."
+    },
+    {
+      "id": "mrac-design.simulate",
+      "status": "available",
+      "app": "MRAC Design",
+      "description": "Simulate model-reference adaptive control using the existing MRAC model and worker.",
+      "documentation": "../../docs/MRAC-DESIGN.md",
+      "example": {
+        "tool": "mrac-design.simulate",
+        "input": {
+          "parameters": {},
+          "maxPoints": 200
+        }
+      },
+      "input": {
+        "parameters": "Partial object overriding model defaults; see MRAC app and defaults link",
+        "maxPoints": "integer 2–2000, default 200"
+      },
+      "output": "Sampled time series including final point, model coefficients and original sample count."
+    }
+  ]
+}

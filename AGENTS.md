@@ -68,3 +68,7 @@
   Informe versões, tolerâncias, limitações e testes não executados.
 - Push, publicação e alterações destrutivas exigem autorização do usuário.
   Quando a entrega for PR, não faça merge automaticamente.
+
+## AI Connection
+
+Ao criar ou alterar aplicativos, avalie se há funcionalidades especializadas relevantes e não redundantes para expor em AI Connection. Reutilize os algoritmos existentes, priorize Script Studio para cálculos genéricos e documente contratos de entrada/saída, unidades, limites, exemplos e testes. Atualize o catálogo de ferramentas, sem alterar a Skill por cada nova ferramenta. Consulte [AI Connection](docs/AI-CONNECTION.md).

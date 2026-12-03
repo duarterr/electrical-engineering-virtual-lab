@@ -388,22 +388,51 @@
     },
     "category": "control-systems",
     "keywords": {
-      "en": ["MRAC", "adaptive control", "reference model", "gradient", "least squares"],
-      "pt-BR": ["MRAC", "controle adaptativo", "modelo de referência", "gradiente", "mínimos quadrados"],
-      "es": ["MRAC", "control adaptativo", "modelo de referencia", "gradiente", "mínimos cuadrados"]
+      "en": [
+        "MRAC",
+        "adaptive control",
+        "reference model",
+        "gradient",
+        "least squares"
+      ],
+      "pt-BR": [
+        "MRAC",
+        "controle adaptativo",
+        "modelo de referência",
+        "gradiente",
+        "mínimos quadrados"
+      ],
+      "es": [
+        "MRAC",
+        "control adaptativo",
+        "modelo de referencia",
+        "gradiente",
+        "mínimos cuadrados"
+      ]
     },
     "path": "simulators/control-systems/mrac-design/index.html",
-    "offlineDependencies": ["docs/MRAC-DESIGN.md", "LICENSE"],
+    "offlineDependencies": [
+      "docs/MRAC-DESIGN.md",
+      "LICENSE"
+    ],
     "thumbnail": "assets/images/mrac-design.svg",
-    "authors": ["Rodrigo Varella Tambara"],
+    "authors": [
+      "Rodrigo Varella Tambara"
+    ],
     "contributors": [],
     "version": "1.0.0",
     "created": "2026-12-02",
     "updated": "2026-12-02",
     "difficulty": "advanced",
-    "languages": ["pt-BR", "en", "es"],
+    "languages": [
+      "pt-BR",
+      "en",
+      "es"
+    ],
     "status": "available",
-    "validation": ["experimental"],
+    "validation": [
+      "experimental"
+    ],
     "validationEvidence": [],
     "references": [
       {
@@ -1195,8 +1224,7 @@
         "url": null
       }
     ]
-  }
-,
+  },
   {
     "id": "script-studio",
     "title": {
@@ -1237,6 +1265,62 @@
       "assets/vendor/codemirror/"
     ],
     "thumbnail": "assets/images/script-studio.svg",
+    "authors": [
+      "Lucas Vizzotto Bellinaso"
+    ],
+    "contributors": [],
+    "version": "beta-2026-12-03",
+    "created": "2026-12-03",
+    "updated": "2026-12-03",
+    "difficulty": "intermediate",
+    "languages": [
+      "pt-BR",
+      "en",
+      "es"
+    ],
+    "status": "available",
+    "validation": [
+      "experimental"
+    ],
+    "validationEvidence": [],
+    "references": []
+  },
+  {
+    "id": "ai-connection",
+    "title": {
+      "en": "AI Connection",
+      "pt-BR": "Conexão com IA",
+      "es": "Conexión con IA"
+    },
+    "description": {
+      "en": "Connect external AI agents to EEVL tools using a Skill and local JSON runner.",
+      "pt-BR": "Conecte agentes de IA externos às ferramentas do EEVL com uma Skill e executor JSON local.",
+      "es": "Conecta agentes de IA externos a herramientas de EEVL mediante una Skill y un ejecutor JSON local."
+    },
+    "category": "programming-design",
+    "keywords": {
+      "en": [
+        "AI",
+        "agent",
+        "JSON"
+      ],
+      "pt-BR": [
+        "IA",
+        "agente",
+        "JSON"
+      ],
+      "es": [
+        "IA",
+        "agente",
+        "JSON"
+      ]
+    },
+    "path": "experiments/ai-connection/index.html",
+    "offlineDependencies": [
+      "assets/js/script/",
+      "assets/js/core/"
+    ],
+    "thumbnail": "assets/images/ai-connection.svg",
     "authors": [
       "Lucas Vizzotto Bellinaso"
     ],
