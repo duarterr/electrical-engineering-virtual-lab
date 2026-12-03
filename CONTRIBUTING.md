@@ -22,8 +22,7 @@ LaTeX em equações e variáveis de toda a UI e limites Y estáveis durante atua
 
 TypeScript é permitido, especialmente em novos módulos compartilhados com contratos
 complexos. Consulte a política em [ARCHITECTURE.md](ARCHITECTURE.md). Documente a ferramenta e versão de conversão e a verificação de tipos, e teste os módulos
-publicados. O JavaScript gerado pela CI não precisa ser commitado; execute o gerador
-localmente quando precisar testar um consumidor dessas fontes. O site permanece estático, sem instalação ou
+publicados. O JavaScript gerado deve ser commitado; execute o gerador localmente ao atualizar essas fontes. O site permanece estático, sem instalação ou
 compilação obrigatória para execução. Não migre código JavaScript existente apenas
 para uniformizar linguagens.
 
