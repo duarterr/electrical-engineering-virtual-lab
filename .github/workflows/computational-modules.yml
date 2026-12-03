@@ -24,3 +24,20 @@ jobs:
           path: artifact/
           retention-days: 90
           if-no-files-found: error
+  package-script-studio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/package-computational-module.mjs script-studio.run artifact
+      - name: Test isolated Script Studio package
+        run: node scripts/check-computational-script.mjs artifact
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eevl-script-studio-runtime
+          path: artifact/
+          retention-days: 90
+          if-no-files-found: error
