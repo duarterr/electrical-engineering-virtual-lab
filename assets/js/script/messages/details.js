@@ -6,6 +6,13 @@
 
 /** [pt-BR, en, es] */
 export const DETAILS = [
+ ["A figura não existe.","Figure does not exist.","La figura no existe."],
+ ["Limite de exportações excedido.","Export limit exceeded.","Límite de exportaciones superado."],
+ ["Informe o número da figura e um caminho relativo SVG ou PNG.","Expected figure number and relative SVG or PNG filename.","Indique el número de figura y una ruta relativa SVG o PNG."],
+ ["As opções devem ser pares nome-valor.","Expected name/value pairs.","Las opciones deben ser pares nombre-valor."],
+ ["Opção repetida.","Duplicate option.","Opción repetida."],
+ ["Resolution para PNG deve ser um inteiro de 1 a 600.","PNG Resolution must be an integer from 1 to 600.","Resolution para PNG debe ser un entero de 1 a 600."],
+ ["Opção desconhecida: {1}.","Unknown option: {1}.","Opción desconocida: {1}."],
  ["metadados por ponto inválidos.", "invalid per-point metadata.", "metadatos por punto no válidos."],
  ["Ts deve ser finito.", "Ts must be finite.", "Ts debe ser finito."],
  ["o nome do arquivo deve ser um texto.", "the file name must be a text.", "el nombre del archivo debe ser un texto."],

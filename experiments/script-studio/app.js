@@ -822,6 +822,7 @@ function startRun(kind, source, mode = 'debug', extra = {}) {
     // Arquivos da pasta aberta (readmatrix, writematrix...): só quando o texto usa essas funções lê a pasta antes de executar; senão
     // a execução começa no mesmo instante, como antes. `folder` vai sempre (o runtime distingue "sem pasta" de "arquivo ausente").
     runFiles = createFileWriter({ dirHandle, download: downloadText });
+    exportQueue = Promise.resolve();
     if (!needsFiles(source)) launch(dirHandle ? { folder: dirHandle.name } : {});
     else {
       const token = ++prepSeq;
@@ -840,6 +841,7 @@ function startRun(kind, source, mode = 'debug', extra = {}) {
     consoleAppend(String(err && err.message ? err.message : err), 's-err');
   }
 }
+let exportQueue = Promise.resolve();
 let runFiles = null; // gravador dos arquivos que o script escreve (files-io.js), um por execução
 let prepSeq = 0; // numera as leituras da pasta; Stop invalida a pendente
 // Fim da execução (done ou Stop): grava na pasta (ou baixa, sem pasta) o que o script escreveu e avisa na barra de mensagens.
@@ -849,7 +851,8 @@ function finishFiles() {
   prepSeq++;
   if (!w) return;
   const dir = dirHandle;
-  w.finish().then((r) => {
+  const pendingExports=exportQueue;
+  pendingExports.then(()=>w.finish()).then((r) => {
     const list = r.names.length > 3 ? `${r.names.slice(0, 3).join(', ')}…` : r.names.join(', ');
     if (r.errors.length) say('scriptFileWriteErr', { name: r.errors.slice(0, 3).join(', ') }, true);
     else if (r.names.length) say(r.mode === 'folder' ? (r.names.length === 1 ? 'scriptFileSaved' : 'scriptFilesSaved') : (r.names.length === 1 ? 'scriptFileDownloaded' : 'scriptFilesDownloaded'), { name: r.names[0], n: r.names.length, names: list });
@@ -909,6 +912,11 @@ function handleMessage(msg) {
       renderWorkspace();
       break;
     case 'fig': figures.apply(msg); markChanged('figures'); break;
+    case 'fig-export': {
+      const writer=runFiles;
+      if(writer)for(const request of msg.requests||[])exportQueue=exportQueue.then(async()=>{try{writer.addBinary(request.filename,await figures.exportSnapshot(request));}catch(e){say('scriptFileWriteErr',{name:request.filename},true);consoleAppend(String(e),'s-err');}});
+      break;
+    }
     case 'clc': consoleClear(); break;
     case 'format':
       if (['short', 'long', 'shortEng', 'longEng'].includes(msg.format)) { currentFormat = msg.format; formatSel.value = msg.format; renderWorkspace(); }

@@ -1117,6 +1117,7 @@ def('graphics', 'figure', [
   ['n = figure()', 'devolve o número da figura'],
 ]);
 def('graphics', 'gcf', [['n = gcf()', 'número da figura atual (cria uma se não houver)']]);
+def('graphics', 'exportgraphics', [['exportgraphics(gcf, "figura.svg")', 'exporta a figura atual em SVG'], ['exportgraphics(gcf, "figura.png", "Resolution", 300)', 'exporta PNG a 300 DPI']]);
 def('graphics', 'clf', [['clf()', 'limpa a figura atual']]);
 def('graphics', 'cla', [['cla()', 'limpa os eixos atuais']]);
 def('graphics', 'close', [

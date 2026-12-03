@@ -320,6 +320,37 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
   });
 
   function clearPins(f = figs.get(active)) { if (f && f.pins.length) { f.clearPins(); refreshTools(); } }
+  // Offscreen rendering uses a fixed publication size, the original 2-D/3-D view and light palette.
+  async function exportSnapshot(request) {
+    const {spec,format,resolution,background} = request;
+    const w=640,h=480;
+    const div=el('div','s-fig-plot');
+    Object.assign(div.style,{position:'fixed',left:'-10000px',top:'0',width:w+'px',height:h+'px',display:'block'});
+    document.body.appendChild(div);
+    const theme={...DEFAULT_THEME,paper:background==='none'?'rgba(0,0,0,0)':background};
+    const f=createFigureView({...ctx,theme:()=>theme,onDrawn:()=>{},onError:e=>{throw e;}},spec.id,spec,div);
+    try {
+      await f.draw();
+      const svg=await f.svgData(w,h,background);
+      if(format==='svg') return new Blob([svg],{type:'image/svg+xml'});
+      const img=new Image();
+      await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error('SVG rasterization failed'));img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);});
+      const canvas=el('canvas');
+      canvas.width=Math.max(1,Math.round(w*resolution/96)); canvas.height=Math.max(1,Math.round(h*resolution/96));
+      canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+      const png=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('PNG encoding failed')),'image/png'));
+      // Browser canvas uses 96 dpi metadata: replace or insert PNG pHYs with requested pixels/metre.
+      const bytes=new Uint8Array(await png.arrayBuffer());
+      const chunk=new Uint8Array(21), dv=new DataView(chunk.buffer);
+      dv.setUint32(0,9); chunk.set([112,72,89,115],4);
+      dv.setUint32(8,Math.round(resolution/0.0254));dv.setUint32(12,Math.round(resolution/0.0254));chunk[16]=1;
+      let crc=0xffffffff;for(const x of chunk.slice(4,17)){crc^=x;for(let j=0;j<8;j++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}
+      dv.setUint32(17,(crc^0xffffffff)>>>0);
+      const parts=[bytes.slice(0,8)];const src=new DataView(bytes.buffer);let p=8;
+      while(p+12<=bytes.length){const end=p+12+src.getUint32(p);if(end>bytes.length)throw Error('Invalid PNG chunk');const type=String.fromCharCode(...bytes.slice(p+4,p+8));if(type!=='pHYs')parts.push(bytes.slice(p,end));if(type==='IHDR')parts.push(chunk);p=end;}
+      return new Blob(parts,{type:'image/png'});
+    } finally {f.dispose();if(plotly){for(const cell of f.cells||[])if(cell.plotDiv)plotly.purge(cell.plotDiv);plotly.purge(div);}div.remove();}
+  }
   function exportPng(id = active) { const f = figs.get(id); return f ? f.exportPng() : Promise.resolve(null); }
   function exportSvg(id = active) { const f = figs.get(id); return f ? f.exportSvg() : Promise.resolve(null); }
 
@@ -458,7 +489,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
   renderTabs();
 
   const api = {
-    apply, exportPng, exportSvg, select, closeFigures: closeByUser, tabMenuItems,
+    apply, exportPng, exportSvg, exportSnapshot, select, closeFigures: closeByUser, tabMenuItems,
     /** Liga o painel ao runtime (app.js): {isRunning(), closeFigures(ids), restoreFigure(spec)}. */
     setRuntime: (r) => { runtime = r; renderTabs(); },
     /** Reavalia o que depende de haver execução (× das abas, menu). */

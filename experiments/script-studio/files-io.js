@@ -2,6 +2,7 @@
 // dependência de DOM (o File System Access entra por `dirHandle`; o download por uma função injetada), testado em Node com pastas
 // simuladas (tests/script-files-host.test.mjs). Contrato com o runtime: docs/SCRIPT-EXECUTION.md, "Arquivos da pasta".
 import { scanFileNames, mayUseFiles } from '../../assets/js/script/translate/files.js';
+import { isValidOutputPath } from '../../assets/js/script/runtime/io.js';
 import { FILE_LIMITS, isValidFileName, utf8Length } from '../../assets/js/script/exec/files-session.js';
 
 export { mayUseFiles as needsFiles, isValidFileName };
@@ -82,7 +83,9 @@ export function createFileWriter({ dirHandle = null, download = null } = {}) {
     return true;
   };
   async function writeOne(name, text) {
-    const h = await dirHandle.getFileHandle(name, { create: true });
+    let dir=dirHandle;const segments=name.split('/');const leaf=segments.pop();
+    for(const part of segments)dir=await dir.getDirectoryHandle(part,{create:true});
+    const h = await dir.getFileHandle(leaf, { create: true });
     const w = await h.createWritable();
     try { await w.write(text); await w.close(); } catch (e) { try { await w.abort(); } catch { /* ignora */ } throw e; }
   }
@@ -109,10 +112,15 @@ export function createFileWriter({ dirHandle = null, download = null } = {}) {
       }
       if (dirHandle) { chain = chain.then(pump); }
     },
+    addBinary(name, blob) {
+      if (!isValidOutputPath(name) || !(blob instanceof Blob) || blob.size > FILE_LIMITS.maxFileBytes) {if(!errors.includes(name))errors.push(String(name));return;}
+      latest.delete(name);latest.set(name,blob);names.add(name);
+      if(dirHandle)chain=chain.then(pump);
+    },
     async finish() {
       if (dirHandle) { await chain; await pump(); }
       else if (download) {
-        for (const [name, text] of latest) { try { download(name, text); } catch { if (!errors.includes(name)) errors.push(name); } }
+        for (const [name, text] of latest) { try { download(name.replaceAll('/','__'), text); } catch { if (!errors.includes(name)) errors.push(name); } }
         latest.clear();
       }
       const ok = [...names].filter((n) => !errors.includes(n));
@@ -124,7 +132,7 @@ export function createFileWriter({ dirHandle = null, download = null } = {}) {
 
 /** Baixa um texto UTF-8 como arquivo (sem pasta aberta). Precisa do DOM. */
 export function downloadText(name, text) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+  const url = URL.createObjectURL((text instanceof Blob ? text : new Blob([text], { type: 'text/plain;charset=utf-8' })));
   const a = document.createElement('a');
   a.href = url;
   a.download = name;

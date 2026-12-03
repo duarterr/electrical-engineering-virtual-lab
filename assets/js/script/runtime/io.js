@@ -74,6 +74,11 @@ export function isValidFileName(name) {
   return true;
 }
 
+/** Safe relative output path; existing text I/O retains its root-only contract. */
+export function isValidOutputPath(name) {
+  return typeof name === 'string' && name.length <= 240 && name.split('/').every(p => isValidFileName(p) && p.trim() === p && !/[<>|" ?*]/.test(p.replace(/ /g, '')) && !p.endsWith('.'));
+}
+
 /** Nome válido ou erro `badFileName`. */
 export function checkFileName(name) {
   if (!isValidFileName(name)) fail('badFileName', { name: typeof name === 'string' ? name : '' });

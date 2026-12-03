@@ -29,7 +29,7 @@
 import { fail } from './errors.js';
 import { isMatrix, toMatrix, sizeOf } from './value.js';
 import { entry } from './fnlib.js';
-import { emitWarning } from './io.js';
+import { emitWarning, isValidOutputPath } from './io.js';
 import * as F from './figures.js';
 
 export const ENTRIES = [];
@@ -399,11 +399,36 @@ function textFn(args) {
   return [];
 }
 
+function exportGraphicsFn(args) {
+  const name = 'exportgraphics';
+  const id = num(args[0], name, 'figure');
+  const filename = text(args[1], name, 'filename');
+  if (!Number.isInteger(id) || id < 1 || !isValidOutputPath(filename) || !/\.(svg|png)$/i.test(filename)) bad(name, 'Informe o número da figura e um caminho relativo SVG ou PNG.');
+  const format = filename.slice(-3).toLowerCase();
+  let resolution = 150, background = '#ffffff';
+  if ((args.length - 2) % 2) bad(name, 'As opções devem ser pares nome-valor.');
+  const seen = new Set();
+  for (let i = 2; i < args.length; i += 2) {
+    const key = text(args[i], name, 'option').toLowerCase();
+    if (seen.has(key)) bad(name, 'Opção repetida.');
+    seen.add(key);
+    if (key === 'resolution') {
+      resolution = num(args[i+1], name, 'Resolution');
+      if (format !== 'png' || !Number.isInteger(resolution) || resolution < 1 || resolution > 600) bad(name, 'Resolution para PNG deve ser um inteiro de 1 a 600.');
+    } else if (key === 'backgroundcolor') {
+      background = typeof args[i+1] === 'string' && args[i+1].toLowerCase() === 'none' ? 'none' : colorValue(args[i+1], name);
+    } else bad(name, `Opção desconhecida: ${key}.`);
+  }
+  F.requestFigureExport(id, { filename, format, resolution, background });
+  return [];
+}
+
 // ---- tabela ------------------------------------------------------------------------------------------------
 
 const G = (name, fn, o) => add({ name, fn, ...o });
 G('figure', figureFn, { minIn: 0, maxIn: 1, maxOut: 1, retKind: 'double', retClass: 'alwaysReal', doc: 'Cria uma figura (figure) ou torna a figura n a atual (figure(n)); devolve o número.', example: 'figure(2)' });
 G('gcf', () => [F.gcf()], { minIn: 0, maxIn: 0, maxOut: 1, retKind: 'double', retClass: 'alwaysReal', doc: 'Número da figura atual (cria uma se não houver).', example: 'n = gcf()' });
+G('exportgraphics', exportGraphicsFn, { minIn: 2, maxIn: 6, doc: 'Exporta a figura para SVG ou PNG na pasta de trabalho ou por download.', example: 'exportgraphics(gcf, "figura.svg")' });
 G('clf', () => { F.clf(); return []; }, { minIn: 0, maxIn: 0, doc: 'Limpa a figura atual (todos os eixos).', example: 'clf()' });
 G('cla', () => { F.cla(); return []; }, { minIn: 0, maxIn: 0, doc: 'Limpa os eixos atuais.', example: 'cla()' });
 G('close', closeFn, { minIn: 0, maxIn: 1, doc: 'Fecha a figura atual, a figura n ou todas: close(), close(n), close("all").', example: 'close("all")' });

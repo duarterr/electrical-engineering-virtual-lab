@@ -288,6 +288,17 @@ export function createFigureView(ctx, id, spec, div) {
   }
   const dataSvg = (svg) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
+  /** Generate bytes from the same renderers, without downloading. */
+  v.svgData = async (w, h, background = ctx.theme().paper) => {
+    if (!v.rendered) await v.draw();
+    if (!v.rendered) throw Error('Figure rendering failed');
+    if (v.mode === '3d') return figureSvg3(w,h);
+    const P = await ctx.getPlotly();
+    const raw = await P.toImage(v.div, {format:'svg',width:w,height:h});
+    const comma = raw.indexOf(',');
+    const svg = /;base64/.test(raw.slice(0,comma+1)) ? atob(raw.slice(comma+1)) : decodeURIComponent(raw.slice(comma+1));
+    return svg.replace(/^(<svg\b[^>]*>)/, `$1<rect width="100%" height="100%" fill="${background}"/>`);
+  };
   /** PNG sem blob: o Plotly gera o SVG (data URL), desenhado num canvas (a CSP só permite img-src 'self' data:). Eixos 3-D: o SVG é o nosso. */
   v.exportPng = async () => {
     const is3 = v.mode === '3d';
