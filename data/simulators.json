@@ -1205,9 +1205,9 @@
       "es": "Script Studio"
     },
     "description": {
-      "en": "Experimental MATLAB-like scripting environment for numerical computing, control and 2D/3D visualization, with debugging and a workspace.",
-      "pt-BR": "Ambiente experimental de scripts com sintaxe semelhante à do MATLAB para cálculo numérico, controle e visualização 2D/3D, com depuração e workspace.",
-      "es": "Entorno experimental de scripts con sintaxis similar a MATLAB para cálculo numérico, control y visualización 2D/3D, con depuración y espacio de trabajo."
+      "en": "A programming and numerical computing environment with a language inspired by MATLAB and GNU Octave, designed especially for teachers and students. Run scripts, perform matrix calculations, create 2D and 3D plots, and use presenter mode for interactive classroom demonstrations.",
+      "pt-BR": "Ambiente de programação e computação numérica com linguagem inspirada no MATLAB e no GNU Octave, desenvolvido especialmente para professores e estudantes. Permite executar scripts, realizar cálculos matriciais, criar gráficos 2D e 3D e utilizar o modo apresentador para demonstrações interativas em sala de aula.",
+      "es": "Entorno de programación y cálculo numérico con un lenguaje inspirado en MATLAB y GNU Octave, diseñado especialmente para profesores y estudiantes. Permite ejecutar scripts, realizar cálculos matriciales, crear gráficos 2D y 3D y utilizar el modo presentador para demostraciones interactivas en el aula."
     },
     "category": "numerical-methods",
     "keywords": {
