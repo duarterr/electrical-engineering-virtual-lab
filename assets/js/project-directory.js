@@ -59,8 +59,8 @@ export function createImageViewer({closeLabel='Close',downloadLabel='Download'}=
   const header=document.createElement('header'), title=document.createElement('strong'), download=document.createElement('button'),close=document.createElement('button'),img=document.createElement('img');
   download.type=close.type='button';download.textContent=downloadLabel;close.textContent=closeLabel;
   header.append(title,download,close);dialog.append(header,img);document.body.append(dialog);
-  let file=null,url=null;
-  function release(){if(url)URL.revokeObjectURL(url);url=null;file=null;img.removeAttribute('src');}
+  let file=null, revision=0;
+  function release(){revision++;file=null;img.removeAttribute('src');}
   dialog.addEventListener('close',release);close.addEventListener('click',()=>dialog.close());download.addEventListener('click',()=>{if(file)downloadFile(file.name,file);});
-  return {async open(entry){const mime=imageMime(entry.name);if(!mime)throw Error('Unsupported image');const next=await entry.handle.getFile();if(next.size>20*1024*1024)throw Error('Image too large');release();file=next;url=URL.createObjectURL(new Blob([file],{type:mime}));title.textContent=entry.path;img.alt=entry.name;img.src=url;if(!dialog.open)dialog.showModal();},dispose(){release();dialog.remove();}};
+  return {async open(entry){const mime=imageMime(entry.name);if(!mime)throw Error('Unsupported image');const next=await entry.handle.getFile();if(next.size>20*1024*1024)throw Error('Image too large');release();const token=revision;const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(new Blob([next],{type:mime}));});if(token!==revision)return;file=next;title.textContent=entry.path;img.alt=entry.name;img.src=data;if(!dialog.open)dialog.showModal();},dispose(){release();dialog.remove();}};
 }
