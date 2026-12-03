@@ -8,7 +8,7 @@ import { hasAxes3d, cellFractions, composeFigureSvg } from './figure-3d-core.js'
 import { createAxes3dView } from './figure-3d.js';
 
 export const LANGS = ['pt-BR', 'en', 'es'];
-export const LOCALES_URL = new URL('figures-locales.json?v=1.1.57', import.meta.url).href;
+export const LOCALES_URL = new URL('./figures-locales.json?v=1.1.57', import.meta.url).href;
 
 export const el = (tag, cls, attrs = {}) => {
   const e = document.createElement(tag);

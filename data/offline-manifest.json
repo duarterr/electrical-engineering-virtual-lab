@@ -1727,6 +1727,7 @@
         "experiments/ai-connection/skills/eevl/SKILL.md",
         "experiments/ai-connection/style.css",
         "experiments/ai-connection/tools.json",
+        "experiments/script-studio/colormaps.js",
         "experiments/script-studio/context-menu.js",
         "experiments/script-studio/figure-3d-core.js",
         "experiments/script-studio/figure-3d.js",
