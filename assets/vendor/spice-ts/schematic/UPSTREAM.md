@@ -12,4 +12,4 @@ Original Git blob hashes (verified against pinned upstream and copied files):
 - symbol-styles.ts: 911c7547a26f1a5a26f6dcb050ff78b30585c5c5
 
 Unmodified TypeScript source, not browser-ready. Do not import it from applications.
-Run the development-only generator `node scripts/vendor-spice-schematic.mjs` with Node >=22.13 to create JavaScript modules, review and test them before enabling any browser consumer. The Pages workflow generates these modules automatically; do not commit the generated files. The types-only imports are erased; no core simulator or React dependency is needed for these particular runtime files. No npm installation is required.
+Run the development-only generator `node scripts/vendor-spice-schematic.mjs` with Node >=22.13 to create JavaScript modules, review, test and commit them before enabling any browser consumer. No Pages build is required. The types-only imports are erased; no core simulator or React dependency is needed for these particular runtime files. No npm installation is required.
