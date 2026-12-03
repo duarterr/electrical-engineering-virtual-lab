@@ -1,6 +1,6 @@
 # Roadmap do EEVL
 
-Planejamento incremental; estado revisto em 01/12/2026. Para contratos implementados consulte
+Planejamento incremental; estado revisto em 03/12/2026. Para contratos implementados consulte
 [ARCHITECTURE.md](ARCHITECTURE.md) e [docs/API.md](docs/API.md). Propostas não são
 funcionalidades prontas. Não criar módulos vazios nem implementar infraestrutura sem
 consumidor ou testes. A [PR #27](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/27)
@@ -11,7 +11,7 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
 
 | Área | Disponível ou parcial | Pendente |
 |---|---|---|
-| Aplicativos e PWA | 17 aplicativos; cache sob demanda e botão offline por aplicativo | Validar caminhos dinâmicos e limites de armazenamento por aplicativo |
+| Aplicativos e PWA | 18 aplicativos; cache sob demanda e botão offline por aplicativo | Validar caminhos dinâmicos e limites de armazenamento por aplicativo |
 | Matemática | Matrizes, complexos, FFT/Bluestein, filtros, interpolação 1D/2D, quantização, solvers, ODE45 (Dormand–Prince 5(4)), ODE23 (Bogacki–Shampine 3(2)), otimização BFGS e ajuste de curvas; veja a API | Detecção/localização de eventos e integração híbrida; outras funções conforme casos concretos |
 | Cálculo em segundo plano | Workers próprios em circuitos e magnetostática | Gerenciador comum, fila, cancelamento, progresso e limites |
 | Arquivos | JSON e recuperação local na busca de mínimo e no fotovoltaico; o fotovoltaico tem Novo e recentes; o Script Studio experimental tem abas, sessão IndexedDB, abrir/salvar arquivos e pasta para leitura/gravação de dados | Adoção de projetos e pastas em outros aplicativos, formatos/migrações compartilhados e ZIP/múltiplos arquivos conforme necessidade |
@@ -42,7 +42,7 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
    distinguir conexões de sinais e físicas, tipos, sistemas trifásicos, junções e temas.
    Protótipos pequenos primeiro, sem editor universal imediato.
 8. **Visualização 3D:** gráficos 3-D SVG já existem no Script Studio; continua futura a visualização de modelos físicos GLB/glTF, independente do modelo e da linguagem. Avaliar referenciais, quatérnions e sincronização; CesiumJS apenas para uso georreferenciado concreto.
-9. **Linguagem:** o Script Studio experimental já possui lexer/parser/AST, tradutor para execução em Worker, modos Run/Fast Run, Function Registry, ajuda, editor CodeMirror, arquivos, diagnósticos, figuras 2-D/3-D e depuração. Continua experimental e fora do catálogo, com preparo offline sob demanda. Consulte [docs/SCRIPT-GRAMMAR.md](docs/SCRIPT-GRAMMAR.md) para sintaxe implementada, [docs/SCRIPT-RUNTIME.md](docs/SCRIPT-RUNTIME.md) para funções e evidências e [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md) para editor/execução e pendências. Não confundir esse subconjunto com MATLAB/Octave completo nem com a proposta de netlist/modelagem em [docs/LANGUAGE.md](docs/LANGUAGE.md). Pendências e verificações de navegador devem permanecer descritas nos documentos de estado do Studio, evitando duplicar aqui inventários que envelhecem rapidamente.
+9. **Linguagem:** o Script Studio experimental já possui lexer/parser/AST, tradutor para execução em Worker, modos Run/Fast Run, Function Registry, ajuda, editor CodeMirror, arquivos, diagnósticos, figuras 2-D/3-D e depuração. Continua experimental e disponível no catálogo, com preparo offline sob demanda. Consulte [docs/SCRIPT-GRAMMAR.md](docs/SCRIPT-GRAMMAR.md) para sintaxe implementada, [docs/SCRIPT-RUNTIME.md](docs/SCRIPT-RUNTIME.md) para funções e evidências e [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md) para editor/execução e pendências. Não confundir esse subconjunto com MATLAB/Octave completo nem com a proposta de netlist/modelagem em [docs/LANGUAGE.md](docs/LANGUAGE.md). Pendências e verificações de navegador devem permanecer descritas nos documentos de estado do Studio, evitando duplicar aqui inventários que envelhecem rapidamente.
 10. **Motor e editor:** somente após contratos e consumidores comprovados; não prometer
     DAE universal a partir de solvers específicos.
 11. **IA:** documentação, skills, APIs e validação determinística primeiro. Integrações

@@ -283,4 +283,9 @@
   "offlineError": "Error. Reintentar",
   "offlineUnsupported": "Sin conexión no disponible",
   "offlineNeedsUpdate": "Actualizar para descargar"
+,
+  "featuredPrev": "Laboratorio anterior",
+  "featuredPause": "Pausar destacados",
+  "featuredNext": "Siguiente laboratorio",
+  "featuredResume": "Reanudar destacados"
 }

@@ -9,6 +9,10 @@ trabalhar no Studio.
 **Baseline conferido:** `b96e73f` (PR #90, inclui `c2dm` e conversões compartilhadas). Página experimental disponível em:
 <https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/script-studio/> (ajuda em `help.html`).
 
+## Publicação no catálogo (03/12/2026)
+
+O Studio passa a integrar o catálogo como aplicativo experimental, mantendo o endereço existente. O autor relatou validação bem-sucedida do funcionamento offline na versão anterior; isso não substitui a regressão desta integração. As traduções en/es continuam disponíveis na interface, mas não foram revisadas por humanos.
+
 ## Preferências e offline (02/12/2026)
 
 Atualização de 02/12/2026, baseada na `main` com PR #100: preparo offline do

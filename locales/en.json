@@ -283,4 +283,9 @@
   "offlineError": "Failed. Retry",
   "offlineUnsupported": "Offline unavailable",
   "offlineNeedsUpdate": "Update to download"
+,
+  "featuredPrev": "Previous featured lab",
+  "featuredPause": "Pause featured labs",
+  "featuredNext": "Next featured lab",
+  "featuredResume": "Resume featured labs"
 }
