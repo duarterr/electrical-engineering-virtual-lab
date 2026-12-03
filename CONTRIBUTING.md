@@ -102,3 +102,7 @@ Abra um pull request descrevendo o comportamento, mudanças no modelo, hipótese
 > **EN:** Fork or branch the repository, implement and document the model, update catalog metadata, run `npm.cmd test`, and open a pull request with reproducible evidence. Review does not merge automatically.
 >
 > **ES:** Trabaje en una rama, documente el modelo, actualice los metadatos, ejecute `npm.cmd test` y abra una solicitud de cambios con evidencias reproducibles. La revisión no realiza la integración automáticamente.
+
+## AI Connection
+
+Ao criar ou alterar aplicativos, avalie se há funcionalidades especializadas relevantes e não redundantes para expor em AI Connection. Reutilize os algoritmos existentes, priorize Script Studio para cálculos genéricos e documente contratos de entrada/saída, unidades, limites, exemplos e testes. Atualize o catálogo de ferramentas, sem alterar a Skill por cada nova ferramenta. Consulte [AI Connection](docs/AI-CONNECTION.md).

@@ -1,0 +1,83 @@
+{
+  "protocol": "eevl-tools/1",
+  "runner": "index.html",
+  "tools": [
+    {
+      "id": "script-studio.run",
+      "status": "available",
+      "app": "Script Studio",
+      "description": "Execute a MATLAB-like script in the existing isolated Script Studio runtime. Use disp or print for numerical output.",
+      "documentation": "../script-studio/help.html",
+      "example": {
+        "tool": "script-studio.run",
+        "input": {
+          "code": "A = [1 2; 3 4];\ndisp(A*A);"
+        }
+      },
+      "input": {
+        "code": "string, max 65536 characters"
+      },
+      "output": "Console text, execution statistics and errors; no file access."
+    },
+    {
+      "id": "mrac-design.simulate",
+      "status": "available",
+      "app": "MRAC Design",
+      "description": "Simulate model-reference adaptive control using the existing MRAC model and worker.",
+      "documentation": "../../docs/MRAC-DESIGN.md",
+      "example": {
+        "tool": "mrac-design.simulate",
+        "input": {
+          "parameters": {},
+          "maxPoints": 200
+        }
+      },
+      "input": {
+        "parameters": "Partial object overriding model defaults; see MRAC app and defaults link",
+        "maxPoints": "integer 2–2000, default 200"
+      },
+      "output": "Sampled time series including final point, model coefficients and original sample count."
+    },
+    {
+      "id": "siso-design.configure",
+      "status": "available",
+      "app": "SISO Controller Design",
+      "description": "Generate a configuration link for the existing SISO interactive application; not a numerical result. Open link and inspect existing UI to obtain metrics.",
+      "documentation": "../../simulators/control-systems/siso/index.html",
+      "example": {
+        "tool": "siso-design.configure",
+        "input": {
+          "plant": {
+            "domain": "c",
+            "num": "1",
+            "den": "s^2 + s + 1"
+          },
+          "ctrl": {
+            "kdb": 6,
+            "sign": 1,
+            "rows": [
+              {
+                "en": true,
+                "type": "integrator",
+                "w": 1,
+                "zeta": 0.707
+              },
+              {
+                "en": true,
+                "type": "real zero",
+                "w": 1,
+                "zeta": 0.707
+              }
+            ]
+          }
+        }
+      },
+      "input": {
+        "plant": "domain c, z or zoh; num, den, fnum, fden polynomial strings; Ts, delay, pade numbers",
+        "ctrl": "kdb, sign and rows of en/type/w/zeta; optional",
+        "req": "os, tr, ts, tstep; optional"
+      },
+      "output": "URL only; numerical automation pending."
+    }
+  ]
+}
