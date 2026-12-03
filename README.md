@@ -24,9 +24,8 @@ Com Node.js 22 ou superior, execute os testes sem instalar dependências:
 npm.cmd test
 ```
 
-Não é necessário `npm install`. Para testar módulos derivados de TypeScript localmente,
-execute `node scripts/vendor-spice-schematic.mjs` (Node 22.18.0, como na CI).
-O GitHub Actions gera esses módulos automaticamente antes da publicação. A suíte inclui verificações de integridade e testes numéricos; critérios e limites estão em [docs/VALIDATION.md](docs/VALIDATION.md).
+Não é necessário `npm install` nem build de produção. Ao atualizar fontes TypeScript vendorizadas,
+execute `node scripts/vendor-spice-schematic.mjs` (Node 22.18.0) e versione os módulos gerados. A suíte inclui verificações de integridade e testes numéricos; critérios e limites estão em [docs/VALIDATION.md](docs/VALIDATION.md).
 
 ## Aplicativos disponíveis
 
@@ -61,15 +60,12 @@ Consulte estes documentos antes de propor mudanças:
 
 ## GitHub Pages, PWA e dependências
 
-O site pode ser hospedado como conteúdo estático no GitHub Pages. O workflow
-`publish-pages.yml` prepara e testa o artefato publicado, incluindo os módulos gerados.
-Para habilitá-lo, selecione Settings → Pages → Build and deployment → Source → GitHub Actions.
-O fluxo de publicação usa somente a branch main; o fluxo de contribuição não faz merge automaticamente. O Service Worker mantém o shell e armazena recursos visitados sob demanda. A PWA é opcional e o navegador pode remover dados em cache.
+O site pode ser hospedado como conteúdo estático no GitHub Pages; o fluxo de contribuição não faz merge automaticamente. O Service Worker mantém o shell e armazena recursos visitados sob demanda. A PWA é opcional e o navegador pode remover dados em cache.
 
 Plotly 2.35.2 e KaTeX são distribuídos localmente; o Script Studio experimental desenha gráficos 3-D com renderizador SVG próprio; veja as licenças em `assets/vendor/`. O código original do portal está sob licença MIT ([LICENSE](LICENSE)); preserve atribuições e licenças dos materiais fornecidos.
 
 Um interpretador genérico MATLAB/Octave, um sistema de projetos compartilhado e um motor genérico de simulação permanecem planejados. O Script Studio experimental oferece hoje uma linguagem matemática implementada, sem equivaler a esses ambientes. Consulte [ROADMAP.md](ROADMAP.md) e os documentos do Studio para o estado de cada parte.
 
-> **EN:** Run `python -m http.server 8000` for local development and `npm.cmd test` with Node.js 22+. No package installation is required; GitHub Actions generates TypeScript-derived modules before publication. The 17 catalog apps use the languages declared in each record; the six legacy apps keep the original Portuguese application and offer a partial EN/ES presentation. See the linked architecture and validation documents before contributing.
+> **EN:** Run `python -m http.server 8000` for local development and `npm.cmd test` with Node.js 22+. No package installation or production build is required. The 17 catalog apps use the languages declared in each record; the six legacy apps keep the original Portuguese application and offer a partial EN/ES presentation. See the linked architecture and validation documents before contributing.
 >
-> **ES:** Para desarrollo local, ejecute `python -m http.server 8000`; las pruebas requieren Node.js 22+ (`npm.cmd test`). No hace falta instalar paquetes; GitHub Actions genera los módulos derivados de TypeScript antes de publicar. El catálogo contiene 17 aplicaciones; cada registro indica sus idiomas. Seis aplicaciones heredadas conservan la aplicación original en portugués y ofrecen una presentación EN/ES parcial.
+> **ES:** Para desarrollo local, ejecute `python -m http.server 8000`; las pruebas requieren Node.js 22+ (`npm.cmd test`). No hace falta instalar paquetes ni generar una compilación. El catálogo contiene 17 aplicaciones; cada registro indica sus idiomas. Seis aplicaciones heredadas conservan la aplicación original en portugués y ofrecen una presentación EN/ES parcial.
