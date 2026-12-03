@@ -544,3 +544,7 @@ body.s-tab-dragging,body.s-tab-dragging *{cursor:grabbing!important;user-select:
   .s-problems-head .s-panel-toggle{min-height:44px;min-width:44px}
 }
 @media (forced-colors:active){.s-save-dot{background:Highlight;border-color:Canvas;forced-color-adjust:none}}
+
+/* Only the actual hovered file row may reveal its actions; override shared or cached layout defaults. */
+#folder-disk > .s-frow > .s-fact{display:none!important}
+@media (hover:hover){#folder-disk > .s-frow:hover > .s-fact{display:inline-flex!important}}
