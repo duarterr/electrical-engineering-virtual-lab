@@ -5,7 +5,7 @@ const read = p => readFile(new URL('../experiments/ai-connection/'+p,import.meta
 test('AI Connection overview is localized and preserves runner controls',async()=>{
  const html=await read('index.html'),locales=JSON.parse(await read('locales.json'));
  for(const lang of ['en','pt-BR','es']) for(const [,key] of html.matchAll(/data-local="([^"]+)"/g)) assert.ok(locales[lang][key],lang+': '+key);
- for(const id of ['tool','load','defaults','request','run','stop','status','result','copy-result','result-files','copy-instructions']) assert.ok(html.includes('id="'+id+'"'),id);
+ for(const id of ['tool','defaults','request','run','stop','status','result','copy-result','result-files','copy-instructions']) assert.ok(html.includes('id="'+id+'"'),id);
  assert.equal((html.match(/<h3 data-local="(?:tokens|tested|efficiency|reproduce|expertise|files|local|trace)Title"/g)||[]).length,8);
  assert.ok(html.indexOf('overview-title')<html.indexOf('connect-title'));
 });
@@ -34,4 +34,14 @@ test('Skill checks actual execution capabilities before catalog discovery',async
  assert.match(skill,/Static web search or HTTP GET alone is not sufficient/);
  assert.match(skill,/only if the user chooses that route/);
  assert.match(skill,/only if the user accepts/);
+});
+
+test('tool examples load on selection and initially without a load button',async()=>{
+ const html=await read('index.html'),js=await read('app.js');
+ assert.ok(!html.includes('id="load"'));
+ assert.ok(js.includes("el('tool').addEventListener('change',example)"));
+ assert.ok(js.includes('example();translate();'));
+ assert.ok(js.includes('JSON.stringify(tool.example,null,2)'));
+ assert.ok(js.includes("el('tool').disabled=true"));
+ assert.ok(js.includes("el('tool').disabled=false"));
 });
