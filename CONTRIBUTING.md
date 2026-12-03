@@ -73,8 +73,8 @@ Para registros `planned`, use `path: null`, versão nula e validação vazia; n�
 
 O botão de preparação offline usa `data/offline-manifest.json`, gerado por `npm run offline:manifest`. O gerador percorre os arquivos do diretório de cada simulador, importações locais, referências estáticas de HTML e CSS e URLs locais literais de módulos e workers. Recursos comuns de interface e os três idiomas também entram no inventário.
 
-O Script Studio possui uma entrada independente no gerador enquanto permanece
-fora do catálogo; suas dependências explícitas incluem CodeMirror, runtime e núcleo
+O Script Studio possui uma entrada no catálogo; suas dependências explícitas
+incluem CodeMirror, runtime e núcleo
 matemático. O preparo usa o mesmo componente, com destino e tradução fornecidos
 pelo Studio. Contrato em [SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md#preferências-e-offline).
 

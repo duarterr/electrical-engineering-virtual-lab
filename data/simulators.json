@@ -1196,4 +1196,63 @@
       }
     ]
   }
+,
+  {
+    "id": "script-studio",
+    "title": {
+      "en": "Script Studio",
+      "pt-BR": "Script Studio",
+      "es": "Script Studio"
+    },
+    "description": {
+      "en": "Experimental MATLAB-like scripting environment for numerical computing, control and 2D/3D visualization, with debugging and a workspace.",
+      "pt-BR": "Ambiente experimental de scripts com sintaxe semelhante à do MATLAB para cálculo numérico, controle e visualização 2D/3D, com depuração e workspace.",
+      "es": "Entorno experimental de scripts con sintaxis similar a MATLAB para cálculo numérico, control y visualización 2D/3D, con depuración y espacio de trabajo."
+    },
+    "category": "numerical-methods",
+    "keywords": {
+      "en": [
+        "MATLAB",
+        "Octave",
+        "script",
+        "programming"
+      ],
+      "pt-BR": [
+        "MATLAB",
+        "Octave",
+        "script",
+        "programação"
+      ],
+      "es": [
+        "MATLAB",
+        "Octave",
+        "script",
+        "programación"
+      ]
+    },
+    "path": "experiments/script-studio/index.html",
+    "offlineDependencies": [
+      "assets/js/script/",
+      "assets/js/core/",
+      "assets/vendor/codemirror/"
+    ],
+    "thumbnail": "assets/images/script-studio.svg",
+    "authors": [
+      "Lucas Vizzotto Bellinaso"
+    ],
+    "contributors": [],
+    "version": "beta-2026-12-03",
+    "created": "2026-12-03",
+    "updated": "2026-12-03",
+    "difficulty": "intermediate",
+    "languages": [
+      "pt-BR"
+    ],
+    "status": "available",
+    "validation": [
+      "experimental"
+    ],
+    "validationEvidence": [],
+    "references": []
+  }
 ]
