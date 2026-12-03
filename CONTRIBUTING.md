@@ -18,6 +18,15 @@ LaTeX em equações e variáveis de toda a UI e limites Y estáveis durante atua
 5. Registre o aplicativo em `data/simulators.json` e categorias novas em `data/categories.json`. Inclua os arquivos no caminho indicado. Não altere os originais fornecidos; preserve autoria, licenças e hashes de proveniência.
 6. Atualize `VERSION` em `service-worker.js` quando mudar recursos publicados. Evite dependências de execução externas e mantenha caminhos relativos.
 
+## TypeScript
+
+TypeScript é permitido, especialmente em novos módulos compartilhados com contratos
+complexos. Consulte a política em [ARCHITECTURE.md](ARCHITECTURE.md). Entregue também
+o JavaScript gerado, documente a ferramenta e versão de conversão e a verificação de
+tipos, e teste os módulos publicados. O site permanece estático, sem instalação ou
+compilação obrigatória para execução. Não migre código JavaScript existente apenas
+para uniformizar linguagens.
+
 ## Biblioteca compartilhada
 
 Antes de implementar cálculos, consulte [docs/API.md](docs/API.md) e os módulos em `assets/js/core/`. Reutilize as funções existentes quando atenderem às necessidades do aplicativo; confira entradas, saídas, convenções e limites numéricos.
