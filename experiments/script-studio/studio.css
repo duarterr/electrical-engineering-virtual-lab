@@ -414,7 +414,7 @@ body.s-tab-dragging,body.s-tab-dragging *{cursor:grabbing!important;user-select:
   .s-fitem-other{color:var(--muted);cursor:default}
   .s-frow{position:relative}
   .s-fact{position:absolute;top:50%;right:4px;transform:translateY(-50%);display:none;align-items:center;gap:1px;padding:0 1px;border-radius:6px;background:var(--blue-soft)}
-  .s-frow:hover>.s-fact,.s-frow:focus-within>.s-fact,.s-frow:has(>.s-fitem[aria-current=true])>.s-fact{display:inline-flex}
+  @media (hover:hover){.s-frow:hover>.s-fact{display:inline-flex}}
   .s-frow:focus-within>.s-fitem{background:var(--blue-soft)}
   .s-fact-btn{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--muted);cursor:pointer}
   .s-fact-btn .s-ico{width:15px;height:15px}

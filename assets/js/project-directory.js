@@ -77,7 +77,7 @@ const ACTION_PATHS = {
   'i-chev-d':'M6 9l6 6 6-6',
   'i-chev-r':'M9 6l6 6-6 6'
 };
-export function createDirectoryActionIcons(actions,{translate=(key)=>key,document:doc=globalThis.document}={}) {
+export function createDirectoryActionIcons(actions,{translate=(key)=>key,document:doc=globalThis.document,useSprite=false}={}) {
   const group=doc.createElement('span');group.className='eevl-directory-actions s-fact';group.setAttribute('role','group');
   for(const action of actions) {
     const b=doc.createElement('button');b.type='button';b.className='eevl-directory-action s-fact-btn';b.tabIndex=-1;
@@ -85,7 +85,7 @@ export function createDirectoryActionIcons(actions,{translate=(key)=>key,documen
     b.title=b.dataset.tip;b.disabled=!!action.disabled;if(action.danger)b.classList.add('is-danger');
     const ns='http://www.w3.org/2000/svg',svg=doc.createElementNS(ns,'svg'),path=doc.createElementNS(ns,'path');
     svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('class','s-ico');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
-    if(ACTION_PATHS[action.icon]) {
+    if(!useSprite && ACTION_PATHS[action.icon]) {
       path.setAttribute('d',ACTION_PATHS[action.icon]);path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','1.8');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');svg.append(path);
     }else{const use=doc.createElementNS(ns,'use');use.setAttribute('href','#'+action.icon);svg.append(use);}
     b.append(svg);b.addEventListener('click',e=>{e.stopPropagation();action.onClick();});group.append(b);

@@ -1815,7 +1815,7 @@ function renderFolderToggle() {
 // Cada linha: <li class="s-frow"> com o botão do item (.s-fitem) e, como irmão (botão dentro de botão é inválido), o grupo de ações
 // (.s-fact: lápis, copiar, lixeira ou ×), que aparece ao passar o mouse, no item atual e quando o item tem foco. As ações ficam com
 // tabindex=-1 (não multiplicam as paradas de Tab: o teclado usa Shift+F10/tecla Menu no item, que abre o mesmo menu de contexto).
-function folderActions(actions) { return createDirectoryActionIcons(actions,{translate:tr}); }
+function folderActions(actions) { return createDirectoryActionIcons(actions,{translate:tr,useSprite:true}); }
 function folderItem(name, { tab, mod, current, onClick, actions }) {
   const li = document.createElement('li');
   li.className = 's-frow';
@@ -1872,7 +1872,6 @@ function renderFolder() {
     }
     const tab = folderTab(en.name);
     return folderItem(en.name, { tab: null, mod: !!tab && model.isModified(tab.id), current: !!tab && tab.id === model.activeId, onClick: () => openFolderEntry(en), actions: [
-      { icon: 'i-edit', label: 'directoryEdit', tip: 'directoryEdit', name: en.name, onClick: () => openFolderEntry(en) },
       { icon: 'i-rename', label: 'folderActRename', tip: 'folderActRenameTip', name: en.name, onClick: () => folderRename(en) },
       { icon: 'i-copy', label: 'folderActDuplicate', tip: 'folderActDuplicateTip', name: en.name, onClick: () => folderDuplicate(en) },
       { icon: 'i-trash', label: 'folderActDelete', tip: 'folderActDeleteTip', name: en.name, danger: true, onClick: () => folderDelete(en) },
@@ -1884,9 +1883,8 @@ function renderFolder() {
 // Generic tree entries use full relative paths; the script editor retains its root-file tab contract.
 function renderTreeEntry(en) {
   const directory=en.kind==='directory', image=!!imageMime(en.name);
-  const open=()=>directory?toggleDirectory(en):image?previewImage(en):downloadEntry(en);
+  const open=()=>directory?toggleDirectory(en):image?previewImage(en):undefined;
   const actions=[
-    {icon:directory?(expandedPaths.has(en.path)?'i-chev-d':'i-chev-r'):image?'i-preview':'i-download',label:directory?(expandedPaths.has(en.path)?'directoryCollapse':'directoryExpand'):image?'directoryPreview':'directoryDownload',tip:directory?(expandedPaths.has(en.path)?'directoryCollapse':'directoryExpand'):image?'directoryPreview':'directoryDownload',name:en.name,onClick:open},
     {icon:'i-rename',label:'folderActRename',tip:'folderActRenameTip',name:en.name,onClick:()=>renameTreeEntry(en)},
     ...(!directory?[{icon:'i-copy',label:'folderActDuplicate',tip:'folderActDuplicateTip',name:en.name,onClick:()=>duplicateTreeEntry(en)}]:[]),
     {icon:'i-trash',label:'folderActDelete',tip:'folderActDeleteTip',name:en.name,danger:true,onClick:()=>deleteTreeEntry(en)}
