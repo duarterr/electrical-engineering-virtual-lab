@@ -17,6 +17,21 @@ Pages serve arquivos estáticos, inclusive em subdiretório. A instalação da P
 Node, Python, NumPy, SciPy, Python Control e Octave podem apoiar desenvolvimento e
 validação; não integram os requisitos de execução dos aplicativos.
 
+## Linguagens de desenvolvimento e publicação
+
+JavaScript e TypeScript são permitidos no desenvolvimento. TypeScript é recomendado
+para novas infraestruturas com contratos complexos, quando a tipagem trouxer benefício;
+não há migração obrigatória dos módulos JavaScript existentes.
+
+O navegador continua consumindo exclusivamente JavaScript estático. Fontes TypeScript
+devem gerar módulos JavaScript locais, versionados e reproduzíveis, antes da publicação.
+A conversão pode ocorrer no desenvolvimento ou na CI; não deve exigir compilação no
+navegador, backend, CDN, nem instalação de pacotes para executar o site. Preserve caminhos
+relativos, CSP e funcionamento offline. A remoção de tipos pelo Node não substitui a
+verificação estática: quando adotado um compilador para código próprio, fixe sua versão
+e documente como executar a verificação de tipos. Ferramentas de desenvolvimento não são
+dependências de execução. Preserve fontes, licenças e proveniência de bibliotecas externas.
+
 ## Estado implementado
 
 | Camada | Implementação atual |
