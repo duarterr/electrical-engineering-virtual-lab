@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {resolve} from 'node:path';
 const cwd=resolve(process.argv[2]);
-function run(code){
- const r=spawnSync(process.execPath,['--permission','--allow-fs-read=.','--disallow-code-generation-from-strings','--max-old-space-size=256','scripts/run-computational-script.mjs'],{cwd,input:JSON.stringify({tool:'script-studio.run',input:{code}}),encoding:'utf8',timeout:30000,maxBuffer:2000000,env:{}});
+function run(code,files){
+ const r=spawnSync(process.execPath,['--permission','--allow-fs-read=.','--disallow-code-generation-from-strings','--max-old-space-size=512','scripts/run-computational-script.mjs'],{cwd,input:JSON.stringify({tool:'script-studio.run',input:{code,...(files?{files}:{})}}),encoding:'utf8',timeout:30000,maxBuffer:2000000,env:{}});
  assert.equal(r.status,0,r.stderr||String(r.error));return JSON.parse(r.stdout);
 }
 const m=run('A = [1 2; 3 4];\ndisp(A*A);');
@@ -13,3 +13,9 @@ const c=run('disp(eig([2 0; 0 3]));');assert.equal(c.ok,true,JSON.stringify(c));
 assert.equal(run('A = ;').ok,false);
 assert.equal(run('disp(process);').ok,false);
 console.log(JSON.stringify({matrix:m.result.console,sum:s.result.console,eigenvalues:c.result.console}));
+
+const {createVirtualFiles,encodeVirtualFiles,decodeVirtualFiles}=await import('../assets/js/virtual-files.js');
+const files=createVirtualFiles();files.write('dados/input.csv','1,2\n3,4\n');
+const response=run("A=readmatrix('dados/input.csv'); writematrix(2*A,'out/result.csv');",await encodeVirtualFiles(files));
+assert.equal(response.ok,true,JSON.stringify(response));const out=await decodeVirtualFiles(response.result.fileBundle);assert.equal(out.readText('out/result.csv'),'2,4\n6,8\n');
+const bad=await encodeVirtualFiles(files);bad.files[0].sha256='0'.repeat(64);assert.equal(run('disp(1);',bad).ok,false);

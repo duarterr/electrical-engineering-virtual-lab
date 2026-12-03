@@ -15,17 +15,18 @@
         }
       },
       "input": {
-        "code": "string, max 65536 characters"
+        "code": "string, max 65536 characters",
+        "files": "optional eevl-files/1 Base64 bundle; 64 files, 20 MiB/file, 40 MiB total"
       },
-      "output": "Console text, execution statistics, errors and exported figure metadata (SVG/PNG). Browser runner provides download links.",
+      "output": "Console, statistics, errors and optional eevl-files/1 fileBundle on success; browser runner also provides download links.",
       "computationalArtifact": {
         "workflow": "EEVL computational modules",
         "name": "eevl-script-studio-runtime",
         "branch": "main",
         "event": "push",
         "entry": "scripts/run-computational-script.mjs",
-        "command": "node --permission --allow-fs-read=. --disallow-code-generation-from-strings --max-old-space-size=256 scripts/run-computational-script.mjs",
-        "contract": "Run from isolated extracted package root with a minimal environment and no network, only trusted MATLAB-like scripts, one JSON request on stdin, one JSON response on stdout. Enforce an external 30-second process timeout. Numerical command returns console only; use browserArtifact command for exportgraphics. No arbitrary host files. Uses existing validated translator, runtime and conductor. Node.js >=22.13. Requires authorized GitHub artifact download.",
+        "command": "node --permission --allow-fs-read=. --disallow-code-generation-from-strings --max-old-space-size=512 scripts/run-computational-script.mjs",
+        "contract": "Run from isolated extracted package root with a minimal environment and no network, only trusted MATLAB-like scripts, one JSON request on stdin, one JSON response on stdout. Enforce an external 30-second process timeout. Numerical command returns console and generated data files as a verified Base64 bundle; use browserArtifact command for exportgraphics. No arbitrary host files. Uses existing validated translator, runtime and conductor. Node.js >=22.13. Requires authorized GitHub artifact download.",
         "includePrefixes": [
           "assets/js/core/",
           "assets/js/script/"
@@ -35,11 +36,17 @@
           "scripts/run-computational-figures.mjs",
           "assets/js/project-directory.js",
           "assets/js/virtual-files.js",
-          "assets/js/script/exec/virtual-file-adapter.js"
+          "assets/js/script/exec/virtual-file-adapter.js",
+          "assets/js/file-transport.js",
+          "scripts/run-computational-files.mjs"
         ],
         "browserArtifact": {
           "command": "node scripts/run-computational-figures.mjs NEW_OUTPUT_DIRECTORY",
-          "contract": "Same stdin JSON as numerical command. Requires Chromium/Chrome (CHROME executable path) and Node >=22. Browser and local static server run inside an isolated environment with no external network. Enforce external 60-second timeout. Use only trusted scripts; browser sandbox on by default. Set EEVL_CHROME_NO_SANDBOX=1 only in a separately isolated container if needed. Writes only exported SVG/PNG to a new output directory; stdout JSON includes filename, MIME and size, not image contents. No arbitrary host input files."
+          "contract": "Same stdin JSON as numerical command. Requires Chromium/Chrome (CHROME executable path) and Node >=22. Browser and local static server run inside an isolated environment with no external network. Enforce external 60-second timeout. Use only trusted scripts; browser sandbox on by default. Set EEVL_CHROME_NO_SANDBOX=1 only in a separately isolated container if needed. Writes generated data and exported SVG/PNG to a new output directory; stdout JSON includes filename, MIME and size, not image contents. Optional Base64 input bundle; no arbitrary host input paths."
+        },
+        "fileArtifact": {
+          "command": "node scripts/run-computational-files.mjs binary|zip MANIFEST INPUT NEW_OUTPUT_DIRECTORY",
+          "contract": "Trusted local adapter, from isolated package root. stdin existing code-only JSON. Explicit input manifest (eevl-files/1 metadata without content/encoding), INPUT directory or STORE ZIP, new output directory. Writes manifest.json and files/ or files.zip; no binary data in stdout. ZIP subset is uncompressed STORE only. No graphics rendering in numerical child."
         }
       }
     },
