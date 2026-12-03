@@ -26,3 +26,12 @@ test('connection field loads the complete canonical Skill without translation or
  assert.ok(html.includes('id="copy-instructions" type="button" disabled'));
  assert.ok(!html.includes('data-local="connectPrompt"'));
 });
+
+test('Skill checks actual execution capabilities before catalog discovery',async()=>{
+ const skill=await read('skills/eevl/SKILL.md');
+ assert.ok(skill.indexOf('## Check execution capabilities first')>=0);
+ assert.ok(skill.indexOf('## Check execution capabilities first')<skill.indexOf('Read the current public catalog'));
+ assert.match(skill,/Static web search or HTTP GET alone is not sufficient/);
+ assert.match(skill,/only if the user chooses that route/);
+ assert.match(skill,/only if the user accepts/);
+});
