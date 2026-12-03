@@ -24,7 +24,7 @@ import { createFolderStore } from './folder-store.js';
 import { menuPlan, valueLiteral, validateVarName, plotKind, cmdDisplay, cmdClear, cmdClearAll, cmdPlot, cmdRename } from './ws-core.js';
 import { allDiagnostics } from './editor-core.js';
 import { needsFiles, prepareRunFiles, createFileWriter, downloadText } from './files-io.js';
-import { listVisibleDirectory, imageMime, downloadFile, renameDirectoryEntry, duplicateDirectoryFile, removeDirectoryEntry, createDirectoryActionIcons, validLeaf, createImageViewer } from '../../assets/js/project-directory.js';
+import { listVisibleDirectory, imageMime, downloadFile, renameDirectoryEntry, duplicateDirectoryFile, removeDirectoryEntry, createDirectoryActionIcons, validLeaf, createImageViewer } from '../../assets/js/project-directory.js?v=1.1.78';
 import { saveProject } from '../../assets/js/project-files.js';
 import { createPresenterControls } from './presenter-host.js?v=1.1.57';
 import { createMirrorCapture } from './presenter-mirror.js?v=1.1.57';
@@ -1813,12 +1813,12 @@ function renderFolderToggle() {
   t.dataset.tip = tr(c ? 'folderExpandTip' : 'folderCollapseTip');
 }
 // Cada linha: <li class="s-frow"> com o botão do item (.s-fitem) e, como irmão (botão dentro de botão é inválido), o grupo de ações
-// (.s-fact: lápis, copiar, lixeira ou ×), que aparece ao passar o mouse, no item atual e quando o item tem foco. As ações ficam com
+// (.s-fact: lápis, copiar, lixeira ou ×), que aparece somente na linha sob o mouse. As ações ficam com
 // tabindex=-1 (não multiplicam as paradas de Tab: o teclado usa Shift+F10/tecla Menu no item, que abre o mesmo menu de contexto).
 function folderActions(actions) { return createDirectoryActionIcons(actions,{translate:tr,useSprite:true}); }
 function folderItem(name, { tab, mod, current, onClick, actions }) {
   const li = document.createElement('li');
-  li.className = 's-frow';
+  li.className = 's-frow eevl-directory-row';
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 's-fitem';

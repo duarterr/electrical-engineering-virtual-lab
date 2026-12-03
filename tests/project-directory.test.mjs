@@ -23,3 +23,16 @@ test('directory operations preserve originals and require explicit recursive del
  await removeDirectoryEntry(get('full'));assert.deepEqual(removed.pop(),['full',{recursive:false}]);
  await removeDirectoryEntry(get('full'),{recursive:true});assert.deepEqual(removed.pop(),['full',{recursive:true}]);
 });
+
+// The shared stylesheet must not reveal actions for arbitrary hovered containers.
+test('directory action visibility is scoped to a single row and versioned on Studio entry',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const shared=await readFile(new URL('../assets/css/project-directory.css',import.meta.url),'utf8');
+ const studio=await readFile(new URL('../experiments/script-studio/studio.css',import.meta.url),'utf8');
+ const page=await readFile(new URL('../experiments/script-studio/index.html',import.meta.url),'utf8');
+ assert.match(shared,/\.eevl-directory-row:hover>\.eevl-directory-actions/);
+ assert.match(studio,/#folder-disk > \.s-frow > \.s-fact\{display:none!important\}/);
+ assert.match(studio,/#folder-disk > \.s-frow:hover > \.s-fact\{display:inline-flex!important\}/);
+ assert.match(page,/studio\.css\?v=1\.1\.78/);
+ assert.match(page,/project-directory\.css\?v=1\.1\.78/);
+});

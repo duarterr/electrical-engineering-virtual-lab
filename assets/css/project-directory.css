@@ -6,6 +6,6 @@
 .eevl-image-viewer img{display:block;max-width:100%;max-height:72vh;margin:auto;object-fit:contain;background:#fff}
 
 .eevl-directory-actions{display:none;align-items:center;gap:1px}
-@media (hover:hover){:hover>.eevl-directory-actions{display:inline-flex}}
+@media (hover:hover){.eevl-directory-row:hover>.eevl-directory-actions{display:inline-flex}}
 .eevl-directory-action{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;background:transparent;color:var(--muted);cursor:pointer}
 .eevl-directory-action svg{width:15px;height:15px}
