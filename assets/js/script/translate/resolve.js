@@ -19,6 +19,7 @@
 //   funcs    Map nome -> nó Function;  funcInfo Map Function -> {vars: [nomes], mangled}
 // e `errors`, a lista de erros de compilação (formato dos erros de sintaxe).
 
+import { protectedVariableName, protectedFunctionName } from './protected-names.js';
 import { lookup } from '../runtime/registry.js';
 import {
   makeCompileError, SUPPORTED_VALIDATORS, SUPPORTED_ARGUMENT_CLASSES,
@@ -76,7 +77,7 @@ export function resolve(ast, { knownVariables = [] } = {}) {
   // Funções locais primeiro: podem ser chamadas antes da definição, que fica no fim do arquivo.
   const fnByMangled = new Map();
   for (const fn of ast.functions || []) {
-    if (lookup(fn.name)) err('protectedName', { name: fn.name }, fn);
+    if (protectedFunctionName(fn.name)) err('protectedName', { name: fn.name }, fn);
     const old = info.funcs.get(fn.name);
     if (old) { err('duplicateFunction', { name: fn.name, line: old.loc.line }, fn); continue; }
     info.funcs.set(fn.name, fn);
@@ -88,8 +89,7 @@ export function resolve(ast, { knownVariables = [] } = {}) {
 
   const known = new Set(knownVariables);
   const protectedVariable = (name, node) => {
-    const entry = lookup(name);
-    if ((entry && entry.minIn !== undefined && !['i', 'j', 'pi', 'π', 'ans', 'eps', 'Inf', 'NaN', 'inf', 'nan', 'true', 'false'].includes(name)) || info.funcs.has(name))
+    if (protectedVariableName(name) || info.funcs.has(name))
       err('protectedName', { name }, node);
   };
 

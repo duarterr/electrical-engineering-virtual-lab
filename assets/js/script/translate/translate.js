@@ -16,6 +16,7 @@
 // `executableLines`: linhas com instrução (modo de depuração; vazio no rápido), para ajustar breakpoints.
 
 import { analyzeParfors } from './parfor.js';
+import { linkExternalFiles } from './external-files.js';
 import { parse } from '../parser.js';
 import { resolve } from './resolve.js';
 import { generateDebug } from './codegen-debug.js';
@@ -76,6 +77,10 @@ export function translate(source, options = {}) {
   let parsed, resolved, code;
   const execLines = new Set();
   try {
+    if (options.externalFiles) {
+      try { source = linkExternalFiles(String(source), options.externalFiles, knownVariables); }
+      catch (e) { return fail([makeCompileError(e.code || 'internalError', e.params || {detail:String(e)}, null)]); }
+    }
     parsed = parse(String(source), { knownVariables });
     if (!parsed.ok || parsed.errors.length) return fail(parsed.errors);
     const depth = astDepth(parsed.ast);

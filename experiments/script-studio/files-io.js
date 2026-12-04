@@ -1,6 +1,7 @@
 // Arquivos da pasta do computador para o script (Script Studio): leitura antes da execução e gravação depois. Módulo ESM sem
 // dependência de DOM (o File System Access entra por `dirHandle`; o download por uma função injetada), testado em Node com pastas
 // simuladas (tests/script-files-host.test.mjs). Contrato com o runtime: docs/SCRIPT-EXECUTION.md, "Arquivos da pasta".
+import { executableStem, conflictingFile } from '../../assets/js/script/translate/protected-names.js';
 import { writeDirectoryFile, downloadFile } from '../../assets/js/project-directory.js';
 import { scanFileNames, mayUseFiles } from '../../assets/js/script/translate/files.js';
 import { isValidOutputPath } from '../../assets/js/script/runtime/io.js';
@@ -28,7 +29,7 @@ const stripBom = (t) => (t.charCodeAt(0) === 0xFEFF ? t.slice(1) : t);
  */
 export async function prepareRunFiles({ source, dirHandle, knownVariables = [] }) {
   const out = { folder: dirHandle ? dirHandle.name : null, files: {}, fileProblems: undefined, all: false, sentCount: 0, sentBytes: 0 };
-  if (!dirHandle || !mayUseFiles(source)) return out;
+  if (!dirHandle) return out;
   const scan = scanFileNames(source, { knownVariables });
   const problems = {};
   const put = (name, text) => { out.files[name] = text; out.sentCount++; out.sentBytes += text.length; };
@@ -64,6 +65,15 @@ export async function prepareRunFiles({ source, dirHandle, knownVariables = [] }
       budget -= await readFile(name, h);
     }
   }
+  let codeBudget = FILE_LIMITS.maxTotalBytes - out.sentBytes;
+  try {
+    for await (const [name, handle] of dirHandle.entries()) {
+      if (handle.kind !== 'file' || !executableStem(name) || conflictingFile(name) || Object.hasOwn(out.files,name)) continue;
+      const f = await handle.getFile();
+      if (f.size > codeBudget || f.size > FILE_LIMITS.maxFileBytes) continue;
+      codeBudget -= await readFile(name,handle);
+    }
+  } catch { /* directory unavailable */ }
   if (Object.keys(problems).length) out.fileProblems = problems;
   return out;
 }

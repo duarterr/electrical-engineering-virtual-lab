@@ -208,7 +208,7 @@ async function doRun(m) {
     }
     try {
       if (typeof translate !== 'function') throw new Error('translate.js não exporta translate()');
-      tr = normalizeTranslation(translate(source, { validate: true, mode: 'debug', knownVariables: [...new Set([...Object.keys(session.env), ...Object.keys(session.decls)])], lang: session.lang }));
+      tr = normalizeTranslation(translate(source, { validate: true, mode: 'debug', knownVariables: [...new Set([...Object.keys(session.env), ...Object.keys(session.decls)])], lang: session.lang, externalFiles: m.files }));
     } catch (e) {
       reportFailure([e], t0);
       return;
@@ -272,7 +272,7 @@ async function doRunFast(m) {
     let tr;
     try {
       if (typeof translate !== 'function') throw new Error('translate.js não exporta translate()');
-      tr = normalizeTranslation(translate(String(m.source ?? ''), { validate: true, mode: 'fast', knownVariables: [], lang: session.lang }));
+      tr = normalizeTranslation(translate(String(m.source ?? ''), { validate: true, mode: 'fast', knownVariables: [], lang: session.lang, externalFiles: m.files }));
     } catch (e) {
       reportFailure([e], t0);
       return;

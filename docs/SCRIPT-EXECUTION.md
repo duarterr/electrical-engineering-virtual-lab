@@ -494,3 +494,7 @@ quantidade opcional por laço (forma nomeada EEVL ou posicional MATLAB), para it
 independentes, saídas vetoriais prealocadas e confirmação atômica. Run e Fast Run
 aceitam o subconjunto; Stop termina também os auxiliares. Pausa/passos não entram
 nas iterações. Funções com efeitos colaterais e reduções ainda são rejeitadas.
+
+### Nomes protegidos e arquivos externos (experimental)
+
+Arquivos de código com nome de função nativa são destacados e não podem ser abertos ou executados pelo editor. Arquivos de dados não são restringidos. A tradução rejeita atribuições e parâmetros com nomes de funções; constantes usuais como i e j permanecem disponíveis como variáveis. A ligação experimental permite scripts simples por nome no nível superior e funções externas cujo nome coincide com o arquivo. Os arquivos são relidos a cada execução. Não há suporte integral a scripts externos em funções ou blocos, funções locais em scripts externos, nem mapeamento de linhas de depuração entre arquivos.

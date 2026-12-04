@@ -548,3 +548,6 @@ body.s-tab-dragging,body.s-tab-dragging *{cursor:grabbing!important;user-select:
 /* Only the actual hovered file row may reveal its actions; override shared or cached layout defaults. */
 #folder-disk > .s-frow > .s-fact{display:none!important}
 @media (hover:hover){#folder-disk > .s-frow:hover > .s-fact{display:inline-flex!important}}
+
+.s-fitem-conflict .s-fitem-name { background: #facc15; color: #422006; border-radius: 3px; padding-inline: 3px; }
+.s-fitem-conflict { cursor: not-allowed; }
