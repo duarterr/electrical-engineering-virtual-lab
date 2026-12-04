@@ -8,6 +8,7 @@ import {createEditorView} from '../../assets/js/editor/view/editor-view.js';
 import {strokeIcon} from '../../assets/js/ui/icons.js';
 import {solveNonlinearDC} from '../../assets/js/circuits/nonlinear-dc.js';
 import {initShell} from './shell.js';
+import {initMobile} from './mobile.js';
 import {initNetlistPanel} from './netlist-panel.js';
 import {netlistNodeNames, displayNodeName} from './op-names.js';
 
@@ -63,7 +64,7 @@ function applyTheme(v) { document.documentElement.dataset.theme = v === 'auto' ?
 const registry = createRegistry([analogDomain]);
 const doc = createDocument({domain: ANALOG_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
-let view, shell, showVisual = false, activeType = null;
+let view, shell, mobile, showVisual = false, activeType = null;
 
 function typeLabel(name) { const k = 'type.' + name, s = tr(k); return s === k ? registry.getType(name).label : s; }
 function buildPalette() {
@@ -81,7 +82,7 @@ function buildPalette() {
       b.append(svg);
     } catch { /* no preview */ }
     b.append(el('span', {}, typeLabel(name)));
-    b.addEventListener('click', (e) => { activeType = name; view.setTool('insert', {type: name}); markPalette(); view.svg.focus({preventScroll: true}); });
+    b.addEventListener('click', (e) => { activeType = name; view.setTool('insert', {type: name}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
     box.append(b);
   }
   filterPalette();
@@ -194,7 +195,8 @@ async function boot() {
   shell = initShell({layout: $('#ce-layout'), store, tr});
   const insp = view.inspector, inspRoot = insp.element, inspBody = $('#inspector-body'), inspEmpty = $('#inspector-empty');
   inspBody.append(inspRoot);
-  const syncInspEmpty = () => { inspEmpty.hidden = !inspRoot.hidden; };
+  mobile = initMobile({layout: $('#ce-layout'), view});
+  const syncInspEmpty = () => { inspEmpty.hidden = !inspRoot.hidden; mobile.onInspectorChange(!inspRoot.hidden); };
   new MutationObserver(syncInspEmpty).observe(inspRoot, {attributes: true, attributeFilter: ['hidden']});
   syncInspEmpty();
   const showInspector = insp.show;
@@ -223,7 +225,7 @@ async function boot() {
   $('#run-op').addEventListener('click', runOperatingPoint);
 
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__editorTestHook = {view, shell, doc, stack, registry, netlist: netlistPanel, getNetlist: () => netlistPanel.getText(), loadExample, runOperatingPoint};
+    window.__editorTestHook = {view, shell, mobile, doc, stack, registry, netlist: netlistPanel, getNetlist: () => netlistPanel.getText(), loadExample, runOperatingPoint};
   }
   document.documentElement.dataset.ready = '1';
 }

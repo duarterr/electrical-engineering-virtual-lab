@@ -1358,6 +1358,7 @@
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
         "assets/css/annotations.css",
+        "assets/css/bottom-tabs.css",
         "assets/css/main.css",
         "assets/css/presenter/host.css",
         "assets/css/presenter/view.css",

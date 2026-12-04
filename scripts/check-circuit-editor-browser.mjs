@@ -1,5 +1,5 @@
 // Development only: real-Chrome smoke test of experiments/circuit-editor/ (CDP, real mouse/keyboard input).
-// Usage: node scripts/check-circuit-editor-browser.mjs [--screenshot-wiring=/path/w.png --screenshot-hover=/path/h.png] [--screenshot=/path/a.png] [--screenshot-narrow=/path/b.png] [--screenshot2=/path/c.png (before the inspector opens)] [--theme=light|dark]
+// Usage: node scripts/check-circuit-editor-browser.mjs [--screenshot-wiring=/path/w.png --screenshot-hover=/path/h.png] [--screenshot=/path/a.png] [--screenshot-narrow=/path/b.png] [--screenshot2=/path/c.png (before the inspector opens)] [--theme=light|dark] [--mobile-shots=/dir (editor-mobile-*.png from the phone steps)]
 // Needs Node 22 and Chrome/Chromium (CHROME=/path, default /usr/bin/google-chrome; EEVL_CHROME_NO_SANDBOX=1 when root).
 import http from 'node:http';
 import assert from 'node:assert/strict';
@@ -358,17 +358,18 @@ try {
     await wait(() => ev("document.documentElement.dataset.ready==='1'"), 'page ready after bad storage');
     assert.equal(Math.round((await rect('#panel-components')).w), 248);
   });
-  await step('shell: narrow width (600px) stacks the panels, hides splitters, no horizontal overflow, panels still collapse', async () => {
+  await step('shell: narrow width (600px) switches to the phone layout: tab bar, one view at a time, splitters hidden, no horizontal overflow', async () => {
     await cdp('Emulation.setDeviceMetricsOverride', {width: 600, height: 900, deviceScaleFactor: 1, mobile: false});
     await sleep(150);
     assert.equal(await ev("getComputedStyle(document.querySelector('#split-left')).display"), 'none');
     assert.ok(await ev("document.documentElement.scrollWidth<=window.innerWidth+1"), 'no horizontal overflow');
-    const c = await rect('#canvas'), p = await rect('#panel-components'), d = await rect('#dock-right');
-    assert.ok(c.y < p.y && p.y < d.y, 'canvas, components, right panels in this order');
-    assert.ok(c.w > 400 && p.w > 400 && d.w > 400);
-    await ev("document.querySelector('#collapse-left').click();true");
-    assert.ok((await rect('#panel-components')).h < 70 && (await rect('#panel-components')).w > 400, 'collapses to its title bar, not a rail');
-    await ev("document.querySelector('#collapse-left').click();true");
+    assert.equal(await ev("getComputedStyle(document.querySelector('.ce-nav')).display"), 'flex');
+    const c = await rect('#canvas');
+    assert.ok(c.w >= 599 && c.h > 400, 'canvas takes the main area');
+    assert.equal(await ev("getComputedStyle(document.querySelector('#panel-components')).display"), 'none');
+    await ev("document.querySelector('#tab-parts').click();true");
+    assert.ok((await rect('#panel-components')).w >= 599);
+    await ev("document.querySelector('#tab-canvas').click();true");
     await cdp('Emulation.setDeviceMetricsOverride', {width: 1366, height: 900, deviceScaleFactor: 1, mobile: false});
     await sleep(150);
   });
@@ -1119,10 +1120,251 @@ try {
     await key('z', 'KeyZ', 90, CTRL);
     await wait(async () => (await status()) === 'ok', 'undo in the text clears the error');
   });
+  const shot = async (path) => { const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(path, Buffer.from(r.data, 'base64')); };
+  // ---- phone layout (Script Studio pattern): 390x844 portrait and 844x390 landscape with touch emulation, then back to desktop ----
+  const shotDir = arg('mobile-shots');
+  const mshot = async (name) => { if (shotDir) await shot(`${shotDir}/${name}.png`); };
+  const setViewport = async (w, h, mobile) => {
+    await cdp('Emulation.setDeviceMetricsOverride', {width: w, height: h, deviceScaleFactor: mobile ? 3 : 1, mobile});
+    await cdp('Emulation.setTouchEmulationEnabled', {enabled: mobile, maxTouchPoints: 5});
+    await sleep(300);
+  };
+  const touchEv = (type, pts) => cdp('Input.dispatchTouchEvent', {type, touchPoints: pts.map((p, i) => ({x: p.x, y: p.y, id: i + 1}))});
+  const tapP = async (p) => { await touchEv('touchStart', [p]); await touchEv('touchEnd', []); await sleep(60); };
+  const tapSel = async (sel) => { const r = await rect(sel); assert.ok(r.w > 0 && r.h > 0, sel + ' is not visible'); await tapP({x: r.cx, y: r.cy}); };
+  const tapWorld = async (x, y) => tapP(await client(x, y));
+  const noOverflow = () => ev('document.documentElement.scrollWidth<=window.innerWidth+1&&document.body.scrollWidth<=window.innerWidth+1');
+  const vis = (sel) => ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return false;const r=e.getBoundingClientRect(),c=getComputedStyle(e);return r.width>0&&r.height>0&&c.display!=='none'&&c.visibility!=='hidden'})()`);
+  const panelOf = () => ev(`document.querySelector('#ce-layout').dataset.panel`);
+  const resetExampleEmpty = () => ev(`${H}.stack.transaction('clear',(s)=>{const ids=s.state.components.map((c)=>c.id);if(ids.length)s.removeComponent(ids)});true`);
+  await focusEl('#split-left'); await key('ArrowRight', 'ArrowRight', 39); await key('ArrowRight', 'ArrowRight', 39);
+  const savedSizes = await ev(`${H}.shell.sizes()`);
+  const deskLeft = Math.round((await rect('#panel-components')).w);
+  await setViewport(390, 844, true);
+  await cdp('Page.reload');
+  await wait(() => ev("document.documentElement.dataset.ready==='1'"), 'page ready on phone');
+  await sleep(200);
+
+  await step('phone 390x844: one compact top bar, full-bleed canvas, bottom tab bar, 100dvh, no horizontal overflow, no desktop chrome', async () => {
+    assert.ok(await noOverflow(), 'no horizontal overflow');
+    const top = await rect('.ce-top'), nav = await rect('.ce-nav'), c = await rect('#canvas'), tb = await rect('.ce-toolbar');
+    assert.ok(top.h <= 56, 'top bar compact: ' + top.h);
+    assert.ok(c.x === 0 && Math.round(c.w) === 390, 'canvas full-bleed width: ' + c.w);
+    assert.ok(Math.abs(nav.y + nav.h - 844) <= 1, 'tab bar sits at the bottom edge');
+    assert.ok(Math.abs((await rect('.ce-top')).y) < 1 && c.y >= tb.y + tb.h - 1, 'order: top bar, toolbar, canvas');
+    assert.ok(Math.abs(c.y + c.h + nav.h - 844) <= 1, 'canvas fills the area between toolbar and tab bar: ' + (c.y + c.h));
+    assert.equal(await ev('getComputedStyle(document.body).overflow'), 'hidden');
+    assert.equal(await ev("Math.round(document.body.getBoundingClientRect().height)"), 844, '100dvh');
+    assert.equal(await panelOf(), 'canvas');
+    for (const sel of ['.ce-foot', '.ce-help', '#split-left', '#collapse-left', '#panel-components', '#panel-netlist', '#panel-op', '#panel-inspector', '#ce-prefs']) assert.equal(await vis(sel), false, sel + ' hidden in the canvas view');
+    assert.equal(await ev('getComputedStyle(document.querySelector("#canvas .eev-svg")).touchAction'), 'none');
+    assert.match(await ev('document.querySelector("meta[name=viewport]").content'), /viewport-fit=cover/);
+  });
+  await step('phone toolbar: essentials (Select, Wire, Undo, Redo, Rotate, Delete, Fit) at >=40x44 px; secondary tools only in the overflow menu', async () => {
+    for (const id of ['tool-select', 'tool-wire', 'act-undo', 'act-redo', 'act-rotate', 'act-delete', 'act-fit']) {
+      const r = await rect('#' + id);
+      assert.ok(r.w >= 40 && r.h >= 44, `${id} ${r.w}x${r.h}`);
+      assert.ok(r.x >= 0 && r.x + r.w <= 390, id + ' inside the viewport');
+    }
+    for (const id of ['act-mirror', 'act-flip-v', 'act-zoom-out', 'act-zoom-in', 'act-example']) assert.equal(await vis('#' + id), false, id + ' not in the bar');
+    assert.equal(await ev('document.querySelector("#act-zoom-in").closest("#ce-menu-pop")!==null'), true);
+    const m = await rect('#ce-menu-btn'); assert.ok(m.w >= 40 && m.h >= 44);
+    assert.equal(await attr('#ce-menu-btn', 'aria-haspopup'), 'menu');
+  });
+  await step('phone tabs: Components, Netlist, Operating point are views of the bottom tab bar (the shared Studio tab bar, 4 tabs); one at a time, no overflow, canvas size kept', async () => {
+    const c0 = await rect('#canvas');
+    const views = {parts: '#panel-components', netlist: '#panel-netlist', op: '#panel-op'};
+    assert.equal(await ev('document.querySelectorAll(".ce-tab").length'), 4);
+    assert.equal(await ev('[...document.querySelectorAll(".ce-tab")].every((t)=>t.classList.contains("ui-tab"))&&document.querySelector(".ce-nav").classList.contains("ui-tabbar")'), true, 'shared tab bar classes');
+    assert.ok((await rect('.ce-tab')).h >= 48 && await ev("getComputedStyle(document.querySelector('.ce-nav')).paddingBottom") !== undefined);
+    assert.equal(await attr('.ce-nav', 'role'), 'tablist');
+    for (const [name, sel] of Object.entries(views)) {
+      await tapSel('#tab-' + name);
+      assert.equal(await panelOf(), name);
+      assert.equal(await attr('#tab-' + name, 'aria-selected'), 'true');
+      assert.equal(await attr('#tab-canvas', 'aria-selected'), 'false');
+      assert.equal(await vis(sel), true, sel + ' shown');
+      for (const other of Object.values(views).filter((x) => x !== sel)) assert.equal(await vis(other), false, other + ' hidden while ' + name);
+      assert.equal(await vis('#canvas'), false, 'canvas hidden behind the view');
+      const r = await rect(sel); assert.ok(r.w >= 389 && r.x === 0, sel + ' full width');
+      assert.ok(await noOverflow(), 'no overflow in ' + name);
+    }
+    // keyboard: ArrowRight/Left move between tabs
+    await tapSel('#tab-op'); await focusEl('#tab-op'); await key('ArrowRight', 'ArrowRight', 39);
+    assert.equal(await panelOf(), 'canvas');
+    const c1 = await rect('#canvas');
+    assert.deepEqual([c1.w, c1.h], [c0.w, c0.h]);
+  });
+  await step('phone: palette strip filters; tapping a component arms placement and returns to the canvas; tap places R, V and ground', async () => {
+    await resetExampleEmpty();
+    for (const [type, x, y] of [['resistor', 250, 100], ['vsource', 100, 110], ['ground', 180, 220]]) {
+      await tapSel('#tab-parts');
+      assert.equal(await panelOf(), 'parts');
+      const r = await rect(`.ce-pal[data-type=${type}]`); assert.ok(r.h >= 60 && r.w >= 60);
+      await tapP({x: r.cx, y: r.cy});
+      assert.equal(await panelOf(), 'canvas', 'back on the canvas');
+      assert.equal(await ev(`${H}.view.getTool()`), 'insert');
+      await tapWorld(x, y);
+    }
+    const s = await state(); assert.deepEqual(s.components.map((c) => c.type), ['resistor', 'vsource', 'ground']);
+    assert.ok(s.components.every((c) => c.position.x % 10 === 0 && c.position.y % 10 === 0));
+    await tapSel('#tool-select');
+    assert.equal(await ev(`${H}.view.getTool()`), 'select');
+    await tapSel('#tab-parts');
+    assert.ok((await rect('#palette-search')).h >= 44 && await ev("parseFloat(getComputedStyle(document.querySelector('#palette-search')).fontSize)>=16"), 'search field is 16px (no iOS zoom)');
+    await tapSel('#tab-canvas');
+  });
+  await step('phone: tap-tap wiring on the canvas (Wire tool), refuses nothing it should accept; one finger pans, two fingers pinch-zoom', async () => {
+    const [R, V, G] = (await state()).components.map((c) => c.id);
+    await tapSel('#tool-wire');
+    assert.equal(await attr('#tool-wire', 'aria-pressed'), 'true');
+    const a = await portClient(V, 'plus'), b = await portClient(R, 'a');
+    await tapP(a); assert.equal(await ev(`${H}.view.isWiring()`), true);
+    await sleep(350);
+    await tapP(b);
+    assert.equal((await state()).wires.length, 1);
+    await tapP(await portClient(R, 'b')); await sleep(350); await tapP(await portClient(G, 'gnd'));
+    await tapP(await portClient(V, 'minus')); await sleep(350); await tapP(await portClient(G, 'gnd'));
+    assert.equal((await state()).wires.length, 3);
+    await tapSel('#tool-select');
+    // one-finger pan on empty canvas
+    const vb0 = await ev(`${H}.view.svg.getAttribute('viewBox')`).then((v) => v.split(' ').map(Number));
+    const cr = await rect('#canvas'), p0 = {x: cr.x + cr.w - 60, y: cr.y + cr.h - 60};
+    await touchEv('touchStart', [p0]);
+    for (let i = 1; i <= 6; i++) await touchEv('touchMove', [{x: p0.x - 8 * i, y: p0.y - 6 * i}]);
+    await touchEv('touchEnd', []); await sleep(80);
+    const vb1 = (await ev(`${H}.view.svg.getAttribute('viewBox')`)).split(' ').map(Number);
+    assert.ok(vb1[0] > vb0[0] && vb1[1] > vb0[1] && Math.abs(vb1[2] - vb0[2]) < 1e-6, 'panned, zoom unchanged: ' + vb0 + ' -> ' + vb1);
+    // pinch: two fingers moving apart zoom in
+    const mid = {x: cr.cx, y: cr.cy};
+    await touchEv('touchStart', [{x: mid.x - 30, y: mid.y}, {x: mid.x + 30, y: mid.y}]);
+    for (let i = 1; i <= 6; i++) await touchEv('touchMove', [{x: mid.x - 30 - 12 * i, y: mid.y}, {x: mid.x + 30 + 12 * i, y: mid.y}]);
+    await touchEv('touchEnd', []); await sleep(80);
+    const vb2 = (await ev(`${H}.view.svg.getAttribute('viewBox')`)).split(' ').map(Number);
+    assert.ok(vb2[2] < vb1[2] * 0.7, 'pinch zoomed in: ' + vb1[2] + ' -> ' + vb2[2]);
+    assert.equal(await panelOf(), 'canvas'); assert.ok(await noOverflow()); assert.equal(await ev('window.scrollY'), 0, 'page did not scroll');
+    await ev(`${H}.view.fit();true`);
+  });
+  await step('phone: long-press -> Edit parameters opens the inspector as a sheet over the canvas; Apply and Close reachable without scrolling; apply is one undo entry', async () => {
+    const R = (await state()).components.find((c) => c.type === 'resistor');
+    await ev(`${H}.view.fit();true`);
+    const p = await client(R.position.x + 20, R.position.y + 10);
+    await touchEv('touchStart', [p]); await sleep(750); await touchEv('touchEnd', []);
+    await wait(() => ev("!!document.querySelector('.eev-menu')"), 'long-press menu');
+    const item = await rect('.eev-menu-item[data-action=params]'); assert.ok(item.h >= 40, 'menu item touch size');
+    await tapP({x: item.cx, y: item.cy});
+    await wait(() => ev("!!document.querySelector('.eev-inspector:not([hidden]) input[data-param=value]')"), 'inspector');
+    assert.equal(await panelOf(), 'canvas', 'sheet stays over the canvas');
+    assert.equal(await attr('#ce-layout', 'data-sheet'), 'open');
+    const sheet = await rect('#panel-inspector'), nav = await rect('.ce-nav'), field = await rect('input[data-param=value]');
+    assert.equal(await ev("getComputedStyle(document.querySelector('#panel-inspector')).position"), 'absolute');
+    assert.ok(sheet.y + sheet.h <= nav.y + 1 && sheet.h < 844 * 0.7 && sheet.y > 100, 'sheet above the tab bar, canvas still visible above it');
+    for (const sel of ['.eev-inspector button[type=submit]', '.eev-actions .eev-btn:not([type=submit])', 'input[data-param=value]']) {
+      const r = await rect(sel); assert.ok(r.y >= sheet.y - 1 && r.y + r.h <= sheet.y + sheet.h + 1 && r.h >= 44 - 1, sel + ' inside the sheet without scrolling ' + JSON.stringify(r));
+    }
+    assert.ok(await ev("parseFloat(getComputedStyle(document.querySelector('input[data-param=value]')).fontSize)>=16"), 'field font >= 16px');
+    const depth = await ev(`${H}.stack.undoDepth`);
+    await tapSel('input[data-param=value]');
+    await ev("document.querySelector('input[data-param=value]').select();true");
+    await cdp('Input.insertText', {text: '4.7k'});
+    await mshot('editor-mobile-inspector');
+    await tapSel('.eev-inspector button[type=submit]');
+    assert.equal(await ev(`${H}.doc.getComponent('${R.id}').params.value`), 4700);
+    assert.equal(await ev(`${H}.stack.undoDepth`), depth + 1);
+    await tapSel('.eev-actions .eev-btn:not([type=submit])');
+    assert.equal(await vis('#panel-inspector'), false, 'sheet closed');
+    assert.equal(await attr('#ce-layout', 'data-sheet'), '');
+    assert.equal(await ev("document.querySelector('#ce-layout').querySelectorAll('[data-target=inspector]').length"), 0, 'no Inspector tab');
+  });
+  await step('phone: netlist view edits the text (CodeMirror >= 16px) and the diagram follows', async () => {
+    await tapSel('#tab-netlist');
+    const nlBox = await rect('#netlist-editor'); assert.ok(nlBox.w >= 360 && nlBox.h >= 160, JSON.stringify(nlBox));
+    assert.ok(await ev("parseFloat(getComputedStyle(document.querySelector('#netlist-editor').shadowRoot.querySelector('.cm-content')).fontSize)>=16"), 'CodeMirror font >= 16px');
+    const R = (await state()).components.find((c) => c.type === 'resistor').id;
+    await mshot('editor-mobile-netlist');
+    await nlReplace(new RegExp('^' + R + ' '), '4.7k', '3.3k');
+    await wait(async () => (await ev(`${H}.doc.getComponent('${R}').params.value`)) === 3300, 'text -> diagram on the phone');
+    assert.ok(await noOverflow());
+    await tapSel('#tab-canvas');
+  });
+  await step('phone overflow menu: opens (aria), zoom +, flip, example, run OP, language and theme live in it; Escape closes and restores focus', async () => {
+    await tapSel('#ce-menu-btn');
+    assert.equal(await attr('#ce-menu-btn', 'aria-expanded'), 'true');
+    const pop = await rect('#ce-menu-pop'); assert.ok(pop.x >= 0 && pop.x + pop.w <= 390 && pop.y + pop.h <= 844);
+    for (const id of ['act-mirror', 'act-flip-v', 'act-zoom-out', 'act-zoom-in', 'act-example', 'menu-run-op', 'language', 'theme']) {
+      const r = await rect('#' + id); assert.ok(r.w > 0 && r.h >= 44 - 1, id + ' visible with a 44px target: ' + JSON.stringify(r));
+    }
+    assert.match(await ev("getComputedStyle(document.querySelector('#act-zoom-in'),'::after').content"), /Zoom/);
+    const w0 = (await ev(`${H}.view.svg.getAttribute('viewBox')`)).split(' ').map(Number)[2];
+    await tapSel('#act-zoom-in');
+    assert.equal(await attr('#ce-menu-btn', 'aria-expanded'), 'false', 'choosing an item closes the menu');
+    const w1 = (await ev(`${H}.view.svg.getAttribute('viewBox')`)).split(' ').map(Number)[2];
+    assert.ok(w1 < w0, 'zoom in from the menu');
+    await tapSel('#ce-menu-btn'); await key('Escape', 'Escape', 27);
+    assert.equal(await attr('#ce-menu-btn', 'aria-expanded'), 'false');
+    assert.equal(await ev('document.activeElement.id'), 'ce-menu-btn');
+    await tapSel('#ce-menu-btn'); await tapSel('#act-example');
+    assert.equal((await state()).components.length, 5, 'example loaded');
+    await tapSel('#ce-menu-btn'); await tapSel('#menu-run-op');
+    assert.equal(await panelOf(), 'op', 'run OP opens the OP view');
+    await wait(() => ev("!!document.querySelector('#op-result table')"), 'op table');
+    assert.ok(await noOverflow());
+    await mshot('editor-mobile-op');
+    await tapSel('#tab-canvas');
+    // language from the menu translates the tab bar; then back
+    await tapSel('#ce-menu-btn');
+    await ev("(()=>{const s=document.querySelector('#language');s.value='es';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    assert.equal(await ev("document.querySelector('#tab-parts').textContent"), 'Piezas');
+    await ev("(()=>{const s=document.querySelector('#language');s.value='en';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    assert.equal(await ev("document.querySelector('#tab-parts').textContent"), 'Parts');
+    await ev("(()=>{const s=document.querySelector('#theme');s.value='dark';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    assert.equal(await ev('document.documentElement.dataset.theme'), 'dark');
+    await ev("(()=>{const s=document.querySelector('#theme');s.value='light';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    await key('Escape', 'Escape', 27);
+  });
+  await step('phone screenshots: canvas with the example, Components', async () => {
+    await ev(`${H}.view.fit();${H}.view.selectComponents([]);true`); await sleep(150);
+    await mshot('editor-mobile-canvas');
+    await tapSel('#tab-parts'); await sleep(100);
+    await mshot('editor-mobile-components');
+    await tapSel('#tab-canvas');
+  });
+  await step('phone landscape 844x390: same layout, canvas still usable, inspector sheet docks to the right with Apply/Close visible', async () => {
+    await setViewport(844, 390, true);
+    assert.ok(await noOverflow(), 'no horizontal overflow');
+    const nav = await rect('.ce-nav'), c = await rect('#canvas'), top = await rect('.ce-top');
+    assert.ok(Math.abs(nav.y + nav.h - 390) <= 1 && nav.h <= 48, 'tab bar at the bottom');
+    assert.ok(c.w >= 843 && c.h >= 170, 'canvas ' + c.w + 'x' + c.h);
+    assert.ok(top.h <= 52);
+    for (const id of ['tool-select', 'tool-wire', 'act-undo', 'act-redo', 'act-rotate', 'act-delete', 'act-fit']) { const r = await rect('#' + id); assert.ok(r.w >= 40 && r.h >= 44 && r.y + r.h <= 390, id); }
+    await ev(`${H}.view.fit();${H}.view.editParams('${(await state()).components.find((x) => x.type === 'resistor').id}');true`);
+    await wait(() => ev("!!document.querySelector('.eev-inspector:not([hidden]) input[data-param=value]')"), 'inspector (landscape)');
+    const sh = await rect('#panel-inspector'); assert.ok(sh.x >= 844 * 0.4 && sh.x + sh.w <= 845 && sh.h >= 300, 'docked right: ' + JSON.stringify(sh));
+    for (const sel of ['.eev-inspector button[type=submit]', '.eev-actions .eev-btn:not([type=submit])']) { const r = await rect(sel); assert.ok(r.y >= sh.y && r.y + r.h <= sh.y + sh.h + 1 && r.x >= sh.x, sel + ' reachable: ' + JSON.stringify(r)); }
+    await mshot('editor-mobile-landscape');
+    await tapSel('.eev-actions .eev-btn:not([type=submit])');
+    assert.equal(await vis('#panel-inspector'), false);
+    for (const t of ['parts', 'netlist', 'op']) { await tapSel('#tab-' + t); assert.equal(await panelOf(), t); assert.ok(await noOverflow(), t); }
+    await tapSel('#tab-canvas');
+  });
+  await step('back to 1366x900 desktop without reload: desktop layout and saved panel sizes return, controls go home', async () => {
+    await setViewport(1366, 900, false);
+    assert.equal(await vis('.ce-nav'), false); assert.equal(await vis('#ce-menu-btn'), false);
+    assert.equal(await vis('#ce-prefs'), true, 'language/theme back in the header');
+    assert.equal(await ev("document.querySelector('#ce-prefs').parentElement.classList.contains('ce-top')"), true);
+    for (const id of ['act-mirror', 'act-flip-v', 'act-zoom-out', 'act-zoom-in', 'act-example']) assert.equal(await ev(`document.querySelector('#${id}').parentElement.classList.contains('ce-toolbar')`), true, id + ' back in the toolbar');
+    assert.deepEqual(await ev('[...document.querySelectorAll(".ce-toolbar>button")].map(b=>b.id).join()'), 'tool-select,tool-wire,act-undo,act-redo,act-rotate,act-mirror,act-flip-v,act-delete,act-zoom-out,act-zoom-in,act-fit,act-example');
+    for (const sel of ['#panel-components', '#panel-netlist', '#panel-op', '#panel-inspector', '#split-left', '#split-right', '.ce-foot']) assert.equal(await vis(sel), true, sel + ' visible on desktop');
+    assert.equal(Math.round((await rect('#panel-components')).w), deskLeft, 'saved Components width');
+    assert.deepEqual(await ev(`${H}.shell.sizes()`), savedSizes);
+    const r = await rect('#panel-components'), c = await rect('#canvas'), d = await rect('#dock-right');
+    assert.ok(r.x < c.x && c.x < d.x, 'three columns');
+    assert.equal(await attr('#ce-layout', 'data-sheet'), '');
+    assert.ok(await ev("document.documentElement.scrollWidth<=window.innerWidth+1"));
+  });
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
 
   // ---- screenshots ----
-  const shot = async (path) => { const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(path, Buffer.from(r.data, 'base64')); };
   if (arg('screenshot-wiring')) {
     await mouse('mouseMoved', {x: 5, y: 5}, {buttons: 0});
     await ev(`${H}.view.fit();true`); await sleep(100);

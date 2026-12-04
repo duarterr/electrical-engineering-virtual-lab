@@ -8,7 +8,8 @@
 <title>EEVL Script Studio (experimental)</title>
 <link rel="icon" href="../../logoEEVL.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../../assets/css/main.css">
-<link rel="stylesheet" href="studio.css?v=1.1.78">
+<link rel="stylesheet" href="../../assets/css/bottom-tabs.css?v=1.1.107">
+<link rel="stylesheet" href="studio.css?v=1.1.107">
 <link rel="stylesheet" href="size-picker.css?v=1.1.86">
 <link rel="stylesheet" href="presenter-host.css?v=1.1.86">
 <link rel="stylesheet" href="../../assets/css/project-directory.css?v=1.1.78">
@@ -214,11 +215,11 @@
   </div>
 </main>
 
-<nav class="s-nav" role="tablist" data-m-aria="navLabel" aria-label="Painéis">
-  <button type="button" role="tab" id="tab-editor" class="s-tab" data-target="editor" aria-selected="true" aria-controls="panel-editor"><span data-m="navEditor">Editor</span><i class="s-dot" hidden></i></button>
-  <button type="button" role="tab" id="tab-console" class="s-tab" data-target="console" aria-selected="false" aria-controls="panel-console" tabindex="-1"><span data-m="navConsole">Console</span><i class="s-dot" hidden></i></button>
-  <button type="button" role="tab" id="tab-workspace" class="s-tab" data-target="workspace" aria-selected="false" aria-controls="panel-workspace" tabindex="-1"><span data-m="navWorkspace">Workspace</span><i class="s-dot" hidden></i></button>
-  <button type="button" role="tab" id="tab-debug" class="s-tab" data-target="debug" aria-selected="false" aria-controls="panel-debug" tabindex="-1" hidden><span data-m="navDebug">Depuração</span><i class="s-dot" hidden></i></button>
+<nav class="s-nav ui-tabbar" role="tablist" data-m-aria="navLabel" aria-label="Painéis">
+  <button type="button" role="tab" id="tab-editor" class="s-tab ui-tab" data-target="editor" aria-selected="true" aria-controls="panel-editor"><span data-m="navEditor">Editor</span><i class="s-dot" hidden></i></button>
+  <button type="button" role="tab" id="tab-console" class="s-tab ui-tab" data-target="console" aria-selected="false" aria-controls="panel-console" tabindex="-1"><span data-m="navConsole">Console</span><i class="s-dot" hidden></i></button>
+  <button type="button" role="tab" id="tab-workspace" class="s-tab ui-tab" data-target="workspace" aria-selected="false" aria-controls="panel-workspace" tabindex="-1"><span data-m="navWorkspace">Workspace</span><i class="s-dot" hidden></i></button>
+  <button type="button" role="tab" id="tab-debug" class="s-tab ui-tab" data-target="debug" aria-selected="false" aria-controls="panel-debug" tabindex="-1" hidden><span data-m="navDebug">Depuração</span><i class="s-dot" hidden></i></button>
 </nav>
 
 <div class="s-status" id="status" role="status" aria-live="off" data-m-aria="statusBar" aria-label="Barra de status">
@@ -235,6 +236,6 @@
 <ul class="s-suggest" id="suggest" role="listbox" data-m-aria="suggestList" aria-label="Sugestões" hidden></ul>
 <div class="s-tooltip" id="tooltip" role="tooltip" hidden></div>
 
-<script type="module" src="app.js?v=1.1.104"></script>
+<script type="module" src="app.js?v=1.1.107"></script>
 </body>
 </html>
