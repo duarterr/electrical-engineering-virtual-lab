@@ -122,3 +122,35 @@ export async function removeDirectoryEntry(entry,{recursive=false}={}) {
   if(entry.kind==='directory')return entry.parent.removeEntry(entry.name,{recursive:!!recursive});
   return entry.parent.removeEntry(entry.name);
 }
+
+// Complete project index, independent of the visible/expanded tree and of any language.
+// Limits fail closed: an incomplete inventory must not resolve ambiguous symbols.
+export async function indexProjectDirectory(root,{symbolOf=()=>null,isReserved=()=>false,maxEntries=10000,maxDepth=32}={}) {
+  const entries=[], bySymbol=new Map(), conflicts=new Map();
+  async function walk(parent,prefix,depth) {
+    if(depth>maxDepth)throw Error('Project directory depth limit');
+    for(const entry of await listDirectory(parent,prefix)) {
+      if(entries.length>=maxEntries)throw Error('Project directory entry limit');
+      entries.push({...entry,depth});
+      if(entry.kind==='directory')await walk(entry.handle,entry.path,depth+1);
+      else {
+        const symbol=symbolOf(entry.name);
+        if(symbol===null||symbol===undefined)continue;
+        if(!bySymbol.has(symbol))bySymbol.set(symbol,[]);
+        bySymbol.get(symbol).push(entry);
+        if(isReserved(symbol))conflicts.set(entry.path,{kind:'reserved',symbol});
+      }
+    }
+  }
+  await walk(root,'',0);
+  for(const [symbol,group] of bySymbol)if(group.length>1)
+    for(const entry of group)if(!conflicts.has(entry.path))conflicts.set(entry.path,{kind:'duplicate',symbol});
+  return {entries,bySymbol,conflicts};
+}
+export function projectNameConflict(index,name,{symbolOf=()=>null,isReserved=()=>false,exceptPath=null}={}) {
+  const symbol=symbolOf(name);
+  if(symbol===null||symbol===undefined)return null;
+  if(isReserved(symbol))return {kind:'reserved',symbol};
+  if(index?.bySymbol.get(symbol)?.some(e=>e.path!==exceptPath))return {kind:'duplicate',symbol};
+  return null;
+}

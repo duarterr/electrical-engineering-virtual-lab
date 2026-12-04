@@ -5,8 +5,8 @@ import { makeScriptError } from './support.js';
 export function linkExternalFiles(source, files, knownVariables = []) {
   const candidates = new Map(), included = new Map(), active = new Set();
   for (const [filename,text] of Object.entries(files || {})) {
-    const stem = executableStem(filename);
-    if (!stem || conflictingFile(filename) || typeof text !== 'string') continue;
+    const stem = executableStem(filename.split('/').pop());
+    if (!stem || conflictingFile(filename.split('/').pop()) || typeof text !== 'string') continue;
     if (!candidates.has(stem)) candidates.set(stem, []);
     candidates.get(stem).push(text);
   }

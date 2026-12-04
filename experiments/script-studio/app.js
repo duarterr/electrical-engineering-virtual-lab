@@ -12,7 +12,7 @@ import { createFigurePanel } from './figures.js?v=1.1.90';
 import { initLayout } from './layout.js?v=1.1.60';
 import { initPanelControls, renderPanelToggle } from './panel-controls.js?v=1.1.60';
 import { FONT_SIZES, FONT_KEY, parseFont } from './layout-core.js';
-import { conflictingFile } from '../../assets/js/script/translate/protected-names.js';
+import { conflictingFile, executableStem, protectedFunctionName } from '../../assets/js/script/translate/protected-names.js';
 import { createTabs, validateName, uniqueName, extensionOf, decodeFileBytes, FilesError, LIMITS, DEFAULT_EXTENSION } from './files-core.js';
 import { createFilesStore } from './files-store.js';
 import { showUndo } from './undo-toast.js';
@@ -25,7 +25,7 @@ import { createFolderStore } from './folder-store.js';
 import { menuPlan, valueLiteral, validateVarName, plotKind, cmdDisplay, cmdClear, cmdClearAll, cmdPlot, cmdRename } from './ws-core.js';
 import { allDiagnostics } from './editor-core.js';
 import { needsFiles, prepareRunFiles, createFileWriter, downloadText } from './files-io.js';
-import { listVisibleDirectory, imageMime, downloadFile, renameDirectoryEntry, duplicateDirectoryFile, removeDirectoryEntry, createDirectoryActionIcons, validLeaf, createImageViewer } from '../../assets/js/project-directory.js?v=1.1.78';
+import { indexProjectDirectory, projectNameConflict, listVisibleDirectory, imageMime, downloadFile, renameDirectoryEntry, duplicateDirectoryFile, removeDirectoryEntry, createDirectoryActionIcons, validLeaf, createImageViewer } from '../../assets/js/project-directory.js?v=1.1.78';
 import { saveProject } from '../../assets/js/project-files.js';
 import { createPresenterControls } from './presenter-host.js?v=1.1.90';
 import { createMirrorCapture } from './presenter-mirror.js?v=1.1.90';
@@ -800,7 +800,7 @@ figures.setRuntime({
 function startRun(kind, source, mode = 'debug', extra = {}) {
   if (running) return;
   syncActive();
-  if (kind !== 'command' && conflictingFile(model.active?.name)) { say('fileRename_protected', {name:model.active.name}, true); return; }
+  if (kind !== 'command' && tabConflict(model.active)) { say(conflictKey(tabConflict(model.active)), {name:model.active.name}, true); return; }
   if (source === undefined) source = edGet();
   runTabId = model.activeId; // Run executa só o arquivo da aba ativa (docs/SCRIPT-EXECUTION.md, "Arquivos e abas")
   syncBreakpointsToHost();
@@ -846,7 +846,7 @@ function startRun(kind, source, mode = 'debug', extra = {}) {
         launch({ folder: fx.folder, files: fx.files, ...(fx.fileProblems ? { fileProblems: fx.fileProblems } : {}) });
       }).catch((err) => {
         if (token !== prepSeq || !running) return;
-        launch({ folder: dirHandle ? dirHandle.name : null, files: {} });
+        finishRun({key:'stateError',params:{}});
         consoleAppend(String(err && err.message ? err.message : err), 's-err');
       });
     }
@@ -1811,6 +1811,11 @@ const folderDb = () => {
   return folderStore || null;
 };
 let dirEntries = [];
+let projectIndex = null;
+const indexPolicy = {symbolOf:executableStem,isReserved:protectedFunctionName};
+const conflictKey = conflict => conflict?.kind === 'duplicate' ? 'fileRename_duplicateSource' : 'fileRename_protected';
+const entryConflict = en => projectIndex?.conflicts.get(en.path || en.name) || (conflictingFile(en.name)?{kind:'reserved'}:null);
+const tabConflict = tab => tab && (conflictingFile(tab.name)?{kind:'reserved'}:tab.rt.folderOf===dirHandle?projectIndex?.conflicts.get(tab.rt.folderName):null);
 let treeEntries = [];
 const expandedPaths = new Set();
 let directoryRevision = 0;
@@ -1829,7 +1834,7 @@ function renderFolderToggle() {
 // (.s-fact: lápis, copiar, lixeira ou ×), que aparece somente na linha sob o mouse. As ações ficam com
 // tabindex=-1 (não multiplicam as paradas de Tab: o teclado usa Shift+F10/tecla Menu no item, que abre o mesmo menu de contexto).
 function folderActions(actions) { return createDirectoryActionIcons(actions,{translate:tr,useSprite:true}); }
-function folderItem(name, { tab, mod, current, onClick, actions }) {
+function folderItem(name, { tab, mod, current, onClick, actions, conflict = null }) {
   const li = document.createElement('li');
   li.className = 's-frow eevl-directory-row';
   const b = document.createElement('button');
@@ -1844,12 +1849,12 @@ function folderItem(name, { tab, mod, current, onClick, actions }) {
   n.textContent = name;
   b.append(n);
   if (mod) { const m = document.createElement('i'); m.className = 's-fitem-mod'; m.setAttribute('aria-hidden', 'true'); m.textContent = '●'; b.append(m); }
-  if (conflictingFile(name)) {
+  if (conflict) {
     b.classList.add('s-fitem-conflict');
-    b.dataset.tip = tr('fileRename_protected', {name});
+    b.dataset.tip = tr(conflictKey(conflict), {name});
     b.title = b.dataset.tip;
     b.setAttribute('aria-disabled','true');
-    b.addEventListener('click', () => say('fileRename_protected', {name}, true));
+    b.addEventListener('click', () => say(conflictKey(conflict), {name}, true));
   } else b.addEventListener('click', onClick);
   li.append(b);
   if (actions && actions.length) li.append(folderActions(actions));
@@ -1890,7 +1895,7 @@ function renderFolder() {
       return li;
     }
     const tab = folderTab(en.name);
-    return folderItem(en.name, { tab: null, mod: !!tab && model.isModified(tab.id), current: !!tab && tab.id === model.activeId, onClick: () => openFolderEntry(en), actions: [
+    return folderItem(en.name, { conflict:entryConflict(en), tab: null, mod: !!tab && model.isModified(tab.id), current: !!tab && tab.id === model.activeId, onClick: () => openFolderEntry(en), actions: [
       { icon: 'i-rename', label: 'folderActRename', tip: 'folderActRenameTip', name: en.name, onClick: () => folderRename(en) },
       { icon: 'i-copy', label: 'folderActDuplicate', tip: 'folderActDuplicateTip', name: en.name, onClick: () => folderDuplicate(en) },
       { icon: 'i-trash', label: 'folderActDelete', tip: 'folderActDeleteTip', name: en.name, danger: true, onClick: () => folderDelete(en) },
@@ -1902,18 +1907,18 @@ function renderFolder() {
 // Generic tree entries use full relative paths; the script editor retains its root-file tab contract.
 function renderTreeEntry(en) {
   const directory=en.kind==='directory', image=!!imageMime(en.name);
-  const open=()=>directory?toggleDirectory(en):image?previewImage(en):undefined;
+  const open=()=>directory?toggleDirectory(en):image?previewImage(en):extensionOf(en.name)?openFolderEntry(en):undefined;
   const actions=[
     {icon:'i-rename',label:'folderActRename',tip:'folderActRenameTip',name:en.name,onClick:()=>renameTreeEntry(en)},
     ...(!directory?[{icon:'i-copy',label:'folderActDuplicate',tip:'folderActDuplicateTip',name:en.name,onClick:()=>duplicateTreeEntry(en)}]:[]),
     {icon:'i-trash',label:'folderActDelete',tip:'folderActDeleteTip',name:en.name,danger:true,onClick:()=>deleteTreeEntry(en)}
   ];
-  const li=folderItem(en.name,{onClick:open,actions});
+  const li=folderItem(en.name,{onClick:open,actions,conflict:directory?null:entryConflict(en)});
   const b=li.querySelector('button');b.dataset.path=en.path;delete b.dataset.name;
   b.style.paddingLeft=(10+en.depth*14)+'px';
   const marker=document.createElement('span');marker.setAttribute('aria-hidden','true');marker.textContent=directory?(expandedPaths.has(en.path)?'▾ 📁':'▸ 📁'):image?'▧':'·';b.prepend(marker);
   if(directory)b.setAttribute('aria-expanded',String(expandedPaths.has(en.path)));
-  b.title=en.path;
+  if(!b.dataset.tip)b.title=en.path;
   return li;
 }
 function toggleDirectory(en){if(expandedPaths.has(en.path))expandedPaths.delete(en.path);else expandedPaths.add(en.path);listFolder();}
@@ -1926,7 +1931,7 @@ async function renameTreeEntry(en){
   const raw=window.prompt(tr('folderRenamePrompt'),en.name);if(raw===null)return;
   const ext=imageMime(en.name)?en.name.slice(en.name.lastIndexOf('.')):'';
   const name=ext&&!raw.toLowerCase().endsWith(ext.toLowerCase())?raw+ext:raw;
-  if(en.kind !== 'directory' && conflictingFile(name)){say('fileRename_protected',{name},true);return;}
+  if(en.kind !== 'directory'){const conflict=projectNameConflict(projectIndex,name,{...indexPolicy,exceptPath:en.path});if(conflict){say(conflictKey(conflict),{name},true);return;}}
   if(!validLeaf(name)){say('folderRenameErr',{name:en.name},true);return;}
   try{await renameDirectoryEntry(en,name);if(en.kind==='directory'){const next=en.path.slice(0,en.path.length-en.name.length)+name;for(const path of [...expandedPaths])if(path===en.path||path.startsWith(en.path+'/')){expandedPaths.delete(path);expandedPaths.add(next+path.slice(en.path.length));}}await listFolder();say('folderRenamed',{name:en.name,to:name});}catch{say(en.kind==='directory'?'directoryRenameErr':'folderRenameErr',{name:en.name},true);}
 }
@@ -1940,7 +1945,7 @@ bindContextMenu($('folder-disk'),'button.s-fitem[data-path]',t=>{
   const en=treeEntries.find(e=>e.path===t.dataset.path);if(!en)return null;
   if(en.kind==='directory')return {title:en.path,returnFocus:t,items:[{id:'toggle',label:tr(expandedPaths.has(en.path)?'directoryCollapse':'directoryExpand'),onSelect:()=>toggleDirectory(en)},{id:'rename',label:tr('folderMenuRename'),onSelect:()=>renameTreeEntry(en)},{id:'delete',label:tr('folderMenuDelete'),danger:true,onSelect:()=>deleteTreeEntry(en)}]};
   return {title:en.path,returnFocus:t,items:[
-    ...(imageMime(en.name)?[{id:'preview',label:tr('fileOpen'),onSelect:()=>previewImage(en)}]:[]),
+    ...(imageMime(en.name)?[{id:'preview',label:tr('fileOpen'),onSelect:()=>previewImage(en)}]:extensionOf(en.name)&&!entryConflict(en)?[{id:'open',label:tr('fileOpen'),onSelect:()=>openFolderEntry(en)}]:[]),
     {id:'download',label:tr('directoryDownload'),onSelect:()=>downloadEntry(en)},
     {id:'duplicate',label:tr('folderMenuDuplicate'),onSelect:()=>duplicateTreeEntry(en)},
     {id:'rename',label:tr('folderMenuRename'),onSelect:()=>renameTreeEntry(en)},
@@ -1952,13 +1957,14 @@ async function listFolder() {
   if(!root)return;
   dirErr='';listing=true;lastList=Date.now();
   try{
-    const entries=await listVisibleDirectory(root,new Set(expandedPaths),lang);
+    const [entries,index]=await Promise.all([listVisibleDirectory(root,new Set(expandedPaths),lang),indexProjectDirectory(root,indexPolicy)]);
     if(revision!==directoryRevision||root!==dirHandle)return;
+    projectIndex=index;
     treeEntries=entries;
     dirEntries=entries.filter(e=>e.depth===0&&e.kind==='file').map(e=>({...e,openable:!!extensionOf(e.name)}));
     // The root editor entries use the existing editor actions.
     treeEntries=treeEntries.map(e=>e.depth===0&&e.kind==='file'?dirEntries.find(x=>x.name===e.name):e);
-  }catch{if(revision!==directoryRevision||root!==dirHandle)return;treeEntries=[];dirEntries=[];dirErr='folderReadErr';}
+  }catch{if(revision!==directoryRevision||root!==dirHandle)return;treeEntries=[];dirEntries=[];projectIndex=null;dirErr='folderReadErr';}
   listing=false;renderFolder();
 }
 // Adota `h` como pasta aberta: lista, guarda o handle (substitui o anterior), expande a coluna e religa abas. `key` é a mensagem.
@@ -1982,7 +1988,7 @@ async function openHandle(h, key) {
 // Esquece a pasta guardada (some do IndexedDB) e volta ao "Abrir pasta", com a mensagem.
 function forgetFolder(key, name) {
   dirHandle = null;
-  directoryRevision++;listing=false;expandedPaths.clear();treeEntries=[];
+  directoryRevision++;listing=false;expandedPaths.clear();treeEntries=[];projectIndex=null;
   dirEntries = [];
   savedDir = null;
   dirErr = key;
@@ -2047,14 +2053,14 @@ async function relinkTabs() {
   return n;
 }
 async function openFolderEntry(en) {
-  if (conflictingFile(en.name)) { say('fileRename_protected',{name:en.name},true); return; }
-  const open = folderTab(en.name);
+  const conflict=entryConflict(en);if(conflict){say(conflictKey(conflict),{name:en.name},true);return;}
+  const open = folderTab(en.path || en.name);
   if (open) { activateTab(open.id, true); return; }
   try {
     const file = await en.handle.getFile();
     await readFiles([{ file, handle: en.handle }]);
     const tab = model.active;
-    if (tab && tab.rt.handle === en.handle) { tab.rt.folderOf = dirHandle; tab.rt.folderName = en.name; renderFolder(); }
+    if (tab && tab.rt.handle === en.handle) { tab.rt.folderOf = dirHandle; tab.rt.folderName = en.path || en.name; renderFolder(); }
   } catch { say('fileOpenErr_read', { name: en.name }, true); }
 }
 $('folder-pick').addEventListener('click', () => (savedDir && !dirHandle ? reopenFolder() : pickFolder()));
@@ -2067,7 +2073,7 @@ async function linkSavedToFolder(tab, handle) {
   if (!dirHandle || !handle || typeof dirHandle.resolve !== 'function') return;
   let path = null;
   try { path = await dirHandle.resolve(handle); } catch { /* sem resolve: a lista só muda ao atualizar */ }
-  const name = folderNameOf(path);
+  const name = Array.isArray(path)&&path.length?path.join('/'):null;
   if (name === null) {
     if (tab.rt.folderOf === dirHandle) { tab.rt.folderOf = null; tab.rt.folderName = null; } // gravou em outro lugar: a aba deixa a pasta
     if (path) await listFolder();
@@ -2091,6 +2097,8 @@ async function folderRename(en) {
   if (raw === null) return;
   const r = validateTarget(raw, en.name, dirEntries.map((e) => e.name));
   if (!r.ok) { if (r.error !== 'same') say(r.error === 'exists' ? 'folderRename_exists' : `fileRename_${r.error}`, { name: r.name || raw }, true); return; }
+  const conflict=projectNameConflict(projectIndex,r.name,{...indexPolicy,exceptPath:en.path||en.name});
+  if(conflict){say(conflictKey(conflict),{name:r.name},true);return;}
   const linked = model.tabs.filter((t) => t.rt.handle && t.rt.folderOf === dirHandle && t.rt.folderName === en.name);
   const how = renameStrategy(en.handle, en.name, r.name);
   let handle = en.handle;
@@ -2158,7 +2166,7 @@ bindContextMenu($('folder-disk'), 'button.s-fitem[data-name]', (t) => {
   const en = dirEntries.find((e) => e.name === t.dataset.name);
   if (!en || !en.openable) return null; // arquivos que o Studio não abre: sem menu
   return { title: en.name, returnFocus: t, items: [
-    ...(!conflictingFile(en.name) ? [{ id: 'open', label: tr('fileOpen'), onSelect: () => openFolderEntry(en) }] : [{id:'download',label:tr('directoryDownload'),onSelect:()=>downloadEntry(en)}]),
+    ...(!entryConflict(en) ? [{ id: 'open', label: tr('fileOpen'), onSelect: () => openFolderEntry(en) }] : [{id:'download',label:tr('directoryDownload'),onSelect:()=>downloadEntry(en)}]),
     { id: 'rename', label: tr('folderMenuRename'), onSelect: () => folderRename(en) },
     { id: 'duplicate', label: tr('folderMenuDuplicate'), onSelect: () => folderDuplicate(en) },
     { separator: true },
