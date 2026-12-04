@@ -27,3 +27,14 @@ test('diagram generator and independent connectivity metrics',()=>{
   assert.equal(diagramMetrics(input,layout).length,2);
   assert.equal(diagramMetrics(input,{components,wires:[]}).disconnectedNets,1);
 });
+
+import {conditionedCase,sparseCase} from '../scripts/benchmarks/cases.mjs';
+import {cond} from '../assets/js/core/matrix.js';
+test('prescribed condition and native sparse storage',()=>{
+  const f=conditionedCase({n:5,condition:100,seed:7});
+  assert.ok(Math.abs(cond(f.A)/100-1)<1e-6);
+  const s=sparseCase({n:1000});
+  assert.equal(s.A.values.length,2998);
+  assert.equal(s.A.colPtr.at(-1),2998);
+  for(let i=0;i<s.n;i++)assert.ok(Math.abs(s.B[i]-(4*s.expected[i]-(s.expected[i-1]??0)-(s.expected[i+1]??0)))<1e-12);
+});
