@@ -76,16 +76,17 @@ export function translate(source, options = {}) {
   const tooDeep = (depth) => fail([makeCompileError('nestingTooDeep', { depth, max: MAX_DEPTH }, null)]);
   let parsed, resolved, code;
   const execLines = new Set();
+  const externalFunctionNames = new Set();
   try {
     if (options.externalFiles) {
-      try { source = linkExternalFiles(String(source), options.externalFiles, knownVariables); }
+      try { source = linkExternalFiles(String(source), options.externalFiles, knownVariables, externalFunctionNames); }
       catch (e) { return fail([makeCompileError(e.code || 'internalError', e.params || {detail:String(e)}, null)]); }
     }
     parsed = parse(String(source), { knownVariables });
     if (!parsed.ok || parsed.errors.length) return fail(parsed.errors);
     const depth = astDepth(parsed.ast);
     if (depth > MAX_DEPTH) return tooDeep(depth);
-    resolved = resolve(parsed.ast, { knownVariables });
+    resolved = resolve(parsed.ast, { knownVariables, externalFunctionNames });
     if (resolved.errors.length) return fail(resolved.errors);
     const parallel = analyzeParfors(parsed.ast, resolved.info, String(source));
     if (parallel.errors.length) return fail(parallel.errors);

@@ -14,3 +14,17 @@ test('subdirectory functions and duplicate source names',()=>{
   assert.ok(translate('x=twice(2);',{externalFiles:{'sub/twice.m':'function y=twice(x)\ny=2*x;\nend'}}).ok);
   assert.equal(translate('x=twice(2);',{externalFiles:{'sub/twice.m':'','twice.evls':''}}).ok,false);
 });
+
+import { runScript } from './helpers/run-script.mjs';
+for(const mode of ['debug','fast']){
+  test(mode+' executes external scripts in loops and functions in caller scope',async()=>{
+    const result=await runScript('x=0;\nfor k=1:3\n if k>1\n  increment;\n end\nend\ny=compute(10);',{mode,externalFiles:{'sub/increment.m':'x=x+1;','compute.m':'function y=compute(x)\nincrement;\ny=x;\nend'}});
+    assert.equal(result.error,null,JSON.stringify(result.error));
+    assert.equal(result.env.x,2);
+    assert.equal(result.env.y,11);
+  });
+  test(mode+' protects uncalled external function names',()=>{
+    const t=translate('compute=3;',{mode,externalFiles:{'compute.m':'function y=compute(x)\ny=x;\nend'}});
+    assert.equal(t.errors[0].code,'protectedName');
+  });
+}

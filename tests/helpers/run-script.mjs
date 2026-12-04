@@ -11,10 +11,10 @@ const rtNames = Object.keys(rt);
 const dataUrl = (code) => `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
 
 /** @returns {{text:string, error:null|{code:string,message:string,line:number|null}, env:object, ok:boolean}} */
-export async function runScript(source, { mode = 'debug', format = 'short', lang = 'pt-BR', env = Object.create(null), files = null, parfor = undefined } = {}) {
+export async function runScript(source, { mode = 'debug', format = 'short', lang = 'pt-BR', env = Object.create(null), files = null, parfor = undefined, externalFiles = undefined } = {}) {
   // `files`: configuração de arquivos da execução ({files, folder, problems}); `filesOut`: o que o condutor enviaria em `files-out`.
   const result = { text: '', error: null, env, ok: true, filesOut: {}, figureExports: [] };
-  const tr = translate(source, { mode, name: 'help', validate: true, validateOptions: { allowedRt: rtNames }, knownVariables: Object.keys(env), lang });
+  const tr = translate(source, { mode, name: 'help', validate: true, validateOptions: { allowedRt: rtNames }, knownVariables: Object.keys(env), lang, externalFiles });
   if (!tr.ok) {
     const e = tr.errors[0];
     return { ...result, ok: false, error: { code: e.code, message: e.message, line: e.loc?.line ?? null } };

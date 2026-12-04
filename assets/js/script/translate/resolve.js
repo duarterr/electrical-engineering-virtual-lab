@@ -59,7 +59,7 @@ class Scope {
   }
 }
 
-export function resolve(ast, { knownVariables = [] } = {}) {
+export function resolve(ast, { knownVariables = [], externalFunctionNames = new Set() } = {}) {
   const errors = [];
   const info = {
     ident: new Map(),
@@ -89,7 +89,7 @@ export function resolve(ast, { knownVariables = [] } = {}) {
 
   const known = new Set(knownVariables);
   const protectedVariable = (name, node) => {
-    if (protectedVariableName(name) || info.funcs.has(name))
+    if (protectedVariableName(name) || info.funcs.has(name) || externalFunctionNames.has(name))
       err('protectedName', { name }, node);
   };
 

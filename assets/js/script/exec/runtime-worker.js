@@ -17,6 +17,17 @@ import { Conductor, makeSender, wsEntry } from './conductor.js';
 import { prepareRun, resolveBreakpoints } from './debug.js';
 import { localizeError } from '../messages/index.js';
 
+import { executableStem } from '../translate/protected-names.js';
+import { createVirtualFiles } from '../../virtual-files.js';
+
+function externalSources(m) {
+  if(m.virtual!==true)return m.files;
+  const store=createVirtualFiles(),out=Object.create(null);
+  for(const record of m.virtualFiles||[])store.write(record.filename,record.bytes,{mime:record.mime});
+  for(const file of store.list())if(executableStem(file.filename.split('/').pop()))out[file.filename]=store.readText(file.filename);
+  return out;
+}
+
 const rt = Object.freeze({ ...runtime, ...support });
 
 // Closure privada: o código gerado perde o acesso a postMessage e a outros canais.
@@ -208,7 +219,7 @@ async function doRun(m) {
     }
     try {
       if (typeof translate !== 'function') throw new Error('translate.js não exporta translate()');
-      tr = normalizeTranslation(translate(source, { validate: true, mode: 'debug', knownVariables: [...new Set([...Object.keys(session.env), ...Object.keys(session.decls)])], lang: session.lang, externalFiles: m.files }));
+      tr = normalizeTranslation(translate(source, { validate: true, mode: 'debug', knownVariables: [...new Set([...Object.keys(session.env), ...Object.keys(session.decls)])], lang: session.lang, externalFiles: externalSources(m) }));
     } catch (e) {
       reportFailure([e], t0);
       return;
@@ -272,7 +283,7 @@ async function doRunFast(m) {
     let tr;
     try {
       if (typeof translate !== 'function') throw new Error('translate.js não exporta translate()');
-      tr = normalizeTranslation(translate(String(m.source ?? ''), { validate: true, mode: 'fast', knownVariables: [], lang: session.lang, externalFiles: m.files }));
+      tr = normalizeTranslation(translate(String(m.source ?? ''), { validate: true, mode: 'fast', knownVariables: [], lang: session.lang, externalFiles: externalSources(m) }));
     } catch (e) {
       reportFailure([e], t0);
       return;
