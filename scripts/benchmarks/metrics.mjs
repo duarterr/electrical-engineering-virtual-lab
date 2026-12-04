@@ -59,3 +59,22 @@ export function diagramMetrics(input,layout) {
   return {logicalMatch,topologyValid:logicalMatch&&!disconnectedNets&&!unknownSegments&&!distinctNetIntersections&&!foreignPinCrossings&&!distinctPinOverlaps,
     componentOverlaps,bodyCrossings,distinctNetIntersections,foreignPinCrossings,distinctPinOverlaps,disconnectedNets,unknownSegments,length,segmentCount:segments.length};
 }
+
+// Counts distinct perpendicular segment endpoint meetings, including branches.
+// Not a count of turns along a selected source-to-destination path.
+export function routeQuality(layout,{obstacles=[],labels=[]}={}) {
+  const segments=layout.wires.flatMap(w=>w.segments.map(s=>({...s,net:w.net})));
+  const meetings=new Set();let obstacleCrossings=0,labelOverlaps=0;
+  for(let i=0;i<segments.length;i++){
+    const a=segments[i];if(!isOrthogonal(a))throw new TypeError('Nonorthogonal segment');
+    for(const o of obstacles)if(crossesRect(a,o))obstacleCrossings++;
+    if(a.x1===a.x2&&a.y1===a.y2)continue;
+    for(let j=i+1;j<segments.length;j++){
+      const b=segments[j];if(a.net!==b.net||(a.x1===a.x2)===(b.x1===b.x2)||(b.x1===b.x2&&b.y1===b.y2))continue;
+      for(const p of [{x:a.x1,y:a.y1},{x:a.x2,y:a.y2}])if(on(p,b))meetings.add(JSON.stringify([a.net,p.x,p.y]));
+      for(const p of [{x:b.x1,y:b.y1},{x:b.x2,y:b.y2}])if(on(p,a))meetings.add(JSON.stringify([a.net,p.x,p.y]));
+    }
+  }
+  for(let i=0;i<labels.length;i++)for(let j=i+1;j<labels.length;j++)if(overlap(labels[i],labels[j]))labelOverlaps++;
+  return {perpendicularMeetings:meetings.size,obstacleCrossings,labelOverlaps};
+}
