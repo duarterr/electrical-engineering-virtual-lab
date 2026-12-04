@@ -271,3 +271,19 @@ test('connection rules and no dynamic code', () => {
     assert.ok(!/\beval\s*\(|new\s+Function\b|\bFunction\s*\(/.test(src),f);
   }
 });
+
+test('operating-point netlist: waveform sources contribute their t=0 value as DC (SPICE rule)', async () => {
+  const {netlistLines} = await import('../assets/js/editor/domains/analog.js');
+  const {solveNonlinearDC} = await import('../assets/js/circuits/nonlinear-dc.js');
+  const op = (params) => netlistLines('vsource', 'V1', ['a', '0'], params, {analysis: 'op'})[0];
+  assert.equal(op({mode: 'pulse', v1: 2, v2: 5}), 'V1 a 0 DC 2');
+  assert.equal(op({mode: 'sin', vo: 1.5, va: 1}), 'V1 a 0 DC 1.5');
+  assert.equal(op({mode: 'pwl', points: [[0, 3], [1e-3, 1]]}), 'V1 a 0 DC 3');
+  assert.equal(op({mode: 'ac', dc: 0.7}), 'V1 a 0 DC 700m');
+  // Without analysis:'op' the full card is kept.
+  assert.match(netlistLines('vsource', 'V1', ['a', '0'], {mode: 'pulse', v1: 2, v2: 5})[0], /^V1 a 0 PULSE\(/);
+  // The DC solver accepts the op netlist and gives v1 across the source.
+  const r = solveNonlinearDC(`t\n${op({mode: 'pulse', v1: 2, v2: 5})}\nR1 a 0 1k\n.end`);
+  assert.equal(r.converged, true);
+  assert.ok(Math.abs(r.nodeVoltages.a - 2) < 1e-12, JSON.stringify(r.nodeVoltages));
+});

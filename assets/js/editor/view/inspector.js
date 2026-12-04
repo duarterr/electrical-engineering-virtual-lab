@@ -55,7 +55,9 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     const d = registry.getType(comp.type);
     const form = h('form', {class: 'eev-inspector-form', novalidate: true});
     form.append(h('h2', {class: 'eev-inspector-title', text: `${comp.id} · ${d.label}`}));
-    const names = Object.keys(d.params).filter((n) => !paramActive || paramActive(comp, n));
+    // Every field is built; visibility follows the CURRENT (unapplied) selector values, so
+    // switching e.g. a source mode immediately shows that mode's fields.
+    const names = Object.keys(d.params);
     if (!names.length) form.append(h('p', {class: 'eev-inspector-empty', text: t('inspector.noParams')}));
     for (const name of names) {
       const s = d.params[name], id = `eev-p-${comp.id}-${name}`, errId = id + '-err';
@@ -77,8 +79,9 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       const err = h('div', {class: 'eev-field-error', id: errId, role: 'alert'});
       const row = h('div', {class: 'eev-field'}, label, input, err);
       form.append(row);
-      fields.set(name, {s, input, err, original: value});
+      fields.set(name, {s, input, err, row, original: value, active: true});
       input.addEventListener('input', () => validateOne(name));
+      if (s.type === 'enum' || s.type === 'boolean') input.addEventListener('change', updateVisibility);
     }
     const apply = h('button', {type: 'submit', class: 'eev-btn eev-primary', text: t('inspector.apply')});
     const close = h('button', {type: 'button', class: 'eev-btn', text: t('inspector.close')});
@@ -86,6 +89,23 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     form.append(h('div', {class: 'eev-actions'}, apply, close));
     form.addEventListener('submit', (e) => { e.preventDefault(); applyAll(); });
     root.append(form);
+    updateVisibility();
+  }
+  /** Component as it would be with the selectors' current values (not yet applied). */
+  function draftComponent() {
+    const comp = doc.getComponent(current);
+    const params = {...comp.params};
+    for (const [name, f] of fields) if (f.s.type === 'enum' || f.s.type === 'boolean') params[name] = rawOf(f);
+    return {...comp, params};
+  }
+  function updateVisibility() {
+    if (!current || !paramActive) return;
+    const draft = draftComponent();
+    for (const [name, f] of fields) {
+      f.active = paramActive(draft, name);
+      f.row.hidden = !f.active;
+      if (!f.active) { f.err.textContent = ''; f.input.setAttribute('aria-invalid', 'false'); }
+    }
   }
   const rawOf = (f) => f.s.type === 'boolean' ? f.input.checked : f.input.value;
   function validateOne(name) {
@@ -99,7 +119,8 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     if (!comp) return false;
     const changes = [];
     let bad = null;
-    for (const name of fields.keys()) {
+    for (const [name, f] of fields) {
+      if (!f.active) continue;
       const r = validateOne(name);
       if (!r.ok) { bad ??= name; continue; }
       if (r.value !== comp.params[name]) changes.push([name, r.value]);
