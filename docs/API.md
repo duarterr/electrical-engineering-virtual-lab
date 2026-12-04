@@ -355,6 +355,27 @@ Helpers KaTeX em nodal-analysis-ac/latex.js (latexComplex, idLatex, phasorLatex,
 sumLatex, unknownsLatex, symbolicSystemLatex, numericSystemLatex, kclRowsLatex)
 formatam dados do solver; não calculam nem validam o circuito.
 
+## Editor visual genérico: assets/js/editor/ (experimental)
+
+> **Infraestrutura experimental, sem consumidor em aplicativo ainda.** Modelo de documento e pilha de comandos, puros (sem DOM), em JavaScript ESM (sem TypeScript: sem ferramenta de tipos no repositório; contratos em JSDoc). Não há vista, pacote analógico nem solver. Arquitetura: [VISUAL-EDITOR.md](VISUAL-EDITOR.md).
+
+`document.js`
+- `createRegistry(packages?)` → `{register(pkg), getType(nome), hasType, getPackage(id), hasPackage, packageIds, typeNames}`. `validateDomainPackage(pkg)` e `validateTypeDescriptor(tipo, dominio, d)` validam o contrato. Pacote: `{id, types:{tipo:{prefix, label?, interface?, ports:[{id, kind:'electrical'|'signal-in'|'signal-out', domain, side?, offset?{x,y}, label?}], params?:{nome:{type:'number'|'integer'|'string'|'boolean'|'enum', unit?, default, min?, max?, options?}}}}, connectionRules?(a,b)→{ok,reason?}, serialize?, parse?}`. Nomes de tipo são únicos no registry. `interface:true` permite o tipo em documento de outro domínio.
+- `createDocument({domain?, registry, meta?})` → `{state (congelado), replaceState, getComponent(id), ports(id) (com posição absoluta), nets(), netOf(comp, porta), checkConnection(a, b), toJSON()}`. `fromJSON(texto|objeto, registry)` valida tudo e lança `EditorError`.
+- Estado: `{version:1, domain, components:[{id,type,domainId,position,rotation,mirror,params}], junctions:[{id,position}], wires:[{id,from,to,vertices}], counters, meta}`. Posições inteiras (grade); rotação 0/90/180/270 horária (y para baixo); espelho em x aplicado antes da rotação. Portas são derivadas do descritor. Endpoints: `{componentId,portId}`, `{junctionId}` ou `{point:{x,y}}` (extremidade livre); `vertices` é o traçado intermediário (dica, recalculável).
+- Ids determinísticos: prefixo do tipo + contador monotônico (`R1`, `R2`; ids removidos não são reutilizados); fios `W`, junções `J`. Ids de usuário: `[A-Za-z][A-Za-z0-9_]*`, sem `__` (reservado).
+- Redes: `computeNets(state, registry)` (união-busca; agrupa portas com `indexNets` de `schematic/connectivity.js`). Portas sem fio não geram rede.
+- Regras: `checkPortCompatibility(a, b)` → `{ok}` ou `{ok:false, code, reason}`. Elétrica↔elétrica só no mesmo domínio; `signal-out`↔`signal-in` (domínios de sinal podem diferir); demais recusadas (`domain-mismatch`, `kind-mismatch`, `signal-direction`). Regra de rede: sem mistura elétrica/sinal, um único driver por rede de sinal (`multiple-drivers`), fan-out permitido. Códigos adicionais: `duplicate-wire`, `same-endpoint`, `domain-rule`.
+- `EditorError` (`code`, `message`, `details?`): todo erro é explícito. Comandos **lançam**; `checkConnection` é a pré-verificação sem exceção.
+
+`commands.js`: `createCommandStack(doc, {limit=500, onListenerError})`.
+- Comandos: `addComponent({type, position, rotation?, mirror?, params?, id?})→id`, `removeComponent(id|ids)`, `moveComponents(ids, dx, dy)`, `rotate(ids, graus=90)`, `mirror(ids)`, `setParam(id, nome, valor)` (valida tipo, min/max, enum), `renameComponent(id, novoId)`, `addWire({from,to,vertices?,id?})→id`, `removeWire(id)`, `addJunction({position,id?})→id`, `removeJunction(id)`. Comando inválido lança e não altera estado nem histórico; comando sem efeito não gera entrada.
+- Política de remoção: `removeComponent` remove também todos os fios ligados (não os corta em extremidades livres); junções permanecem; `removeJunction` remove seus fios. Tudo em uma entrada de histórico.
+- Histórico: `undo()`, `redo()`, `canUndo/canRedo`, `undoLabel/redoLabel`, `clearHistory()`, `limit`. O histórico guarda estados imutáveis antes/depois, então desfazer restaura o estado idêntico. Movimentos consecutivos do mesmo conjunto se fundem em uma entrada (`breakCoalescing()` encerra a sequência; outro comando, undo ou transação também).
+- Transações: `begin(rótulo)`/`commit()`/`rollback()` (aninháveis) e `transaction(rótulo, fn)`; uma única entrada de histórico; undo/redo indisponíveis dentro dela.
+- Eventos: `subscribe(fn)` retorna cancelamento (`unsubscribe(fn)` também); evento `{type:'do'|'undo'|'redo'|'rollback'|'clear', label, state, previous, inTransaction}`. Exceções de listeners são isoladas e entregues a `onListenerError`.
+- Testes: `tests/editor-document.test.mjs`, `tests/editor-commands.test.mjs` (domínios fictícios em `tests/editor-fixture.mjs`; teste de propriedade com `mulberry32` de `core/random.js`).
+
 ## Núcleo matemático: assets/js/core/
 
 Módulos ESM puros (sem DOM, sem dependências, importáveis em Node e no navegador),

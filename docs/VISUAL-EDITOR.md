@@ -1,6 +1,6 @@
 # Editor visual genérico — arquitetura
 
-> **Proposta — não implementado.** Este documento descreve uma arquitetura candidata; nenhum código, aplicativo ou validação descrito aqui existe. Referências: [arquitetura](../ARCHITECTURE.md), [plano analógico](ANALOG-SPICE-PLAN.md), [diagramas](SCHEMATIC.md), [Script Studio](SCRIPT-STUDIO.md) e [linguagem](LANGUAGE.md).
+> **Proposta, parcialmente implementada.** Existem apenas o modelo de documento e a pilha de comandos (seção 7, item 2); vista, pacote analógico, aplicativo e validação descritos aqui ainda não existem. Referências: [arquitetura](../ARCHITECTURE.md), [plano analógico](ANALOG-SPICE-PLAN.md), [diagramas](SCHEMATIC.md), [Script Studio](SCRIPT-STUDIO.md) e [linguagem](LANGUAGE.md).
 
 ## 1. Objetivo
 
@@ -105,6 +105,7 @@ PRs pequenas, sem merge automático, sem anunciar o que não foi validado:
 
 1. Este documento.
 2. Núcleo do editor e pacote analógico mínimo (R, C, L, V, I, D, terra), sem solver.
+   *Em andamento:* modelo de documento e pilha de comandos prontos e testados em `assets/js/editor/` (experimental, sem consumidor; ver [API.md](API.md)). Pendentes: vista SVG (seleção, grade, zoom/pan, hit-testing) e o pacote analógico.
 3. Sincronização netlist↔diagrama com `solveLinearDC` e `solveNonlinearDC`.
 4. Inspetor, menu de contexto e undo/redo completos.
 5. Aplicativo experimental (editor, parâmetros, sondas, análises) conforme o item 7 do plano analógico.
