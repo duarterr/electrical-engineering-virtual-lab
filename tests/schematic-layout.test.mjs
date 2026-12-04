@@ -20,3 +20,19 @@ test('render empty schematic and reject known ambiguous geometry',()=>{
   assert.match(renderElectricalSvg(layoutElectrical([])),/^<svg /);
   assert.throws(()=>renderElectricalSvg({components:[],wires:[],warnings:[{kind:'body-crossing'}]}),/requires review/);
 });
+
+test('RC circuit renders in both routing modes',()=>{
+ const c=[component('V1','V','in','0','5'),component('R1','R','in','out','1k'),component('C1','C','out','0','1u')];
+ for(const routing of ['auto','astar']){
+  const l=layoutElectrical(c,{routing});
+  assert.deepEqual(l.warnings,[]);
+  if(routing==='astar')assert.equal(l.routingUsed,'astar');
+  const svg=renderElectricalSvg(l);
+  assert.match(svg,/<path /);assert.match(svg,/R1 1k/);assert.match(svg,/C1 1u/);
+  assert.ok(!svg.includes('NaN'));
+ }
+});
+test('escaped labels in populated schematic',()=>{
+ const l=layoutElectrical([component('R<&','R','a','0','1k')]);
+ assert.match(renderElectricalSvg(l),/R&lt;&amp;/);
+});
