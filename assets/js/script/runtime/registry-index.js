@@ -2843,7 +2843,7 @@ export const REGISTRY_INDEX = Object.freeze({
       "name": "latexname",
       "aliases": [],
       "doc": "Define a notação LaTeX de uma variável.",
-      "example": "latexname(A, '\\\\mathbf{A}')",
+      "example": "latexname(A, '\\mathbf{A}')",
       "minIn": 2,
       "maxIn": 2,
       "maxOut": 0
