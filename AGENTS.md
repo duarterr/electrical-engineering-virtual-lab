@@ -60,6 +60,13 @@
 - Exemplos e scripts do autor não são adaptados para contornar limitações: corrija o aplicativo para rodar como no
   MATLAB/Octave e documente divergências deliberadas.
 
+## Reaproveitamento e benchmarks matemáticos
+
+- Antes de incorporar código externo, inventarie equivalentes internos e alternativas MIT adequadas; audite licenças por arquivo, dependências transitivas e proveniência. Evite redundâncias, sem sacrificar contratos, precisão ou manutenção.
+- Para funções matemáticas equivalentes, compare a implementação existente e a candidata com entradas e tolerâncias equivalentes, referências independentes, casos representativos e medições reproduzíveis de tempo. Registre erros, resíduos, convergência, mediana/p95, ambiente e limitações. Compare em Node e navegador quando aplicável; separe correção determinística de desempenho variável em CI.
+- Escolha a implementação mais eficiente entre as que satisfazem a precisão e os contratos necessários; justifique empates, especializações e duplicações inevitáveis. Não substitua rotinas sem regressão dos consumidores. Preserve o código vendor original e prefira adaptadores.
+- Para o primeiro simulador analógico, siga o [plano de incorporação MIT e SPICE](docs/ANALOG-SPICE-PLAN.md); não imponha seu motor aos futuros diagramas causais ou sistemas híbridos.
+
 ## Ciência, preservação e entrega
 
 - Não invente resultados, evidências, referências, autoria ou validação.
