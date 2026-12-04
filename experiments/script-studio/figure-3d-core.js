@@ -452,7 +452,7 @@ export function buildScene(ax, o) {
   const lowest = (e, f) => (Math.abs(e.mid[1] - f.mid[1]) > 1 ? f.mid[1] - e.mid[1] : e.mid[0] - f.mid[0]); // mais baixo; empate: mais à esquerda
   const leftmost = (e, f) => (Math.abs(e.mid[0] - f.mid[0]) > 1 ? e.mid[0] - f.mid[0] : e.mid[1] - f.mid[1]);
   const chosen = [best(edgesOf(0), lowest), best(edgesOf(1), lowest), best(edgesOf(2), leftmost)];
-  const names = [figureText(ax.xlabel,ax.xlabelMode),figureText(ax.ylabel,ax.ylabelMode),figureText(ax.zlabel,ax.zlabelMode)];
+  const names = [(ax.xlabelDisplay?figureText(ax.xlabelDisplay,'latex'):figureText(ax.xlabel,ax.xlabelMode)),(ax.ylabelDisplay?figureText(ax.ylabelDisplay,'latex'):figureText(ax.ylabel,ax.ylabelMode)),(ax.zlabelDisplay?figureText(ax.zlabelDisplay,'latex'):figureText(ax.zlabel,ax.zlabelMode))];
   const fsz = th.scientific?ptToPx(th.scientific.tickPt):small ? 10 : 12;
   const font = `font-family="${esc(th.scientific?.fontFamily??'system-ui, sans-serif')}" font-size="${fsz}" fill="${th.ink}"`;
   const textAt = (x, y, s, anchor, extra = '') => `<text x="${r1(x)}" y="${r1(y)}" text-anchor="${anchor}" ${font}${extra}>${esc(s)}</text>`;
@@ -525,7 +525,7 @@ export function buildScene(ax, o) {
       if (rw.t.kind === 'scatter3') g.push(`<circle cx="${r1(lx + 15)}" cy="${r1(yy)}" r="3.5" fill="${rw.t.filled ? col : 'none'}" stroke="${col}" stroke-width="1.2"/>`);
       else if (rw.t.kind === 'surf' || rw.t.kind === 'mesh') g.push(`<rect x="${r1(lx + 8)}" y="${r1(yy - 4)}" width="14" height="8" fill="${rw.t.kind === 'mesh' ? th.paper : col}" stroke="${col}" stroke-width="1"/>`);
       else g.push(`<path d="M${r1(lx + 8)} ${r1(yy)}h14" stroke="${col}" stroke-width="${rw.t.lineWidth * 1.5}" fill="none"${DASH[rw.t.lineStyle] ? ` stroke-dasharray="${DASH[rw.t.lineStyle]}"` : ''}/>`);
-      g.push(textAt(lx + 28, yy + fsz * 0.35, figureText(rw.name,ax.legend?.textMode??rw.t.nameMode), 'start'));
+      g.push(textAt(lx + 28, yy + fsz * 0.35, rw.t.nameDisplay?figureText(rw.t.nameDisplay,'latex'):figureText(rw.name,ax.legend?.textMode??rw.t.nameMode), 'start'));
     });
     over.push(`<g>${g.join('')}</g>`);
   }
