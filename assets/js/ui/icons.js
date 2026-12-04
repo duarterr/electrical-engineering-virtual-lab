@@ -30,6 +30,7 @@ export const ICON_PATHS = {
   // Same axis-and-triangles drawing as `mirror`, turned 90 degrees (flip top-bottom).
   'flip-vertical': 'M3 12h3M10 12h4M18 12h3M17 9 7 4v5ZM17 15 7 20v-5Z',
   'zoom-out': 'M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15ZM16 16l5 5M7.5 10.5h6',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
   'zoom-in': 'M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15ZM16 16l5 5M7.5 10.5h6M10.5 7.5v6',
   fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
   example: 'M6 3h9l4 4v14H6ZM15 3v4h4M9 16h1.5l1-3 2 5 1-2H16',

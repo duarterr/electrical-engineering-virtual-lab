@@ -1,5 +1,5 @@
 // Development only: real-Chrome smoke test of experiments/circuit-editor/ (CDP, real mouse/keyboard input).
-// Usage: node scripts/check-circuit-editor-browser.mjs [--screenshot-wiring=/path/w.png --screenshot-hover=/path/h.png] [--screenshot=/path/a.png] [--screenshot-narrow=/path/b.png] [--screenshot2=/path/c.png (before the inspector opens)] [--theme=light|dark]
+// Usage: node scripts/check-circuit-editor-browser.mjs [--screenshot-wiring=/path/w.png --screenshot-hover=/path/h.png] [--screenshot-bode=/path/b.png --screenshot-tran=/path/t.png] [--screenshot=/path/a.png] [--screenshot-narrow=/path/b.png] [--screenshot2=/path/c.png (before the inspector opens)] [--theme=light|dark] [--mobile-shots=/dir (editor-mobile-*.png from the phone steps)]
 // Needs Node 22 and Chrome/Chromium (CHROME=/path, default /usr/bin/google-chrome; EEVL_CHROME_NO_SANDBOX=1 when root).
 import http from 'node:http';
 import assert from 'node:assert/strict';
@@ -191,15 +191,15 @@ try {
     await setMode('pulse');
     await ev("(()=>{const i=document.querySelector('.eev-inspector [data-param=\"v1\"]');i.value='2';i.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.eev-inspector button[type=submit]').click();return true;})()");
     assert.match(await netlist(), /V1 \S+ 0 PULSE\(2 /);
-    await ev("document.querySelector('#run-op').click();true");
+    await ev("document.querySelector('#run-op').click();true"); await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"), 'op result');
     const res = JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
     assert.ok(Object.values(res).some((v) => Math.abs(v - 2) < 1e-9), JSON.stringify(res));
     await ev(`${H}.stack.undo();true`);
     assert.doesNotMatch(await netlist(), /PULSE/);
   });
-  await step('operating point button solves the divider on the main thread', async () => {
+  await step('operating point button solves the divider in the analysis Worker', async () => {
     await ev(`${H}.stack.setParam('V1','dc',5);true`);
-    await ev("document.querySelector('#run-op').click();true");
+    await ev("document.querySelector('#run-op').click();true"); await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"), 'op result');
     const res = JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
     assert.ok(Object.values(res).some((v) => Math.abs(v - 5) < 1e-6), JSON.stringify(res));
     await ev(`${H}.stack.setParam('V1','dc',6);true`);
@@ -358,17 +358,18 @@ try {
     await wait(() => ev("document.documentElement.dataset.ready==='1'"), 'page ready after bad storage');
     assert.equal(Math.round((await rect('#panel-components')).w), 248);
   });
-  await step('shell: narrow width (600px) stacks the panels, hides splitters, no horizontal overflow, panels still collapse', async () => {
+  await step('shell: narrow width (600px) switches to the phone layout: tab bar, one view at a time, splitters hidden, no horizontal overflow', async () => {
     await cdp('Emulation.setDeviceMetricsOverride', {width: 600, height: 900, deviceScaleFactor: 1, mobile: false});
     await sleep(150);
     assert.equal(await ev("getComputedStyle(document.querySelector('#split-left')).display"), 'none');
     assert.ok(await ev("document.documentElement.scrollWidth<=window.innerWidth+1"), 'no horizontal overflow');
-    const c = await rect('#canvas'), p = await rect('#panel-components'), d = await rect('#dock-right');
-    assert.ok(c.y < p.y && p.y < d.y, 'canvas, components, right panels in this order');
-    assert.ok(c.w > 400 && p.w > 400 && d.w > 400);
-    await ev("document.querySelector('#collapse-left').click();true");
-    assert.ok((await rect('#panel-components')).h < 70 && (await rect('#panel-components')).w > 400, 'collapses to its title bar, not a rail');
-    await ev("document.querySelector('#collapse-left').click();true");
+    assert.equal(await ev("getComputedStyle(document.querySelector('.ce-nav')).display"), 'flex');
+    const c = await rect('#canvas');
+    assert.ok(c.w >= 599 && c.h > 400, 'canvas takes the main area');
+    assert.equal(await ev("getComputedStyle(document.querySelector('#panel-components')).display"), 'none');
+    await ev("document.querySelector('#tab-parts').click();true");
+    assert.ok((await rect('#panel-components')).w >= 599);
+    await ev("document.querySelector('#tab-canvas').click();true");
     await cdp('Emulation.setDeviceMetricsOverride', {width: 1366, height: 900, deviceScaleFactor: 1, mobile: false});
     await sleep(150);
   });
@@ -717,7 +718,7 @@ try {
     const n = await netlist();
     assert.match(n, new RegExp(`^${R1} \\S+ OUT 1k$`, 'm'), n); assert.match(n, new RegExp(`^${R2} OUT 0 1k$`, 'm'), n);
     assert.equal(await ev("document.querySelectorAll('#netlist-diag li').length"), 0, 'no diagnostics when labels agree');
-    await ev("document.querySelector('#run-op').click();true");
+    await ev("document.querySelector('#run-op').click();true"); await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"), 'op result');
     const res = JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
     assert.ok(Object.values(res).some((v) => Math.abs(v - 3) < 1e-6), JSON.stringify(res));
     // conflicting label on the same net -> translated diagnostic; gnd -> hint
@@ -777,7 +778,7 @@ try {
     assert.deepEqual([(await comp(dd)).rotation, (await comp(dd)).mirror], [90, true], 'vertical diode flipped');
     await ev(`(()=>{const w=${H}.doc.state.wires.find(w=>w.from.componentId==='R2'&&w.from.portId==='b'||w.to.componentId==='R2'&&w.to.portId==='b');${H}.stack.removeWire(w.id);return true})()`);
     assert.ok(await conn(PP(dd, 'cathode'), PP('R2', 'b'))); assert.ok(await conn(PP(dd, 'anode'), PP('GND2', 'gnd')));
-    await ev("document.querySelector('#run-op').click();true");
+    await ev("document.querySelector('#run-op').click();true"); await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"), 'op result');
     assert.ok(await ev("document.querySelector('#op-result').dataset.result"), 'OP solves the two-island circuit: ' + await ev("document.querySelector('#op-result').textContent"));
     await ev(`${H}.stack.moveComponents(['GND2'],0,40);${H}.view.setSelection([]);${H}.view.fit();true`);
     if (arg('screenshot-labels')) { await mouse('mouseMoved', {x: 5, y: 5}, {buttons: 0}); await sleep(120); const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(arg('screenshot-labels'), Buffer.from(r.data, 'base64')); }
@@ -911,10 +912,526 @@ try {
     assert.ok(!pins.includes(`${R}.b`) && !pins.includes(`${L}.p`), 'connected pins are not drawn ' + JSON.stringify(pins));
     assert.ok(pins.includes(`${R}.a`), 'unconnected pins still are');
   });
+  // ---- editable netlist panel (two-way sync) ----
+  const NL = `${H}.netlist`;
+  const nlText = () => ev(`${NL}.getText()`);
+  const nlFull = () => ev(`${NL}.getFullText()`);
+  const nlLine = async (re) => { const i = (await nlText()).split('\n').findIndex((l) => re.test(l)); assert.ok(i >= 0, `line ${re} in\n` + await nlText()); return i + 1; };
+  const nlSelect = (line, c1, c2) => ev(`${NL}.editor.select(${line},${c1},${c2 ?? c1});true`);
+  /** Replace the first occurrence of `from` on the line matching `re` by typing (real input events into CodeMirror). */
+  const nlReplace = async (re, from, to) => {
+    const line = await nlLine(re), text = (await nlText()).split('\n')[line - 1], c = text.indexOf(from) + 1;
+    assert.ok(c > 0, `"${from}" not in "${text}"`);
+    await nlSelect(line, c, c + from.length);
+    await cdp('Input.insertText', {text: to});
+    return line;
+  };
+  const status = () => ev("document.querySelector('#netlist-status').dataset.state");
+  const statusText = () => ev("document.querySelector('#netlist-status').textContent");
+  const compCount = () => ev(`${H}.doc.state.components.length`);
+  let RA = 'R1', RB = 'R2';   // ids of the example's resistors (counters keep growing across the earlier steps)
+  const rx = (id) => new RegExp('^' + id + ' ');
+  const resetExample = async () => {
+    await ev(`${H}.view.svg.focus();${H}.loadExample();true`);
+    [RA, RB] = (await state()).components.filter((c) => c.type === 'resistor').map((c) => c.id);
+    await wait(async () => (await status()) === 'ok' && (await nlText()).includes(`\n${RB} `), 'text refreshed');
+  };
+  const dragR1 = async (dx, dy) => { const p = await ev(`${H}.doc.getComponent('${RA}').position`); await drag(await client(p.x + 20, p.y + 10), await client(p.x + 20 + dx, p.y + 10 + dy)); };
+
+  await step('netlist panel: titled "Netlist", CodeMirror editor labelled for assistive tech, layout toggle in the header', async () => {
+    assert.equal(await ev("document.querySelector('#netlist-title').textContent"), 'Netlist');
+    assert.equal(await ev(`${NL}.editor.kind`), 'codemirror');
+    assert.match(await ev("document.querySelector('#netlist-editor').shadowRoot.querySelector('.cm-content').getAttribute('aria-label')"), /SPICE netlist editor/);
+    assert.equal(await ev("document.querySelector('#netlist-editor').shadowRoot.querySelector('.cm-content').getAttribute('role')"), 'textbox');
+    assert.equal(await ev("document.querySelector('#panel-netlist .ce-panel-head #netlist-layout')?.checked"), true);
+    assert.match(await ev("document.querySelector('#panel-netlist .ce-panel-head label').textContent"), /Show layout comments/);
+    assert.equal(await ev("document.querySelector('#netlist-errors').getAttribute('role')"), 'list');
+    await resetExample();
+    const t = await nlText();
+    assert.match(t, /^V\d+ N001 0 DC 5$/m); assert.match(t, new RegExp('^\\* @pos ' + RA + ' ', 'm')); assert.match(t, /^\* @wire W\d+ /m);
+  });
+  await step('text -> diagram: edit R1 value in the text; label updates; ONE canvas undo restores, then redo', async () => {
+    await resetExample();
+    const before = await state(), depth = await ev(`${H}.stack.undoDepth`);
+    await nlReplace(rx(RA), '1k', '4.7k');
+    await wait(async () => (await ev(`${H}.doc.getComponent('${RA}').params.value`)) === 4700, 'applied after the debounce');
+    assert.equal(await ev(`${H}.stack.undoDepth`), depth + 1);
+    assert.ok(await ev("[...document.querySelectorAll('.eev-label')].some(e=>/4\\.7k/.test(e.textContent))"), 'schematic label shows 4.7k');
+    assert.deepEqual((await state()).wires, before.wires, 'wires untouched');
+    await ev(`${H}.view.svg.focus();true`);
+    await key('z', 'KeyZ', 90, CTRL);
+    assert.deepEqual(await state(), before);
+    assert.match(await nlText(), new RegExp(`^${RA} N001 N002 1k$`, 'm'), 'global undo refreshes the text');
+    await key('y', 'KeyY', 89, CTRL);
+    assert.equal(await ev(`${H}.doc.getComponent('${RA}').params.value`), 4700);
+    assert.match(await nlText(), new RegExp(`^${RA} N001 N002 4\\.7k$`, 'm'));
+  });
+  await step('text -> diagram: a new card R9 N001 0 2k appears connected (one undo entry)', async () => {
+    await resetExample();
+    const n = await compCount(), depth = await ev(`${H}.stack.undoDepth`);
+    const endLine = await nlLine(/^\.end$/);
+    await nlSelect(endLine, 1);
+    await cdp('Input.insertText', {text: 'R9 N001 0 2k'}); await key('Enter', 'Enter', 13, 0, '\r');
+    await wait(async () => (await state()).components.some((c) => c.id === 'R9'), 'R9 added');
+    assert.equal(await ev(`${H}.stack.undoDepth`), depth + 1);
+    const s = await state();
+    assert.ok(s.wires.some((w) => w.from.componentId === 'R9' || w.to.componentId === 'R9'), 'R9 has a wire');
+    // the regenerated text (focus leaves the editor) has R9 on N001 and ground, with its layout
+    await ev(`${H}.view.svg.focus();true`);
+    await wait(async () => /^\* @pos R9 /m.test(await nlText()), 'canonical text with the layout of R9');
+    assert.match(await nlText(), /^R9 N001 0 2k$/m);
+    await key('z', 'KeyZ', 90, CTRL);
+    assert.equal(await compCount(), n);       // R9 and the ground the text implied (node 0) go in one step
+    assert.doesNotMatch(await nlText(), /R9/);
+  });
+  await step('results: .ac card enables Bode (Worker + Studio figure view: log axes, dB and phase); .tran draws waveforms; an edit clears them', async () => {
+    await resetExample();
+    assert.equal(await ev("document.querySelector('#run-ac').disabled && document.querySelector('#run-tran').disabled"), true, 'no cards: buttons disabled, note shown');
+    const V = await nlLine(/^V\d+ /); const vline = (await nlText()).split('\n')[V - 1];
+    await nlReplace(/^V\d+ /, vline.includes('DC 5') ? 'DC 5' : 'DC', 'DC 5 AC 1 0');
+    await wait(async () => (await ev(`${H}.doc.state.components.find(c=>c.type==='vsource').params.mode`)) === 'ac', 'source became AC');
+    const end = await nlLine(/^\.end/); await nlSelect(end, 1, 1); await cdp('Input.insertText', {text: '.ac dec 10 10 100k\n.tran 10u 1m\n'});
+    await wait(() => ev("!document.querySelector('#run-ac').disabled&&!document.querySelector('#run-tran').disabled"), 'cards enable both buttons');
+    await ev("document.querySelector('#run-ac').click();true");
+    await wait(() => ev("document.querySelector('#an-status').dataset.result!==undefined&&document.querySelector('#an-fig').dataset.drawn==='1'"), 'Bode drawn', 30000);
+    const bode = JSON.parse(await ev("document.querySelector('#an-status').dataset.result"));
+    assert.equal(bode.kind, 'ac'); assert.ok(bode.points >= 40, JSON.stringify(bode));
+    assert.equal(await ev("document.querySelectorAll('#an-fig .js-plotly-plot .scatterlayer .trace').length>=2"), true, 'magnitude and phase traces');
+    assert.equal(await ev("document.querySelector('#an-fig .js-plotly-plot').layout.xaxis.type"), 'log');
+    if (arg('screenshot-bode')) { const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(arg('screenshot-bode'), Buffer.from(r.data, 'base64')); }
+    await ev("document.querySelector('#run-tran').click();true");
+    await wait(() => ev("JSON.parse(document.querySelector('#an-status').dataset.result||'{}').kind==='tran'&&document.querySelector('#an-fig').dataset.drawn==='1'"), 'waveforms drawn', 30000);
+    assert.equal(await ev("document.querySelector('#an-fig .js-plotly-plot').layout.xaxis.type"), 'linear');
+    if (arg('screenshot-tran')) { const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(arg('screenshot-tran'), Buffer.from(r.data, 'base64')); }
+    await ev(`${H}.stack.setParam('${RA}','value',2200);true`);
+    assert.equal(await ev("document.querySelector('#an-fig').hidden&&document.querySelector('#an-status').childElementCount===0"), true, 'edit clears the figure');
+  });
+  await step('typo: diagram unchanged, status and list name the error at the right line; clicking the link moves the caret; fixing applies', async () => {
+    await resetExample();
+    const before = await state(), line = await nlReplace(rx(RB), '2k', 'x2');
+    await wait(async () => (await status()) === 'error', 'error shown');
+    assert.deepEqual(await state(), before, 'diagram keeps the last valid circuit');
+    assert.match(await statusText(), /^1 error — the diagram keeps the last valid circuit$/);
+    const li = await ev("[...document.querySelectorAll('#netlist-errors li')].map(l=>({t:l.textContent,line:l.querySelector('a')?.dataset.line}))");
+    assert.equal(li.length, 1); assert.equal(Number(li[0].line), line, JSON.stringify(li));
+    assert.match(li[0].t, /Invalid number: x2/);
+    assert.ok(await ev("!!document.querySelector('#netlist-editor').shadowRoot.querySelector('.cm-lintRange-error, .cm-lint-marker-error')"), 'marker in the editor');
+    // link: moves the caret to the line (mouse) ...
+    await ev(`${NL}.editor.select(1,1);document.querySelector('#netlist-errors a').click();true`);
+    assert.equal(await ev(`(()=>{const v=${NL}.editor.view;return v.state.doc.lineAt(v.state.selection.main.head).number})()`), line);
+    // ... and by keyboard
+    await ev(`${NL}.editor.select(1,1);document.querySelector('#netlist-errors a').focus();true`);
+    await key('Enter', 'Enter', 13, 0, '\r');
+    assert.equal(await ev(`(()=>{const v=${NL}.editor.view;return v.state.doc.lineAt(v.state.selection.main.head).number})()`), line);
+    await nlReplace(rx(RB), 'x2', '3k');
+    await wait(async () => (await ev(`${H}.doc.getComponent('${RB}').params.value`)) === 3000, 'fix applied');
+    assert.equal(await ev("document.querySelector('#netlist-errors').hidden"), true);
+    assert.equal(await ev("document.querySelectorAll('#netlist-errors li').length"), 0);
+  });
+  await step('Ctrl+Enter applies immediately (before the debounce)', async () => {
+    await resetExample();
+    await nlReplace(rx(RA), '1k', '2k');
+    await key('Enter', 'Enter', 13, CTRL);
+    await wait(async () => (await ev(`${H}.doc.getComponent('${RA}').params.value`)) === 2000, 'applied by Ctrl+Enter', 250);
+    assert.equal(await status(), 'applied');
+  });
+  await step('text editor has its own undo; the canvas history is not touched by it', async () => {
+    await resetExample();
+    const depth = await ev(`${H}.stack.undoDepth`);
+    await nlReplace(rx(RA), '1k', 'k1');       // invalid: never applied
+    await ev(`${NL}.editor.focus();true`); await key('z', 'KeyZ', 90, CTRL);
+    assert.match(await nlText(), new RegExp(`^${RA} N001 N002 1k$`, 'm'), 'Ctrl+Z inside the text undid the typing');
+    assert.equal(await ev(`${H}.stack.undoDepth`), depth);
+    await wait(async () => (await status()) === 'ok', 'back in sync');
+  });
+  await step('diagram -> text: dragging a component updates @pos; scroll and caret line are kept', async () => {
+    await resetExample();
+    const pos0 = (await nlText()).match(new RegExp('^\\* @pos ' + RA + ' .*$', 'm'))[0];
+    const line = await nlLine(rx(RB));
+    await ev(`(()=>{const e=${NL}.editor; e.view.scrollDOM.scrollTop=30; e.select(${line},3)})()`);
+    const sc0 = await ev(`${NL}.editor.view.scrollDOM.scrollTop`);
+    assert.ok(sc0 > 0, 'editor is scrollable');
+    await dragR1(40, 20);
+    await wait(async () => !(await nlText()).includes(pos0), '@pos R1 changed in the text');
+    assert.match(await nlText(), new RegExp('^\\* @pos ' + RA + ' ', 'm'));
+    assert.ok(Math.abs((await ev(`${NL}.editor.view.scrollDOM.scrollTop`)) - sc0) <= 1, 'scroll kept');
+    const l1 = await ev(`(()=>{const v=${NL}.editor.view;return v.state.doc.lineAt(v.state.selection.main.head).number})()`);
+    assert.equal(l1, await nlLine(rx(RB)), 'caret stays on the R2 line');
+    assert.equal(await status(), 'ok');
+  });
+  await step('diagram changed with unapplied erroneous text: text is never overwritten; banner offers Reload / Keep editing', async () => {
+    await resetExample();
+    await nlReplace(rx(RB), '2k', 'x2');
+    await wait(async () => (await status()) === 'error', 'error');
+    const typed = await nlText();
+    await dragR1(40, 20);
+    await wait(async () => !(await ev("document.querySelector('#netlist-banner').hidden")), 'banner');
+    assert.equal(await nlText(), typed, 'text untouched');
+    assert.match(await ev("document.querySelector('#netlist-banner').textContent"), /The diagram changed/);
+    assert.deepEqual(await ev("[...document.querySelectorAll('#netlist-banner button')].map(b=>b.textContent)"), ['Reload text', 'Keep editing']);
+    await ev("document.querySelector('#netlist-keep').click();true");
+    assert.equal(await ev("document.querySelector('#netlist-banner').hidden"), true);
+    assert.equal(await nlText(), typed);
+    await dragR1(-40, -20);
+    await wait(async () => !(await ev("document.querySelector('#netlist-banner').hidden")), 'banner again');
+    await ev("document.querySelector('#netlist-reload').click();true");
+    assert.equal(await ev("document.querySelector('#netlist-banner').hidden"), true);
+    assert.doesNotMatch(await nlText(), /x2/);
+    assert.equal(await status(), 'ok');
+    assert.equal(await ev("document.querySelectorAll('#netlist-errors li').length"), 0);
+  });
+  await step('hidden layout comments: toggle hides @ lines, keeps them in the document; an edit and a new card keep wires and positions', async () => {
+    await resetExample();
+    const s0 = await state();
+    await ev("document.querySelector('#netlist-layout').click();true");
+    assert.doesNotMatch(await nlText(), /@/);
+    assert.match(await nlFull(), /^\* @wire W\d+ /m);
+    assert.equal(await ev("localStorage.getItem('eevl-circuit-editor-netlist-layout')"), '0');
+    await nlReplace(rx(RB), '2k', '3k');
+    await wait(async () => (await ev(`${H}.doc.getComponent('${RB}').params.value`)) === 3000, 'applied with comments hidden');
+    let s1 = await state();
+    assert.deepEqual(s1.wires, s0.wires, 'wires preserved');
+    assert.deepEqual(s1.components.map((c) => [c.id, c.position, c.rotation]), s0.components.map((c) => [c.id, c.position, c.rotation]));
+    assert.doesNotMatch(await nlText(), /@/);
+    // a new card while hidden: appears, existing geometry untouched
+    const endLine = await nlLine(/^\.end$/);
+    await nlSelect(endLine, 1);
+    await cdp('Input.insertText', {text: 'R8 N002 0 1k'}); await key('Enter', 'Enter', 13, 0, '\r');
+    await wait(async () => (await state()).components.some((c) => c.id === 'R8'), 'R8 added');
+    const s2 = await state();
+    for (const w of s1.wires) assert.deepEqual(s2.wires.find((x) => x.id === w.id), w, 'wire ' + w.id + ' preserved');
+    assert.ok(s2.wires.some((w) => w.from.componentId === 'R8' || w.to.componentId === 'R8'));
+    // layout shown again: the new component's layout is in the text
+    await ev("document.querySelector('#netlist-layout').click();true");
+    assert.match(await nlText(), /^\* @pos R8 /m);
+    assert.equal(await ev("localStorage.getItem('eevl-circuit-editor-netlist-layout')"), '1');
+    // errors in hidden mode are reported on visible lines
+    await ev("document.querySelector('#netlist-layout').click();true");
+    await nlReplace(/^R8 /, '1k', 'z1');
+    await wait(async () => (await status()) === 'error', 'error in hidden mode');
+    assert.equal(Number(await ev("document.querySelector('#netlist-errors a').dataset.line")), await nlLine(/^R8 /));
+    await nlReplace(/^R8 /, 'z1', '1k');
+    await wait(async () => (await status()) === 'ok' || (await status()) === 'applied', 'fixed');
+    await ev("document.querySelector('#netlist-layout').click();true");
+  });
+  await step('named nodes survive: renaming N002 to out in the text keeps "out" after the diagram regenerates the text', async () => {
+    await resetExample();
+    await nlReplace(rx(RA), 'N002', 'out'); await nlReplace(rx(RB), 'N002', 'out');
+    await wait(async () => (await ev(`${H}.doc.state.components.some(c=>c.type==='netlabel'&&c.params.name==='out')`)), 'label added');
+    assert.equal(await ev(`${H}.doc.state.components.filter(c=>c.type==='netlabel').length`), 1);
+    await dragR1(0, 20);                                    // a diagram change regenerates the text
+    await wait(async () => new RegExp(`^${RA} N001 out 1k$`, 'm').test(await nlText()) && new RegExp(`^${RB} out 0 2k$`, 'm').test(await nlText()), 'out kept in regenerated text');
+    assert.match(await nlText(), /^\* @label LBL\d+ out /m);
+    await ev(`${H}.view.svg.focus();${H}.stack.undo();${H}.stack.undo();true`);
+    await wait(async () => new RegExp(`^${RA} N001 N002 1k$`, 'm').test(await nlText()), 'undo restores automatic names');
+  });
+  await step('keyboard only: Tab reaches the editor; Tab leaves it (no trap); diagnostics links are focusable', async () => {
+    await resetExample();
+    await ev("document.querySelector('#collapse-netlist').focus();true");
+    await key('Tab', 'Tab', 9);
+    assert.equal(await ev("document.activeElement.id"), 'netlist-editor');
+    assert.equal(await ev("document.activeElement.shadowRoot.activeElement.classList.contains('cm-content')"), true);
+    await key('Tab', 'Tab', 9);
+    assert.notEqual(await ev("document.activeElement.id"), 'netlist-editor', 'Tab leaves the editor');
+    await ev(`${NL}.editor.focus();true`);
+    await key('End', 'End', 35, CTRL);
+    await key('ArrowUp', 'ArrowUp', 38);
+    await cdp('Input.insertText', {text: 'zz'});
+    await wait(async () => (await status()) === 'error', 'error from keyboard typing');
+    await ev(`${NL}.editor.focus();true`);
+    await key('z', 'KeyZ', 90, CTRL);
+    await wait(async () => (await status()) === 'ok', 'undo in the text clears the error');
+  });
+  const shot = async (path) => { const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(path, Buffer.from(r.data, 'base64')); };
+  // ---- phone layout (Script Studio pattern): 390x844 portrait and 844x390 landscape with touch emulation, then back to desktop ----
+  const shotDir = arg('mobile-shots');
+  const mshot = async (name) => { if (shotDir) await shot(`${shotDir}/${name}.png`); };
+  const setViewport = async (w, h, mobile) => {
+    await cdp('Emulation.setDeviceMetricsOverride', {width: w, height: h, deviceScaleFactor: mobile ? 3 : 1, mobile});
+    await cdp('Emulation.setTouchEmulationEnabled', {enabled: mobile, maxTouchPoints: 5});
+    await sleep(300);
+  };
+  const touchEv = (type, pts) => cdp('Input.dispatchTouchEvent', {type, touchPoints: pts.map((p, i) => ({x: p.x, y: p.y, id: i + 1}))});
+  const tapP = async (p) => { await touchEv('touchStart', [p]); await touchEv('touchEnd', []); await sleep(60); };
+  const tapSel = async (sel) => { const r = await rect(sel); assert.ok(r.w > 0 && r.h > 0, sel + ' is not visible'); await tapP({x: r.cx, y: r.cy}); };
+  const tapWorld = async (x, y) => tapP(await client(x, y));
+  const noOverflow = () => ev('document.documentElement.scrollWidth<=window.innerWidth+1&&document.body.scrollWidth<=window.innerWidth+1');
+  const vis = (sel) => ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return false;const r=e.getBoundingClientRect(),c=getComputedStyle(e);return r.width>0&&r.height>0&&c.display!=='none'&&c.visibility!=='hidden'})()`);
+  const panelOf = () => ev(`document.querySelector('#ce-layout').dataset.panel`);
+  const resetExampleEmpty = () => ev(`${H}.stack.transaction('clear',(s)=>{const ids=s.state.components.map((c)=>c.id);if(ids.length)s.removeComponent(ids)});true`);
+  await focusEl('#split-left'); await key('ArrowRight', 'ArrowRight', 39); await key('ArrowRight', 'ArrowRight', 39);
+  const savedSizes = await ev(`${H}.shell.sizes()`);
+  const deskLeft = Math.round((await rect('#panel-components')).w);
+  await setViewport(390, 844, true);
+  await cdp('Page.reload');
+  await wait(() => ev("document.documentElement.dataset.ready==='1'"), 'page ready on phone');
+  await sleep(200);
+
+  await step('phone 390x844: one compact top bar, full-bleed canvas, bottom tab bar, 100dvh, no horizontal overflow, no desktop chrome', async () => {
+    assert.ok(await noOverflow(), 'no horizontal overflow');
+    const top = await rect('.ce-top'), nav = await rect('.ce-nav'), c = await rect('#canvas'), tb = await rect('.ce-toolbar');
+    assert.ok(top.h <= 56, 'top bar compact: ' + top.h);
+    assert.ok(c.x === 0 && Math.round(c.w) === 390, 'canvas full-bleed width: ' + c.w);
+    assert.ok(Math.abs(nav.y + nav.h - 844) <= 1, 'tab bar sits at the bottom edge');
+    assert.ok(Math.abs((await rect('.ce-top')).y) < 1 && c.y >= tb.y + tb.h - 1, 'order: top bar, toolbar, canvas');
+    assert.ok(Math.abs(c.y + c.h + nav.h - 844) <= 1, 'canvas fills the area between toolbar and tab bar: ' + (c.y + c.h));
+    assert.equal(await ev('getComputedStyle(document.body).overflow'), 'hidden');
+    assert.equal(await ev("Math.round(document.body.getBoundingClientRect().height)"), 844, '100dvh');
+    assert.equal(await panelOf(), 'canvas');
+    for (const sel of ['.ce-foot', '.ce-help', '#split-left', '#collapse-left', '#panel-components', '#panel-netlist', '#panel-op', '#panel-inspector', '#ce-prefs']) assert.equal(await vis(sel), false, sel + ' hidden in the canvas view');
+    assert.equal(await ev('getComputedStyle(document.querySelector("#canvas .eev-svg")).touchAction'), 'none');
+    assert.match(await ev('document.querySelector("meta[name=viewport]").content'), /viewport-fit=cover/);
+  });
+  await step('phone toolbar: essentials (Select, Wire, Undo, Redo, Rotate, Delete, Fit) at >=40x44 px; secondary tools only in the overflow menu', async () => {
+    for (const id of ['tool-select', 'tool-wire', 'act-undo', 'act-redo', 'act-rotate', 'act-delete', 'act-fit']) {
+      const r = await rect('#' + id);
+      assert.ok(r.w >= 40 && r.h >= 44, `${id} ${r.w}x${r.h}`);
+      assert.ok(r.x >= 0 && r.x + r.w <= 390, id + ' inside the viewport');
+    }
+    for (const id of ['act-mirror', 'act-flip-v', 'act-zoom-out', 'act-zoom-in', 'act-example']) assert.equal(await vis('#' + id), false, id + ' not in the bar');
+    assert.equal(await ev('document.querySelector("#act-zoom-in").closest("#ce-menu-pop")!==null'), true);
+    const m = await rect('#ce-menu-btn'); assert.ok(m.w >= 40 && m.h >= 44);
+    assert.equal(await attr('#ce-menu-btn', 'aria-haspopup'), 'menu');
+  });
+  await step('phone tabs: Components, Netlist, Operating point are views of the bottom tab bar (the shared Studio tab bar, 4 tabs); one at a time, no overflow, canvas size kept', async () => {
+    const c0 = await rect('#canvas');
+    const views = {parts: '#panel-components', netlist: '#panel-netlist', op: '#panel-op'};
+    assert.equal(await ev('document.querySelectorAll(".ce-tab").length'), 4);
+    assert.equal(await ev('[...document.querySelectorAll(".ce-tab")].every((t)=>t.classList.contains("ui-tab"))&&document.querySelector(".ce-nav").classList.contains("ui-tabbar")'), true, 'shared tab bar classes');
+    assert.ok((await rect('.ce-tab')).h >= 48 && await ev("getComputedStyle(document.querySelector('.ce-nav')).paddingBottom") !== undefined);
+    assert.equal(await attr('.ce-nav', 'role'), 'tablist');
+    for (const [name, sel] of Object.entries(views)) {
+      await tapSel('#tab-' + name);
+      assert.equal(await panelOf(), name);
+      assert.equal(await attr('#tab-' + name, 'aria-selected'), 'true');
+      assert.equal(await attr('#tab-canvas', 'aria-selected'), 'false');
+      assert.equal(await vis(sel), true, sel + ' shown');
+      for (const other of Object.values(views).filter((x) => x !== sel)) assert.equal(await vis(other), false, other + ' hidden while ' + name);
+      assert.equal(await vis('#canvas'), false, 'canvas hidden behind the view');
+      const r = await rect(sel); assert.ok(r.w >= 389 && r.x === 0, sel + ' full width');
+      assert.ok(await noOverflow(), 'no overflow in ' + name);
+    }
+    // keyboard: ArrowRight/Left move between tabs
+    await tapSel('#tab-op'); await focusEl('#tab-op'); await key('ArrowRight', 'ArrowRight', 39);
+    assert.equal(await panelOf(), 'canvas');
+    const c1 = await rect('#canvas');
+    assert.deepEqual([c1.w, c1.h], [c0.w, c0.h]);
+  });
+  await step('phone: palette strip filters; tapping a component arms placement and returns to the canvas; tap places R, V and ground', async () => {
+    await resetExampleEmpty();
+    for (const [type, x, y] of [['resistor', 250, 100], ['vsource', 100, 110], ['ground', 180, 220]]) {
+      await tapSel('#tab-parts');
+      assert.equal(await panelOf(), 'parts');
+      const r = await rect(`.ce-pal[data-type=${type}]`); assert.ok(r.h >= 60 && r.w >= 60);
+      await tapP({x: r.cx, y: r.cy});
+      assert.equal(await panelOf(), 'canvas', 'back on the canvas');
+      assert.equal(await ev(`${H}.view.getTool()`), 'insert');
+      await tapWorld(x, y);
+    }
+    const s = await state(); assert.deepEqual(s.components.map((c) => c.type), ['resistor', 'vsource', 'ground']);
+    assert.ok(s.components.every((c) => c.position.x % 10 === 0 && c.position.y % 10 === 0));
+    await tapSel('#tool-select');
+    assert.equal(await ev(`${H}.view.getTool()`), 'select');
+    await tapSel('#tab-parts');
+    assert.ok((await rect('#palette-search')).h >= 44 && await ev("parseFloat(getComputedStyle(document.querySelector('#palette-search')).fontSize)>=16"), 'search field is 16px (no iOS zoom)');
+    await tapSel('#tab-canvas');
+  });
+  await step('phone: tap-tap wiring on the canvas (Wire tool), refuses nothing it should accept; one finger pans, two fingers pinch-zoom', async () => {
+    const [R, V, G] = (await state()).components.map((c) => c.id);
+    await tapSel('#tool-wire');
+    assert.equal(await attr('#tool-wire', 'aria-pressed'), 'true');
+    const a = await portClient(V, 'plus'), b = await portClient(R, 'a');
+    await tapP(a); assert.equal(await ev(`${H}.view.isWiring()`), true);
+    await sleep(350);
+    await tapP(b);
+    assert.equal((await state()).wires.length, 1);
+    await tapP(await portClient(R, 'b')); await sleep(350); await tapP(await portClient(G, 'gnd'));
+    await tapP(await portClient(V, 'minus')); await sleep(350); await tapP(await portClient(G, 'gnd'));
+    assert.equal((await state()).wires.length, 3);
+    await tapSel('#tool-select');
+    // one-finger pan on empty canvas
+    const vb0 = await ev(`${H}.view.svg.getAttribute('viewBox')`).then((v) => v.split(' ').map(Number));
+    const cr = await rect('#canvas'), p0 = {x: cr.x + cr.w - 60, y: cr.y + cr.h - 60};
+    await touchEv('touchStart', [p0]);
+    for (let i = 1; i <= 6; i++) await touchEv('touchMove', [{x: p0.x - 8 * i, y: p0.y - 6 * i}]);
+    await touchEv('touchEnd', []); await sleep(80);
+    const vb1 = (await ev(`${H}.view.svg.getAttribute('viewBox')`)).split(' ').map(Number);
+    assert.ok(vb1[0] > vb0[0] && vb1[1] > vb0[1] && Math.abs(vb1[2] - vb0[2]) < 1e-6, 'panned, zoom unchanged: ' + vb0 + ' -> ' + vb1);
+    // pinch: two fingers moving apart zoom in
+    const mid = {x: cr.cx, y: cr.cy};
+    await touchEv('touchStart', [{x: mid.x - 30, y: mid.y}, {x: mid.x + 30, y: mid.y}]);
+    for (let i = 1; i <= 6; i++) await touchEv('touchMove', [{x: mid.x - 30 - 12 * i, y: mid.y}, {x: mid.x + 30 + 12 * i, y: mid.y}]);
+    await touchEv('touchEnd', []); await sleep(80);
+    const vb2 = (await ev(`${H}.view.svg.getAttribute('viewBox')`)).split(' ').map(Number);
+    assert.ok(vb2[2] < vb1[2] * 0.7, 'pinch zoomed in: ' + vb1[2] + ' -> ' + vb2[2]);
+    assert.equal(await panelOf(), 'canvas'); assert.ok(await noOverflow()); assert.equal(await ev('window.scrollY'), 0, 'page did not scroll');
+    await ev(`${H}.view.fit();true`);
+  });
+  await step('phone: long-press -> Edit parameters opens the inspector as a sheet over the canvas; Apply and Close reachable without scrolling; apply is one undo entry', async () => {
+    const R = (await state()).components.find((c) => c.type === 'resistor');
+    await ev(`${H}.view.fit();true`);
+    const p = await client(R.position.x + 20, R.position.y + 10);
+    await touchEv('touchStart', [p]); await sleep(750); await touchEv('touchEnd', []);
+    await wait(() => ev("!!document.querySelector('.eev-menu')"), 'long-press menu');
+    const item = await rect('.eev-menu-item[data-action=params]'); assert.ok(item.h >= 40, 'menu item touch size');
+    await tapP({x: item.cx, y: item.cy});
+    await wait(() => ev("!!document.querySelector('.eev-inspector:not([hidden]) input[data-param=value]')"), 'inspector');
+    assert.equal(await panelOf(), 'canvas', 'sheet stays over the canvas');
+    assert.equal(await attr('#ce-layout', 'data-sheet'), 'open');
+    const sheet = await rect('#panel-inspector'), nav = await rect('.ce-nav'), field = await rect('input[data-param=value]');
+    assert.equal(await ev("getComputedStyle(document.querySelector('#panel-inspector')).position"), 'absolute');
+    assert.ok(sheet.y + sheet.h <= nav.y + 1 && sheet.h < 844 * 0.7 && sheet.y > 100, 'sheet above the tab bar, canvas still visible above it');
+    for (const sel of ['.eev-inspector button[type=submit]', '.eev-actions .eev-btn:not([type=submit])', 'input[data-param=value]']) {
+      const r = await rect(sel); assert.ok(r.y >= sheet.y - 1 && r.y + r.h <= sheet.y + sheet.h + 1 && r.h >= 44 - 1, sel + ' inside the sheet without scrolling ' + JSON.stringify(r));
+    }
+    assert.ok(await ev("parseFloat(getComputedStyle(document.querySelector('input[data-param=value]')).fontSize)>=16"), 'field font >= 16px');
+    const depth = await ev(`${H}.stack.undoDepth`);
+    await tapSel('input[data-param=value]');
+    await ev("document.querySelector('input[data-param=value]').select();true");
+    await cdp('Input.insertText', {text: '4.7k'});
+    await mshot('editor-mobile-inspector');
+    await tapSel('.eev-inspector button[type=submit]');
+    assert.equal(await ev(`${H}.doc.getComponent('${R.id}').params.value`), 4700);
+    assert.equal(await ev(`${H}.stack.undoDepth`), depth + 1);
+    await tapSel('.eev-actions .eev-btn:not([type=submit])');
+    assert.equal(await vis('#panel-inspector'), false, 'sheet closed');
+    assert.equal(await attr('#ce-layout', 'data-sheet'), '');
+    assert.equal(await ev("document.querySelector('#ce-layout').querySelectorAll('[data-target=inspector]').length"), 0, 'no Inspector tab');
+  });
+  await step('phone: netlist view edits the text (CodeMirror >= 16px) and the diagram follows', async () => {
+    await tapSel('#tab-netlist');
+    const nlBox = await rect('#netlist-editor'); assert.ok(nlBox.w >= 360 && nlBox.h >= 160, JSON.stringify(nlBox));
+    assert.ok(await ev("parseFloat(getComputedStyle(document.querySelector('#netlist-editor').shadowRoot.querySelector('.cm-content')).fontSize)>=16"), 'CodeMirror font >= 16px');
+    const R = (await state()).components.find((c) => c.type === 'resistor').id;
+    await mshot('editor-mobile-netlist');
+    await nlReplace(new RegExp('^' + R + ' '), '4.7k', '3.3k');
+    await wait(async () => (await ev(`${H}.doc.getComponent('${R}').params.value`)) === 3300, 'text -> diagram on the phone');
+    assert.ok(await noOverflow());
+    await tapSel('#tab-canvas');
+  });
+  await step('phone overflow menu: opens (aria), zoom +, flip, example, run OP, language and theme live in it; Escape closes and restores focus', async () => {
+    await tapSel('#ce-menu-btn');
+    assert.equal(await attr('#ce-menu-btn', 'aria-expanded'), 'true');
+    const pop = await rect('#ce-menu-pop'); assert.ok(pop.x >= 0 && pop.x + pop.w <= 390 && pop.y + pop.h <= 844);
+    for (const id of ['act-mirror', 'act-flip-v', 'act-zoom-out', 'act-zoom-in', 'act-example', 'menu-run-op', 'language', 'theme']) {
+      const r = await rect('#' + id); assert.ok(r.w > 0 && r.h >= 44 - 1, id + ' visible with a 44px target: ' + JSON.stringify(r));
+    }
+    assert.match(await ev("getComputedStyle(document.querySelector('#act-zoom-in'),'::after').content"), /Zoom/);
+    const w0 = (await ev(`${H}.view.svg.getAttribute('viewBox')`)).split(' ').map(Number)[2];
+    await tapSel('#act-zoom-in');
+    assert.equal(await attr('#ce-menu-btn', 'aria-expanded'), 'false', 'choosing an item closes the menu');
+    const w1 = (await ev(`${H}.view.svg.getAttribute('viewBox')`)).split(' ').map(Number)[2];
+    assert.ok(w1 < w0, 'zoom in from the menu');
+    await tapSel('#ce-menu-btn'); await key('Escape', 'Escape', 27);
+    assert.equal(await attr('#ce-menu-btn', 'aria-expanded'), 'false');
+    assert.equal(await ev('document.activeElement.id'), 'ce-menu-btn');
+    await tapSel('#ce-menu-btn'); await tapSel('#act-example');
+    assert.equal((await state()).components.length, 5, 'example loaded');
+    await tapSel('#ce-menu-btn'); await tapSel('#menu-run-op');
+    assert.equal(await panelOf(), 'op', 'run OP opens the OP view');
+    await wait(() => ev("!!document.querySelector('#op-result table')"), 'op table');
+    assert.ok(await noOverflow());
+    await mshot('editor-mobile-op');
+    await tapSel('#tab-canvas');
+    // language from the menu translates the tab bar; then back
+    await tapSel('#ce-menu-btn');
+    await ev("(()=>{const s=document.querySelector('#language');s.value='es';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    assert.equal(await ev("document.querySelector('#tab-parts').textContent"), 'Piezas');
+    await ev("(()=>{const s=document.querySelector('#language');s.value='en';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    assert.equal(await ev("document.querySelector('#tab-parts').textContent"), 'Parts');
+    await ev("(()=>{const s=document.querySelector('#theme');s.value='dark';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    assert.equal(await ev('document.documentElement.dataset.theme'), 'dark');
+    await ev("(()=>{const s=document.querySelector('#theme');s.value='light';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    await key('Escape', 'Escape', 27);
+  });
+  await step('phone screenshots: canvas with the example, Components', async () => {
+    await ev(`${H}.view.fit();${H}.view.selectComponents([]);true`); await sleep(150);
+    await mshot('editor-mobile-canvas');
+    await tapSel('#tab-parts'); await sleep(100);
+    await mshot('editor-mobile-components');
+    await tapSel('#tab-canvas');
+  });
+  await step('phone landscape 844x390: same layout, canvas still usable, inspector sheet docks to the right with Apply/Close visible', async () => {
+    await setViewport(844, 390, true);
+    assert.ok(await noOverflow(), 'no horizontal overflow');
+    const nav = await rect('.ce-nav'), c = await rect('#canvas'), top = await rect('.ce-top');
+    assert.ok(Math.abs(nav.y + nav.h - 390) <= 1 && nav.h <= 48, 'tab bar at the bottom');
+    assert.ok(c.w >= 843 && c.h >= 170, 'canvas ' + c.w + 'x' + c.h);
+    assert.ok(top.h <= 52);
+    for (const id of ['tool-select', 'tool-wire', 'act-undo', 'act-redo', 'act-rotate', 'act-delete', 'act-fit']) { const r = await rect('#' + id); assert.ok(r.w >= 40 && r.h >= 44 && r.y + r.h <= 390, id); }
+    await ev(`${H}.view.fit();${H}.view.editParams('${(await state()).components.find((x) => x.type === 'resistor').id}');true`);
+    await wait(() => ev("!!document.querySelector('.eev-inspector:not([hidden]) input[data-param=value]')"), 'inspector (landscape)');
+    const sh = await rect('#panel-inspector'); assert.ok(sh.x >= 844 * 0.4 && sh.x + sh.w <= 845 && sh.h >= 300, 'docked right: ' + JSON.stringify(sh));
+    for (const sel of ['.eev-inspector button[type=submit]', '.eev-actions .eev-btn:not([type=submit])']) { const r = await rect(sel); assert.ok(r.y >= sh.y && r.y + r.h <= sh.y + sh.h + 1 && r.x >= sh.x, sel + ' reachable: ' + JSON.stringify(r)); }
+    await mshot('editor-mobile-landscape');
+    await tapSel('.eev-actions .eev-btn:not([type=submit])');
+    assert.equal(await vis('#panel-inspector'), false);
+    for (const t of ['parts', 'netlist', 'op']) { await tapSel('#tab-' + t); assert.equal(await panelOf(), t); assert.ok(await noOverflow(), t); }
+    await tapSel('#tab-canvas');
+  });
+  await step('back to 1366x900 desktop without reload: desktop layout and saved panel sizes return, controls go home', async () => {
+    await setViewport(1366, 900, false);
+    assert.equal(await vis('.ce-nav'), false); assert.equal(await vis('#ce-menu-btn'), false);
+    assert.equal(await vis('#ce-prefs'), true, 'language/theme back in the header');
+    assert.equal(await ev("document.querySelector('#ce-prefs').parentElement.classList.contains('ce-top')"), true);
+    for (const id of ['act-mirror', 'act-flip-v', 'act-zoom-out', 'act-zoom-in', 'act-example']) assert.equal(await ev(`document.querySelector('#${id}').parentElement.classList.contains('ce-toolbar')`), true, id + ' back in the toolbar');
+    assert.deepEqual(await ev('[...document.querySelectorAll(".ce-toolbar>button")].map(b=>b.id).join()'), 'tool-select,tool-wire,act-undo,act-redo,act-rotate,act-mirror,act-flip-v,act-delete,act-zoom-out,act-zoom-in,act-fit,act-example');
+    for (const sel of ['#panel-components', '#panel-netlist', '#panel-op', '#panel-inspector', '#split-left', '#split-right', '.ce-foot']) assert.equal(await vis(sel), true, sel + ' visible on desktop');
+    assert.equal(Math.round((await rect('#panel-components')).w), deskLeft, 'saved Components width');
+    assert.deepEqual(await ev(`${H}.shell.sizes()`), savedSizes);
+    const r = await rect('#panel-components'), c = await rect('#canvas'), d = await rect('#dock-right');
+    assert.ok(r.x < c.x && c.x < d.x, 'three columns');
+    assert.equal(await attr('#ce-layout', 'data-sheet'), '');
+    assert.ok(await ev("document.documentElement.scrollWidth<=window.innerWidth+1"));
+  });
+  await step('MOSFET + op-amp: placed from the palette types, drawn as vector symbols, wired and solved (common source, triode analytic)', async () => {
+    await resetFresh();
+    const A = (t, x, y, params = {}) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}},params:${JSON.stringify(params)}});true`);
+    await A('vsource', 60, 120, {dc: 5}); await A('resistor', 160, 60, {value: 10000}); await A('n_channel_e_mosfet_transistor', 260, 140);
+    await A('vsource', 60, 260, {dc: 2}); await A('ground', 100, 360); await A('opamp_no_power', 420, 140, {gain: 10}); await A('resistor', 520, 200, {value: 1000});
+    const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
+    const W = (a, b) => ev(`${H}.stack.addWire({from:${a},to:${b}});true`);
+    await W(P2('V1', 'plus'), P2('R1', 'a')); await W(P2('R1', 'b'), P2('M1', 'top1')); await W(P2('V2', 'plus'), P2('M1', 'left1'));
+    await W(P2('M1', 'bottom1'), P2('GND1', 'gnd')); await W(P2('V1', 'minus'), P2('GND1', 'gnd')); await W(P2('V2', 'minus'), P2('GND1', 'gnd'));
+    await W(P2('R1', 'b'), P2('E1', 'left1')); await W(P2('E1', 'left2'), P2('GND1', 'gnd')); await W(P2('E1', 'right1'), P2('R2', 'a')); await W(P2('R2', 'b'), P2('GND1', 'gnd'));
+    await ev(`${H}.view.fit();true`); await sleep(150);
+    const kinds = await ev("[...document.querySelectorAll('.eev-comp[data-type=n_channel_e_mosfet_transistor] path,.eev-comp[data-type=opamp_no_power] path')].length");
+    assert.ok(kinds >= 6, 'vector symbols drawn as paths: ' + kinds);
+    assert.equal(await ev("document.querySelectorAll('.eev-comp[data-type=opamp_no_power] image,.eev-comp[data-type=n_channel_e_mosfet_transistor] image').length"), 0, 'no <image> for simulatable symbols');
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"), 'op result');
+    const v = JSON.parse((await ev("document.querySelector('#op-result').dataset.result||'null'")) ?? 'null');
+    assert.ok(v, 'OP solved: ' + await ev("document.querySelector('#op-result').textContent"));
+    const vd = Object.values(v).find((x) => Math.abs(x - (11 - Math.sqrt(21)) / 10) < 1e-6);
+    assert.ok(vd !== undefined, 'drain voltage is the triode analytic solution: ' + JSON.stringify(v));
+    assert.ok(Object.values(v).some((x) => Math.abs(x - 10 * vd) < 1e-5), 'op-amp output = gain x input');
+  });
+  await step('BJT: NPN and PNP drawn as vector symbols, fixed-bias stage solved (Ic = BF Ib)', async () => {
+    await resetFresh();
+    const A = (t, x, y, params = {}) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}},params:${JSON.stringify(params)}});true`);
+    await A('vsource', 60, 120, {dc: 10}); await A('resistor', 160, 60, {value: 930000}); await A('resistor', 260, 60, {value: 2000});
+    await A('npn_bipolar_transistor', 260, 180); await A('ground', 100, 340); await A('pnp_bipolar_transistor', 420, 180);
+    const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
+    const W = (a, b) => ev(`${H}.stack.addWire({from:${a},to:${b}});true`);
+    await W(P2('V1', 'plus'), P2('R1', 'a')); await W(P2('V1', 'plus'), P2('R2', 'a')); await W(P2('R1', 'b'), P2('Q1', 'left1')); await W(P2('R2', 'b'), P2('Q1', 'top1'));
+    await W(P2('Q1', 'bottom1'), P2('GND1', 'gnd')); await W(P2('V1', 'minus'), P2('GND1', 'gnd'));
+    await ev(`${H}.view.fit();true`); await sleep(150);
+    assert.ok(await ev("document.querySelectorAll('.eev-comp[data-type=npn_bipolar_transistor] circle,.eev-comp[data-type=pnp_bipolar_transistor] circle').length") >= 2, 'BJT bodies drawn as circles');
+    assert.equal(await ev("document.querySelectorAll('.eev-comp[data-type=npn_bipolar_transistor] image,.eev-comp[data-type=pnp_bipolar_transistor] image').length"), 0);
+    // the unconnected PNP is left floating on purpose: removing it keeps the OP solvable
+    await ev(`${H}.stack.removeComponent('Q2');true`);
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"), 'op result');
+    const v = JSON.parse((await ev("document.querySelector('#op-result').dataset.result||'null'")) ?? 'null');
+    assert.ok(v, 'OP solved: ' + await ev("document.querySelector('#op-result').textContent"));
+    const vals = Object.values(v), vb = vals.find((x) => x > 0.6 && x < 0.72), vc = vals.find((x) => x > 1 && x < 9.5);
+    assert.ok(vb !== undefined && vc !== undefined, JSON.stringify(v));
+    const ib = (10 - vb) / 930000, ic = (10 - vc) / 2000;
+    assert.ok(Math.abs(ic / ib - 100) < 1.5, 'Ic/Ib ~ BF: ' + ic / ib);
+  });
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
 
   // ---- screenshots ----
-  const shot = async (path) => { const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(path, Buffer.from(r.data, 'base64')); };
   if (arg('screenshot-wiring')) {
     await mouse('mouseMoved', {x: 5, y: 5}, {buttons: 0});
     await ev(`${H}.view.fit();true`); await sleep(100);
@@ -943,6 +1460,22 @@ try {
       await ev(`${H}.view.fit();true`); await sleep(100);
       await shot(arg('screenshot-narrow'));
     }
+  }
+  if (arg('screenshot-netlist')) {      // editable netlist with a named node and one error diagnostic
+    await ev("document.querySelector('#netlist-layout').checked&&document.querySelector('#netlist-layout').click();true");
+    await ev("document.querySelector('#netlist-layout').checked||document.querySelector('#netlist-layout').click();true");
+    await resetExample();
+    await nlReplace(rx(RA), 'N002', 'out'); await nlReplace(rx(RB), 'N002', 'out');
+    await wait(async () => ev(`${H}.doc.state.components.some(c=>c.type==='netlabel')`), 'label');
+    await click({x: 700, y: 60});                       // blur: the text is regenerated with the label and its layout
+    await ev("document.querySelector('#ce-layout').style.setProperty('--ce-h-netlist','470px');true");
+    await ev(`${H}.view.fit();true`);
+    await nlReplace(rx(RB), '2k', '2x2');
+    await wait(async () => (await status()) === 'error', 'error');
+    const el = await nlLine(rx(RB));
+    await ev(`${NL}.editor.view.scrollDOM.scrollTop=0;${NL}.editor.goToLine(${el}, 1);true`);
+    await sleep(250);
+    await shot(arg('screenshot-netlist'));
   }
   failed = results.some(([ok]) => !ok);
   console.log(`Browser: ${(await json('/json/version')).Browser}; ${results.filter(([ok]) => ok).length}/${results.length} passed`);

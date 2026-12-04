@@ -348,3 +348,12 @@ test('contour e contourf: grade, níveis (automáticos, n, vetor), erros e limit
 test('3-D: contour3 e surfc continuam indefinidas (fora do escopo; ver tests/script-figures3d.test.mjs)', async () => {
   for (const f of ['contour3(1:3)', 'surfc(1:3)', 'meshc(1:3)']) assert.equal((await run(`${f};`)).error.code, 'undefinedFunction', f);
 });
+
+test('scientific PlotStyle root and per figure, in both modes',async()=>{
+ const {specs,error}=await both("set(groot, 'DefaultFigurePlotStyle', 'ieee-single'); figure(1); plot(1:3); figure(2, 'PlotStyle', 'ieee-double'); plot(1:3); set(groot, 'DefaultFigurePlotStyle', 'nature'); figure(3); plot(1:3); assert(strcmp(get(1, 'PlotStyle'), 'ieee-single')); set(1, 'PlotStyle', 'science'); assert(strcmp(get(1, 'PlotStyle'), 'science')); assert(strcmp(get(groot, 'DefaultFigurePlotStyle'), 'nature'));");
+ assert.equal(error,null);assert.deepEqual(specs.map(s=>s.plotStyle),['science','ieee-double','nature']);
+});
+test('explicit interpreters survive spec and both modes',async()=>{
+ const {specs,error}=await both("plot(1:3, 'DisplayName', 'i_L', 'Interpreter', 'latex'); title('Response $x^2$'); xlabel('t', 'Interpreter', 'latex'); ylabel('$literal$', 'Interpreter', 'none'); text(1,2,'x_1','Interpreter','latex'); legend('show');");
+ assert.equal(error,null);const a=specs[0].axes[0];assert.equal(a.xlabelMode,'latex');assert.equal(a.ylabelMode,'none');assert.equal(a.texts[0].mode,'latex');assert.equal(a.traces[0].nameMode,'latex');
+});

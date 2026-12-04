@@ -308,6 +308,19 @@ Análise transiente de R, C, L, V e I (sem diodos); método, erro local e limite
   `breakpoints[]`, `stats {accepted,rejected,factorizations,restarts}`. Em falha numérica ou
   `max-steps` devolve o trecho já calculado com `converged:false`. Opções inválidas lançam `RangeError`/`TypeError`.
 
+## Análises do editor em Worker: assets/js/circuits/analysis-*.js
+
+- `analysis-core.js::runCircuitAnalysis({kind, netlist, options})` é o único ponto de entrada, síncrono e puro: `kind` é `'op'` (`solveNonlinearDC`), `'ac'` (`solveLinearAC`) ou `'tran'` (`solveLinearTransient`). Devolve `{kind, result}` com dados clonáveis (objetos, arrays, typed arrays). `kind` desconhecido lança `ANALYSIS_KIND`; `netlist` que não seja texto, `ANALYSIS_INPUT`.
+- `analysis-worker.js` roda essa função num Worker de módulo; erros voltam como `{code, message, lineNumber}`.
+- `analysis-execution.js::createCircuitAnalysisExecution({timeoutMs, maxQueue})` usa a faixa limitada de `assets/js/workers/task-manager.js` (`submit(request, {signal})`, cancelamento por `AbortSignal`). O editor experimental já executa o ponto de operação por ela; `.ac` e `.tran` usam o mesmo canal, mas o editor ainda não gera esses cartões nem exibe os resultados.
+- Teste: `tests/circuit-analysis-core.test.mjs` (divisor resistivo, RC passa-baixa em fc: 1/√2 e −45°, carga RC contra 1−e^(−t/RC), clonagem estruturada). O `linear-worker.js` original (só `solveLinearDC`) permanece para os consumidores atuais.
+
+### Figuras das análises: `analysis-figures.js` e `experiments/circuit-editor/results.js`
+
+- `acBodeSpec(ac, {signals, label, labels})` e `tranWaveformSpec(tran, {…})` são puros e devolvem `{spec, shown, hidden}`, onde `spec` tem o formato de `figureSpec()` do runtime do Script Studio (eixos com `cell`, `xscale`, `traces` de `kind:'line'`): Bode = dois eixos (módulo em dB e fase desenrolada em graus, frequência logarítmica); transiente = tensões de nó no tempo. Sem sinais explícitos entram no máximo `MAX_DEFAULT_SIGNALS` (8) nós, sem o terra; `hidden` conta os omitidos. Séries acima de `FIGURE_LIMITS.maxTracePoints` são reduzidas com o `decimate` do runtime.
+- Nada de desenho é duplicado: a página experimental carrega sob demanda `createFigureView`/`loadPlotly` do Studio (`experiments/script-studio/figure-view.js`, `figures.js`), com Plotly local sob a mesma CSP, grade e PNG; os testes passam a mesma `spec` por `buildPlot` e pelo renderizador SVG sem navegador (`renderHeadlessFigure`).
+- O painel executa `.ac` e `.tran` a partir dos cartões em `meta.analysis` (digitados na netlist; botões desabilitados sem o cartão), pelo Worker de análises, e descarta o gráfico a qualquer edição. Falta: formulário para criar os cartões, escolha de sinais, correntes, ponteiras no esquema e janela dedicada (a figura hoje vive na coluna direita, estreita). Testes: `tests/circuit-analysis-figures.test.mjs` e o passo "results" de `scripts/check-circuit-editor-browser.mjs` (`--screenshot-bode`, `--screenshot-tran`).
+
 ## Análise nodal DC: simulators/electrical-circuits/nodal-analysis/model.js
 
 Exporta LIMITS, PRESETS, defaults, `validateCircuit(circuit)`,
@@ -412,8 +425,48 @@ Experimental, **sem consumidor no aplicativo** (apenas a página experimental do
   menos de `SPICE_FORMAT_RELTOL` (1e-14), pois o analisador do solver não é exato em todos os casos.
 - Netlist: `designator`, `validDesignator` (prefixo R/C/L/V/I/D; `R__` reservado),
   `netlistLines(tipo,nome,nós,params)` (diodo inclui `.model <nome>_m D(IS= N=)`),
-  `buildNetlist(doc)` → `{text,diagnostics}`, `analogDomain.serialize`. `parse` (texto → grafo) ainda não existe.
+  `buildNetlist(doc,{title?,analysis?,layout?})` → `{text,diagnostics}`, `analogDomain.serialize`, `analogDomain.parse` (ver abaixo).
   A seta da fonte de corrente do spice-ts aponta ao pino 0; por isso `n+` fica no pino inferior.
+
+### Amp-op ideal e MOSFET no domínio analógico
+
+Tipos simuláveis (mesmos ids e portas dos antes só visuais): `opamp_no_power` (portas `right1`=saída, `left1`=+, `left2`=−;
+cartão `E<nome> out 0 inp inn <ganho>`, parâmetro `gain`, padrão 1e6), `n_channel_e_mosfet_transistor` e
+`p_channel_e_mosfet_transistor` (portas `top1`=dreno, `left1`=porta, `bottom1`=fonte; cartão
+`M<nome> d g s s <nome>_m W= L=` mais `.model <nome>_m NMOS|PMOS(VTO= KP= LAMBDA=)`; parâmetros `w`, `l`, `vto`, `kp`,
+`lambda`; terminal de corpo ligado à fonte). Só ponto de operação para o MOSFET (op, ac, tran para o amp-op).
+`symbol.renderer: 'vector'`: `analog-vector.js` (`VECTOR_SYMBOLS`, `vectorElements`, `vectorPin`) desenha `<path>`/`<circle>`
+numéricos com extensões de terminal até os pinos da grade. `analog-sync.js` aceita `E out 0 inp inn ganho`, `M d g s s modelo
+[W= L=]` e `.model NMOS|PMOS`; erros: `unsupported-controlled-source`, `unsupported-mosfet-bulk`, `unsupported-mosfet-param`,
+`unknown-model`, `wrong-model-kind`, `unsupported-model-param`.
+
+BJT: `npn_bipolar_transistor` e `pnp_bipolar_transistor` também são simuláveis (só ponto de operação; portas `top1`=coletor, `left1`=base,
+`bottom1`=emissor; cartão `Q<nome> c b e <nome>_m` mais `.model <nome>_m NPN|PNP(IS= BF= BR=)`; parâmetros `is`, `bf`, `br`). `analog-sync.js`
+aceita `Q c b e modelo` (sem substrato nem área) e `.model NPN|PNP`; ausentes IS/BF/BR assumem 1e-16/100/1.
+
+### Sincronização netlist ↔ grafo (experimental): assets/js/editor/domains/analog-sync.js
+
+Política em [VISUAL-EDITOR.md §4](VISUAL-EDITOR.md#4-sincronização-netlistdiagrama). Sem DOM, sem `eval`; números e tokens vêm do tokenizador do solver (`tokenizeLine`, `parseNumber`) e `.tran` é validado por `validateTran`.
+
+- **Grafo → texto:** `buildNetlist(doc,{layout:true})` acrescenta antes de `.end` (SPICE continua válido; ignorado se `analysis` for dado), em ordem canônica:
+  `.op/.ac/.tran` (de `doc.state.meta.analysis = {op?, ac?:{sweep,points,fstart,fstop}, tran?:{tstep,tstop,tstart,tmax,uic}}`; o título é `meta.title`),
+  `* @pos <id> <x> <y> r<rot> [m]`, `* @label <id> <nome> <x> <y> r<rot> [m]`, `* @ground <id> <x> <y> r<rot> [m]` (um por componente, na ordem do documento),
+  `* @display <id> name=0|1 value=0|1` (só componentes com `display`), `* @params <id> k=v ...` (parâmetros **inativos** de fontes diferentes do padrão, p.ex. `dc` de uma PULSE),
+  `* @junction <id> <x> <y>` e `* @wire <id> <de> <para> <x1> <y1> ... <xn> <yn>` (`de/para`: `comp.porta`, id de junção ou `-` para ponta livre; os pontos são a polilinha completa).
+  Os nomes de nó do texto são derivados (`N001…`, rótulos, `0`); ao analisar, **os nomes de nó definem a conectividade**.
+- **Texto → grafo:** `analogDomain.parse(texto,{previousDoc?,registry?})` → `{ok, state?, diagnostics:[{line,column?,severity:'error'|'warning',code,message}], summary?}`.
+  `state` aceita `fromJSON({format:FORMAT,...state},registry)`. Com erros `ok=false` e `state` contém só os cartões válidos (não aplicar). Cartões: R C L (`IC=`), V I (`DC`, `AC`, `PULSE/SIN/PWL(...)`, `DC x` antes da forma de onda), D + `.model D(IS= N=)`, `.op .ac .tran .end`; qualquer outro cartão ou diretiva → erro `unsupported-card|unsupported-directive` (os demais componentes são mantidos). Código `duplicate-id` (sem distinguir maiúsculas) é erro. Avisos: `bad-layout`, `orphan-layout`, `stale-wire`, `stale-wire-geometry`, `defaulted-args`, `unused-model`, `moved-overlap`.
+  Geometria de `@wire/@junction` é mantida só se concorda com os nós; senão (componente novo, nó renomeado, fio velho) os fios dos portos minoritários de cada rede são descartados e a rede é refeita: portos a até `WIRE_MAX_DISTANCE` (200 px, Manhattan) ligam por `routeOrthogonal` numa árvore geradora mínima; mais longe, rótulos de rede com o nome do nó (um por aglomerado); o nó `0` ganha um símbolo de terra abaixo do pino por aglomerado sem terra. Componentes sem `@pos` (e sem correspondente no documento anterior) são colocados por busca em grade determinística (`PLACE_MARGIN` 20 px, raio `PLACE_RADIUS` 300 px, 4 rotações) minimizando a distância aos portos que compartilham nós; sem âncoras, à direita de tudo.
+- **Nomes de nó do usuário (`keepNodeNames:true`, opção de `parse` e de `applyNetlistText`):** nós com nome escolhido (nem `0` nem o padrão automático `N<dígitos>`, sem distinguir maiúsculas) ganham um rótulo de rede com esse nome (grafia do texto), preso a um pino do nó (de preferência um pino de cartão sem fio), colocado pelas regras de recuo dos rótulos (pino do rótulo nunca coincide com outro pino; tenta os quatro sentidos); nó que já tem rótulo não ganha outro; se o texto renomeia um nó, o rótulo ligado à sua rede acompanha. Assim `in`/`out` sobrevivem à regeneração (`buildNetlist` nomeia a rede pelo rótulo). Padrão `false`: nomes viram `N001…` como antes.
+- **Diff-apply:** `applyNetlistText(stack,texto)` (domínio-agnóstico; usa `registry.getPackage(doc.domain).parse` com `previousDoc = stack.doc`) → `{ok,changed,diagnostics,summary:{added,removed,changed,renamed,rebuilt}}`, **uma** entrada de histórico via `stack.applyState(estado,rótulo)` (novo comando: valida e substitui o estado; igual ao atual = sem efeito). Com erros nada muda. Correspondência por id (sem distinguir maiúsculas), mantendo posição, rotação, espelho, `display` e fios; renomear no texto é remover+adicionar, exceto mesmo tipo **e** mesmos nós (então renomeia, preservando tudo). Texto sem comentários de layout mantém terras, rótulos e fios do documento anterior; com layout, o texto manda. Valores numéricos que diferem do anterior por menos de `SPICE_FORMAT_RELTOL` mantêm o valor anterior.
+- **Ida e volta:** para qualquer documento `D`, `parse(buildNetlist(D,{layout:true}).text).state` reproduz `D` (exceto `counters`, recalculados dos ids, e `meta` além de `title`/`analysis`) e regenera o texto byte a byte, desde que os números sejam pontos fixos de `parse∘format` (o formatador garante só 1e-14 relativo; padrões do esquema são recuperados exatamente) e `ic`/`points` estejam na forma canônica.
+- Lacunas: componentes só visuais não têm texto (preservados pelo diff-apply, mas `buildNetlist` falha com eles); nomes de nó escolhidos pelo usuário (`in`, `out`) viram `N001…` na regeneração a menos que existam rótulos (use `keepNodeNames:true`, que o painel da página usa); fios que passam por cima de componentes não são evitados fora dos novos fios; só 4 rotações, sem espelho nas colocações automáticas.
+
+
+### Painel de netlist editável (experimental): experiments/circuit-editor/
+
+`netlist-panel.js` (controlador), `netlist-editor.js` (CodeMirror 6 vendorizado em ShadowRoot; reserva `<textarea>`), `netlist-text-core.js` (funções puras: `splitLayout`/`mergeLayout`/`visibleLine`, `matchLine`, `minimalChange`, `describeDiagnostic`; testes em `tests/circuit-editor-netlist-text.test.mjs`).
+Texto → diagrama: 400 ms após a última digitação ou Ctrl+Enter, `applyNetlistText(stack,texto,{keepNodeNames:true})`; uma entrada de undo por aplicação; com erros o diagrama não muda e a lista (`#netlist-errors`, `role=list`, links que levam o cursor à linha) mostra os erros traduzidos (`nlErr.<código>` em `locales.json`). Diagrama → texto: qualquer mudança que não venha do painel regenera o texto (rolagem e linha do cursor preservadas; troca mínima, fora do histórico do editor); com texto não aplicado só aparece o aviso "Recarregar texto / Continuar editando". "Mostrar comentários de layout" desligado oculta só na vista: as linhas `* @...` continuam no documento e são reinseridas antes de `.end` ao aplicar. Undo/redo dentro do texto é o do editor; o desfazer global desfaz os passos aplicados e atualiza o texto. Gancho de teste: `__editorTestHook.netlist` (`?test=1`).
 
 ## Vista SVG do editor (experimental): assets/js/editor/view/
 
@@ -757,3 +810,13 @@ Estas rotinas não oferecem limites, restrições, pesos, perdas robustas nem eq
 Para `min=0`, `max=5`, `bits=8`, o passo é `5/255` V e os níveis incluem 0 e 5 V. Isso representa um quantizador ideal com extremos inclusos; ADCs podem usar outros limiares e uma convenção de LSB `5/256` V. Faixas simétricas com número par de níveis não incluem zero exato.
 
 - **Polimento do editor de circuitos.** `routeOrthogonal`: pontuação por curvas e depois comprimento; o terminal de partida só exige que o primeiro segmento siga `startDir` (≥ uma grade). Para pinos que se encaram (`endDir = -startDir`, ex.: terra abaixo da fonte) a chegada não é forçada, o que dá um L em vez de um Z; nos demais casos a chegada segue `endDir`. `orthogonalizeTraceWithLeads(pontos, {grid, start, end, startDir, endDir, lead})` dá o mesmo terminal ao traço à mão livre (sem curva extra quando o traço já sai no eixo; `null` se dobrar sobre si). Rótulos de rede: inserção contínua, cada rótulo recebe o último nome usado (o primeiro, o primeiro `N<k>` livre), o inspetor mostra o rótulo sem roubar o foco (inserção única ainda abre o inspetor com o nome focado); "mostrar nome/valor" não existe para rótulos porque ocultar o nome o tornaria sem sentido. Inspetor: `refresh()` reconstrói o formulário em qualquer mudança do documento que afete o componente (inclusive desfazer/refazer com o foco dentro), restaurando o campo focado e o cursor e mantendo edições não aplicadas de campos cujo valor não mudou. Ferramenta de seleção: clicar num pino ou numa ponta livre de fio inicia o fio (clique-clique; arrastar traça).
+
+## Exportação gráfica compartilhada (assets/js/graphics)
+
+`image-export.js`: `svgToPng(svg,{width,height,dpi,background})` recebe SVG autossuficiente e dimensões em pixels CSS (96 por polegada); devolve Blob PNG com pHYs e limite de pixels. `svgDataUrl`, `decodeSvgDataUrl`, `pngDimensions`, `pngWithDpi` e `blobDataUrl` apoiam os consumidores. Studio e AI Connection usam a mesma conversão PNG.
+
+`latex-svg.js`: `renderLatexSvg(latex,{fontSize,displayMode,color,document})` devolve Promise de {svg,width,height,baseline}; `appendLatexSvg(svgElement,latex,{x,y,anchor,rotation,...options})` insere equação vetorial ancorada na linha de base, em coordenadas do SVG. KaTeX 0.16.22 local calcula o layout; contornos TrueType dos TTF existentes são convertidos em paths, e regras e SVGs extensíveis são reproduzidos. Sem foreignObject, imagem raster ou fontes externas na equação exportada. trust:false; erros de sintaxe e fontes sem contorno suportado são explícitos. O leitor TrueType é restrito a glyf/loca/cmap dos arquivos locais, não é engine de fontes geral; texto com shaping complexo, estilos CSS arbitrários, fidelidade tipográfica completa e outros navegadores ainda exigem validação. Não altera a linguagem nem adiciona anotações de figura nesta etapa. Para consumidor offline, declarar assets/vendor/katex/ (ou inventário equivalente dos TTF, CSS e módulos). Teste: node scripts/check-worker-browser.mjs --math-export.
+
+## Infraestrutura de figuras científicas
+
+Módulos independentes de aplicativo em `assets/js/graphics/` e `assets/js/math-notation/`. `identifierLatex(name,shape,{latex})` e `createNotationRegistry`: escalar/vetor itálico, duas dimensões não unitárias ou mais negrito romano para letras latinas, associação explícita prevalece. Não inferem significado físico. Gregas minúsculas em matrizes ainda precisam de validação de fonte upright bold no KaTeX. `splitMathText`, `mathTextLatex`, `appendMathText`: plain/latex/mixed com delimitadores $...$, escape de texto; erros explícitos. `coordinateTransform`: pixel SVG, figura/eixos normalizados com origem inferior esquerda, dados cartesianos lineares/log e reversos; frame fornecido pelo consumidor. `normalizeFigureAnnotations` e `renderFigureAnnotations`: objetos permanentes com id, pontos, estilo e rotação, sem alterar a transparência do apresentador. `createFigureEditor`: seleção por id, CRUD, transações de transformação em pixels, escala/rotação, cancelamento e histórico limitado; interface DOM, hit testing e gestos de ponteiro ficam a cargo do consumidor. `resolveFigureStyle`, `seriesAppearance`, `figureSize`, `plotlyStyle`: estilos compostos em ordem, overrides validados, mm/pt/DPI, adaptador parcial Plotly. SciencePlots MIT original selecionado em assets/vendor/scienceplots, com proveniência. IEEE double, thesis, presentation, monochrome são extensões EEVL, sem certificação editorial. `exportScientificFigure`: recebe SVG confiável já desenhado no frame, compõe anotações e exporta SVG físico ou PNG via exportador compartilhado. Não realiza relayout automático, nem converte texto comum já existente no SVG em contornos; o consumidor deve desenhar com dimensões adequadas. Não oferece PDF/EPS, suporte 3D, editor de UI nem comandos Script Studio nesta entrega. Para offline, o consumidor deve incluir KaTeX e TTF locais conforme contrato anterior. Testes unitários e Chromium previstos; comparação visual completa ainda pendente.

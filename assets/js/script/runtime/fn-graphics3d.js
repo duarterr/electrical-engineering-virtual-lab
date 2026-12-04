@@ -24,7 +24,7 @@ import { toMatrix } from './value.js';
 import { entry } from './fnlib.js';
 import { emitWarning } from './io.js';
 import * as F from './figures.js';
-import { bad, num, text, colorValue, columns, parseProps, parseLineSpec, isProp, isNumeric, merge, onoff } from './fn-graphics.js';
+import { labelArgs, bad, num, text, colorValue, columns, parseProps, parseLineSpec, isProp, isNumeric, merge, onoff } from './fn-graphics.js';
 
 export const ENTRIES = [];
 const add = (e) => ENTRIES.push(entry({ pure: false, retKind: 'none', onComplex: 'n/a', maxOut: 0, ...e }));
@@ -272,7 +272,7 @@ G('scatter3', scatter3Fn, { minIn: 3, maxIn: Infinity, doc: 'Dispersão 3-D: sca
 G('surf', surfFn('surf'), { minIn: 1, maxIn: Infinity, doc: 'Superfície 3-D: surf(Z), surf(X, Y, Z[, C]) com cor por Z (colormap) e pares FaceAlpha, EdgeColor, FaceColor, DisplayName.', example: 'surf([1 2; 3 4])' });
 G('mesh', surfFn('mesh'), { minIn: 1, maxIn: Infinity, doc: 'Malha 3-D: mesh(Z), mesh(X, Y, Z[, C]): arestas coloridas por Z, faces na cor de fundo (linhas ocultas).', example: 'mesh([1 2; 3 4])' });
 G('shading', shadingFn, { minIn: 1, maxIn: 1, doc: 'Bordas das superfícies: shading("flat") (sem bordas), shading("interp") (como flat) ou shading("faceted") (bordas pretas).', example: 'shading("flat")' });
-G('zlabel', (a) => { F.setZLabel(text(a[0], 'zlabel', 'o rótulo')); }, { minIn: 1, maxIn: 1, doc: 'Rótulo do eixo z (eixos 3-D).', example: 'zlabel("z (m)")' });
+G('zlabel', (a) => { F.setZLabel(...labelArgs(a,'zlabel')); return []; }, { minIn: 1, maxIn: 3, doc: 'Rótulo do eixo z (eixos 3-D).', example: 'zlabel("z (m)")' });
 G('zlim', zlimFn, { minIn: 1, maxIn: 1, doc: 'Limites do eixo z: zlim([min max]) ou zlim("auto").', example: 'zlim([0 1])' });
 G('view', viewFn, { minIn: 1, maxIn: 2, doc: 'Ponto de vista 3-D: view(az, el) em graus (padrão -37.5, 30), view([az el]), view(2) (de cima) e view(3).', example: 'view(45, 30)' });
 G('colorbar', colorbarFn, { minIn: 0, maxIn: 1, doc: 'Barra de cores dos eixos 3-D: colorbar() liga, colorbar("off") desliga.', example: 'colorbar()' });

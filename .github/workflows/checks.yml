@@ -24,6 +24,11 @@ jobs:
           CHROME: /usr/bin/google-chrome
           EEVL_CHROME_NO_SANDBOX: '1'
         run: node scripts/check-worker-browser.mjs --parfor
+      - name: Verify portable math SVG and PNG in Chromium
+        env:
+          CHROME: /usr/bin/google-chrome
+          EEVL_CHROME_NO_SANDBOX: '1'
+        run: node scripts/check-worker-browser.mjs --math-export
       - name: Verify reproducible MIT sparse solver
         run: |
           npm install --prefix artifacts/benchmark-tools --no-audit --no-fund --ignore-scripts --save-exact typescript@5.9.3

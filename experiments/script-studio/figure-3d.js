@@ -1,3 +1,4 @@
+import {renderMathLabels} from '../../assets/js/graphics/figure-math-dom.js';
 // Script Studio · renderizador 3-D em SVG, parte com DOM: um conjunto de eixos 3-D numa <div>, com giro por arrasto, zoom por roda/pinça,
 // duplo clique para a vista inicial, setas do teclado, datatip por proximidade e redesenho por requestAnimationFrame. A geometria e o
 // markup vêm de figure-3d-core.js (puro). Sem estilos nem scripts inline (CSP): atributos de apresentação do SVG e CSSOM (element.style).
@@ -54,6 +55,7 @@ export function createAxes3dView(host, o) {
     scene = buildScene(ax, { width: w, height: h, theme: o.theme(), cam: o.getCam(), fmt: o.fmt, gridOn: o.gridOn(ax), legendOn: o.legendOn(ax), pins: o.pins(), lod, uid });
     svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
     svg.innerHTML = scene.markup;
+    renderMathLabels(root).catch(()=>{});
     const ms = performance.now() - t0;
     stats.renders += 1; stats.lastMs = ms; stats.lastFaces = scene.info.faces; stats.lastElements = scene.info.elements; stats.lastBytes = scene.info.bytes; stats.lod = lod;
   }

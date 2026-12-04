@@ -46,7 +46,7 @@ test('analog package satisfies the document contract; visual-only types are regi
   assert.equal(reg.getType('resistor').status, 'ready');
   assert.ok(reg.typeNames().includes('led'));
   assert.ok(!reg.typeNames({includeHidden: false}).includes('led'));
-  assert.deepEqual(reg.typeNames({includeHidden: false}), ['ground', 'resistor', 'capacitor', 'inductor', 'vsource', 'isource', 'diode', 'netlabel']);
+  assert.deepEqual(reg.typeNames({includeHidden: false}), ['ground', 'resistor', 'capacitor', 'inductor', 'vsource', 'isource', 'diode', 'opamp_no_power', 'n_channel_e_mosfet_transistor', 'p_channel_e_mosfet_transistor', 'npn_bipolar_transistor', 'pnp_bipolar_transistor', 'netlabel']);
 });
 
 test('diode circuit built through commands, undo/redo, solved against Lambert-W', () => {

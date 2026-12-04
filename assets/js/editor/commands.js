@@ -2,8 +2,8 @@
 // Every mutation goes through a command: a pure reducer (state) -> {state, result}. History keeps
 // immutable before/after snapshots (structurally shared), so undo restores the exact previous state.
 import {EditorError, ROTATIONS, checkComponentId, checkConnection, checkParamValue, checkPoint, nextId,
-  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState} from './document.js';
-import {followEnds, locateOnPath, moveSegment, moveVertex, orthogonalizePath, samePoint, simplifyPath} from './wire-geometry.js';
+  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState} from './document.js?v=1.1.111';
+import {followEnds, locateOnPath, moveSegment, moveVertex, orthogonalizePath, samePoint, simplifyPath} from './wire-geometry.js?v=1.1.111';
 
 export const DEFAULT_LIMIT = 500;
 const fail = (code, message, details) => { throw new EditorError(code, message, details); };
@@ -358,6 +358,17 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         const ep = (e) => e.componentId === id ? {...e, componentId: newId} : e;
         return {state: {...s, components: s.components.map((c) => c.id === id ? {...c, id: newId} : c),
           wires: s.wires.map((w) => (w.from.componentId === id || w.to.componentId === id) ? {...w, from: ep(w.from), to: ep(w.to)} : w)}, result: newId};
+      });
+    },
+    /**
+     * applyState(next, label?) -> boolean: replace the whole document state in ONE history entry (used by the netlist
+     * text -> graph sync). `next` is validated first (throws EditorError, state and history unchanged); a state equal to the
+     * current one is a no-op (false, no entry).
+     */
+    applyState(next, label = 'aplicar estado') {
+      return run(label, (s) => {
+        validateState(next, registry);
+        return {state: JSON.stringify(next) === JSON.stringify(s) ? s : next, result: JSON.stringify(next) !== JSON.stringify(s)};
       });
     },
     /** addJunction({position, id?}) -> id. A junction is a free-standing connection node for wires. */

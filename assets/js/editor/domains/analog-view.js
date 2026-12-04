@@ -3,9 +3,10 @@
 // Builds SVG nodes with createElementNS; element names/attributes are checked against the whitelist of
 // schematic/render.js. tscircuit SVG files are only referenced as <image href> resources, never inlined.
 import {getSymbol, groundSymbol} from '../../../vendor/spice-ts/schematic/symbols.js';
-import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js';
-import {transformVector} from '../document.js';
-import {getDescriptor, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX} from './analog.js';
+import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.111';
+import {transformVector} from '../document.js?v=1.1.111';
+import {getDescriptor, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS} from './analog.js?v=1.1.111';
+import {vectorElements} from './analog-vector.js?v=1.1.111';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -38,6 +39,8 @@ export function valueText(component) {
     case 'inductor': return f(p.value) + 'H';
     case 'vsource': return p.mode === 'dc' ? f(p.dc) + 'V' : p.mode.toUpperCase();
     case 'isource': return p.mode === 'dc' ? f(p.dc) + 'A' : p.mode.toUpperCase();
+    case 'n_channel_e_mosfet_transistor':
+    case 'p_channel_e_mosfet_transistor': return `${f(p.w)}/${f(p.l)}`;
     default: return '';
   }
 }
@@ -46,6 +49,12 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
   const d = getDescriptor(component.type);
   if (!d) throw new RangeError('Unknown analog type: ' + component.type);
   const g = doc.createElementNS(NS, 'g');
+  if (d.symbol.renderer === 'vector') {
+    // Simulatable op-amp/MOSFET: the tscircuit geometry drawn as numeric path/circle elements (analog-vector.js); leads reach the grid pins.
+    const grid = Object.fromEntries(d.ports.map((q) => [q.id, q.offset]));
+    appendSymbolElements(g, vectorElements(d.symbol.vector, TSCIRCUIT_PINS[d.symbol.vector], grid), doc);
+    return {node: g, bbox: {...d.symbol.bbox}, valueText: valueText(component)};
+  }
   if (d.symbol.renderer === 'image') {
     // Visual-only: pins come from the tscircuit JSON (verified (x,-y) convention, see docs/SCHEMATIC.md); the image is
     // centred on the component origin and sized to cover its pins (placement of the artwork is approximate).

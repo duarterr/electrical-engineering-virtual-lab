@@ -6,6 +6,7 @@ export function renderHeadlessFigure(request){
  const {spec}=request;
  if(spec.axes.some(a=>a.dim3||a.polar||a.yright||a.equal||a.grid.minor||a.texts.length||a.traces.some(t=>!['line','stairs','scatter'].includes(t.kind))))throw Error('Unsupported headless figure; use the browser renderer');
  const normalized=buildPlot(spec);
+ if(spec.plotStyle&&spec.plotStyle!=='default'||JSON.stringify(normalized).includes('\u2063\u2063'))throw Error('Scientific style or LaTeX requires the browser renderer');
  const svg=renderCartesianSvg(normalized,{background:request.background});
  return new Blob([svg],{type:'image/svg+xml'});
 }

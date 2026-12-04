@@ -5,6 +5,7 @@
 import {parseNumber} from '../../../vendor/spice-ts/solver/dist/parser/tokenizer.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
 import {evalWaveform} from '../../circuits/linear-transient.js';
+import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.111';
 
 export const ANALOG_DOMAIN_ID='analog';
 /** Grade de simbolos do spice-ts (px). Todos os pinos dos simbolos caem em multiplos de SNAP_GRID. */
@@ -155,6 +156,31 @@ const SIMULATABLE=[
     symbol:{renderer:'spice-ts',type:'D',horizontal:true,width:30,height:20,asset:'diode',shift:{x:0,y:0},extend:[],body:{x1:9,y1:3,x2:21,y2:17}},
     parameterSchema:{is:num({unit:'A',min:1e-30,max:1e-3,default:DIODE_DEFAULTS.Is}),n:num({unit:'',min:0.1,max:10,default:DIODE_DEFAULTS.n})},
     solver:sim(['dc'])}),
+  // Amp-op ideal de tres terminais (saida referida ao terra, sem alimentacao): VCVS de ganho finito `gain`,
+  // cartao `E<nome> out 0 inp inn <gain>` (SPICE valido em qualquer simulador). Simbolo tscircuit opamp_no_power, pinos
+  // identificados pelo desenho: left1 = entrada "+" (superior), left2 = entrada "-" (inferior), right1 = saida.
+  descriptor({id:'opamp_no_power',nameKey:'editor.analog.opamp',name:'Op-amp (ideal)',netlist:{kind:'card',prefix:'E',letter:'E'},
+    ports:[port('right1','out','r',40,0),port('left1','+','l',-40,-10),port('left2','-','l',-40,10)],center:{x:0,y:0},
+    symbol:{renderer:'vector',vector:'opamp_no_power',bbox:{x:-40,y:-20,w:80,h:40}},
+    parameterSchema:{gain:num({unit:'',min:1,max:1e12,default:1e6})},solver:sim(['dc','ac','tran'])}),
+  // MOSFET nivel 1 (Shichman-Hodges), 3 terminais: o substrato fica ligado a fonte (cartao `M d g s s modelo W= L=`). Pinos do
+  // simbolo tscircuit: top1 = dreno, left1 = porta, bottom1 = fonte (o terminal de baixo traz a seta do substrato). So ponto de operacao.
+  ...[['n_channel_e_mosfet_transistor','NMOS','N-channel MOSFET',1,100e-6],['p_channel_e_mosfet_transistor','PMOS','P-channel MOSFET',-1,50e-6]].map(([id,model,name,vto,kp])=>
+    descriptor({id,nameKey:'editor.analog.'+(model==='NMOS'?'nmos':'pmos'),name,netlist:{kind:'card',prefix:'M',letter:'M',model},
+      ports:[port('top1','D','t',0,-30),port('left1','G','l',-30,0),port('bottom1','S','b',0,20)],center:{x:-10,y:0},
+      symbol:{renderer:'vector',vector:id,bbox:{x:-30,y:-30,w:40,h:50}},
+      parameterSchema:{w:num({unit:'m',min:1e-9,max:1,default:20e-6}),l:num({unit:'m',min:1e-9,max:1,default:2e-6}),
+        vto:num({unit:'V',min:-100,max:100,default:vto}),kp:num({unit:'A/V^2',min:1e-9,max:100,default:kp}),lambda:num({unit:'1/V',min:0,max:10,default:0})},
+      solver:sim(['dc'])})),
+  // BJT Ebers-Moll (transporte), 3 terminais: cartao `Q c b e <nome>_m` e `.model <nome>_m NPN|PNP(IS= BF= BR=)`; sem efeito Early,
+  // resistencias ou capacitancias. Pinos do simbolo tscircuit (verificados no desenho): top1 = coletor, left1 = base, bottom1 = emissor
+  // (o terminal de baixo traz a seta). So ponto de operacao.
+  ...[['npn_bipolar_transistor','NPN','NPN BJT'],['pnp_bipolar_transistor','PNP','PNP BJT']].map(([id,model,name])=>
+    descriptor({id,nameKey:'editor.analog.'+model.toLowerCase(),name,netlist:{kind:'card',prefix:'Q',letter:'Q',model},
+      ports:[port('top1','C','t',0,-20),port('left1','B','l',-30,0),port('bottom1','E','b',0,20)],center:{x:-10,y:0},
+      symbol:{renderer:'vector',vector:id,bbox:{x:-30,y:-20,w:40,h:40}},
+      parameterSchema:{is:num({unit:'A',min:1e-30,max:1,default:1e-14}),bf:num({unit:'',min:0.1,max:1e6,default:100}),br:num({unit:'',min:0.01,max:1e6,default:1})},
+      solver:sim(['dc'])})),
   // Rotulo de rede: uma porta, sem cartao SPICE. Rotulos de mesmo nome (sem distinguir maiusculas, como os nos do solver)
   // formam uma unica rede, mesmo sem fio entre eles. Nome '0' = terra. Pino em (0,0); terminal de 10 px (uma grade) ate a bandeira, que fica a direita (corpo a partir de x=10).
   descriptor({id:'netlabel',nameKey:'editor.analog.netlabel',name:'Net label',netlist:{kind:'label',prefix:null,letter:null},
@@ -201,9 +227,9 @@ export const TSCIRCUIT_PINS=Object.freeze({
   zener_diode:{left1:[-0.52,0.04],right1:[0.52,0.04]}
 });
 const VISUAL_LABEL={battery:'Battery',capacitor_polarized:'Polarized capacitor',fuse:'Fuse',led:'LED',
-  n_channel_e_mosfet_transistor:'N-channel MOSFET',njfet_transistor:'N-channel JFET',npn_bipolar_transistor:'NPN BJT',
-  opamp_no_power:'Op-amp (no supply pins)',opamp_with_power:'Op-amp (with supply pins)',p_channel_e_mosfet_transistor:'P-channel MOSFET',
-  pjfet_transistor:'P-channel JFET',pnp_bipolar_transistor:'PNP BJT',potentiometer:'Potentiometer',schottky_diode:'Schottky diode',
+  njfet_transistor:'N-channel JFET',
+  opamp_with_power:'Op-amp (with supply pins)',
+  pjfet_transistor:'P-channel JFET',potentiometer:'Potentiometer',schottky_diode:'Schottky diode',
   spdt_switch:'SPDT switch',spst_switch:'SPST switch',vcc:'VCC rail',zener_diode:'Zener diode'};
 // Entradas somente visuais: nao ha modelo no solver. A UI deve ocultar ou marcar (status 'visual-only').
 // As funcoes dos pinos (coletor, porta, ...) nao foram verificadas; os ids sao os refblocks do tscircuit.
@@ -306,7 +332,7 @@ function sourceValueAtZero(v){
 }
 /**
  * Linhas SPICE de um componente: [cartao, ...extras]. nodes na ordem das portas do tipo. Lanca RangeError se os
- * parametros forem invalidos. O diodo emite o cartao `.model <nome>_m D(IS= N=)` como linha extra.
+ * parametros forem invalidos. O diodo emite o cartao `.model <nome>_m D(IS= N=)` como linha extra; o MOSFET, `.model <nome>_m NMOS|PMOS(VTO= KP= LAMBDA=)`; o amp-op, `E<nome> out 0 inp inn <ganho>`; o BJT, `Q<nome> c b e <nome>_m` e `.model <nome>_m NPN|PNP(IS= BF= BR=)`.
  */
 export function netlistLines(typeId,name,nodes,params={},{analysis}={}){
   const d=BY_ID.get(typeId);
@@ -327,6 +353,11 @@ export function netlistLines(typeId,name,nodes,params={},{analysis}={}){
       if(v.mode==='sin')return [`${head} SIN(${['vo','va','freq','td','theta','phase'].map(k=>f(v[k])).join(' ')})`];
       return [`${head} PWL(${v.points.flatMap(p=>p.map(f)).join(' ')})`];
     case 'D':{const model=`${name}_m`;return [`${head} ${model}`,`.model ${model} D(IS=${f(v.is)} N=${f(v.n)})`];}
+    case 'E':return [`${name} ${nodes[0]} 0 ${nodes[1]} ${nodes[2]} ${f(v.gain)}`];
+    case 'M':{const model=`${name}_m`;return [`${name} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${nodes[2]} ${model} W=${f(v.w)} L=${f(v.l)}`,
+      `.model ${model} ${d.netlist.model}(VTO=${f(v.vto)} KP=${f(v.kp)} LAMBDA=${f(v.lambda)})`];}
+    case 'Q':{const model=`${name}_m`;return [`${name} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${model}`,
+      `.model ${model} ${d.netlist.model}(IS=${f(v.is)} BF=${f(v.bf)} BR=${f(v.br)})`];}
     default:throw new RangeError('Unsupported netlist letter');
   }
 }
@@ -386,8 +417,10 @@ function buildLegacyNetlist(doc,title,opts={}){
 }
 
 /** Erro explicito do netlist de documento: `code` estavel e `component` (id) quando aplicavel. */
+const NETLIST_ERROR=Symbol.for('eevl.editor.NetlistError');
 export class NetlistError extends Error{
-  constructor(code,message,component){super(message);this.name='NetlistError';this.code=code;if(component!==undefined)this.component=component;}
+  static [Symbol.hasInstance](x){return x?.[NETLIST_ERROR]===true;}
+  constructor(code,message,component){super(message);Object.defineProperty(this,NETLIST_ERROR,{value:true});this.name='NetlistError';this.code=code;if(component!==undefined)this.component=component;}
 }
 const isDocument=doc=>typeof doc?.nets==='function'&&doc.state&&Array.isArray(doc.state.components);
 /**
@@ -407,6 +440,7 @@ function buildDocumentNetlist(doc,title,opts={}){
   // Rotulos de rede: o nome da rede e o do primeiro rotulo (ordem dos componentes); '0' = terra.
   const label=new Map(),reserved=new Set();
   const order=new Map(comps.map((c,i)=>[c.id,i]));
+  for(const c of comps)if(BY_ID.get(c.type)?.netlist?.kind==='label'&&typeof c.params?.name==='string')reserved.add(c.params.name.toLowerCase()); // floating labels too: auto names never collide
   for(const n of nets){
     if(!n.labels?.length)continue;
     const ls=[...n.labels].sort((a,b)=>order.get(a.componentId)-order.get(b.componentId));
@@ -435,7 +469,8 @@ function buildDocumentNetlist(doc,title,opts={}){
     try{const [card,...more]=netlistLines(c.type,c.id,nodes,c.params,opts);lines.push(card);extra.push(...more);}
     catch(e){throw new NetlistError('invalid-component',`Componente ${c.id} (${c.type}): ${e.message}`,c.id);}
   }
-  return {text:[...lines,...extra,'.end',''].join('\n'),diagnostics};
+  const tail=opts.layout&&!opts.analysis?[...analysisLines(doc.state.meta?.analysis),...layoutLines(doc)]:[];
+  return {text:[...lines,...extra,...tail,'.end',''].join('\n'),diagnostics};
 }
 /**
  * Netlist SPICE. Aceita (a) documento real do editor (ver buildDocumentNetlist; lanca para componentes visual-only) ou
@@ -446,8 +481,16 @@ function buildDocumentNetlist(doc,title,opts={}){
  * opts.analysis: undefined (netlist completa) ou 'op' (ponto de operação: fontes PULSE/SIN/PWL viram `DC <valor em t=0>`,
  * fontes AC mantêm só o DC), aceita pelos solvers DC.
  */
-export function buildNetlist(doc,{title='EEVL analog netlist',analysis}={}){
-  const opts={analysis};
+/**
+ * opts.layout (documentos do editor): acrescenta, antes de `.end`, as linhas de analise guardadas em meta.analysis
+ * (.op/.ac/.tran) e os comentarios estruturados `* @pos|@label|@ground|@display|@params|@junction|@wire` (ver
+ * analog-sync.js e docs/VISUAL-EDITOR.md secao 4). Continua SPICE valido; ignorado quando `analysis` e dado.
+ * Titulo: opts.title, senao meta.title, senao 'EEVL analog netlist'.
+ */
+export const DEFAULT_TITLE='EEVL analog netlist';
+export function buildNetlist(doc,{title,analysis,layout=false}={}){
+  const opts={analysis,layout:layout===true};
+  title??=(isDocument(doc)?doc.state.meta?.title:undefined)??DEFAULT_TITLE;
   return isDocument(doc)?buildDocumentNetlist(doc,title,opts):buildLegacyNetlist(doc,title,opts);
 }
 
@@ -480,7 +523,7 @@ function contractType(d){
   return out;
 }
 
-/** Pacote no formato DomainPackage (docs/VISUAL-EDITOR.md, secao 3). `parse` (texto -> grafo) ainda nao existe. */
+/** Pacote no formato DomainPackage (docs/VISUAL-EDITOR.md, secao 3). `parse(text,{previousDoc?,registry?})`: ver analog-sync.js. */
 export const analogDomain=Object.freeze({
   id:ANALOG_DOMAIN_ID,
   symbols:Object.freeze(Object.fromEntries(ANALOG_DESCRIPTORS.map(d=>[d.id,{ports:d.ports,draw:symbolImagePath(d)}]))),
@@ -489,6 +532,7 @@ export const analogDomain=Object.freeze({
   validateComponentName,
   legacy:LEGACY_GEOMETRY,
   serialize:doc=>buildNetlist(doc).text,
+  parse:(text,opts)=>parseNetlistText(text,opts),
   descriptors:ANALOG_DESCRIPTORS,
   types:Object.freeze(Object.fromEntries(ANALOG_DESCRIPTORS.map(d=>[d.id,contractType(d)])))
 });
