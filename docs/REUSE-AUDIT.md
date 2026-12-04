@@ -96,3 +96,10 @@ nada vendorizado.
   de limitação logarítmica de tensão de junção, Nagel 1975), sem consulta ao código dos portes.
   Verificação por propriedades e por solução de Lambert W. ngspice, se usado, é só
   referência externa de validação, nunca incorporado. Ver [NONLINEAR-DC.md](NONLINEAR-DC.md).
+
+## Transiente linear (spice-ts@21159f75)
+
+Nada vendorizado. O transiente do upstream (`transient-driver`, `gear3`, `charge-state`, `truncation`, `companion`)
+é porte de ngspice ou importa MOSFET; não foi usado nem consultado. `assets/js/circuits/linear-transient.js` é
+implementação nativa a partir de métodos de livro-texto (Euler implícito, regra trapezoidal, diferenças divididas,
+estimativa do erro local de truncamento). Ver [LINEAR-SPICE.md](LINEAR-SPICE.md#análise-transiente).
