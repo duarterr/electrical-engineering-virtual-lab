@@ -13,7 +13,7 @@ try {
     })),
     validate:()=>{const svg=preview.querySelector('svg');const box=svg?.getBBox();
       return {valid:!!(box?.width>0&&box?.height>0&&svg.querySelector('path')),metrics:{width:box?.width??null,height:box?.height??null}};}
-  },{warmups:1,samples:3,environment:{userAgent:navigator.userAgent,hardwareConcurrency:navigator.hardwareConcurrency,devicePixelRatio,viewport:[innerWidth,innerHeight]}});
+  },{warmups:1,samples:3,memory:()=>performance.memory ? {usedJSHeapSize:performance.memory.usedJSHeapSize,totalJSHeapSize:performance.memory.totalJSHeapSize}:null,environment:{userAgent:navigator.userAgent,hardwareConcurrency:navigator.hardwareConcurrency,devicePixelRatio,viewport:[innerWidth,innerHeight]}});
   document.querySelector('#report').textContent=markdownReport(report);
   window.benchmarkReport=report;
 } catch(e){window.benchmarkError=String(e?.stack??e);}
