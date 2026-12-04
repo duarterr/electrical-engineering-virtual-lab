@@ -117,6 +117,7 @@ try {
   const url = `http://127.0.0.1:${port}/tests/browser/script-exec.html?real=${haveReal ? 1 : 0}`;
   console.log(`Chrome ${(await getJson(`http://127.0.0.1:${debugPort}/json/version`)).Browser} | ${url}`);
   console.log(haveReal ? 'Tradutor real: presente' : 'Tradutor real: AUSENTE (testes com scripts reais ficam SKIP; stubs servidos pelo verificador)');
+  const onlyExecution = process.argv.includes('--only-execution');
   const onlyFigures = process.argv.includes('--only-figures');
   const onlyDebug = process.argv.includes('--only-debug');
   const onlyFiles = process.argv.includes('--only-files');
@@ -167,6 +168,7 @@ try {
     console.log('\nEventos de erro do navegador:');
     for (const e of extra) console.log(' -', e.method === 'Runtime.exceptionThrown' ? JSON.stringify(e.params.exceptionDetails.exception?.description || e.params.exceptionDetails.text) : `${e.params.entry.text} ${e.params.entry.url || ''}`);
   }
+  if (onlyExecution) { ws.close(); await cleanup(); process.exit(exitCode); }
   // ---- editor CodeMirror na página real do Script Studio ----
   if (!onlyFigures && !onlyDebug && !onlyFiles && !onlyMobile && !onlyLayout && !onlyI18n && !onlyCtx) {
     await fresh();

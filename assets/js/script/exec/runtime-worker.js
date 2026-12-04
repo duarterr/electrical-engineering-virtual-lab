@@ -148,7 +148,7 @@ function sourcePost(raw,lines){
     if(msg.type==='line'||msg.type==='paused'||msg.type==='frame')msg={...mapped(msg),...(msg.frames?{frames:msg.frames.map(mapped)}:{})};
     if(msg.type==='error')msg={...msg,error:{...mapped(msg.error),...(msg.error.stack?{stack:msg.error.stack.map(mapped)}:{})}};
     if(lines&&msg.type==='breakpoints'){
-      msg={type:'breakpoints',sourceBreakpoints:resolveSourceBreakpoints(lines,activeExecutableLines,[...breakpoints,...activeSourceBreakpoints]).map(({generated,...item})=>item)};
+      msg={...msg,sourceBreakpoints:resolveSourceBreakpoints(lines,activeExecutableLines,[...breakpoints,...activeSourceBreakpoints]).map(({generated,...item})=>item)};
     }
     raw(msg);
   };

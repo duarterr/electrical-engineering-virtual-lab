@@ -1005,6 +1005,7 @@ function runSelection() {
 let refocus = null;
 function debugAction(kind) {
   if (!paused || !session) return;
+  sourceNavigation++;
   const a = document.activeElement;
   refocus = Object.keys(dbgButtons).find((k) => dbgButtons[k] === a) || null;
   paused = false;
