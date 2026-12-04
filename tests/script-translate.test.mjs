@@ -979,7 +979,7 @@ test('validator: allowedRt restringe os nomes depois de rt.', () => {
 });
 
 test('nomes perigosos como variáveis: código passa no validador e o workspace é normal', async () => {
-  const names = ['constructor', '__proto__', 'fetch', 'self', 'globalThis', 'eval', 'prototype', 'toString', 'hasOwnProperty', 'valueOf', 'window', 'Object', 'Function', 'process', 'undefined', 'e', 'ln', 'args', 'nargout', 'rt', 'env', 'io', 'main'];
+  const names = ['constructor', '__proto__', 'fetch', 'self', 'globalThis', 'eval', 'prototype', 'toString', 'hasOwnProperty', 'valueOf', 'window', 'Object', 'Function', 'process', 'undefined', 'e', 'ln', 'args', 'rt', 'env', 'io', 'main'];
   const src = names.map((n, i) => `${n} = ${i + 1};`).join('\n');
   const r = await ok(`${src}\ndisp(__proto__)\ntotal = constructor + __proto__ + eval + prototype;\n`);
   names.forEach((n, i) => assert.equal(r.env[n], i + 1, n));

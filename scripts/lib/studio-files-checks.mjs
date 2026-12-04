@@ -285,20 +285,20 @@ export async function runFilesChecks({ cdp, events, base, lang = 'en', theme = '
       const SRC = 'n = 5;\nfor k = 1:n\n  y(k) = k;\nend\nsum = 2;\nw = foo + 1;\nunused = 3;\ndisp(w + sum)\n';
       await setDoc(SRC, 0);
       if ((await ev("document.getElementById('problems-toggle').getAttribute('aria-expanded')")) !== 'true') await click('problems-toggle');
-      const got = await waitFor("document.querySelectorAll('#problems-list .s-problem-warning').length >= 3 && document.querySelectorAll('#problems-list .s-problem-info').length >= 1", 6000);
+      const got = await waitFor("document.querySelectorAll('#problems-list .s-problem-warning').length >= 2 && document.querySelectorAll('#problems-list .s-problem-info').length >= 1", 6000);
       const items = await ev("[...document.querySelectorAll('#problems-list .s-problem')].map((b) => ({ sev: b.dataset.severity, code: b.dataset.code, line: b.dataset.line, icon: b.querySelector('.s-problem-icon').textContent }))");
       const codes = [...new Set(items.map((i) => i.code))].sort().join(',');
       const icons = new Set(items.map((i) => i.icon));
       const counts = await ev("({ e: document.getElementById('problems-count').textContent, w: document.getElementById('problems-warn').textContent, i: document.getElementById('problems-info').textContent, wHidden: document.getElementById('problems-warn').hidden })");
-      await waitFor(`${SH}.querySelectorAll('.cm-lintRange-warning').length >= 3 && ${SH}.querySelectorAll('.cm-lintRange-info').length >= 1`, 6000);
+      await waitFor(`${SH}.querySelectorAll('.cm-lintRange-warning').length >= 2 && ${SH}.querySelectorAll('.cm-lintRange-info').length >= 1`, 6000);
       const marks = await ev(`({ warn: ${SH}.querySelectorAll('.cm-lintRange-warning').length, info: ${SH}.querySelectorAll('.cm-lintRange-info').length })`);
       const deco = await ev(`getComputedStyle(${SH}.querySelector('.cm-lintRange-warning')).textDecorationLine + '|' + getComputedStyle(${SH}.querySelector('.cm-lintRange-warning')).textDecorationStyle`);
       const goto = items.findIndex((i) => i.code === 'undefinedBeforeUse');
       await ev(`document.querySelectorAll('#problems-list .s-problem')[${goto}].click(), true`);
       await sleep(250);
       const cur = await ev("document.getElementById('st-cursor').textContent");
-      const ok = got && codes === 'growInLoop,shadowsFunction,undefinedBeforeUse,unusedVariable' && icons.size === 2 && counts.e === '0' && counts.w === '3' && Number(counts.i) >= 1 && !counts.wHidden
-        && marks.warn >= 3 && marks.info >= 1 && /underline\|wavy/.test(deco) && /6:1/.test(cur);
+      const ok = got && codes === 'growInLoop,protectedName,undefinedBeforeUse,unusedVariable' && icons.size === 3 && counts.e === '1' && counts.w === '2' && Number(counts.i) >= 1 && !counts.wHidden
+        && marks.warn >= 2 && marks.info >= 1 && /underline\|wavy/.test(deco) && /6:1/.test(cur);
       return ok ? true : JSON.stringify({ got, items, counts, marks, deco, cur });
     });
 
@@ -313,7 +313,7 @@ export async function runFilesChecks({ cdp, events, base, lang = 'en', theme = '
       await ev("document.getElementById('problems-info-toggle').click(), true");
       const back = await waitFor("document.querySelectorAll('#problems-list .s-problem-info').length >= 1", 4000);
       const stored2 = await ev("localStorage.getItem('eevl-studio-problems-info')");
-      const ok = hid && markGone && stored === '0' && stored2 === '1' && stillWarn === 3 && back && warnBadge === '3' && badge.err === '';
+      const ok = hid && markGone && stored === '0' && stored2 === '1' && stillWarn === 2 && back && warnBadge === '2' && badge.err === '1';
       return ok ? true : JSON.stringify({ hid, markGone, stored, stored2, stillWarn, back, warnBadge, err: badge.err });
     });
 

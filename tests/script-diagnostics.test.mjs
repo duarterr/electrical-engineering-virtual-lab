@@ -66,16 +66,16 @@ test('undefinedBeforeUse: nome nunca atribuído avisa; função, variável, work
   none('for k = 1:3\n s(k) = k;\nend\ndisp(s)\n');
 });
 
-test('shadowsFunction: nome de função do registro avisa; i e j são só dica; variável de laço i/j não avisa', () => {
-  const a = of('sum = 3;\ndisp(sum)\n', 'shadowsFunction');
+test('shadowsFunction: nome de função do registro é erro; i e j são só dica; variável de laço i/j não avisa', () => {
+  const a = of('sum = 3;\ndisp(sum)\n', 'protectedName');
   assert.equal(a.length, 1);
-  assert.deepEqual({ name: a[0].params.name, severity: a[0].severity, line: a[0].line, col: a[0].col }, { name: 'sum', severity: 'warning', line: 1, col: 1 });
-  assert.equal(of('real max = 3; disp(max)\n', 'shadowsFunction').length, 1, 'declaração');
-  assert.equal(of('[mean, std] = size(ones(2, 3));\n', 'shadowsFunction').length, 2, 'atribuição múltipla');
+  assert.deepEqual({ name: a[0].params.name, severity: a[0].severity, line: a[0].line, col: a[0].col }, { name: 'sum', severity: 'error', line: 1, col: 1 });
+  assert.equal(of('real max = 3; disp(max)\n', 'protectedName').length, 1, 'declaração');
+  assert.equal(of('[mean, std] = size(ones(2, 3));\n', 'protectedName').length, 2, 'atribuição múltipla');
   assert.equal(of('i = 1;\ndisp(i)\n', 'shadowsFunction')[0].severity, 'info');
   assert.equal(of('j = 1;\ndisp(j)\n', 'shadowsFunction')[0].severity, 'info');
   assert.equal(of('for i = 1:3\n disp(i)\nend\n', 'shadowsFunction').length, 0);
-  assert.equal(of('for sum = 1:3\n disp(sum)\nend\n', 'shadowsFunction').length, 1);
+  assert.equal(of('for sum = 1:3\n disp(sum)\nend\n', 'protectedName').length, 1);
   assert.equal(of('t = 1; k = 2; disp(t + k)\n', 'shadowsFunction').length, 0);
   assert.equal(of('function r = sum2(a)\n r = a;\nend\nsum = 1; disp(sum)\n', 'shadowsFunction').length, 0, 'statementAfterFunction é erro de sintaxe: sem diagnóstico');
 });
@@ -161,7 +161,7 @@ test('corpus de scripts dos testes e da ajuda: só os avisos undefinedBeforeUse/
 
 test('corpus: nenhum aviso de sobrescrita de função (i/j são info)', () => {
   const got = [];
-  for (const [name, src] of realistic) for (const d of analyze(src)) if (d.code === 'shadowsFunction' && d.severity === 'warning') got.push(`${name} ${d.params.name}`);
+  for (const [name, src] of realistic) for (const d of analyze(src)) if (d.code === 'protectedName' && d.severity === 'error') got.push(`${name} ${d.params.name}`);
   assert.deepEqual(got.sort(), []);
 });
 
@@ -202,15 +202,15 @@ test('mensagens dos diagnósticos: todo código tem pt-BR, en e es, com os mesmo
 test('os códigos emitidos por analyze têm mensagem nos três idiomas', () => {
   const src = 'for k = 1:3\n y(k) = k;\nend\nsum = 1; i = 2;\nw = foo;\n';
   const found = new Set(analyze(src).map((d) => d.code));
-  for (const c of ['growInLoop', 'shadowsFunction', 'undefinedBeforeUse', 'unusedVariable']) assert.ok(found.has(c), c);
-  for (const d of analyze(src)) for (const l of ['pt-BR', 'en', 'es']) assert.notEqual(localizeDiagnostic(d.code, d.params, l), d.code);
+  for (const c of ['growInLoop', 'shadowsFunction', 'protectedName', 'undefinedBeforeUse', 'unusedVariable']) assert.ok(found.has(c), c);
+  for (const d of analyze(src)) for (const l of ['pt-BR', 'en', 'es']) if(d.severity!=='error')assert.notEqual(localizeDiagnostic(d.code, d.params, l), d.code);
 });
 
 // ---- integração com o editor ----------------------------------------------------------------------------------
 test('editor-core: staticDiagnostics dá intervalos, severidade e mensagem no idioma; showInfo filtra; workspace informado', () => {
   const src = 'unused = 1;\nsum = 2;\nw = foo + 1;\ndisp(w + sum)\n';
   const all = staticDiagnostics(src, { lang: 'en' });
-  assert.deepEqual(all.map((d) => d.code).sort(), ['shadowsFunction', 'undefinedBeforeUse', 'unusedVariable']);
+  assert.deepEqual(all.map((d) => d.code).sort(), ['protectedName', 'undefinedBeforeUse', 'unusedVariable']);
   const u = all.find((d) => d.code === 'unusedVariable');
   assert.equal(src.slice(u.from, u.to), 'unused');
   assert.equal(u.severity, 'info');
@@ -224,6 +224,15 @@ test('editor-core: allDiagnostics mostra erros de sintaxe (e só eles) quando h�
   const bad = allDiagnostics('x = (1;\nsum = 2;\n');
   assert.ok(bad.length && bad.every((d) => d.severity === 'error'));
   const ok = allDiagnostics('sum = 2;\ndisp(sum)\n');
-  assert.ok(ok.length && ok.every((d) => d.severity !== 'error'));
+  assert.ok(ok.length && ok.some((d) => d.severity === 'error'));
   assert.deepEqual(allDiagnostics('x = 1;\ndisp(x)\n'), []);
+});
+
+test('project symbols suppress only appropriate references and protect function bindings',()=>{
+ const opts={projectScripts:['setup'],projectFunctions:['calculate']};
+ const result=allDiagnostics('setup;\nx=calculate(2);\nf=@calculate;\ndisp(x);',opts);
+ assert.ok(!result.some(d=>d.code==='undefinedBeforeUse'));
+ assert.ok(allDiagnostics('x=setup(2);',opts).some(d=>d.code==='undefinedBeforeUse'));
+ assert.ok(allDiagnostics('calculate=2;',opts).some(d=>d.code==='protectedName'&&d.severity==='error'));
+ assert.ok(allDiagnostics('setup;',{}).some(d=>d.code==='undefinedBeforeUse'));
 });

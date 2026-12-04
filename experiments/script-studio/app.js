@@ -1,3 +1,4 @@
+import { parse as parseProjectSource } from '../../assets/js/script/parser.js';
 import { createSizePicker } from '../../assets/js/size-picker.js?v=1.1.87';
 import { setupTheme, registerPWA } from '../../assets/js/common.js';
 import { setupOfflineButton } from '../../assets/js/offline.js';
@@ -1844,6 +1845,16 @@ const folderDb = () => {
 };
 let dirEntries = [];
 let projectIndex = null;
+let projectSymbols={projectScripts:[],projectFunctions:[]};
+function refreshProjectDiagnostics(){problemsCache.clear();scheduleProblems(0);cm?.relint();}
+async function collectProjectSymbols(index){
+ const projectScripts=[],projectFunctions=[];let budget=20*1024*1024;
+ for(const [name,group] of index.bySymbol){if(group.length!==1||index.conflicts.has(group[0].path))continue;
+  try{const file=await group[0].handle.getFile();if(file.size>budget)continue;budget-=file.size;const parsed=parseProjectSource((await file.text()).replace(/^\uFEFF/,''));if(!parsed.ok)continue;
+   if(!parsed.ast.body.length&&parsed.ast.functions.length){if(parsed.ast.functions[0].name===name)projectFunctions.push(name);}else projectScripts.push(name);
+  }catch{/* unreadable file is not a valid symbol */}
+ }return {projectScripts,projectFunctions};
+}
 const indexPolicy = {symbolOf:executableStem,isReserved:protectedFunctionName};
 const conflictKey = conflict => conflict?.kind === 'duplicate' ? 'fileRename_duplicateSource' : 'fileRename_protected';
 const entryConflict = en => projectIndex?.conflicts.get(en.path || en.name) || (conflictingFile(en.name)?{kind:'reserved'}:null);
@@ -1992,13 +2003,15 @@ async function listFolder() {
   try{
     const [entries,index]=await Promise.all([listVisibleDirectory(root,new Set(expandedPaths),lang),indexProjectDirectory(root,indexPolicy)]);
     if(revision!==directoryRevision||root!==dirHandle)return;
-    projectIndex=index;
+    const symbols=await collectProjectSymbols(index);
+    if(revision!==directoryRevision||root!==dirHandle)return;
+    projectIndex=index;projectSymbols=symbols;
     treeEntries=entries;
     dirEntries=entries.filter(e=>e.depth===0&&e.kind==='file').map(e=>({...e,openable:!!extensionOf(e.name)}));
     // The root editor entries use the existing editor actions.
     treeEntries=treeEntries.map(e=>e.depth===0&&e.kind==='file'?dirEntries.find(x=>x.name===e.name):e);
-  }catch{if(revision!==directoryRevision||root!==dirHandle)return;treeEntries=[];dirEntries=[];projectIndex=null;dirErr='folderReadErr';}
-  listing=false;renderFolder();
+  }catch{if(revision!==directoryRevision||root!==dirHandle)return;treeEntries=[];dirEntries=[];projectIndex=null;projectSymbols={projectScripts:[],projectFunctions:[]};dirErr='folderReadErr';}
+  listing=false;renderFolder();refreshProjectDiagnostics();
 }
 // Adota `h` como pasta aberta: lista, guarda o handle (substitui o anterior), expande a coluna e religa abas. `key` é a mensagem.
 async function openHandle(h, key) {
@@ -2021,7 +2034,7 @@ async function openHandle(h, key) {
 // Esquece a pasta guardada (some do IndexedDB) e volta ao "Abrir pasta", com a mensagem.
 function forgetFolder(key, name) {
   dirHandle = null;
-  directoryRevision++;listing=false;expandedPaths.clear();treeEntries=[];projectIndex=null;
+  directoryRevision++;listing=false;expandedPaths.clear();treeEntries=[];projectIndex=null;projectSymbols={projectScripts:[],projectFunctions:[]};refreshProjectDiagnostics();
   dirEntries = [];
   savedDir = null;
   dirErr = key;
@@ -2497,7 +2510,7 @@ function scheduleProblems(delay = 300) {
     for (const tab of model.tabs) {
       const text = tab.id === model.activeId && shown === tab ? edGet() : tab.text;
       const c = problemsCache.get(tab.id);
-      if (!c || c.text !== text || c.lang !== lang || c.sig !== wsSig) problemsCache.set(tab.id, { text, lang, sig: wsSig, items: allDiagnostics(text, { lang, knownVariables, limit: 50 }) });
+      if (!c || c.text !== text || c.lang !== lang || c.sig !== wsSig) problemsCache.set(tab.id, { text, lang, sig: wsSig, items: allDiagnostics(text, { lang, knownVariables, ...projectSymbols, limit: 50 }) });
     }
     renderTabs();
     renderProblems();
@@ -2687,6 +2700,7 @@ async function mountEditor(tab) {
       tr,
       lang,
       getWorkspace: workspaceNames,
+      getProjectSymbols:()=>projectSymbols,
       getShowInfo: () => problemsShowInfo,
       on: {
         onCursor: () => updateCursor(),
