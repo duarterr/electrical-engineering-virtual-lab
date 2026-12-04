@@ -564,7 +564,7 @@ test('todas as entradas funcionam via callFunction com valores básicos', () => 
     strncmpi: ['a', 'a', 1], strrep: ['a', 'a', 'b'], str2double: ['1'], warning: ['x'], assert: [1], strcat: ['a', 'b'], strtrim: [' a '],
   };
   Object.assign(sample, {
-    figure: [], gcf: [], exportgraphics: [1, 'test.svg'], clf: [], cla: [], close: ['all'], hold: ['on'], subplot: [2, 1, 1], scatter: [1, 2], title: ['t'], xlabel: ['x'],
+    figure: [], gcf: [], groot: [], get: [0, 'DefaultFigurePlotStyle'], set: [0, 'DefaultFigurePlotStyle', 'default'], exportgraphics: [1, 'test.svg'], clf: [], cla: [], close: ['all'], hold: ['on'], subplot: [2, 1, 1], scatter: [1, 2], title: ['t'], xlabel: ['x'],
     ylabel: ['y'], sgtitle: ['s'], legend: ['show'], grid: ['on'], axis: [fromRows([[0, 1, 0, 1]])], xlim: [fromRows([[0, 1]])],
     ylim: [fromRows([[0, 1]])], text: [1, 2, 'a'], drawnow: [],
     errorbar: [1, 0.1], yyaxis: ['left'], polar: [0, 1], fill: [fromRows([[0, 1, 1]]), fromRows([[0, 0, 1]]), 'r'],
