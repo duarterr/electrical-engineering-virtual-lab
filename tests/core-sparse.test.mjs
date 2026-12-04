@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
-import {sparseSolve,createSparseFactorization} from '../assets/js/core/sparse.js';
+import {sparseSolve,createSparseFactorization,createComplexSparseFactorization,complexSparseSolve} from '../assets/js/core/sparse.js';
+import {csolve} from '../assets/js/core/cmatrix.js';
 import {sparseCase} from '../scripts/benchmarks/cases.mjs';
 import {fixtureSpecs,asDense,asSparse} from '../scripts/benchmarks/spice-lu.mjs';
 import {linearMetrics} from '../scripts/benchmarks/metrics.mjs';
@@ -74,4 +75,66 @@ test('offline catalogue follows the unbundled solver imports without caching sou
   for(const path of ['solver/sparse-solver.js','solver/gilbert-peierls.js','solver/amd-ordering.js','errors.js'])
     assert.ok(files.includes('assets/vendor/spice-ts/solver/dist/'+path),path);
   assert.ok(!files.some(f=>f.startsWith('assets/vendor/spice-ts/solver/source/')));
+});
+
+// Deterministic sparse complex fixtures: diagonally dominant G, indefinite C, shared pattern.
+function complexFixture(n,seed=7){
+  let x=seed;const rnd=()=>(x=(x*1103515245+12345)%2147483648)/2147483648-.5;
+  const cols=Array.from({length:n},()=>new Map());
+  for(let j=0;j<n;j++){cols[j].set(j,[0,0]);for(let k=0;k<2;k++){const i=Math.floor((rnd()+.5)*n);if(!cols[j].has(i))cols[j].set(i,[0,0]);}}
+  const colPtr=[0],rowIndex=[],g=[],c=[];
+  for(let j=0;j<n;j++){for(const i of [...cols[j].keys()].sort((a,b)=>a-b)){rowIndex.push(i);g.push(i===j?4+Math.abs(rnd()):rnd());c.push(rnd()*1e-3);}colPtr.push(rowIndex.length);}
+  const mk=values=>({format:'csc',rows:n,cols:n,colPtr,rowIndex,values});
+  return {G:mk(g),C:mk(c),bRe:Array.from({length:n},rnd),bIm:Array.from({length:n},rnd)};
+}
+function denseComplex(f,omega){
+  const n=f.G.rows,A=Array.from({length:n},()=>Array.from({length:n},()=>({re:0,im:0})));
+  for(let j=0;j<n;j++)for(let p=f.G.colPtr[j];p<f.G.colPtr[j+1];p++){A[f.G.rowIndex[p]][j].re=f.G.values[p];A[f.G.rowIndex[p]][j].im=omega*f.C.values[p];}
+  return A;
+}
+test('complex sparse API agrees with core csolve to 1e-9 over several omega, reusing one analysis',()=>{
+  for(const n of [1,2,5,40]){
+    const f=complexFixture(n),fac=createComplexSparseFactorization(f.G,f.C,1);
+    for(const omega of [0,1,1e3,2*Math.PI*1e6,1e9]){
+      fac.refactor(omega);
+      const {re,im}=fac.solve(f.bRe,f.bIm),ref=csolve(denseComplex(f,omega),f.bRe.map((v,i)=>[{re:v,im:f.bIm[i]}]));
+      assert.ok(re instanceof Float64Array&&im instanceof Float64Array);
+      for(let i=0;i<n;i++)assert.ok(Math.hypot(re[i]-ref[i][0].re,im[i]-ref[i][0].im)<=1e-9*Math.max(Math.hypot(ref[i][0].re,ref[i][0].im),1e-12),`n=${n} omega=${omega} i=${i}`);
+    }
+    assert.ok(fac.statistics.numericFactorizations>=1);
+  }
+});
+test('complexSparseSolve solves (Re + j Im)x=b, copies inputs and detects singular systems',()=>{
+  const f=complexFixture(12),before=structuredClone(f),{re,im}=complexSparseSolve(f.G,f.C,f.bRe,f.bIm),ref=csolve(denseComplex(f,1),f.bRe.map((v,i)=>[{re:v,im:f.bIm[i]}]));
+  assert.deepEqual(f,before);
+  re.forEach((v,i)=>assert.ok(Math.hypot(v-ref[i][0].re,im[i]-ref[i][0].im)<=1e-9*Math.hypot(ref[i][0].re,ref[i][0].im)));
+  const zero={format:'csc',rows:2,cols:2,colPtr:[0,1,2],rowIndex:[0,0],values:[0,0]};// row 1 empty: singular
+  assert.throws(()=>complexSparseSolve(zero,zero,[1,1],[0,0]),{code:'SINGULAR_MATRIX'});
+  const g={format:'csc',rows:2,cols:2,colPtr:[0,1,2],rowIndex:[0,1],values:[1,1]};
+  const x=complexSparseSolve(g,{...g,values:[0,0]},[2,3],[0,1]);// diag(1,1): x = b
+  assert.deepEqual([...x.re,...x.im],[2,3,0,1]);
+});
+test('complex sparse API validates inputs and keeps last valid factors after a rejected request',()=>{
+  const f=complexFixture(6),fac=createComplexSparseFactorization(f.G,f.C,5);
+  const good=fac.solve(f.bRe,f.bIm);
+  assert.throws(()=>fac.refactor(NaN),TypeError);assert.throws(()=>fac.refactor('1'),TypeError);assert.throws(()=>fac.refactor(Infinity),TypeError);
+  assert.throws(()=>fac.solve(f.bRe.slice(1),f.bIm),RangeError);assert.throws(()=>fac.solve(f.bRe,[...f.bIm.slice(1),NaN]),TypeError);
+  assert.deepEqual(fac.solve(f.bRe,f.bIm),good);
+  assert.throws(()=>createComplexSparseFactorization(f.G,{...f.C,values:f.C.values.slice(1)}),RangeError);
+  assert.throws(()=>createComplexSparseFactorization(f.G,complexFixture(7).C),RangeError);
+  const otherPattern=complexFixture(6,99).C;
+  if(otherPattern.rowIndex.join()!==f.G.rowIndex.join())assert.throws(()=>createComplexSparseFactorization(f.G,otherPattern),RangeError);
+  assert.throws(()=>createComplexSparseFactorization(f.G,f.C,Infinity),TypeError);
+  assert.throws(()=>createComplexSparseFactorization(null,f.C),TypeError);
+  assert.throws(()=>complexSparseSolve(f.G,f.C,[1],[1]),RangeError);
+});
+test('complex sparse refactor failure invalidates factors until a successful refactor',()=>{
+  const g={format:'csc',rows:2,cols:2,colPtr:[0,1,2],rowIndex:[0,1],values:[1,1]},c={...g,values:[0,0]};
+  const fac=createComplexSparseFactorization(g,c,1);
+  fac.refactor(2);assert.deepEqual(fac.solve([1,1],[0,0]).re,Float64Array.from([1,1]));// C = 0
+  // G + j*omega*C with G = 0, C = identity is singular exactly at omega = 0 and regular otherwise.
+  const zeroG={...g,values:[0,0]},fac2=createComplexSparseFactorization(zeroG,g,1);
+  assert.throws(()=>fac2.refactor(0),{code:'SINGULAR_MATRIX'});
+  assert.throws(()=>fac2.solve([1,1],[0,0]));
+  fac2.refactor(2);assert.deepEqual(fac2.solve([0,0],[2,2]).re,Float64Array.from([1,1]));
 });

@@ -80,3 +80,17 @@ Frentes independentes: licenciamento; álgebra linear; métodos numéricos; pars
 
 ## Visão futura (não implementar agora)
 SPICE como referência para caracterização automatizada DC/AC/transitória de modelos de fabricantes e identificação/otimização de modelos reduzidos (LUT, equações, espaço de estados, modelos médios/híbridos). Preservar região de validade, erros, proveniência e direitos de redistribuição. Interface programática independente da UI. Investigar redução exata de variáveis algébricas e transformação DAE índice 1 em ODE aumentada: zdot = -solve(g_z, g_x f + g_u udot + K g). Monitorar deriva, balanço energético, condicionamento, rigidez, eventos e reinicialização; comparar com Newton convencional. Erros limitados podem ser tratados como perturbações para projeto de controle, mas não presumir robustez ou equivalência. Não alterar prioridade atual do SPICE analógico.
+
+## Diodo e Newton DC nativos (04/12/2026)
+
+Entregue: `diode-model.js`, `nonlinear-netlist.js`, `nonlinear-dc.js` (ver
+[NONLINEAR-DC.md](NONLINEAR-DC.md)), testes analíticos com Lambert W, ponte com 4
+diodos e escada de 50 diodos, nome reservado `R__`, VERSION 1.1.97; manifesto offline
+regenerado sem alterações (módulos ainda sem consumidor). Evidência em
+`docs/validation/benchmarks/nonlinear-dc-evidence.json`: ponte 5 iterações, mediana
+0,566 ms; escada 14 iterações, mediana 4,223 ms; Chromium e Node idênticos no caso
+diodo+R. Medições em VM Linux (Cowork) e Chromium headless em contêiner na nuvem;
+a máquina Windows do usuário não foi usada.
+
+Próximo: executar `scripts/validation/ngspice_compare.py` onde houver ngspice (indisponível
+aqui; só referência externa, nunca vendorizado); operação em Worker; depois outros dispositivos.

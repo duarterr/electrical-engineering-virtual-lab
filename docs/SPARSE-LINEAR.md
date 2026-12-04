@@ -189,3 +189,11 @@ as evidências do piloto e seus adaptadores originais permanecem intactos.
 Firefox/Safari, dispositivos físicos, matrizes complexas e outras bibliotecas
 não foram medidos nesta entrega. Parser/MNA/dispositivos/análises SPICE seguem
 como próximo subconjunto a auditar, antes da interface do simulador.
+
+Nota AC: o LU esparso **complexo** do spice-ts (`complex-sparse-solver.ts`) foi
+incorporado depois, em manifesto separado (`AC.json`; ver [LINEAR-SPICE.md](LINEAR-SPICE.md),
+seção "Análise AC"). A API real (`sparseSolve`, `createSparseFactorization`) não mudou; `core/sparse.js` passou a
+exportar também `createComplexSparseFactorization(G,C,omega)` (`G + jωC`, mesmo padrão CSC, `refactor(omega)`,
+`solve(bRe,bIm) → {re,im}`, `statistics`) e `complexSparseSolve(Re,Im,bRe,bIm)`, com o adaptador
+EEVL-CSC → CSC do spice-ts e validação no próprio módulo. Testes em `tests/core-sparse.test.mjs`
+(contra `csolve`, 1e-9, singularidade). `circuits/linear-ac.js` usa apenas essa API.
