@@ -53,7 +53,7 @@ export const TUTORIALS = {
       title: 'Funções, handles e funções anônimas',
       blocks: [
         { k: 'p', t: 'Funções do usuário ficam no fim do script, depois de todo o código, com `end`. Há `nargin` e `nargout`, vários retornos e escopo próprio (sem `global`). Funções anônimas capturam as variáveis por valor, no momento da criação; `@nome` cria um handle.' },
-        { k: 'code', id: 'tut-functions-1', mode: 'debug', code: "area = disco(2)\n[s, p] = somaprod(3, 4)\nf = @(x) x.^2 + 1;\nf(3)\ng = @sin;\ng(pi/2)\na = 2;\nh = @(x) a*x;\na = 10;\nh(3)\n\nfunction r = disco(raio)\n  r = pi * raio^2;\nend\n\nfunction [s, p] = somaprod(a, b)\n  s = a + b;\n  if nargout > 1\n    p = a * b;\n  end\nend" },
+        { k: 'code', id: 'tut-functions-1', mode: 'debug', code: "areaDisco = disco(2)\n[s, p] = somaprod(3, 4)\nf = @(x) x.^2 + 1;\nf(3)\ng = @sin;\ng(pi/2)\na = 2;\nh = @(x) a*x;\na = 10;\nh(3)\n\nfunction r = disco(raio)\n  r = pi * raio^2;\nend\n\nfunction [s, p] = somaprod(a, b)\n  s = a + b;\n  if nargout > 1\n    p = a * b;\n  end\nend" },
         { k: 'p', t: 'Funções que recebem outra função (`ode45`, `fzero`, `fsolve`, `integral`, `fminsearch`, `fminbnd`) aceitam handles e funções anônimas.' },
       ],
     },
