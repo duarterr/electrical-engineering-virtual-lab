@@ -17,10 +17,7 @@ for(const [folder,name] of entries){
   const output='// Generated from pinned MIT source; see LICENSE and UPSTREAM.md.\n'+code;
   if(process.argv.includes('--check')){
     const existing=await readFile(target,'utf8');
-    // Compare token-bearing lines, ignoring whitespace left by erased types.
-    // MST was initially ported by erasing annotations without preserving columns.
-    const compact=s=>normalize(s).split('\n').map(l=>l.trim().replace(/ +(?=[(),;=])/g,'').replace(/(?<=[(,]) +/g,'')).filter(l=>l&&!l.startsWith('// Generated from pinned MIT source')&&!l.startsWith('// Type annotations erased from pinned MIT source')).join('\n');
-    assert.equal(compact(existing),compact(output),name+' differs from source; regenerate and review');
+    assert.equal(normalize(existing),normalize(output),name+' differs from source; regenerate and review');
   }else await writeFile(target,output,'utf8');
 }
 console.log('Schematic vendor modules '+(process.argv.includes('--check')?'verified':'generated'));
