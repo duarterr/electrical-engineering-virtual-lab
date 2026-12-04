@@ -27,8 +27,7 @@ markdownReport gera tabela comparativa; JSON preserva métricas e fases.
 O ambiente é fornecido pelo chamador (exemplo Node inclui CPU, SO e versões).
 Para navegador, importe o mesmo módulo em uma página de desenvolvimento servida
 localmente; registre versão e ambiente e use adaptadores DOM específicos.
-Não há ainda driver automatizado Chromium, coleta automática de memória,
-capturas visuais ou migração do benchmark legado do Script Studio. Este último
+O driver Chromium pode ser executado com `node scripts/benchmarks/check-browser.mjs artifacts/benchmark`; gera report.json e preview.png. O callback opcional memory registra snapshots antes da preparação, após execução e após limpeza, fora dos intervalos medidos. Node usa process.memoryUsage(); Chromium usa performance.memory quando disponível (estimativa não padronizada). Ausência é null; snapshots não representam pico nem alocação exclusiva do algoritmo. Ainda não houve migração do benchmark legado do Script Studio. Este último
 tem contratos próprios e permanece intacto até regressão específica.
 Não execute benchmarks de tempo em paralelo na mesma máquina. Ajuste quantidade
 de amostras e tamanho do trabalho à resolução do relógio. Não use limiares
