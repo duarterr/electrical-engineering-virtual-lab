@@ -18,16 +18,8 @@ import { Conductor, makeSender, wsEntry } from './conductor.js';
 import { prepareRun, resolveBreakpoints } from './debug.js';
 import { localizeError } from '../messages/index.js';
 
-import { executableStem } from '../translate/protected-names.js';
-import { createVirtualFiles } from '../../virtual-files.js';
-
-function externalSources(m) {
-  if(m.virtual!==true)return m.files;
-  const store=createVirtualFiles(),out=Object.create(null);
-  for(const record of m.virtualFiles||[])store.write(record.filename,record.bytes,{mime:record.mime});
-  for(const file of store.list())if(executableStem(file.filename.split('/').pop()))out[file.filename]=store.readText(file.filename);
-  return out;
-}
+import { virtualSourceFiles } from './virtual-file-adapter.js';
+function externalSources(m){return m.virtual===true?virtualSourceFiles(m.virtualFiles):m.files;}
 
 const rt = Object.freeze({ ...runtime, ...support });
 

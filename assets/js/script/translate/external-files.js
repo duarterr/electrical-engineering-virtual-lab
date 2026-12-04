@@ -7,11 +7,6 @@ import { makeScriptError } from './support.js';
 function children(node) {
   return Object.entries(node || {}).filter(([k,v])=>k!=='loc' && k!=='nameLoc' && v && typeof v==='object').flatMap(([,v])=>Array.isArray(v)?v:[v]);
 }
-function* walk(node) {
-  if(!node || typeof node!=='object')return;
-  yield node;
-  for(const child of children(node))yield* walk(child);
-}
 export function linkExternalFiles(source, files, knownVariables = [], externalFunctionNames = new Set(), provenance = null) {
   const candidates=new Map(),included=new Map(),active=new Set(),parsedFiles=new Map();
   for(const [filename,text] of Object.entries(files || {})){
@@ -46,7 +41,6 @@ export function linkExternalFiles(source, files, knownVariables = [], externalFu
   for(const name of [...candidates.keys(),...knownVariables])occupied.add(name);
   let privateSerial=0;
   const scriptHelpers=new Map(), returnMarkers=new Set();
-  let scriptSerial=0;
   function freshPrivate(){let name;do{name='eevlPrivateFn_'+(++privateSerial);}while(occupied.has(name)||protectedFunctionName(name));occupied.add(name);return name;}
   let expandedBytes=0;
   function expand(text,known,depth=0,inheritedLocal=new Set(),isScript=false,file=''){

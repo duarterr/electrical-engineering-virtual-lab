@@ -10,7 +10,7 @@ function setup() {
     worker.addEventListener('message',()=>URL.revokeObjectURL(blob),{once:true});
     const terminate=worker.terminate.bind(worker);worker.terminate=()=>{URL.revokeObjectURL(blob);record.terminated=true;terminate();};return worker;
   }});
-  const run=async(source,mode='debug')=>{messages.length=0;session.run(source,{mode,lang:'en'});await wait(()=>messages.some(m=>m.type==='done'));return {text:messages.filter(m=>m.type==='out').map(m=>m.text).join(''),error:messages.find(m=>m.type==='error')?.error,snapshot:messages.find(m=>m.type==='snapshot')};};
+  const run=async(source,mode='debug',extra={})=>{messages.length=0;session.run(source,{mode,lang:'en',...extra});await wait(()=>messages.some(m=>m.type==='done'));return {text:messages.filter(m=>m.type==='out').map(m=>m.text).join(''),error:messages.find(m=>m.type==='error')?.error,snapshot:messages.find(m=>m.type==='snapshot')};};
   return {session,messages,workers,run};
 }
 for(const mode of ['debug','fast'])await check(`${mode}: explicit worker counts, defaults and per-region changes create the requested real Workers`,async()=>{
@@ -87,6 +87,12 @@ for(const mode of ['debug','fast'])await check(`${mode}: batch simulation with m
  const p=await fixture.run(source,mode),count=fixture.workers.length-before;
  const s=await fixture.run(source.replace('parfor (i=1:N, workers=4)','for i=1:N'),mode);
  assert(!p.error,JSON.stringify(p.error));assert(!s.error,JSON.stringify(s.error));assert(p.text===s.text,'batch trajectories differ');assert(count>=4,'missing calculation Workers');
+ }finally{fixture.session.dispose();}
+});
+for(const mode of ['debug','fast'])await check(mode+': external functions and private helpers on real Workers',async()=>{
+ const fixture=setup();try{
+ const result=await fixture.run('y=zeros(1,4); parfor i=1:4; y(i)=simulate(i); end; disp(sum(y));',mode,{folder:'proj',files:{'lib/simulate.m':'function y=simulate(x)\ny=helper(x);\nend\nfunction y=helper(x)\ny=x^2+1;\nend'}});
+ assert(!result.error,JSON.stringify(result.error));assert(Number(result.text.trim())===34,'wrong result');
  }finally{fixture.session.dispose();}
 });
 window.__workerChecks=checks;document.getElementById('results').textContent=JSON.stringify(checks);

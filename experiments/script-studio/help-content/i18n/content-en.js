@@ -38,6 +38,7 @@ export const LANGUAGE_EN = {
         '`help name` (and `help` alone) is an exception that only exists in the Command Window of the page (handled before the translator). Inside a script `help` does not exist: `help sin` (read as command syntax, `help(\'sin\')`) and `help("sin")` give an undefined function; use this page.',
       ],
     },
+    'lang-project-files': {"title":"Project files","blocks":["Open a folder. Scripts and functions with extension `.m`, `.evls` or `.evlm` are searched in that folder and all its subfolders, even when collapsed. Run a script by its name without the extension in the Command Window or another script. It uses the caller workspace; functions have their own scope.","The main function name must match the filename. Helper functions in a file are private. The `return` command in an external script returns to its caller.","Do not use existing function names for variables or executable files. Duplicate or reserved filenames are highlighted in yellow with an explanation and cannot be opened or executed. Rename them to resolve the conflict. Data files are unaffected.","Debugging identifies the source file and line. Breakpoints belong to individual files. `parfor` accepts external numerical functions within its supported subset; external scripts with linked control flow inside parallel functions are not supported."]},
     'lang-diff': {
       title: 'Differences from Octave and MATLAB',
       blocks: [

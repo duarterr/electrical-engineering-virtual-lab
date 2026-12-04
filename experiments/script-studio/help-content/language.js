@@ -44,6 +44,7 @@ export const LANGUAGE = {
         { k: 'p', t: '`help nome` (e `help` sozinho) é uma exceção que só existe na Command Window da página (tratada antes do tradutor). Dentro de um script `help` não existe: `help sin` (lido como sintaxe de comando, `help(\'sin\')`) e `help("sin")` dão função não definida; use esta página.' },
       ],
     },
+    {id:'lang-project-files',title:"Arquivos do projeto",blocks:[{"k":"p","t":"Abra uma pasta. Scripts e funções com extensão `.m`, `.evls` ou `.evlm` são procurados nessa pasta e em todas as subpastas, mesmo recolhidas. Execute um script pelo nome sem extensão na Command Window ou dentro de outro script. Ele usa o workspace do chamador; funções têm escopo próprio."},{"k":"p","t":"O nome da função principal deve coincidir com o nome do arquivo. Funções auxiliares de um arquivo são privadas. O comando `return` de um script externo retorna ao chamador."},{"k":"p","t":"Não use nomes de funções existentes para variáveis ou arquivos executáveis. Arquivos com nomes duplicados ou reservados aparecem em amarelo, com explicação, e não podem ser abertos nem executados. Renomeie-os para resolver o conflito. Arquivos de dados não são afetados."},{"k":"p","t":"A depuração indica arquivo e linha de origem. Os breakpoints pertencem a cada arquivo. O `parfor` aceita funções externas numéricas dentro do subconjunto permitido; scripts externos com controle de fluxo vinculado dentro de funções paralelas não são suportados."}]},
     {
       id: 'lang-diff',
       title: 'Diferenças em relação ao Octave e ao MATLAB',

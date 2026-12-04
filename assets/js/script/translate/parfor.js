@@ -17,7 +17,7 @@ function collectFunction(name, info, source, dependencies, visiting, reject, cal
   visiting.add(name);
   const local = new Set(info.funcInfo.get(fn).vars);
   for (const statement of fn.body) walk(statement, (node, parent) => {
-    if (!FUNCTION_NODES.has(node.type)) reject(node);
+    if (node.externalScriptLabel||node.externalScriptExit||!FUNCTION_NODES.has(node.type)) reject(node);
     if (node.type === 'Assign' && node.display) reject(node);
     if (node.type === 'CallOrIndex') {
       if (node.callee.type !== 'Ident') reject(node);
