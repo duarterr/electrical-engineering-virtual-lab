@@ -76,7 +76,7 @@ const userDir = await mkdtemp(join(tmpdir(), 'eevl-chrome-'));
 const debugPort = await freePort();
 const chrome = spawn(process.env.CHROME || '/usr/bin/google-chrome', [
   ...(/msedge/i.test(process.env.CHROME || '') ? ['--inprivate'] : []), // prevent Windows account sync dialogs in test profiles
-  '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-extensions', '--no-first-run', '--disable-dev-shm-usage',
+  '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-extensions', '--no-first-run', '--disable-dev-shm-usage', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
   `--remote-debugging-port=${debugPort}`, `--user-data-dir=${userDir}`, 'about:blank',
 ], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
 let chromeErr = '';
@@ -88,15 +88,21 @@ async function cleanup() {
   await rm(userDir, { recursive: true, force: true }).catch(() => {});
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function getJson(url) { const r = await fetch(url); return r.json(); }
+async function getJson(url) { const r = await fetch(url, { signal: AbortSignal.timeout(3000) }); if (!r.ok) throw new Error(`DevTools HTTP ${r.status}`); return r.json(); }
 
 let exitCode = 1;
 try {
   let targets = null;
-  for (let i = 0; i < 100 && !targets; i++) {
-    try { targets = await getJson(`http://127.0.0.1:${debugPort}/json/list`); } catch { await sleep(100); }
+  const startupDeadline = Date.now() + 90000;
+  while (!targets && Date.now() < startupDeadline) {
+    if (chrome.exitCode !== null) throw new Error(`Chrome encerrou (${chrome.exitCode}): ${chromeErr.slice(-3000)}`);
+    try {
+      const list = await getJson(`http://127.0.0.1:${debugPort}/json/list`);
+      if (Array.isArray(list) && list.some(t => t.type === 'page' && t.webSocketDebuggerUrl)) targets = list;
+    } catch { /* Chrome still starting */ }
+    if (!targets) await sleep(250);
   }
-  if (!targets) throw new Error(`Chrome não respondeu no DevTools: ${chromeErr.slice(0, 500)}`);
+  if (!targets) throw new Error(`Chrome não respondeu no DevTools após 90 s: ${chromeErr.slice(-3000)}`);
   const page = targets.find((t) => t.type === 'page');
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((ok, bad) => { ws.onopen = ok; ws.onerror = () => bad(new Error('falha ao conectar ao DevTools')); });
