@@ -308,6 +308,19 @@ Análise transiente de R, C, L, V e I (sem diodos); método, erro local e limite
   `breakpoints[]`, `stats {accepted,rejected,factorizations,restarts}`. Em falha numérica ou
   `max-steps` devolve o trecho já calculado com `converged:false`. Opções inválidas lançam `RangeError`/`TypeError`.
 
+## Análises do editor em Worker: assets/js/circuits/analysis-*.js
+
+- `analysis-core.js::runCircuitAnalysis({kind, netlist, options})` é o único ponto de entrada, síncrono e puro: `kind` é `'op'` (`solveNonlinearDC`), `'ac'` (`solveLinearAC`) ou `'tran'` (`solveLinearTransient`). Devolve `{kind, result}` com dados clonáveis (objetos, arrays, typed arrays). `kind` desconhecido lança `ANALYSIS_KIND`; `netlist` que não seja texto, `ANALYSIS_INPUT`.
+- `analysis-worker.js` roda essa função num Worker de módulo; erros voltam como `{code, message, lineNumber}`.
+- `analysis-execution.js::createCircuitAnalysisExecution({timeoutMs, maxQueue})` usa a faixa limitada de `assets/js/workers/task-manager.js` (`submit(request, {signal})`, cancelamento por `AbortSignal`). O editor experimental já executa o ponto de operação por ela; `.ac` e `.tran` usam o mesmo canal, mas o editor ainda não gera esses cartões nem exibe os resultados.
+- Teste: `tests/circuit-analysis-core.test.mjs` (divisor resistivo, RC passa-baixa em fc: 1/√2 e −45°, carga RC contra 1−e^(−t/RC), clonagem estruturada). O `linear-worker.js` original (só `solveLinearDC`) permanece para os consumidores atuais.
+
+### Figuras das análises: `analysis-figures.js` e `experiments/circuit-editor/results.js`
+
+- `acBodeSpec(ac, {signals, label, labels})` e `tranWaveformSpec(tran, {…})` são puros e devolvem `{spec, shown, hidden}`, onde `spec` tem o formato de `figureSpec()` do runtime do Script Studio (eixos com `cell`, `xscale`, `traces` de `kind:'line'`): Bode = dois eixos (módulo em dB e fase desenrolada em graus, frequência logarítmica); transiente = tensões de nó no tempo. Sem sinais explícitos entram no máximo `MAX_DEFAULT_SIGNALS` (8) nós, sem o terra; `hidden` conta os omitidos. Séries acima de `FIGURE_LIMITS.maxTracePoints` são reduzidas com o `decimate` do runtime.
+- Nada de desenho é duplicado: a página experimental carrega sob demanda `createFigureView`/`loadPlotly` do Studio (`experiments/script-studio/figure-view.js`, `figures.js`), com Plotly local sob a mesma CSP, grade e PNG; os testes passam a mesma `spec` por `buildPlot` e pelo renderizador SVG sem navegador (`renderHeadlessFigure`).
+- O painel executa `.ac` e `.tran` a partir dos cartões em `meta.analysis` (digitados na netlist; botões desabilitados sem o cartão), pelo Worker de análises, e descarta o gráfico a qualquer edição. Falta: formulário para criar os cartões, escolha de sinais, correntes, ponteiras no esquema e janela dedicada (a figura hoje vive na coluna direita, estreita). Testes: `tests/circuit-analysis-figures.test.mjs` e o passo "results" de `scripts/check-circuit-editor-browser.mjs` (`--screenshot-bode`, `--screenshot-tran`).
+
 ## Análise nodal DC: simulators/electrical-circuits/nodal-analysis/model.js
 
 Exporta LIMITS, PRESETS, defaults, `validateCircuit(circuit)`,

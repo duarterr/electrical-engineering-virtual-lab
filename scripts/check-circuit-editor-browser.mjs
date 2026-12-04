@@ -1,5 +1,5 @@
 // Development only: real-Chrome smoke test of experiments/circuit-editor/ (CDP, real mouse/keyboard input).
-// Usage: node scripts/check-circuit-editor-browser.mjs [--screenshot-wiring=/path/w.png --screenshot-hover=/path/h.png] [--screenshot=/path/a.png] [--screenshot-narrow=/path/b.png] [--screenshot2=/path/c.png (before the inspector opens)] [--theme=light|dark] [--mobile-shots=/dir (editor-mobile-*.png from the phone steps)]
+// Usage: node scripts/check-circuit-editor-browser.mjs [--screenshot-wiring=/path/w.png --screenshot-hover=/path/h.png] [--screenshot-bode=/path/b.png --screenshot-tran=/path/t.png] [--screenshot=/path/a.png] [--screenshot-narrow=/path/b.png] [--screenshot2=/path/c.png (before the inspector opens)] [--theme=light|dark] [--mobile-shots=/dir (editor-mobile-*.png from the phone steps)]
 // Needs Node 22 and Chrome/Chromium (CHROME=/path, default /usr/bin/google-chrome; EEVL_CHROME_NO_SANDBOX=1 when root).
 import http from 'node:http';
 import assert from 'node:assert/strict';
@@ -191,15 +191,15 @@ try {
     await setMode('pulse');
     await ev("(()=>{const i=document.querySelector('.eev-inspector [data-param=\"v1\"]');i.value='2';i.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.eev-inspector button[type=submit]').click();return true;})()");
     assert.match(await netlist(), /V1 \S+ 0 PULSE\(2 /);
-    await ev("document.querySelector('#run-op').click();true");
+    await ev("document.querySelector('#run-op').click();true"); await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"), 'op result');
     const res = JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
     assert.ok(Object.values(res).some((v) => Math.abs(v - 2) < 1e-9), JSON.stringify(res));
     await ev(`${H}.stack.undo();true`);
     assert.doesNotMatch(await netlist(), /PULSE/);
   });
-  await step('operating point button solves the divider on the main thread', async () => {
+  await step('operating point button solves the divider in the analysis Worker', async () => {
     await ev(`${H}.stack.setParam('V1','dc',5);true`);
-    await ev("document.querySelector('#run-op').click();true");
+    await ev("document.querySelector('#run-op').click();true"); await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"), 'op result');
     const res = JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
     assert.ok(Object.values(res).some((v) => Math.abs(v - 5) < 1e-6), JSON.stringify(res));
     await ev(`${H}.stack.setParam('V1','dc',6);true`);
@@ -718,7 +718,7 @@ try {
     const n = await netlist();
     assert.match(n, new RegExp(`^${R1} \\S+ OUT 1k$`, 'm'), n); assert.match(n, new RegExp(`^${R2} OUT 0 1k$`, 'm'), n);
     assert.equal(await ev("document.querySelectorAll('#netlist-diag li').length"), 0, 'no diagnostics when labels agree');
-    await ev("document.querySelector('#run-op').click();true");
+    await ev("document.querySelector('#run-op').click();true"); await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"), 'op result');
     const res = JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
     assert.ok(Object.values(res).some((v) => Math.abs(v - 3) < 1e-6), JSON.stringify(res));
     // conflicting label on the same net -> translated diagnostic; gnd -> hint
@@ -778,7 +778,7 @@ try {
     assert.deepEqual([(await comp(dd)).rotation, (await comp(dd)).mirror], [90, true], 'vertical diode flipped');
     await ev(`(()=>{const w=${H}.doc.state.wires.find(w=>w.from.componentId==='R2'&&w.from.portId==='b'||w.to.componentId==='R2'&&w.to.portId==='b');${H}.stack.removeWire(w.id);return true})()`);
     assert.ok(await conn(PP(dd, 'cathode'), PP('R2', 'b'))); assert.ok(await conn(PP(dd, 'anode'), PP('GND2', 'gnd')));
-    await ev("document.querySelector('#run-op').click();true");
+    await ev("document.querySelector('#run-op').click();true"); await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"), 'op result');
     assert.ok(await ev("document.querySelector('#op-result').dataset.result"), 'OP solves the two-island circuit: ' + await ev("document.querySelector('#op-result').textContent"));
     await ev(`${H}.stack.moveComponents(['GND2'],0,40);${H}.view.setSelection([]);${H}.view.fit();true`);
     if (arg('screenshot-labels')) { await mouse('mouseMoved', {x: 5, y: 5}, {buttons: 0}); await sleep(120); const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(arg('screenshot-labels'), Buffer.from(r.data, 'base64')); }
@@ -983,6 +983,28 @@ try {
     await key('z', 'KeyZ', 90, CTRL);
     assert.equal(await compCount(), n);       // R9 and the ground the text implied (node 0) go in one step
     assert.doesNotMatch(await nlText(), /R9/);
+  });
+  await step('results: .ac card enables Bode (Worker + Studio figure view: log axes, dB and phase); .tran draws waveforms; an edit clears them', async () => {
+    await resetExample();
+    assert.equal(await ev("document.querySelector('#run-ac').disabled && document.querySelector('#run-tran').disabled"), true, 'no cards: buttons disabled, note shown');
+    const V = await nlLine(/^V\d+ /); const vline = (await nlText()).split('\n')[V - 1];
+    await nlReplace(/^V\d+ /, vline.includes('DC 5') ? 'DC 5' : 'DC', 'DC 5 AC 1 0');
+    await wait(async () => (await ev(`${H}.doc.state.components.find(c=>c.type==='vsource').params.mode`)) === 'ac', 'source became AC');
+    const end = await nlLine(/^\.end/); await nlSelect(end, 1, 1); await cdp('Input.insertText', {text: '.ac dec 10 10 100k\n.tran 10u 1m\n'});
+    await wait(() => ev("!document.querySelector('#run-ac').disabled&&!document.querySelector('#run-tran').disabled"), 'cards enable both buttons');
+    await ev("document.querySelector('#run-ac').click();true");
+    await wait(() => ev("document.querySelector('#an-status').dataset.result!==undefined&&document.querySelector('#an-fig').dataset.drawn==='1'"), 'Bode drawn', 30000);
+    const bode = JSON.parse(await ev("document.querySelector('#an-status').dataset.result"));
+    assert.equal(bode.kind, 'ac'); assert.ok(bode.points >= 40, JSON.stringify(bode));
+    assert.equal(await ev("document.querySelectorAll('#an-fig .js-plotly-plot .scatterlayer .trace').length>=2"), true, 'magnitude and phase traces');
+    assert.equal(await ev("document.querySelector('#an-fig .js-plotly-plot').layout.xaxis.type"), 'log');
+    if (arg('screenshot-bode')) { const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(arg('screenshot-bode'), Buffer.from(r.data, 'base64')); }
+    await ev("document.querySelector('#run-tran').click();true");
+    await wait(() => ev("JSON.parse(document.querySelector('#an-status').dataset.result||'{}').kind==='tran'&&document.querySelector('#an-fig').dataset.drawn==='1'"), 'waveforms drawn', 30000);
+    assert.equal(await ev("document.querySelector('#an-fig .js-plotly-plot').layout.xaxis.type"), 'linear');
+    if (arg('screenshot-tran')) { const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(arg('screenshot-tran'), Buffer.from(r.data, 'base64')); }
+    await ev(`${H}.stack.setParam('${RA}','value',2200);true`);
+    assert.equal(await ev("document.querySelector('#an-fig').hidden&&document.querySelector('#an-status').childElementCount===0"), true, 'edit clears the figure');
   });
   await step('typo: diagram unchanged, status and list name the error at the right line; clicking the link moves the caret; fixing applies', async () => {
     await resetExample();

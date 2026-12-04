@@ -8,8 +8,8 @@
 <title>EEVL Circuit Editor (experimental)</title>
 <link rel="icon" href="../../logoEEVL.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../../assets/css/main.css">
-<link rel="stylesheet" href="../../assets/css/bottom-tabs.css?v=1.1.108">
-<link rel="stylesheet" href="circuit-editor.css?v=1.1.108">
+<link rel="stylesheet" href="../../assets/css/bottom-tabs.css?v=1.1.109">
+<link rel="stylesheet" href="circuit-editor.css?v=1.1.109">
 </head>
 <body class="ce">
 <a class="skip" href="#canvas" data-m="skip">Ir para o editor</a>
@@ -92,6 +92,15 @@
         <button type="button" class="ce-btn ce-primary" id="run-op" data-icon="operating-point" data-m-tip="runOpTip"><span data-m="runOp">Ponto de operação</span></button>
         <p class="ce-hint" id="op-note" data-m="opNote"></p>
         <div id="op-result" role="status" aria-live="polite"></div>
+        <div class="ce-an" id="an-box">
+          <div class="ce-an-btns">
+            <button type="button" class="ce-btn" id="run-ac" disabled data-m="runAc" data-m-tip="runAcTip">Resposta em frequência</button>
+            <button type="button" class="ce-btn" id="run-tran" disabled data-m="runTran" data-m-tip="runTranTip">Transitório</button>
+          </div>
+          <p class="ce-hint" id="an-note" data-m="anNote"></p>
+          <div id="an-status" role="status" aria-live="polite"></div>
+          <div id="an-fig" class="ce-an-fig" hidden></div>
+        </div>
       </div>
     </section>
     <section class="ce-panel" id="panel-inspector" aria-labelledby="inspector-title">
@@ -112,6 +121,6 @@
   <button type="button" role="tab" id="tab-op" class="ce-tab ui-tab" data-target="op" aria-selected="false" aria-controls="panel-op" tabindex="-1" data-m-title="operatingPoint"><span data-m="navOp">Ponto op.</span></button>
 </nav>
 <footer class="ce-foot"><span data-m="footer">Infraestrutura experimental do editor visual genérico. Sem validação externa; ver docs/VISUAL-EDITOR.md.</span></footer>
-<script type="module" src="app.js?v=1.1.108"></script>
+<script type="module" src="app.js?v=1.1.109"></script>
 </body>
 </html>
