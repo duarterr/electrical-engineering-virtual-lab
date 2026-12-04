@@ -1,0 +1,125 @@
+# Editor visual genérico — arquitetura
+
+> **Proposta — não implementado.** Este documento descreve uma arquitetura candidata; nenhum código, aplicativo ou validação descrito aqui existe. Referências: [arquitetura](../ARCHITECTURE.md), [plano analógico](ANALOG-SPICE-PLAN.md), [diagramas](SCHEMATIC.md), [Script Studio](SCRIPT-STUDIO.md) e [linguagem](LANGUAGE.md).
+
+## 1. Objetivo
+
+Um único editor visual genérico, em vez de um editor por aplicativo. O primeiro consumidor será a eletrônica analógica (etapas 5 e 7 do plano analógico); depois, eletrônica de potência, sistemas de potência e diagramas de blocos.
+
+- Visual e shell semelhantes ao Script Studio: mesma identidade, arquivos/pastas, diagnósticos, figuras, idiomas e apresentador.
+- Possibilidade de scripts sobre o diagrama, na linguagem do Script Studio, executados em Worker. Nunca `eval` nem `Function`; vale a política de [execução segura](SCRIPT-STUDIO.md).
+- Hospedagem estática, caminhos relativos, UTF-8, sem backend nem compilação em execução.
+- Não promete DAE universal nem compatibilidade SPICE integral.
+
+## 2. Camadas
+
+Segue a regra de [ARCHITECTURE.md](../ARCHITECTURE.md): o genérico fica em infraestrutura compartilhada; o que depende de um domínio fica em seu pacote.
+
+### 2.1 Núcleo de edição agnóstico
+
+Sem conhecimento de elétrica. Responsabilidades:
+
+- documento = grafo de componentes com portas tipadas e conexões;
+- seleção, marquee, mover, rotacionar, espelhar, inserir, excluir;
+- grade e snap, hit-testing, zoom/pan por `viewBox` SVG;
+- pilha de comandos com undo/redo, menu de contexto;
+- inspetor de parâmetros gerado a partir de esquema declarativo.
+
+### 2.2 Pacotes de domínio
+
+Cada domínio fornece biblioteca de símbolos, esquema de parâmetros (unidades e limites), regras de conexão, serializador/analisador texto↔grafo e adaptador de solver. O primeiro é o pacote analógico; os demais entram por contrato, sem alterar o núcleo.
+
+### 2.3 Motores
+
+- **MNA** para domínios elétricos acausais, reutilizando `assets/js/circuits/*`.
+- **Motor causal** futuro para blocos, sem impor MNA (item 8 do plano analógico): ordenação de dependências, laços algébricos locais, tarefas discretas.
+- O editor só conhece o adaptador; trocar de motor não muda o documento.
+
+### 2.4 Shell estilo Script Studio
+
+CodeMirror, arquivos/pastas, diagnósticos, figuras, execução em Worker com cancelamento, i18n pt-BR/en/es e modo apresentador. Reutilizar os componentes existentes; extrair o que for genérico somente com regressão do Studio e do SISO.
+
+## 3. Contratos propostos
+
+Esboços em estilo JSDoc para discussão; não são código a entregar.
+
+```js
+/** @typedef {{id:string, kind:'electrical'|'signal-in'|'signal-out'|'mechanical'|string,
+ *             domain:string, label?:string, side?:'l'|'r'|'t'|'b', offset?:{x:number,y:number}}} PortDescriptor */
+
+/** @typedef {{id:string, type:string, params:Record<string,string|number>,
+ *             pos:{x:number,y:number}, rot:0|90|180|270, mirror:boolean,
+ *             comment?:string}} ComponentInstance */
+
+/** @typedef {{id:string, name?:string, ends:Array<{component:string, port:string}>,
+ *             route?:Array<{x:number,y:number}>}} Connection  // Connection = net */
+
+/** @typedef {{version:number, domain:string, components:ComponentInstance[],
+ *             connections:Connection[], meta?:object}} Document */
+
+/** @typedef {{id:string,
+ *   symbols:Record<string,{ports:PortDescriptor[], draw:string /* recurso de imagem/SVG sanitizado */}>,
+ *   parameterSchema:Record<string,Record<string,{unit?:string,min?:number,max?:number,default?:any}>>,
+ *   connectionRules:(a:PortDescriptor,b:PortDescriptor)=>{ok:boolean,reason?:string},
+ *   serialize:(doc:Document)=>string,
+ *   parse:(text:string, prev?:Document)=>{doc:Document, diagnostics:Diagnostic[]},
+ *   solverAdapter?:{build:(doc:Document)=>object, run:(model:object, opts:object)=>Promise<object>}}} DomainPackage */
+
+/** @typedef {{label:string, do:(doc:Document)=>Document, undo:(doc:Document)=>Document,
+ *             mergeKey?:string}} Command */
+```
+
+Princípios: comandos são a única via de mutação; o documento é serializável e versionado; a geometria de roteamento é opcional (recalculável).
+
+## 4. Sincronização netlist↔diagrama
+
+- O **modelo de grafo é a fonte única**. Texto e desenho são duas vistas dele.
+- **Texto → grafo:** análise incremental, com diagnósticos por linha. Texto inválido nunca destrói o diagrama: o último grafo válido permanece e os erros são exibidos; o desenho volta a refletir o texto quando este voltar a ser válido.
+- **Grafo → texto:** geração canônica que preserva comentários e a ordem das linhas existentes; novos elementos entram ao final do bloco correspondente.
+- **Posições** em comentários estruturados, por exemplo `* @pos R1 120 80 r90`. A netlist continua válida para qualquer SPICE e para validação externa com ngspice (executada fora do aplicativo, como referência).
+- **Conflitos:** edição simultânea em texto e desenho é serializada por comandos; ao divergir, vale a última ação confirmada e a anterior fica no undo. Posições de componentes removidos no texto são descartadas; componentes sem `@pos` recebem layout automático.
+- Separar netlist e layout, preservando conectividade nas edições (item 5 do plano analógico).
+
+## 5. Reuso
+
+| Fonte | Uso proposto |
+|---|---|
+| `assets/js/schematic/{geometry,layout,routing,connectivity,render}.js` | base de geometria, roteamento MST/A*, índice de redes e SVG; hoje só elétrico e de duas portas |
+| `assets/vendor/spice-ts/schematic` (types, layout, symbols, symbol-styles) | somente por adaptador: assumem CircuitIR de SPICE com pinos por rede |
+| símbolos tscircuit | como recursos de imagem; nunca markup inline não sanitizado |
+| `assets/js/circuits/*` | solvers e Worker de [LINEAR-SPICE.md](LINEAR-SPICE.md) |
+
+Auditoria do spice-ts `packages/ui` (commit 21159f75): nada novo a incorporar para o editor. Não há edição, roteamento, undo, menu de contexto nem sincronização com netlist. Renderizadores react/*, Canvas e d3 ficam de fora.
+
+Pendências: auditoria do pipeline de roteamento do tscircuit e de símbolos adicionais (em andamento); benchmark gráfico conforme o protocolo do [plano analógico](ANALOG-SPICE-PLAN.md). Nenhuma substituição de código antes dessas evidências.
+
+## 6. Domínios mistos
+
+- Portas tipadas desde o início (`kind`, `domain`) permitem, no futuro, co-simulação de conversor e controle: sinais saem do circuito (sensores) e entram nele (comando PWM).
+- Regras de compatibilidade: `electrical`↔`electrical` do mesmo domínio; `signal-out`→`signal-in` (um driver por entrada, fan-out permitido); conexões elétrica↔sinal só por componentes de interface explícitos (sensor, fonte controlada, modulador).
+- Um ponto de interface define a taxa e a causalidade da fronteira; o editor apenas valida tipos e mostra o motivo da recusa.
+
+## 7. Entregas incrementais
+
+PRs pequenas, sem merge automático, sem anunciar o que não foi validado:
+
+1. Este documento.
+2. Núcleo do editor e pacote analógico mínimo (R, C, L, V, I, D, terra), sem solver.
+3. Sincronização netlist↔diagrama com `solveLinearDC` e `solveNonlinearDC`.
+4. Inspetor, menu de contexto e undo/redo completos.
+5. Aplicativo experimental (editor, parâmetros, sondas, análises) conforme o item 7 do plano analógico.
+6. Depois: eletrônica de potência, sistemas de potência e blocos.
+
+Cada etapa inclui testes determinísticos, ensaio de teclado/toque e i18n.
+
+## 8. Riscos e questões abertas
+
+- **Terra:** nó `0` do SPICE versus símbolo `gnd`; múltiplos símbolos de terra devem mapear para o mesmo nó.
+- **Nomes reservados:** prefixo `R__` e similares usados internamente não podem colidir com nomes de usuário.
+- **Subcircuitos e hierarquia:** símbolos com portas arbitrárias, escopo de nomes, navegação entre níveis e `.SUBCKT` (etapa 6 do plano).
+- **Desempenho:** roteamento A* em diagramas grandes; recalcular incrementalmente e fora da thread principal.
+- **Acessibilidade:** operação completa por teclado, toque (alvos, gestos de pan/zoom), foco visível e alternativa textual do diagrama.
+- **Contraste e temas:** símbolos e fios legíveis em todos os temas.
+- **Persistência:** versão do formato e migrações antes de compartilhar arquivos.
+- **Scripts sobre o diagrama:** contrato de API mínima e limites de recursos a definir.
+- **Roteamento manual versus automático:** quando fios editados à mão devem ser preservados.

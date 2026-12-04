@@ -70,8 +70,9 @@ com dispositivo passe `firstLineIsTitle:false`. Formas aceitas:
 Rname positive negative value
 Cname positive negative value
 Lname positive negative value
-Vname positive negative [DC] value
-Iname positive negative [DC] value
+Vname positive negative [DC] value [AC mag [phaseDeg]]
+Iname positive negative [DC] value [AC mag [phaseDeg]]
+.ac dec|oct|lin points fstart fstop
 .op
 .end
 ```
@@ -245,6 +246,43 @@ ferramenta especializada futura; esta etapa compartilha o núcleo e não adicion
 uma ferramenta ao catálogo nem altera a Skill. Próxima frente: fechamento MIT
 de modelos não lineares, Newton e análises/companion, mantendo os bloqueios
 legais do parser completo e do ruído explícitos.
+
+## Análise AC
+
+Extensão linear e de pequenos sinais, sem transientes nem modelos não lineares.
+Fontes aceitam `AC <mag> [faseGraus]` além do valor DC (`V1 a 0 DC 1 AC 1 0`,
+`V1 a 0 1 AC 1`, `V1 a 0 AC 1 90`); o fasor é `mag·e^{jφ}`, o DC omitido vale 0 e
+a solução DC ignora o estímulo AC. O cartão `.ac dec|oct|lin n fstart fstop`
+(Hz, `0 < fstart ≤ fstop`) define a varredura; erros nomeiam a linha.
+
+Equação: `(G + jωC) x = b_AC`, com `ω = 2πf`, `G`, `C` do mesmo assembly MNA CSC
+do DC e `x` = tensões dos nós seguidas das correntes de ramo de `V`/`L`. Convenção
+de sinais: capacitores estampam `+C`; o ramo do indutor é `V(+) − V(−) − sL·I = 0`,
+portanto `C[ramo,ramo] = −L`, o que dá a impedância `jωL`. Correntes de ramo
+fluem do primeiro ao segundo terminal, como no DC. Fonte `I` injeta `mag` no
+segundo terminal (`I1 0 n AC 1` injeta em `n`).
+
+Grade: `dec`/`oct` usam `logspace` do core com `round(n·décadas)+1` pontos (como a
+grade automática do Bode do Script Studio, 20 pontos/década lá); `lin` usa
+`linspace` com `n` pontos totais. Não há faixa automática: sem `.ac`, `sweep` ou
+`frequencies` ocorre `AC_NO_SWEEP`. `maxPoints` (10000) limita a varredura
+(`AC_LIMIT`). Fase em graus desembrulhada pelo `unwrap` do core; dB por `mag2db`.
+Matriz singular em ω informa `SINGULAR_MATRIX` com a frequência. Resíduo
+`max|(G+jωC)x−b|` por ponto, com escala `‖A‖₁‖x‖∞+‖b‖∞`.
+
+Solvers: `dense` (`csolve`, referência) e `sparse` (LU complexo esparso MIT do
+spice-ts, `scripts/vendor-spice-ac.mjs`, manifesto `AC.json`; padrão analisado
+uma vez, refatoração por frequência). Os limites de texto (128 nós, 256
+dispositivos) valem no parser; circuitos já analisados (`assembleParsedLinearNetlist`)
+não os reaplicam, o que permite o teste com escada RC de 200 nós.
+
+Evidência: `tests/linear-ac.test.mjs` compara com `freqresp` do core sobre funções de
+transferência analíticas (RC passa-baixas −3,0103 dB/−45°, passa-altas, RLC série
+com ressonância e Q, impedância RLC paralela com fonte de corrente), fase, superposição e
+uma recursão de impedância independente para a escada, tolerância relativa 1e-9, e
+`dense` × `sparse` ≤ 1e-9. Medição em Node (escada de 200 nós × 100 frequências,
+mediana de 20): `docs/validation/benchmarks/linear-ac-evidence.json`; Chromium não
+foi medido. Não houve comparação com ngspice nesta etapa.
 
 ## Extensão não linear
 
