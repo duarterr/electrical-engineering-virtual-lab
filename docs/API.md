@@ -245,13 +245,14 @@ DC omitido vale 0; fase em graus, magnitude ≥ 0) e o cartão `.ac dec|oct|lin 
 somente quando presentes; o DC ignora o estímulo AC. Cartões malformados lançam `PARSE_ERROR`
 com `lineNumber`. `assembleParsedLinearNetlist(circuit)` monta um circuito já analisado
 (os limites de texto valem só no parser).
-`linear-ac.js` exporta `solveLinearAC(textOuParsed,{frequencies,sweep,maxPoints=10000,solver:'dense'})`,
+`linear-ac.js` exporta `solveLinearAC(textOuParsed,{frequencies,sweep,maxPoints=10000,solver:'dense'|'sparse'})`,
 `acFrequencyGrid(sweep,maxPoints)` e `LINEAR_AC_LIMITS`. Fonte de frequências: `frequencies`
 (Hz, finitas e > 0), senão `sweep`, senão o cartão `.ac`; sem nenhuma, `AC_NO_SWEEP`
 (não há faixa automática: a grade do Bode do Script Studio depende de polos/zeros de uma
 função de transferência). Grades `dec`/`oct`: `logspace(log10 f1, log10 f2, round(n·décadas|oitavas)+1)`
 do core (mesma aritmética do Bode); `lin`: `linspace(f1,f2,n)`. Excesso: `AC_LIMIT`.
-Resolve `(G + jωC)x = b_AC`; `solver:'dense'` usa `csolve` do core (único solver nesta etapa). Retorna `{solver,frequencies (Hz),omega,nodes,
+Resolve `(G + jωC)x = b_AC`; `solver:'dense'` usa `csolve` do core, `'sparse'` o
+`createComplexSparseFactorization` de `core/sparse.js` (análise do padrão uma vez por varredura). Retorna `{solver,frequencies (Hz),omega,nodes,
 phasors{nó:{re[],im[]}},magnitude,magnitudeDb,phaseDeg (desembrulhada por unwrap),
 branchCurrents{V/L:{re,im,magnitude,phaseDeg}},residual,residualScale}`. Matriz singular:
 `SINGULAR_MATRIX` com `frequency` e a frequência na mensagem. Somente regime senoidal permanente

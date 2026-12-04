@@ -20,7 +20,7 @@ function compareToTf(result,node,tfSys,label,gain=Z.make(1,0)){
   result.frequencies.forEach((f,k)=>near(phasorAt(result,node,k),Z.mul(gain,Z.make(fr.re[k],fr.im[k])),`${label} f=${f}`));
 }
 function assertResidual(r,label){r.residual.forEach((v,k)=>assert.ok(v<=1e-9*r.residualScale[k]+1e-300,`${label} residual ${v} scale ${r.residualScale[k]}`));}
-const both=(text,opts,fn)=>{for(const solver of ['dense']){const r=solveLinearAC(text,{...opts,solver});assertResidual(r,solver);fn(r,solver);}};
+const both=(text,opts,fn)=>{for(const solver of ['dense','sparse']){const r=solveLinearAC(text,{...opts,solver});assertResidual(r,solver);fn(r,solver);}};
 
 const R=1e3,C=1e-6,RC=R*C,f0=1/(TWO_PI*RC);
 const lowpass='rc low-pass\nV1 in 0 DC 1 AC 1 0\nR1 in out 1k\nC1 out 0 1u';
@@ -99,22 +99,30 @@ test('superposition of two AC sources matches analytic node equation and single-
     });
   });
 });
+test('dense and sparse agree to 1e-9 on every circuit above',()=>{
+  for(const [text,f] of [[lowpass,FREQS],[highpass,FREQS],[seriesRlc,FREQS],[parallelRlc,FREQS]]){
+    const d=solveLinearAC(text,{frequencies:f,solver:'dense'}),s=solveLinearAC(text,{frequencies:f,solver:'sparse'});
+    for(const node of d.nodes)f.forEach((_,k)=>near(phasorAt(s,node,k),phasorAt(d,node,k),'sparse vs dense'));
+    for(const name of Object.keys(d.branchCurrents))f.forEach((_,k)=>near({re:s.branchCurrents[name].re[k],im:s.branchCurrents[name].im[k]},{re:d.branchCurrents[name].re[k],im:d.branchCurrents[name].im[k]},'branch'));
+  }
+});
 function ladder(stages,r=100,c=1e-9){ // parsed circuit bypasses text limits (128 nodes, 256 devices)
   const nodes=Array.from({length:stages},(_,i)=>'n'+(i+1)),components=[{name:'V1',type:'V',from:'n1',to:'0',value:0,ac:{mag:1,phaseDeg:0},lineNumber:2}];
   for(let i=1;i<stages;i++)components.push({name:'R'+i,type:'R',from:'n'+i,to:'n'+(i+1),value:r,lineNumber:2});
   for(let i=1;i<=stages;i++)components.push({name:'C'+i,type:'C',from:'n'+i,to:'0',value:c,lineNumber:2});
   return {nodes,components};
 }
-test('200-node RC ladder: dense equals an independent backward impedance recursion',()=>{
-  const N=200,f=[1e3,3e5,2e6],circuit=ladder(N),dense=solveLinearAC(circuit,{frequencies:f,solver:'dense'});
-  assertResidual(dense,'dense');
+test('200-node RC ladder: sparse equals dense and an independent backward impedance recursion',()=>{
+  const N=200,f=[1e3,3e5,2e6],circuit=ladder(N),dense=solveLinearAC(circuit,{frequencies:f,solver:'dense'}),sparse=solveLinearAC(circuit,{frequencies:f,solver:'sparse'});
+  assertResidual(dense,'dense');assertResidual(sparse,'sparse');
   f.forEach((fk,k)=>{
     const s=Z.make(0,TWO_PI*fk);let zeq=Z.div(Z.make(1,0),Z.mul(s,Z.make(1e-9,0))); // last node: shunt C only
     const zs=new Array(N+1);zs[N]=zeq;
     for(let i=N-1;i>=1;i--){const y=Z.add(Z.mul(s,Z.make(1e-9,0)),Z.div(Z.make(1,0),Z.add(Z.make(100,0),zs[i+1])));zs[i]=Z.div(Z.make(1,0),y);}
     let v=Z.make(1,0);
     for(let i=2;i<=N;i++){v=Z.mul(v,Z.div(zs[i],Z.add(Z.make(100,0),zs[i])));
-      if(i%40===0||i===N){near(phasorAt(dense,'n'+i,k),v,'dense ladder n'+i,1e-8);}}
+      if(i%40===0||i===N){near(phasorAt(dense,'n'+i,k),v,'dense ladder n'+i,1e-8);near(phasorAt(sparse,'n'+i,k),v,'sparse ladder n'+i,1e-8);}}
+    for(const node of dense.nodes)near(phasorAt(sparse,node,k),phasorAt(dense,node,k),'sparse vs dense '+node);
   });
 });
 test('text-driven 126-stage ladder honors the .ac card and the existing netlist limits',()=>{
@@ -122,9 +130,9 @@ test('text-driven 126-stage ladder honors the .ac card and the existing netlist 
   for(let i=1;i<126;i++)text+=`R${i} n${i} n${i+1} 100\n`;
   for(let i=1;i<=126;i++)text+=`C${i} n${i} 0 1n\n`;
   text+='.ac dec 5 1k 1meg\n';
-  const d=solveLinearAC(text);
+  const d=solveLinearAC(text,{solver:'dense'}),s=solveLinearAC(text,{solver:'sparse'});
   assert.equal(d.frequencies.length,16);
-  assertResidual(d,'text ladder');
+  for(const node of ['n2','n60','n126'])d.frequencies.forEach((_,k)=>near(phasorAt(s,node,k),phasorAt(d,node,k),'text ladder'));
 });
 test('.ac cards: grids come from core logspace/linspace; frequencies option and sweep option',()=>{
   const r=solveLinearAC(lowpass+'\n.ac dec 10 1 1e5\n.end');
@@ -178,8 +186,21 @@ test('solveLinearAC input errors: missing sweep/source, invalid frequencies, max
   assert.throws(()=>solveLinearAC(lowpass+'\n.ac dec 100 1 1e9',{maxPoints:100}),{code:'AC_LIMIT'});
   assert.throws(()=>solveLinearAC(lowpass+'\n.ac lin 10001 1 1e9'),{code:'AC_LIMIT'});
   assert.throws(()=>solveLinearAC(lowpass,{frequencies:[1,2,3],maxPoints:2}),{code:'AC_LIMIT'});
-  assert.equal(solveLinearAC(lowpass+'\n.ac lin 10000 1 1e4').frequencies.length,LINEAR_AC_LIMITS.maxPoints);
-  for(const solver of ['dense']){
+  assert.equal(solveLinearAC(lowpass+'\n.ac lin 10000 1 1e4',{solver:'sparse'}).frequencies.length,LINEAR_AC_LIMITS.maxPoints);
+  for(const solver of ['dense','sparse']){
     assert.throws(()=>solveLinearAC('float\nI1 0 a AC 1\nR1 b 0 1k',{frequencies:[10,20],solver}),e=>e.code==='SINGULAR_MATRIX'&&e.frequency===10&&/10 Hz/.test(e.message));
   }
+});
+test('AC solver vendoring: manifest, preserved sources and emitted JS are pinned, existing manifests untouched',async()=>{
+  const root=new URL('../assets/vendor/spice-ts/solver/',import.meta.url),ac=JSON.parse(await readFile(new URL('AC.json',root),'utf8'));
+  const sha=b=>createHash('sha256').update(b).digest('hex');
+  assert.equal(ac.commit,'21159f75ea841530c8cdcaf64e5a98a844d79d47');
+  assert.equal(sha(await readFile(new URL('UPSTREAM.json',root))),ac.baseSha256);
+  assert.equal(sha(await readFile(new URL('FOUNDATION.json',root))),ac.foundationSha256);
+  for(const f of ac.files){
+    const bytes=await readFile(new URL('source/'+f.path,root));
+    assert.equal(sha(bytes),f.sha256);assert.equal(f.license,'MIT');
+    assert.equal(createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex'),f.gitBlob);
+  }
+  for(const f of ac.emitted)assert.equal(sha(await readFile(new URL('dist/'+f.path,root))),f.sha256);
 });

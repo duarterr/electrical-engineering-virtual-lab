@@ -270,8 +270,11 @@ grade automática do Bode do Script Studio, 20 pontos/década lá); `lin` usa
 Matriz singular em ω informa `SINGULAR_MATRIX` com a frequência. Resíduo
 `max|(G+jωC)x−b|` por ponto, com escala `‖A‖₁‖x‖∞+‖b‖∞`.
 
-Solver: `dense` (`csolve` do core). Os limites de texto (128 nós, 256 dispositivos) valem no
-parser; circuitos já analisados (`assembleParsedLinearNetlist`) não os reaplicam.
+Solvers: `dense` (`csolve`, referência) e `sparse` (LU complexo esparso MIT do
+spice-ts, `scripts/vendor-spice-ac.mjs`, manifesto `AC.json`; padrão analisado
+uma vez, refatoração por frequência). Os limites de texto (128 nós, 256
+dispositivos) valem no parser; circuitos já analisados (`assembleParsedLinearNetlist`)
+não os reaplicam, o que permite o teste com escada RC de 200 nós.
 
 Evidência: `tests/linear-ac.test.mjs` compara com `freqresp` do core sobre funções de
 transferência analíticas (RC passa-baixas −3,0103 dB/−45°, passa-altas, RLC série

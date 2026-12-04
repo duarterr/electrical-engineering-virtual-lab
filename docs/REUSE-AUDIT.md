@@ -67,3 +67,15 @@ foi copiado. Parser completo é bloqueado pelo vínculo a BSIM4/ECL nesta etapa.
 Regressões analíticas, comparação com o aplicativo existente, Worker/CSP/offline
 e dados brutos separados documentam o recorte. Isso não libera AC/transientes,
 modelos de fabricantes ou as demais frentes de auditoria.
+
+## SPICE-AC-001: LU complexo esparso para AC linear
+
+Incorporados `complex-sparse-solver.ts` e `column-singletons.ts` do spice-ts
+`21159f75ea841530c8cdcaf64e5a98a844d79d47` (MIT; blobs git `1310c1e7…` e `ce20bd25…`).
+Auditoria: código original; o ngspice aparece apenas como referência de comportamento
+dos limiares de pivô (`CKTpivotAbsTol`/`RelTol`), a mesma classe de proveniência do
+`gilbert-peierls.ts` já incorporado. Dependências (`errors`, `csc-matrix`, `amd-ordering`)
+já estavam vendorizadas. Reprodução: `scripts/vendor-spice-ac.mjs --check`, manifesto
+`assets/vendor/spice-ts/solver/AC.json`, sem alterar `UPSTREAM.json`, `FOUNDATION.json`
+nem os JS emitidos antes. Alternativa interna: `cmatrix.csolve` (densa, O(n³)), mantida
+como referência e solver padrão. Medição: [linear-ac-evidence.json](validation/benchmarks/linear-ac-evidence.json).

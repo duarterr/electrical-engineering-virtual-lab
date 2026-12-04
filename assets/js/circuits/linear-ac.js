@@ -11,6 +11,7 @@ import {parseLinearNetlist,assembleParsedLinearNetlist} from './linear-netlist.j
 import {logspace,linspace} from '../core/numeric.js';
 import {csolve} from '../core/cmatrix.js';
 import {unwrap,mag2db} from '../core/analysis.js';
+import {createComplexSparseFactorization} from '../core/sparse.js';
 
 export const LINEAR_AC_LIMITS=Object.freeze({maxPoints:10000});
 const RAD_TO_DEG=180/Math.PI;
@@ -69,11 +70,11 @@ function residual(G,C,omega,b,xr,xi){
 
 /**
  * @param {string|{nodes:string[],components:object[],ac?:object}} textOrParsed SPICE text or parseLinearNetlist output
- * @param {{frequencies?:number[],sweep?:{sweep:string,points:number,fstart:number,fstop:number},maxPoints?:number,solver?:'dense'}} [options]
+ * @param {{frequencies?:number[],sweep?:{sweep:string,points:number,fstart:number,fstop:number},maxPoints?:number,solver?:'dense'|'sparse'}} [options]
  *   frequency source priority: frequencies, sweep, the netlist's .ac card; otherwise AC_NO_SWEEP.
  */
 export function solveLinearAC(textOrParsed,{frequencies,sweep,maxPoints=LINEAR_AC_LIMITS.maxPoints,solver='dense'}={}){
-  if(solver!=='dense')throw new TypeError("solver must be 'dense'");
+  if(!['dense','sparse'].includes(solver))throw new TypeError("solver must be 'dense' or 'sparse'");
   if(!Number.isSafeInteger(maxPoints)||maxPoints<1)throw new RangeError('maxPoints must be a positive integer');
   const circuit=typeof textOrParsed==='string'?parseLinearNetlist(textOrParsed):textOrParsed;
   if(!circuit||!Array.isArray(circuit.nodes)||!Array.isArray(circuit.components))throw new TypeError('Expected netlist text or parsed linear netlist');
@@ -92,10 +93,14 @@ export function solveLinearAC(textOrParsed,{frequencies,sweep,maxPoints=LINEAR_A
   const system=assembleParsedLinearNetlist(circuit),b=acVector(system),n=system.G.rows,{G,C}=system;
   if(G.colPtr.some((v,i)=>v!==C.colPtr[i])||G.rowIndex.some((v,i)=>v!==C.rowIndex[i]))fail('INTERNAL_PATTERN','G and C must share one sparsity pattern');
   const omega=freq.map(f=>2*Math.PI*f),X=[],R=[],S=[];
+  let sparse;
   for(let k=0;k<freq.length;k++){
     const w=omega[k];let xr,xi;
     try{
-      {
+      if(solver==='sparse'){
+        if(sparse)sparse.refactor(w);else sparse=createComplexSparseFactorization(G,C,w); // pattern analyzed once per sweep
+        ({re:xr,im:xi}=sparse.solve(b.re,b.im));
+      }else{
         const A=Array.from({length:n},()=>Array.from({length:n},()=>({re:0,im:0})));
         for(let j=0;j<n;j++)for(let p=G.colPtr[j];p<G.colPtr[j+1];p++){A[G.rowIndex[p]][j].re+=G.values[p];A[G.rowIndex[p]][j].im+=w*C.values[p];}
         const sol=csolve(A,Array.from({length:n},(_,i)=>[{re:b.re[i],im:b.im[i]}]));
