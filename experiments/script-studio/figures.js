@@ -1,3 +1,4 @@
+import { svgToPng } from '../../assets/js/graphics/image-export.js';
 // Script Studio · painel Figuras (fase 7). Recebe as mensagens `fig` do Worker e desenha com Plotly (assets/vendor, só traços SVG).
 // Isolado de app.js: monta o próprio painel e a aba de navegação, traduz-se por figures-locales.json e segue lang/tema do <html>.
 // Contrato da mensagem e limites: docs/SCRIPT-EXECUTION.md ("Figuras"). Sem estilos nem scripts inline (CSP do Studio).
@@ -493,22 +494,7 @@ export async function renderFigureSnapshot(request,ctx) {
       await f.draw();
       const svg=await f.svgData(w,h,background);
       if(format==='svg') return new Blob([svg],{type:'image/svg+xml'});
-      const img=new Image();
-      await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error('SVG rasterization failed'));img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);});
-      const canvas=el('canvas');
-      canvas.width=Math.max(1,Math.round(w*resolution/96)); canvas.height=Math.max(1,Math.round(h*resolution/96));
-      canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
-      const png=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('PNG encoding failed')),'image/png'));
-      // Browser canvas uses 96 dpi metadata: replace or insert PNG pHYs with requested pixels/metre.
-      const bytes=new Uint8Array(await png.arrayBuffer());
-      const chunk=new Uint8Array(21), dv=new DataView(chunk.buffer);
-      dv.setUint32(0,9); chunk.set([112,72,89,115],4);
-      dv.setUint32(8,Math.round(resolution/0.0254));dv.setUint32(12,Math.round(resolution/0.0254));chunk[16]=1;
-      let crc=0xffffffff;for(const x of chunk.slice(4,17)){crc^=x;for(let j=0;j<8;j++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}
-      dv.setUint32(17,(crc^0xffffffff)>>>0);
-      const parts=[bytes.slice(0,8)];const src=new DataView(bytes.buffer);let p=8;
-      while(p+12<=bytes.length){const end=p+12+src.getUint32(p);if(end>bytes.length)throw Error('Invalid PNG chunk');const type=String.fromCharCode(...bytes.slice(p+4,p+8));if(type!=='pHYs')parts.push(bytes.slice(p,end));if(type==='IHDR')parts.push(chunk);p=end;}
-      return new Blob(parts,{type:'image/png'});
+      return await svgToPng(svg,{width:w,height:h,dpi:resolution});
     } finally {const P=window.Plotly;try{if(P){for(const cell of f.cells||[])if(cell.plotDiv)P.purge(cell.plotDiv);P.purge(div);}}finally{f.dispose();div.remove();}}
   }
 export async function renderExportRequest(request,{lang='en'}={}) {
