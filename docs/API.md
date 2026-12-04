@@ -233,10 +233,30 @@ s/V/V. Duração ≤100τ, bounds próprios e integração de primeira ordem. O 
 `LINEAR_NETLIST_LIMITS`. Subconjunto numérico R/C/L/V/I, `.op`/`.end`, título
 na primeira linha por padrão (`firstLineIsTitle:false` desativa). Assembly G/C
 CSC, fontes em SI, resultado DC com tensões/correntes/KCL/potência. Não aceita
-modelos, includes, expressões, formas de onda ou análises AC/transientes.
+modelos, includes, expressões, formas de onda ou análises transientes/não lineares.
 `linear-execution.js::createLinearCircuitExecution` adapta o gerenciador de
 Workers para `submit({netlist,options},{signal})`. [Contrato completo, limites,
 fontes MIT, bloqueios legais e evidências](LINEAR-SPICE.md).
+
+**Análise AC linear.** `parseLinearNetlist` aceita em fontes `V`/`I` a especificação
+SPICE `AC <mag> [faseGraus]` (`V1 a 0 DC 1 AC 1 0`, `V1 a 0 1 AC 1`, `V1 a 0 AC 1 90`;
+DC omitido vale 0; fase em graus, magnitude ≥ 0) e o cartão `.ac dec|oct|lin <n> <fstart> <fstop>`
+(Hz, `0 < fstart ≤ fstop`, no máximo um). O resultado ganha `ac` (cartão) e `components[i].ac`
+somente quando presentes; o DC ignora o estímulo AC. Cartões malformados lançam `PARSE_ERROR`
+com `lineNumber`. `assembleParsedLinearNetlist(circuit)` monta um circuito já analisado
+(os limites de texto valem só no parser).
+`linear-ac.js` exporta `solveLinearAC(textOuParsed,{frequencies,sweep,maxPoints=10000,solver:'dense'|'sparse'})`,
+`acFrequencyGrid(sweep,maxPoints)` e `LINEAR_AC_LIMITS`. Fonte de frequências: `frequencies`
+(Hz, finitas e > 0), senão `sweep`, senão o cartão `.ac`; sem nenhuma, `AC_NO_SWEEP`
+(não há faixa automática: a grade do Bode do Script Studio depende de polos/zeros de uma
+função de transferência). Grades `dec`/`oct`: `logspace(log10 f1, log10 f2, round(n·décadas|oitavas)+1)`
+do core (mesma aritmética do Bode); `lin`: `linspace(f1,f2,n)`. Excesso: `AC_LIMIT`.
+Resolve `(G + jωC)x = b_AC`; `solver:'dense'` usa `csolve` do core, `'sparse'` o
+`createComplexSparseFactorization` de `core/sparse.js` (análise do padrão uma vez por varredura). Retorna `{solver,frequencies (Hz),omega,nodes,
+phasors{nó:{re[],im[]}},magnitude,magnitudeDb,phaseDeg (desembrulhada por unwrap),
+branchCurrents{V/L:{re,im,magnitude,phaseDeg}},residual,residualScale}`. Matriz singular:
+`SINGULAR_MATRIX` com `frequency` e a frequência na mensagem. Somente regime senoidal permanente
+de circuitos lineares R/C/L/V/I; sem transiente, não linearidade ou ponto de operação.
 
 ## Diodos e DC não linear: assets/js/circuits/
 
@@ -494,7 +514,7 @@ TypeError/RangeError. `det` e `cdet` não têm a opção (devolvem 0 só para pi
 |---|---|
 | polynomial.js | ptrim, pmul, padd, pscale, pdeg, plead, pprod, polyFromRoots (só parte real), roots, aberth, matchRoots; ★polyval, polyvalComplex, polyder, polyint, conv, deconv→{q,r} |
 | matrix.js | zeros, eye, ones, diag, reshape (ordem por linhas), mmul, madd, mscale, msolve(A, B, opts), expm (Padé 6), charpoly; ★transpose, trace, det, inv(A, opts), norm1, normInf, isSquare, logm, svd (real, reduzida: `{U,s,Vh}`), svdvals, rank, pinv |
-| sparse.js | `sparseSolve(A,b)` → Float64Array novo; `createSparseFactorization(A)` → `{solve(b), refactor(values), statistics}`. CSC real quadrado canônico `{format:'csc', rows, cols, colPtr, rowIndex, values}`, índices base 0, um RHS; cópias internas preservam entradas. LU/AMD MIT spice-ts fixado, sem despacho automático no msolve. [Contrato, erros, limites, licença e evidências](SPARSE-LINEAR.md). |
+| sparse.js | `sparseSolve(A,b)` → Float64Array novo; `createSparseFactorization(A)` → `{solve(b), refactor(values), statistics}`; complexo: `createComplexSparseFactorization(G,C,omega=1)` → `{refactor(omega), solve(bRe,bIm) → {re,im}, statistics}` para `G + jωC` (G e C reais com o MESMO padrão CSC; padrão analisado uma vez) e `complexSparseSolve(Re,Im,bRe,bIm)` para `(Re + jIm)x = b`; erros `TypeError`/`RangeError` de validação e `SINGULAR_MATRIX` do núcleo; LU complexo MIT em `AC.json`. CSC real quadrado canônico `{format:'csc', rows, cols, colPtr, rowIndex, values}`, índices base 0, um RHS; cópias internas preservam entradas. LU/AMD MIT spice-ts fixado, sem despacho automático no msolve. [Contrato, erros, limites, licença e evidências](SPARSE-LINEAR.md). |
 | control.js | tf2ss, c2d (ZOH; A balanceada por similaridade diagonal antes do expm, como balance/ssbal), pade, makeFR, bisect, margins; ★ss2tf, series, parallel, feedback, dcgain, evalTF, d2c (`d2c(sys, 'zoh'\|'tustin')`, `sys` = `{A,B,C,D,dt}` MIMO ou `{num,den,dt}` SISO, `dt > 0`; ZOH usa Γ = ∫e^{Aτ}dτ e funciona com integrador) |
 | discretization.js | `c2dModel(sys,T,method='zoh',Wc?)`, `d2cModel(sys,method='zoh',Wc?)`, `d2dModel(sys,T,method='zoh',Wc?)`: modelos TF `{num,den,dt?}` ou SS `{A,B,C,D,dt?}`; preservam representação, não alteram entradas. Reutilizam control/matrix/models/analysis. Métodos zoh, tustin/bilinear, prewarp (Wc rad/s, 0 < Wc < π/T), matched SISO e Euler direto (didático). `conversionMethod` valida método, período e frequência. Em d2d, prewarp exige frequência abaixo de Nyquist nos dois períodos. Contratos, fórmulas, singularidades, inversa matched não única e referências em [SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md#conversões-de-sistemas-e-saída-em-coeficientesmatrizes). O `c2dm` do registro adapta coeficientes ou matrizes a essa mesma implementação. |
 | numeric.js | logspace (n≥2, como o SISO); ★linspace, trapz, cumtrapz, simpson, quad (Simpson adaptativo em intervalo finito), cumsum, sum, mean, median, std (N−1), quantile/percentile (linear/type 7), ★quantileSorted (método 5 do MATLAB/Octave ou 7), histogram (contagens e bordas), norm, diff, interp1, interp2 (saturação nas bordas) |

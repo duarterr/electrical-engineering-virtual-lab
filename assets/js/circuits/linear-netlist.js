@@ -11,6 +11,47 @@ import {stampDCCurrent,stampDCVoltage} from './dc-sources.js';
 
 export const LINEAR_NETLIST_LIMITS=Object.freeze({maxCharacters:65536,maxLines:2048,maxLineLength:2048,maxComponents:256,maxNodes:128,maxIdentifierLength:64});
 function fail(code,message,lineNumber){throw Object.assign(new Error(message),{code,...(lineNumber===undefined?{}:{lineNumber})});}
+// V/I value list: [DC] <value> | DC <value> | AC <mag> [phaseDeg] in SPICE order, e.g.
+// `1`, `DC 1`, `DC 1 AC 1 0`, `1 AC 1`, `AC 1 90`. DC defaults to 0. AC is a small-signal
+// phasor mag*exp(j*phase), phase in degrees; it never affects the DC solution.
+function parseSourceValues(tokens,line){
+  const number=token=>{
+    let v;try{v=parseNumber(token);}catch{fail('PARSE_ERROR','Invalid numeric device value: '+token,line);}
+    if(!Number.isFinite(v))fail('PARSE_ERROR','Device value outside finite range',line);
+    return v;
+  };
+  const keyword=token=>token===undefined?'':token.toUpperCase();
+  let value,ac,i=0;
+  if(keyword(tokens[0])!=='DC'&&keyword(tokens[0])!=='AC'){value=number(tokens[0]);i=1;}
+  while(i<tokens.length){
+    const key=keyword(tokens[i]);
+    if(key==='DC'){
+      if(value!==undefined||i+1>=tokens.length||['DC','AC'].includes(keyword(tokens[i+1])))fail('PARSE_ERROR','Malformed or duplicate DC value on source card',line);
+      value=number(tokens[i+1]);i+=2;
+    }else if(key==='AC'){
+      if(ac)fail('PARSE_ERROR','Duplicate AC specification on source card',line);
+      if(i+1>=tokens.length||['DC','AC'].includes(keyword(tokens[i+1])))fail('PARSE_ERROR','AC requires a magnitude',line);
+      const mag=number(tokens[i+1]);let phaseDeg=0;i+=2;
+      if(mag<0)fail('PARSE_ERROR','AC magnitude must be nonnegative',line);
+      if(i<tokens.length&&!['DC','AC'].includes(keyword(tokens[i]))){phaseDeg=number(tokens[i]);i++;}
+      ac={mag,phaseDeg};
+    }else fail('NETLIST_UNSUPPORTED','Unexpected token on source card: '+tokens[i],line);
+  }
+  return {value:value??0,ac};
+}
+const AC_SWEEPS=['dec','oct','lin'];
+function parseACCard(t,line){
+  if(t.length!==5||!AC_SWEEPS.includes(t[1].toLowerCase()))fail('PARSE_ERROR','Expected .ac dec|oct|lin <points> <fstart> <fstop>',line);
+  const n=[];
+  for(const token of t.slice(2)){
+    try{n.push(parseNumber(token));}catch{fail('PARSE_ERROR','Invalid number in .ac card: '+token,line);}
+  }
+  const [points,fstart,fstop]=n;
+  if(!Number.isSafeInteger(points)||points<1)fail('PARSE_ERROR','.ac point count must be a positive integer',line);
+  if(![fstart,fstop].every(Number.isFinite)||fstart<=0||fstop<fstart)fail('PARSE_ERROR','.ac requires 0 < fstart <= fstop (Hz)',line);
+  return {sweep:t[1].toLowerCase(),points,fstart,fstop,lineNumber:line};
+}
+
 export function parseLinearNetlist(text,{firstLineIsTitle=true}={}){
   const lim=LINEAR_NETLIST_LIMITS;
   if(typeof text!=='string'||typeof firstLineIsTitle!=='boolean')throw new TypeError('Expected netlist text and boolean firstLineIsTitle');
@@ -25,36 +66,45 @@ export function parseLinearNetlist(text,{firstLineIsTitle=true}={}){
     if(ended)fail('NETLIST_UNSUPPORTED','Cards after .end are unsupported',i+1);
     if(/^\.end$/i.test(line)){ended=true;continuable=false;continue;}
     if(/^\.op$/i.test(line)){continuable=false;continue;}
+    if(/^\.ac(\s|$)/i.test(line)){continuable=false;continue;}
     if(line.startsWith('+')){if(!continuable)fail('PARSE_ERROR','Continuation without a device card',i+1);continue;}
-    if(!/^[RCLVI]/i.test(line))fail('NETLIST_UNSUPPORTED','Only numeric R C L V I, .op and .end cards are supported',i+1);
+    if(!/^[RCLVI]/i.test(line))fail('NETLIST_UNSUPPORTED','Only numeric R C L V I, .op, .ac and .end cards are supported',i+1);
     continuable=true;
   }
-  const names=new Set(),nodes=new Map(),components=[];
+  const names=new Set(),nodes=new Map(),components=[];let acCard;
   const identifier=(s,line)=>{
     if(!s||s.length>lim.maxIdentifierLength||! /^[a-z0-9_.$:-]+$/i.test(s))fail('PARSE_ERROR','Invalid identifier',line);
     return s.toLowerCase();
   };
   for(const card of tokenizeNetlist(translateMicroSign(text,firstLineIsTitle),{firstLineIsTitle})){
     const t=card.tokens;if(t[0]?.toUpperCase()==='.OP'&&t.length===1)continue;
+    if(t[0]?.toUpperCase()==='.AC'){
+      if(acCard)fail('PARSE_ERROR','Duplicate .ac card',card.lineNumber);
+      acCard=parseACCard(t,card.lineNumber);continue;
+    }
     const type=t[0]?.[0]?.toUpperCase(),source=type==='V'||type==='I';
-    if(!['R','C','L','V','I'].includes(type)||!(t.length===4||(source&&t.length===5&&t[3].toUpperCase()==='DC')))
-      fail('NETLIST_UNSUPPORTED','Expected two terminals and one numeric value (optional DC for V/I)',card.lineNumber);
+    if(!['R','C','L','V','I'].includes(type)||!(t.length===4||(source&&t.length>=4)))
+      fail('NETLIST_UNSUPPORTED','Expected two terminals and one numeric value (V/I: optional DC value and AC magnitude [phase])',card.lineNumber);
     const key=identifier(t[0],card.lineNumber),from=identifier(t[1],card.lineNumber),to=identifier(t[2],card.lineNumber);
     if(names.has(key)||from===to)fail('PARSE_ERROR','Duplicate device name or identical terminals',card.lineNumber);
-    if(t.at(-1).includes('\u03bc'))fail('PARSE_ERROR','Greek mu is unsupported; use u or the micro sign',card.lineNumber);
-    let value;try{value=parseNumber(t.at(-1));}catch{fail('PARSE_ERROR','Invalid numeric device value',card.lineNumber);}
+    if(t.slice(3).some(x=>x.includes('\u03bc')))fail('PARSE_ERROR','Greek mu is unsupported; use u or the micro sign',card.lineNumber);
+    let value,ac;
+    if(source)({value,ac}=parseSourceValues(t.slice(3),card.lineNumber));
+    else try{value=parseNumber(t[3]);}catch{fail('PARSE_ERROR','Invalid numeric device value',card.lineNumber);}
     if(!Number.isFinite(value)||(!source&&value<=0)||(type==='R'&&!Number.isFinite(1/value)))fail('PARSE_ERROR','Device value outside finite positive passive range',card.lineNumber);
     names.add(key);
     for(const node of [from,to])if(node!=='0'&&!nodes.has(node))nodes.set(node,nodes.size);
-    components.push({name:t[0],type,from,to,value,lineNumber:card.lineNumber});
+    components.push({name:t[0],type,from,to,value,...(ac?{ac}:{}),lineNumber:card.lineNumber});
     if(nodes.size>lim.maxNodes||components.length>lim.maxComponents)fail('NETLIST_LIMIT','Circuit dimension limit exceeded',card.lineNumber);
   }
   if(!components.length||!nodes.size)fail('PARSE_ERROR','Netlist must contain a non-ground node and a device');
-  return {nodes:[...nodes.keys()],components};
+  return {nodes:[...nodes.keys()],components,...(acCard?{ac:acCard}:{})};
 }
 
-export function assembleLinearNetlist(text,options){
-  const circuit=parseLinearNetlist(text,options),index=new Map(circuit.nodes.map((name,i)=>[name,i]));
+export function assembleLinearNetlist(text,options){return assembleParsedLinearNetlist(parseLinearNetlist(text,options));}
+// Assemble an already parsed circuit ({nodes,components}); text size limits apply only in parseLinearNetlist.
+export function assembleParsedLinearNetlist(circuit){
+  const index=new Map(circuit.nodes.map((name,i)=>[name,i]));
   const branches=circuit.components.filter(c=>c.type==='V'||c.type==='L').map(c=>c.name),branchIndex=new Map(branches.map((name,i)=>[name,i]));
   const assembler=new MNAAssembler(circuit.nodes.length,branches.length,{deviceGmin:0}),ctx=assembler.getStampContext();
   for(const c of circuit.components){
