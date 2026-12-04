@@ -142,3 +142,9 @@ test('restoreFigures remove os rótulos automáticos (recalculados) e mantém os
   const back = runtime.snapshotFigures()[0].axes[0];
   assert.deepEqual([back.xlabel, back.ylabel, back.legend.show, names(back)], ['t', 'v', true, ['y', 'z']]);
 });
+
+test('MathNotation, latexname e altura por figura, Run e Fast Run', async()=>{
+ const src="t=1:3; i_L=t; latexname(i_L, 'I'); figure(1, 'PlotStyle', 'ieee-single', 'Height', 100, 'MathNotation', 'none'); plot(t,i_L); assert(get(gcf,'Height')==100); figure(2); plot(t,i_L);";
+ const d=await run(src,'debug');const f=await run(src,'fast');assert.deepEqual(d.specs,f.specs);
+ assert.equal(d.specs[0].heightMm,100);assert.equal(d.specs[0].axes[0].xlabelDisplay,undefined);assert.equal(d.specs[0].axes[0].ylabelDisplay,'I');assert.equal(d.specs[1].axes[0].xlabelDisplay,'t');
+});
