@@ -10,29 +10,9 @@ export const SPLITS = Object.freeze({
   console: Object.freeze({ axis: 'y', def: 36, minPx: 96, sign: -1, cssVar: '--s-h-console' }),
   ws: Object.freeze({ axis: 'y', def: 52, minPx: 130, sign: -1, cssVar: '--s-h-figs' }),
 });
-export const STEP_PX = 16;
-export const BIG_STEP_PX = 64;
+// A matemática genérica (limites, teclado, conversões) é compartilhada: assets/js/ui/panel-layout-core.js.
+export { STEP_PX, BIG_STEP_PX, boundsPx, clampPx, pxToPct, pctToPx, keyTarget } from '../../assets/js/ui/panel-layout-core.js';
 export const STORAGE_KEY = 'eevl-studio-layout';
-
-/** Limites em px do painel controlado: nunca abaixo de `minPx`, nunca acima do que sobra depois dos outros painéis. */
-export function boundsPx(minPx, totalPx, reservedPx = 0) {
-  const max = Math.max(minPx, totalPx - reservedPx);
-  return { min: minPx, max };
-}
-export const clampPx = (px, b) => Math.min(b.max, Math.max(b.min, Number.isFinite(px) ? px : b.min));
-export const pxToPct = (px, totalPx) => (totalPx > 0 ? Math.round((px / totalPx) * 1000) / 10 : 0);
-export const pctToPx = (pct, totalPx) => (pct / 100) * totalPx;
-
-/** Novo tamanho (px) para uma tecla de uma divisória, ou null se a tecla não é dela. Setas movem a divisória (a direção do
- *  painel depende de `sign`); Home e End levam o painel ao tamanho mínimo e máximo. Shift = passo grande. */
-export function keyTarget(key, curPx, bounds, { axis, sign }, big = false) {
-  const step = big ? BIG_STEP_PX : STEP_PX;
-  if (key === 'Home') return bounds.min;
-  if (key === 'End') return bounds.max;
-  const dir = axis === 'x' ? { ArrowRight: 1, ArrowLeft: -1 }[key] : { ArrowDown: 1, ArrowUp: -1 }[key];
-  if (!dir) return null;
-  return clampPx(curPx + sign * dir * step, bounds);
-}
 
 /** Layout guardado → { sizes: {folder, right, console, ws} (%), collapsed }. Qualquer valor inválido volta ao padrão. */
 export function parseLayout(raw) {

@@ -1486,6 +1486,7 @@
         "assets/js/script/translate/validate.js",
         "assets/js/size-picker.js",
         "assets/js/ui/icons.js",
+        "assets/js/ui/panel-layout-core.js",
         "assets/js/virtual-files.js",
         "assets/js/workers/task-manager.js",
         "assets/presenter/mirror.html",

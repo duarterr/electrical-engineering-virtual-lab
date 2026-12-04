@@ -30,6 +30,11 @@ export const ICON_PATHS = {
   fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
   example: 'M6 3h9l4 4v14H6ZM15 3v4h4M9 16h1.5l1-3 2 5 1-2H16',
   'operating-point': 'M7 4l13 8-13 8Z',
+  // Panel layout (collapse/expand chevrons) and search.
+  'chevron-left': 'm15 6-6 6 6 6',
+  'chevron-right': 'm9 6 6 6-6 6',
+  'chevron-up': 'm6 15 6-6 6 6',
+  search: 'M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15ZM16 16l5 5',
 };
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
