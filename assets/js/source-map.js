@@ -24,14 +24,24 @@ export function joinSourcePieces(pieces){
 export function sourceLocation(lines,line){
   return Number.isInteger(line)&&lines?.[line]?lines[line]:null;
 }
-export function mapSourceBreakpoints(lines,executable,requests){
-  if(!lines)return requests;
-  const result=new Set();
+// Resolve each requested breakpoint in its own file; never slide into another file.
+export function resolveSourceBreakpoints(lines,executable,requests){
+  const result=[];
   for(const req of requests){
-    const file=typeof req==='number'?'':req.file,line=typeof req==='number'?req:req.line;
-    let best=Infinity;
-    for(const n of executable||[]){const loc=sourceLocation(lines,n);if(loc?.file===file&&loc.line>=line)best=Math.min(best,loc.line);}
-    for(const n of executable||[]){const loc=sourceLocation(lines,n);if(loc?.file===file&&loc.line===best)result.add(n);}
+    const file=typeof req==='number'?'':req?.file,line=typeof req==='number'?req:req?.line;
+    if(typeof file!=='string'||!Number.isInteger(line)||line<1)continue;
+    let best=Infinity,generated=[];
+    for(const n of executable||[]){
+      const loc=lines?sourceLocation(lines,n):{file:'',line:n};
+      if(loc?.file!==file||loc.line<line)continue;
+      if(loc.line<best){best=loc.line;generated=[];}
+      if(loc.line===best)generated.push(n);
+    }
+    result.push({file,line,resolved:Number.isFinite(best)?best:null,generated});
   }
-  return [...result];
+  return result;
+}
+export function mapSourceBreakpoints(lines,executable,requests){
+  if(!lines)return requests.filter(n=>typeof n==='number');
+  return [...new Set(resolveSourceBreakpoints(lines,executable,requests).flatMap(r=>r.generated))];
 }

@@ -346,7 +346,7 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
     runSection(source, opts = {}) { return this.run(source, { ...opts, kind: 'section' }); },
     runSelection(source, opts = {}) { return this.run(source, { ...opts, kind: 'selection' }); },
     /** Define os breakpoints (substitui o conjunto); a resposta é `breakpoints {breakpoints: [{line, resolved}]}`. */
-    setBreakpoints(linesList) { breakpointLines = [...linesList]; post({ type: 'breakpoints', lines: [...breakpointLines] }); },
+    setBreakpoints(linesList, sourceBreakpoints) { breakpointLines = [...linesList]; post({ type: 'breakpoints', lines: [...breakpointLines], ...(Array.isArray(sourceBreakpoints)?{sourceBreakpoints}:{}) }); },
     setFormat(f) { format = f; post({ type: 'setFormat', format: f }); },
     /** Console atual (últimas 10 000 linhas) e linhas descartadas. */
     getConsole() { return { lines: lines.slice(), dropped, notice: dropped > 0 ? truncationNotice(lang, dropped) : null }; },

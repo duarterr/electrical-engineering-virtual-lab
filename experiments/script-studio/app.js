@@ -270,6 +270,10 @@ document.addEventListener('click', (e) => {
 let lineCount = 0;
 let currentLine = 0;
 let errorLine = 0;
+let currentSourceFile = '';
+let errorSourceFile = '';
+let sourceNavigation = 0;
+const sourceTabMatches = (file,tab) => !!tab && (file ? tab.rt.folderOf===dirHandle && tab.rt.folderName===file : tab.id===runTabId);
 let currentIsCaller = false; // a linha atual é a da chamada (quadro escolhido que não é o mais interno)
 function rebuildGutter() {
   const n = editor.value.split('\n').length;
@@ -286,12 +290,13 @@ function rebuildGutter() {
   markLines();
 }
 function markLines() {
-  if (running && runTabId !== model.activeId) return; // as marcas pertencem ao arquivo em execução
-  if (cm) { cm.setMarks(currentLine, errorLine, currentIsCaller); return; }
+  const curLine=sourceTabMatches(currentSourceFile,model.active)?currentLine:0;
+  const errLine=sourceTabMatches(errorSourceFile,model.active)?errorLine:0;
+  if (cm) { cm.setMarks(curLine, errLine, currentIsCaller); return; }
   for (const el of gutter.querySelectorAll('.cur, .err')) el.classList.remove('cur', 'err');
-  const cur = gutter.children[currentLine - 1];
+  const cur = gutter.children[curLine - 1];
   if (cur) cur.classList.add('cur');
-  const err = gutter.children[errorLine - 1];
+  const err = gutter.children[errLine - 1];
   if (err) err.classList.add('err');
 }
 function syncScroll() { gutter.scrollTop = editor.scrollTop; }
@@ -808,6 +813,8 @@ function startRun(kind, source, mode = 'debug', extra = {}) {
   runMode = mode;
   errorLine = 0;
   currentLine = 0;
+  currentSourceFile=errorSourceFile='';
+  sourceNavigation++;
   currentIsCaller = false;
   statusLine = 0;
   paused = false;
@@ -875,6 +882,7 @@ function finishFiles() {
 }
 function finishRun(next) {
   const secs = ((performance.now() - t0) / 1000).toFixed(1);
+  sourceNavigation++;
   running = false;
   longRun = false;
   paused = false;
@@ -898,17 +906,20 @@ function finishRun(next) {
 }
 let pendingLine = 0;
 let lineFrame = 0;
-function showLine(n) {
+let pendingSourceFile='';
+function showLine(n,file='') {
   pendingLine = n;
+  pendingSourceFile=file;
   if (lineFrame) return;
   lineFrame = requestAnimationFrame(() => {
     lineFrame = 0;
     if (!running || paused || runKind === 'command' || runMode === 'fast') return;
     currentLine = pendingLine;
+    currentSourceFile=pendingSourceFile;
     currentIsCaller = false;
     statusLine = pendingLine;
     markLines();
-    revealLine(currentLine);
+    if(sourceTabMatches(currentSourceFile,model.active))revealLine(currentLine);
     $('st-line').textContent = tr('statusLine', { line: statusLine });
   });
 }
@@ -935,18 +946,25 @@ function handleMessage(msg) {
     case 'format':
       if (['short', 'long', 'shortEng', 'longEng'].includes(msg.format)) { currentFormat = msg.format; formatSel.value = msg.format; renderWorkspace(); }
       break;
-    case 'line': if (!msg.file && runKind !== 'command' && runMode !== 'fast') showLine(msg.line); break;
+    case 'line': if (runKind !== 'command' && runMode !== 'fast') showLine(msg.line,msg.file||''); break;
     case 'paused': onPaused(msg); break;
     case 'frame': onFrame(msg); break;
-    case 'breakpoints': if (cm && Array.isArray(msg.breakpoints)) cm.setBreakpointInfo(msg.breakpoints); break;
+    case 'breakpoints': {
+      if(cm&&Array.isArray(msg.sourceBreakpoints)){
+        const file=model.activeId===runTabId?'':model.active?.rt.folderName;
+        cm.setBreakpointInfo(msg.sourceBreakpoints.filter(b=>b.file===file).map(({file,...b})=>b));
+      }else if(cm&&Array.isArray(msg.breakpoints))cm.setBreakpointInfo(msg.breakpoints);
+      break;
+    }
     case 'error': {
       const e = msg.error || {};
             const withLine = runKind !== 'command' && e.line && !e.file;
-      if (withLine) { errorLine = e.line; markLines(); revealLine(e.line); }
+      if (withLine || e.file&&e.line) { errorLine = e.line; errorSourceFile=e.file||''; markLines(); if(sourceTabMatches(errorSourceFile,model.active))revealLine(e.line); }
       const shown = (e.file?`${e.file}:${e.line ?? '?'}: `:'')+errorText(e);
       consoleAppend(withLine ? tr(e.func ? 'errorAtIn' : 'errorAt', { line: e.line, func: e.func, message: shown }) : tr('errorPlain', { message: shown }), 's-err');
       if (runKind !== 'command' && Array.isArray(e.stack) && e.stack.length > 1) consoleAppendStack(e.stack);
       if (running) finishRun({ key: 'stateError', params: {} });
+      if(e.file&&e.line)gotoSourceFile(e.file,e.line);
       break;
     }
     case 'files-out': if (runFiles) runFiles.add(msg.files); break; // arquivos escritos pelo script (writematrix...): gravados no fim
@@ -1045,11 +1063,12 @@ function gotoLine(n) {
   editor.setSelectionRange(off, off);
   revealLine(at + 1);
 }
-async function gotoSourceFile(file,line){
+async function gotoSourceFile(file,line,token=++sourceNavigation){
   const en=projectIndex?.entries.find(e=>e.path===file&&e.kind==='file');
   if(!en||entryConflict(en))return;
-  await openFolderEntry(en);
-  if(model.active?.rt.folderName!==file)return;
+  await openFolderEntry(en,()=>token===sourceNavigation);
+  if(token!==sourceNavigation||model.active?.rt.folderName!==file)return;
+  markLines();
   showPanel('editor');if(cm)cm.gotoLine(line);else revealLine(line);
 }
 function consoleAppendStack(stack) {
@@ -1098,18 +1117,19 @@ function showFrame(lineOverride) {
   if (!pauseInfo) return;
   const f = pauseInfo.frames.find((x) => x.index === pauseInfo.selected);
   const line = lineOverride ?? (f ? f.line : statusLine);
-  if(f?.file){currentLine=0;markLines();gotoSourceFile(f.file,line);return;}
-  if(runTabId&&runTabId!==model.activeId&&model.get(runTabId))activateTab(runTabId);
-  currentLine = Number.isFinite(line) ? line : 0;
-  currentIsCaller = pauseInfo.selected > 0;
-  statusLine = currentLine;
+  const token=++sourceNavigation;
+  currentSourceFile=f?.file||'';
+  currentLine=Number.isFinite(line)?line:0;
+  currentIsCaller=pauseInfo.selected>0;
+  statusLine=currentLine;
+  if(currentSourceFile)gotoSourceFile(currentSourceFile,currentLine,token);
+  else if(runTabId&&runTabId!==model.activeId&&model.get(runTabId))activateTab(runTabId);
   markLines();
-  if (currentLine) revealLine(currentLine);
+  if(currentLine&&sourceTabMatches(currentSourceFile,model.active))revealLine(currentLine);
   renderStatus();
 }
 function onPaused(msg) {
   if (liteUi()) { session?.cont(); return; } // pausa tardia (ex.: rotação durante a execução): sem controles no celular, segue adiante
-  if (runTabId && runTabId !== model.activeId && model.get(runTabId)) activateTab(runTabId);
   paused = true;
   pauseInfo = { frames: msg.frames || [], selected: msg.selected || 0, vars: msg.vars || [] };
   statusLine = msg.line;
@@ -1184,19 +1204,21 @@ function renderBreakpointList() {
 function onBreakpoints(list) {
   bpList = list.slice().sort((a, b) => a.line - b.line);
   persistSoon();
-  if (running && model.activeId !== runTabId) { renderBreakpointList(); return; } // a execução usa os breakpoints do arquivo em execução
+  if(model.active)model.active.breakpoints=bpList.map(i=>i.line);
   pushBreakpoints(true);
   renderBreakpointList();
 }
 // No celular o host recebe sempre o conjunto vazio (os breakpoints da aba ficam guardados e voltam a valer no desktop).
-function hostBreakpointLines() { return liteUi() ? [] : [...new Set(bpList.map((i) => i.line))]; }
+function hostBreakpointLines() { const tab=running?model.get(runTabId):model.active;return liteUi()?[]:[...new Set(tab?.breakpoints||[])]; }
+function projectBreakpointLines(){return liteUi()?[]:model.tabs.filter(t=>t.id!==runTabId&&t.rt.folderOf===dirHandle&&t.rt.folderName).flatMap(t=>t.breakpoints.map(line=>({file:t.rt.folderName,line})));}
 function pushBreakpoints(announce) {
   const lines = hostBreakpointLines();
-  const key = lines.join(',');
-  if (key === sentBpKey) return;
-  const was = new Set(sentBpKey ? sentBpKey.split(',').map(Number) : []);
-  sentBpKey = key;
-  try { ensureSession().setBreakpoints(lines); } catch { /* sem host */ }
+  const external=running?projectBreakpointLines():[];
+  const key=JSON.stringify([lines,external]);
+  if(key===sentBpKey)return;
+  const was=new Set(sentBpKey?JSON.parse(sentBpKey)[0]:[]);
+  sentBpKey=key;
+  try { ensureSession().setBreakpoints(lines,external); } catch { /* sem host */ }
   if (!announce || liteUi()) return;
   const added = lines.filter((l) => !was.has(l));
   const removed = [...was].filter((l) => !lines.includes(l));
@@ -1213,7 +1235,7 @@ function applyLiteUi() {
     setDebugPanel(false);
     if (layout.dataset.panel === 'debug') showPanel('editor');
   } else if (debugPinned || paused) setDebugPanel(true);
-  if (!(running && model.activeId !== runTabId)) pushBreakpoints(false);
+  pushBreakpoints(false);
   if (lite && paused && session) debugAction('cont'); // estava pausado ao encolher: sem controles, continua
 }
 narrowMq.addEventListener('change', applyLiteUi);
@@ -2061,13 +2083,14 @@ async function relinkTabs() {
   }
   return n;
 }
-async function openFolderEntry(en) {
+async function openFolderEntry(en,isCurrent=()=>true) {
   const conflict=entryConflict(en);if(conflict){say(conflictKey(conflict),{name:en.name},true);return;}
   const open = folderTab(en.path || en.name);
   if (open) { activateTab(open.id, true); return; }
   try {
     const file = await en.handle.getFile();
-    await readFiles([{ file, handle: en.handle }]);
+    if(!isCurrent())return;
+    await readFiles([{ file, handle: en.handle }],isCurrent);
     const tab = model.active;
     if (tab && tab.rt.handle === en.handle) { tab.rt.folderOf = dirHandle; tab.rt.folderName = en.path || en.name; renderFolder(); }
   } catch { say('fileOpenErr_read', { name: en.name }, true); }
@@ -2306,13 +2329,14 @@ async function saveFile(as) {
     say('fileSaveError', { name: tab.name }, true);
   } finally { pickerOpen--; }
 }
-async function readFiles(items) {
+async function readFiles(items,isCurrent=()=>true) {
   syncActive();
   let opened = 0;
   for (const { file, handle } of items) {
     try {
       if (conflictingFile(handle?.name || file.name)) { say('fileRename_protected',{name:handle?.name || file.name},true); continue; }
       const dec = decodeFileBytes(await file.arrayBuffer());
+      if(!isCurrent())return;
       if (!dec.ok) { say(`fileOpenErr_${dec.error}`, { name: file.name }, true); continue; }
       const tab = model.open(handle?.name || file.name, dec.text);
       if (handle) tab.rt.handle = handle;

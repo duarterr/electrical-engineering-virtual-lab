@@ -8,7 +8,7 @@
 //   4. a cada `run`: traduz o texto (com `knownVariables`), carrega o módulo emitido por Blob URL
 //      `import()` (único caminho de código dinâmico permitido) e entrega o gerador ao Conductor.
 
-import { sourceLocation, mapSourceBreakpoints } from '../../source-map.js';
+import { sourceLocation, mapSourceBreakpoints, resolveSourceBreakpoints } from '../../source-map.js';
 import { prepareParfor, mergeParfor, parforError, PARFOR_LIMITS } from './parfor-data.js';
 import { executeParforTask } from './parfor-task.js';
 import * as runtime from '../runtime/runtime.js';
@@ -155,7 +155,9 @@ function sourcePost(raw,lines){
   return msg=>{
     if(msg.type==='line'||msg.type==='paused'||msg.type==='frame')msg={...mapped(msg),...(msg.frames?{frames:msg.frames.map(mapped)}:{})};
     if(msg.type==='error')msg={...msg,error:{...mapped(msg.error),...(msg.error.stack?{stack:msg.error.stack.map(mapped)}:{})}};
-    if(lines&&msg.type==='breakpoints')return; // generated line numbers are not editor line numbers
+    if(lines&&msg.type==='breakpoints'){
+      msg={type:'breakpoints',sourceBreakpoints:resolveSourceBreakpoints(lines,activeExecutableLines,[...breakpoints,...activeSourceBreakpoints]).map(({generated,...item})=>item)};
+    }
     raw(msg);
   };
 }
@@ -345,6 +347,7 @@ self.onmessage = (ev) => {
     case 'selectFrame': if (conductor) conductor.selectFrame(m.index); break;
     case 'breakpoints':
       breakpoints = Array.isArray(m.lines) ? m.lines : [];
+      if(Array.isArray(m.sourceBreakpoints))activeSourceBreakpoints=m.sourceBreakpoints;
       if (conductor) conductor.setBreakpoints(mapSourceBreakpoints(activeSourceLines,activeExecutableLines,[...breakpoints,...activeSourceBreakpoints]));
       else send({ type: 'breakpoints', breakpoints: resolveBreakpoints(lastExecLines, breakpoints) });
       break;

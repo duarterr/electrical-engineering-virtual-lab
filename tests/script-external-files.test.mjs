@@ -38,3 +38,15 @@ test('source provenance preserves original lines for nested and repeated scripts
  assert.ok(locations.some(x=>x?.file===''&&x.line===4));
  assert.equal(mapSourceBreakpoints(t.sourceLines,t.executableLines,[{file:'sub/inc.m',line:1}]).length,2);
 });
+
+test('breakpoint updates resolve only within the requested source file',async()=>{
+ const {resolveSourceBreakpoints}=await import('../assets/js/source-map.js');
+ const lines=[null,{file:'',line:1},{file:'sub/f.m',line:2},{file:'sub/f.m',line:4},{file:'',line:5},{file:'sub/f.m',line:2}];
+ const requests=[1,{file:'sub/f.m',line:1},{file:'sub/f.m',line:5}];
+ assert.deepEqual(resolveSourceBreakpoints(lines,[1,2,3,4,5],requests),[
+  {file:'',line:1,resolved:1,generated:[1]},
+  {file:'sub/f.m',line:1,resolved:2,generated:[2,5]},
+  {file:'sub/f.m',line:5,resolved:null,generated:[]}
+ ]);
+ assert.deepEqual(mapSourceBreakpoints(null,[1,2],[1,{file:'sub/f.m',line:2}]),[1]);
+});
