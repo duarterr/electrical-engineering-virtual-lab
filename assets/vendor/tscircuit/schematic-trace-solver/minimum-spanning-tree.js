@@ -1,4 +1,5 @@
-// Type annotations erased from pinned MIT source; see UPSTREAM.md.
+// Generated from pinned MIT source; see LICENSE and UPSTREAM.md.
+                                                             
 
 /**
  * Compute the Orthogonal (Manhattan/L1) Minimum Spanning Tree (MST)
@@ -16,7 +17,13 @@
  * - When multiple candidates have the same distance, we pick the one
  *   whose pinId is lexicographically smallest (for stable output).
  */
-export function getOrthogonalMinimumSpanningTree(pins, opts = {}) {
+export function getOrthogonalMinimumSpanningTree                      (
+  pins       ,
+  opts   
+                        
+                                            
+    = {},
+)                        {
   const n = pins.length
   const maxDistance = opts?.maxDistance ?? Number.POSITIVE_INFINITY
   if (n <= 1) return []
@@ -24,7 +31,7 @@ export function getOrthogonalMinimumSpanningTree(pins, opts = {}) {
   // Quick validation (optional; remove if hot path)
   // Ensure pinIds are unique to avoid ambiguous output edges.
   {
-    const seen = new Set()
+    const seen = new Set        ()
     for (const p of pins) {
       if (seen.has(p.pinId)) {
         throw new Error(`Duplicate pinId detected: "${p.pinId}"`)
@@ -34,13 +41,13 @@ export function getOrthogonalMinimumSpanningTree(pins, opts = {}) {
   }
 
   // Helper: Manhattan distance
-  const manhattan = (a, b) =>
+  const manhattan = (a          , b          ) =>
     Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
 
   // Prim's data structures
-  const inTree = new Array(n).fill(false)
-  const bestDist = new Array(n).fill(Number.POSITIVE_INFINITY)
-  const parent = new Array(n).fill(-1)
+  const inTree = new Array         (n).fill(false)
+  const bestDist = new Array        (n).fill(Number.POSITIVE_INFINITY)
+  const parent = new Array        (n).fill(-1)
 
   // Start from the point with lexicographically smallest pinId (stable)
   let startIndex = 0
@@ -49,7 +56,7 @@ export function getOrthogonalMinimumSpanningTree(pins, opts = {}) {
   }
   bestDist[startIndex] = 0
 
-  const edges = []
+  const edges                        = []
   for (let iter = 0; iter < n; iter++) {
     // Pick the next vertex u with minimal bestDist[u] not yet in the tree
     let u = -1
