@@ -57,10 +57,27 @@ externa com ngspice (`scripts/validation/ngspice_compare.py`) está pendente: ng
 não estava disponível. ngspice serve apenas como referência externa, nunca é
 incorporado. Evidência: `docs/validation/benchmarks/nonlinear-dc-evidence.json`.
 
+## MOSFET nível 1 e `.model` genérico
+
+`.model <nome> NMOS|PMOS(LEVEL VTO KP LAMBDA)` e cartões `M<nome> d g s b <modelo> [W= L=]`
+(`assets/js/circuits/mosfet-model.js`, `nonlinear-netlist.js`, `nonlinear-dc.js`).
+Equações de livro-texto de Shichman–Hodges (nenhum código ou tabela do ngspice foi
+portado): β = KP·W/L; corte, triodo e saturação com (1 + λ·vds) mantido também no
+triodo; modo reverso simétrico (dreno e fonte trocam de papel); PMOS por espelhamento
+(VTO do PMOS é negativo). Sem efeito de corpo (o terminal b é aceito e ignorado na
+solução, `GAMMA` é rejeitado) e sem capacitâncias; gmin padrão 1e-12 desloca as
+comparações analíticas em ~1e-8. Estampa de Newton: gm e gds com corrente equivalente
+`ieq = id − gm·vgs − gds·vds`; o padrão de esparsidade é fixo graças a cartões
+substitutos (`R__<nome> d s 1` no lugar do M e `G__<nome> d s g s 1` anexado), de modo
+que a verificação estrutural e a fatoração simbólica reaproveitada continuam valendo;
+os prefixos `R__` e `G__` são reservados. Validação analítica em
+`tests/mosfet-level1.test.mjs`: fonte comum (triodo, 5v²−41v+5=0), PMOS no lado alto,
+diodo-MOS (Vgs = VTO + √(2I/β)), inversor CMOS e dispositivo invertido.
+
 ## Limitações
 
-Sem operação em Worker ainda; sem temperatura; sem Rs, Cj, TT ou ruptura reversa;
-sem BJT/MOSFET, fontes controladas ou comportamentais; sem AC nem transiente; sem
+Sem temperatura; sem Rs, Cj, TT ou ruptura reversa; sem BJT/JFET/IGBT, nem fontes
+comportamentais; sem AC nem transiente de dispositivos não lineares; sem
 modelos de fabricantes, `.include`, `.lib` ou `.subckt`. Não há alegação de
 compatibilidade SPICE integral. Os módulos são armazenados quando visitados e ainda
 não pertencem ao manifesto offline de nenhum aplicativo.

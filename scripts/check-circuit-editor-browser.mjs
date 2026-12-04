@@ -1384,6 +1384,28 @@ try {
     assert.equal(await attr('#ce-layout', 'data-sheet'), '');
     assert.ok(await ev("document.documentElement.scrollWidth<=window.innerWidth+1"));
   });
+  await step('MOSFET + op-amp: placed from the palette types, drawn as vector symbols, wired and solved (common source, triode analytic)', async () => {
+    await resetFresh();
+    const A = (t, x, y, params = {}) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}},params:${JSON.stringify(params)}});true`);
+    await A('vsource', 60, 120, {dc: 5}); await A('resistor', 160, 60, {value: 10000}); await A('n_channel_e_mosfet_transistor', 260, 140);
+    await A('vsource', 60, 260, {dc: 2}); await A('ground', 100, 360); await A('opamp_no_power', 420, 140, {gain: 10}); await A('resistor', 520, 200, {value: 1000});
+    const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
+    const W = (a, b) => ev(`${H}.stack.addWire({from:${a},to:${b}});true`);
+    await W(P2('V1', 'plus'), P2('R1', 'a')); await W(P2('R1', 'b'), P2('M1', 'top1')); await W(P2('V2', 'plus'), P2('M1', 'left1'));
+    await W(P2('M1', 'bottom1'), P2('GND1', 'gnd')); await W(P2('V1', 'minus'), P2('GND1', 'gnd')); await W(P2('V2', 'minus'), P2('GND1', 'gnd'));
+    await W(P2('R1', 'b'), P2('E1', 'left1')); await W(P2('E1', 'left2'), P2('GND1', 'gnd')); await W(P2('E1', 'right1'), P2('R2', 'a')); await W(P2('R2', 'b'), P2('GND1', 'gnd'));
+    await ev(`${H}.view.fit();true`); await sleep(150);
+    const kinds = await ev("[...document.querySelectorAll('.eev-comp[data-type=n_channel_e_mosfet_transistor] path,.eev-comp[data-type=opamp_no_power] path')].length");
+    assert.ok(kinds >= 6, 'vector symbols drawn as paths: ' + kinds);
+    assert.equal(await ev("document.querySelectorAll('.eev-comp[data-type=opamp_no_power] image,.eev-comp[data-type=n_channel_e_mosfet_transistor] image').length"), 0, 'no <image> for simulatable symbols');
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"), 'op result');
+    const v = JSON.parse((await ev("document.querySelector('#op-result').dataset.result||'null'")) ?? 'null');
+    assert.ok(v, 'OP solved: ' + await ev("document.querySelector('#op-result').textContent"));
+    const vd = Object.values(v).find((x) => Math.abs(x - (11 - Math.sqrt(21)) / 10) < 1e-6);
+    assert.ok(vd !== undefined, 'drain voltage is the triode analytic solution: ' + JSON.stringify(v));
+    assert.ok(Object.values(v).some((x) => Math.abs(x - 10 * vd) < 1e-5), 'op-amp output = gain x input');
+  });
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
 
   // ---- screenshots ----

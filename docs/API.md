@@ -428,6 +428,18 @@ Experimental, **sem consumidor no aplicativo** (apenas a página experimental do
   `buildNetlist(doc,{title?,analysis?,layout?})` → `{text,diagnostics}`, `analogDomain.serialize`, `analogDomain.parse` (ver abaixo).
   A seta da fonte de corrente do spice-ts aponta ao pino 0; por isso `n+` fica no pino inferior.
 
+### Amp-op ideal e MOSFET no domínio analógico
+
+Tipos simuláveis (mesmos ids e portas dos antes só visuais): `opamp_no_power` (portas `right1`=saída, `left1`=+, `left2`=−;
+cartão `E<nome> out 0 inp inn <ganho>`, parâmetro `gain`, padrão 1e6), `n_channel_e_mosfet_transistor` e
+`p_channel_e_mosfet_transistor` (portas `top1`=dreno, `left1`=porta, `bottom1`=fonte; cartão
+`M<nome> d g s s <nome>_m W= L=` mais `.model <nome>_m NMOS|PMOS(VTO= KP= LAMBDA=)`; parâmetros `w`, `l`, `vto`, `kp`,
+`lambda`; terminal de corpo ligado à fonte). Só ponto de operação para o MOSFET (op, ac, tran para o amp-op).
+`symbol.renderer: 'vector'`: `analog-vector.js` (`VECTOR_SYMBOLS`, `vectorElements`, `vectorPin`) desenha `<path>`/`<circle>`
+numéricos com extensões de terminal até os pinos da grade. `analog-sync.js` aceita `E out 0 inp inn ganho`, `M d g s s modelo
+[W= L=]` e `.model NMOS|PMOS`; erros: `unsupported-controlled-source`, `unsupported-mosfet-bulk`, `unsupported-mosfet-param`,
+`unknown-model`, `wrong-model-kind`, `unsupported-model-param`.
+
 ### Sincronização netlist ↔ grafo (experimental): assets/js/editor/domains/analog-sync.js
 
 Política em [VISUAL-EDITOR.md §4](VISUAL-EDITOR.md#4-sincronização-netlistdiagrama). Sem DOM, sem `eval`; números e tokens vêm do tokenizador do solver (`tokenizeLine`, `parseNumber`) e `.tran` é validado por `validateTran`.

@@ -1,5 +1,5 @@
 /**
- * Nonlinear DC operating point (diodes + R L V I) by damped Newton-Raphson on the MNA system.
+ * Nonlinear DC operating point (diodes, level-1 MOSFETs + R L V I + dependent sources) by damped Newton-Raphson on the MNA system.
  * Unknowns x = [node voltages; branch currents of V/L]. Linear part: G x = b (assembled once).
  * Each diode k (v = x_p - x_n, current i(v) from anode p to cathode n) is linearised at v0:
  *   i(v) ~ g v + Ieq,  g = di/dv(v0),  Ieq = i(v0) - g v0
@@ -8,12 +8,17 @@
  * Convergence (iteration > 1, no limiting): |dx_i| <= tol_i + reltol |x_i|, tol = vntol (nodes) or abstol (branches).
  * Fallbacks (standard homotopies): gmin stepping (node-to-ground shunt 1e-2 ... 1e-12, then 0, warm
  * started) and source stepping (independent sources scaled s: 0 -> 1, adaptive step).
- * The sparsity pattern is fixed: diode stamp positions exist as structural entries via placeholder
- * resistors, so numeric refactorisation reuses the symbolic analysis.
+ * A MOSFET (drain d, gate g, source s; id from d to s) is linearised at (vgs0, vds0):
+ *   id ~ gm vgs + gds vds + Ieq,  Ieq = id0 - gm vgs0 - gds vds0
+ * and stamped on rows d (+) and s (-) with columns d (gds), g (gm), s (-(gm+gds)); RHS b_d -= Ieq, b_s += Ieq. vgs and vds of the next
+ * iterate are step-limited (limitFetVoltage) before relinearising.
+ * The sparsity pattern is fixed: diode and MOSFET stamp positions exist as structural entries via placeholder
+ * cards (nonlinear-netlist.js), so numeric refactorisation reuses the symbolic analysis.
  */
-import {assembleLinearNetlist,solveLinearDC} from './linear-netlist.js';
+import {assembleLinearNetlist,solveLinearDC,componentCurrent} from './linear-netlist.js';
 import {parseNetlist} from './nonlinear-netlist.js';
 import {diodeEval,junctionVcrit,limitJunction,DIODE_DEFAULTS} from './diode-model.js';
+import {mosfetEval,limitFetVoltage} from './mosfet-model.js';
 import {createSparseFactorization} from '../core/sparse.js';
 
 export const NONLINEAR_DC_DEFAULTS=Object.freeze({reltol:1e-3,vntol:1e-6,abstol:1e-12,gmin:1e-12,maxIter:100,gminStepping:false,sourceStepping:false});
@@ -32,13 +37,14 @@ const find=(G,col,row)=>{for(let p=G.colPtr[col];p<G.colPtr[col+1];p++)if(G.rowI
  * @param {string|object} input netlist text or the result of parseNetlist
  * @param {{reltol?:number,vntol?:number,abstol?:number,gmin?:number,maxIter?:number,gminStepping?:boolean,sourceStepping?:boolean,firstLineIsTitle?:boolean}} [options]
  * @returns {{converged:boolean,reason:string,iterations:number,x:Float64Array,nodes:object[],nodeVoltages:object,branchCurrents:object,
- *   components:object[],diodes:{name:string,v:number,i:number,g:number}[],residual:number,maxKclResidual:number,
+ *   components:object[],diodes:{name:string,v:number,i:number,g:number}[],
+ *   mosfets:{name:string,vgs:number,vds:number,id:number,gm:number,gds:number,region:string}[],residual:number,maxKclResidual:number,
  *   maxVoltageConstraintResidual:number,powerBalanceError:number,history:{iter:number,maxDx:number,limited:boolean,phase:string}[]}}
  */
 export function solveNonlinearDC(input,options={}){
   const opt=normalizeOptions(options);
   const parsed=typeof input==='string'?parseNetlist(input,{firstLineIsTitle:options.firstLineIsTitle??true}):input;
-  if(!parsed||typeof parsed.linearText!=='string'||!Array.isArray(parsed.diodes))throw new TypeError('Expected netlist text or parseNetlist() result');
+  if(!parsed||typeof parsed.linearText!=='string'||!Array.isArray(parsed.diodes)||(parsed.mosfets!==undefined&&!Array.isArray(parsed.mosfets)))throw new TypeError('Expected netlist text or parseNetlist() result');
   // Structural DC validation (floating islands, ideal V/L loops); placeholders make diodes conductive edges.
   solveLinearDC(parsed.linearText,{firstLineIsTitle:parsed.firstLineIsTitle});
   const sys=assembleLinearNetlist(parsed.linearText,{firstLineIsTitle:parsed.firstLineIsTitle});
@@ -55,12 +61,24 @@ export function solveNonlinearDC(input,options={}){
     return k;
   });
   const diag=Array.from({length:N},(_,i)=>find(G,i,i));
+  // MOSFETs: remove the placeholder stamps (R__ds 1 S d-s, G__ gate 1 S: d,s <- g,s, optional R__ bulk 1 S b-s) from the linear base values.
+  const idx=name=>nodeIndex.get(String(name).toLowerCase())??-1;
+  const subtract=(row,col,v)=>{if(row>=0&&col>=0){const k=find(G,col,row);if(k>=0)base[k]-=v;}};
+  const fets=(parsed.mosfets??[]).map(m=>{
+    const d=idx(m.drain),g=idx(m.gate),s=idx(m.source),bk=idx(m.bulk);
+    subtract(d,d,1);subtract(s,s,1);subtract(d,s,-1);subtract(s,d,-1);          // R__ds
+    subtract(d,g,1);subtract(d,s,-1);subtract(s,g,-1);subtract(s,s,1);           // G__ gate: d,s <- (g - s)
+    if(m.placeholders.bulk){subtract(bk,bk,1);subtract(s,s,1);subtract(bk,s,-1);subtract(s,bk,-1);}
+    const at=(row,col)=>row>=0&&col>=0?find(G,col,row):-1;
+    return {name:m.name,d,g,s,par:{type:m.type,vto:m.vto,kp:m.kp,lambda:m.lambda,w:m.w,l:m.l,gmin:opt.gmin},
+      dd:at(d,d),dg:at(d,g),ds:at(d,s),sd:at(s,d),sg:at(s,g),ss:at(s,s)};
+  });
   const volt=(x,i)=>i<0?0:x[i];
   const values=new Float64Array(base.length),rhs=new Float64Array(size);
   const history=[];let totalIter=0;
 
-  function newton(x0,vs0,{scale=1,shunt=0,phase='newton'}){
-    let x=Float64Array.from(x0);const vs=Float64Array.from(vs0);
+  function newton(x0,vs0,fs0,{scale=1,shunt=0,phase='newton'}){
+    let x=Float64Array.from(x0);const vs=Float64Array.from(vs0),fs=Float64Array.from(fs0);
     for(let iter=1;iter<=opt.maxIter;iter++){
       totalIter++;
       values.set(base);for(let i=0;i<N;i++)if(diag[i]>=0)values[diag[i]]+=shunt;
@@ -70,44 +88,56 @@ export function solveNonlinearDC(input,options={}){
         if(d.pp>=0)values[d.pp]+=e.g;if(d.nn>=0)values[d.nn]+=e.g;if(d.pn>=0)values[d.pn]-=e.g;if(d.np>=0)values[d.np]-=e.g;
         if(d.p>=0)rhs[d.p]-=ieq;if(d.n>=0)rhs[d.n]+=ieq;
       });
+      fets.forEach((f,k)=>{
+        const e=mosfetEval(fs[2*k],fs[2*k+1],f.par),ieq=e.id-e.gm*fs[2*k]-e.gds*fs[2*k+1],gs=e.gm+e.gds;
+        if(f.dd>=0)values[f.dd]+=e.gds;if(f.dg>=0)values[f.dg]+=e.gm;if(f.ds>=0)values[f.ds]-=gs;
+        if(f.sd>=0)values[f.sd]-=e.gds;if(f.sg>=0)values[f.sg]-=e.gm;if(f.ss>=0)values[f.ss]+=gs;
+        if(f.d>=0)rhs[f.d]-=ieq;if(f.s>=0)rhs[f.s]+=ieq;
+      });
       let xn;
       try{fact.refactor(values);xn=fact.solve(rhs);}
-      catch(err){return {converged:false,reason:/nonfinite|non-finite/i.test(err.message)?'non-finite':'singular',x,vs};}
+      catch(err){return {converged:false,reason:/nonfinite|non-finite/i.test(err.message)?'non-finite':'singular',x,vs,fs};}
       let limited=false,maxDx=0,ok=iter>1;
       const vsn=new Float64Array(vs.length);
       diodes.forEach((d,k)=>{
         const vNew=volt(xn,d.p)-volt(xn,d.n),lim=limitJunction(vNew,vs[k],d.nVt,d.vcrit);
         vsn[k]=lim.v;if(lim.limited)limited=true;
       });
+      const fsn=new Float64Array(fs.length);
+      fets.forEach((f,k)=>{
+        const vgsNew=volt(xn,f.g)-volt(xn,f.s),vdsNew=volt(xn,f.d)-volt(xn,f.s);
+        const a=limitFetVoltage(vgsNew,fs[2*k]),b2=limitFetVoltage(vdsNew,fs[2*k+1]);
+        fsn[2*k]=a.v;fsn[2*k+1]=b2.v;if(a.limited||b2.limited)limited=true;
+      });
       for(let i=0;i<size;i++){
         const dx=Math.abs(xn[i]-x[i]);maxDx=Math.max(maxDx,dx);
         if(!(dx<=(i<N?opt.vntol:opt.abstol)+opt.reltol*Math.abs(xn[i])))ok=false;
       }
       history.push({iter:totalIter,maxDx,limited,phase});
-      x=xn;vs.set(vsn);
-      if(!Number.isFinite(maxDx))return {converged:false,reason:'non-finite',x,vs};
-      if(ok&&!limited)return {converged:true,reason:'converged',x,vs};
+      x=xn;vs.set(vsn);fs.set(fsn);
+      if(!Number.isFinite(maxDx))return {converged:false,reason:'non-finite',x,vs,fs};
+      if(ok&&!limited)return {converged:true,reason:'converged',x,vs,fs};
     }
-    return {converged:false,reason:'max-iterations',x,vs};
+    return {converged:false,reason:'max-iterations',x,vs,fs};
   }
 
-  const zero=()=>[new Float64Array(size),new Float64Array(diodes.length)];
+  const zero=()=>[new Float64Array(size),new Float64Array(diodes.length),new Float64Array(2*fets.length)];
   let r=newton(...zero(),{});
   if(!r.converged&&opt.gminStepping){
-    let [x,vs]=zero(),res;
+    let [x,vs,fs]=zero(),res;
     for(const shunt of [1e-2,1e-3,1e-4,1e-5,1e-6,1e-7,1e-8,1e-9,1e-10,1e-11,1e-12,0]){
-      res=newton(x,vs,{shunt,phase:'gmin-stepping'});
+      res=newton(x,vs,fs,{shunt,phase:'gmin-stepping'});
       if(!res.converged)break;
-      x=res.x;vs=res.vs;
+      x=res.x;vs=res.vs;fs=res.fs;
     }
     if(res.converged||!opt.sourceStepping)r=res;
   }
   if(!r.converged&&opt.sourceStepping){
-    let [x,vs]=zero(),s=0,step=0.1,res={converged:true};
+    let [x,vs,fs]=zero(),s=0,step=0.1,res={converged:true};
     for(let guard=0;guard<2000&&s<1;guard++){
       const target=Math.min(1,s+step);
-      res=newton(x,vs,{scale:target,phase:'source-stepping'});
-      if(res.converged){s=target;x=res.x;vs=res.vs;step*=1.5;}
+      res=newton(x,vs,fs,{scale:target,phase:'source-stepping'});
+      if(res.converged){s=target;x=res.x;vs=res.vs;fs=res.fs;step*=1.5;}
       else{step/=2;if(step<1e-6)break;}
     }
     r=s>=1?res:{...res,converged:false,reason:res.reason};
@@ -122,19 +152,25 @@ export function solveNonlinearDC(input,options={}){
     if(d.p>=0)res[d.p]+=e.i;if(d.n>=0)res[d.n]-=e.i;
     return {name:d.name,v,i:e.i,g:e.g};
   });
+  const fres=fets.map(f=>{
+    const vgs=volt(x,f.g)-volt(x,f.s),vds=volt(x,f.d)-volt(x,f.s),e=mosfetEval(vgs,vds,f.par);
+    if(f.d>=0)res[f.d]+=e.id;if(f.s>=0)res[f.s]-=e.id;
+    return {name:f.name,vgs,vds,id:e.id,gm:e.gm,gds:e.gds,region:e.region};
+  });
   let kcl=0,vc=0;for(let i=0;i<N;i++)kcl=Math.max(kcl,Math.abs(res[i]));for(let i=N;i<size;i++)vc=Math.max(vc,Math.abs(res[i]));
   const bIndex=new Map(sys.branches.map((n,i)=>[n,N+i])),V=name=>name==='0'?0:x[nodeIndex.get(name)];
   let pbal=0;
   const components=parsed.components.map(c=>{
     const drop=V(c.from)-V(c.to);
-    const current=c.type==='R'?drop/c.value:c.type==='C'?0:c.type==='I'?c.value:x[bIndex.get(c.name)];
+    const current=componentCurrent(c,V,x,bIndex);
     pbal+=drop*current;return {...c,voltageDrop:drop,current,power:drop*current};
   });
   for(const d of dres)pbal+=d.v*d.i;
+  for(const f of fres)pbal+=f.vds*f.id;
   const nodeVoltages=Object.fromEntries([['0',0],...sys.nodes.map(n=>[n,V(n)])]);
   const branchCurrents=Object.fromEntries(sys.branches.map(n=>[n,x[bIndex.get(n)]]));
   const finite=[...x].every(Number.isFinite);
   return {converged:r.converged&&finite,reason:finite?r.reason:'non-finite',iterations:totalIter,x,
     nodes:[{name:'0',voltage:0},...sys.nodes.map(name=>({name,voltage:V(name)}))],nodeVoltages,branchCurrents,components,
-    diodes:dres,residual:kcl,maxKclResidual:kcl,maxVoltageConstraintResidual:vc,powerBalanceError:pbal,history};
+    diodes:dres,mosfets:fres,residual:kcl,maxKclResidual:kcl,maxVoltageConstraintResidual:vc,powerBalanceError:pbal,history};
 }

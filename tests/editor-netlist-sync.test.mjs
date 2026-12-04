@@ -5,6 +5,7 @@ import {createCommandStack} from '../assets/js/editor/commands.js';
 import {analogDomain, buildNetlist, formatSpiceNumber, parseSpiceNumber} from '../assets/js/editor/domains/analog.js';
 import {applyNetlistText} from '../assets/js/editor/domains/analog-sync.js';
 import {solveNonlinearDC} from '../assets/js/circuits/nonlinear-dc.js';
+import {parseNetlist as parseNetlistForSolve} from '../assets/js/circuits/nonlinear-netlist.js';
 import {mulberry32} from '../assets/js/core/random.js';
 
 const P = (componentId, portId) => ({componentId, portId});
@@ -377,4 +378,32 @@ test('keepNodeNames: labels land on a free lead (never coincide with another por
   const t = buildNetlist(doc).text;
   assert.deepEqual(labelNames(doc), ['a', 'b', 'in', 'out']);
   sameNets(t, 'x\nV1 in 0 DC 5\nR1 in a 1\nR2 a b 1\nR3 b out 1\nR4 out 0 1\n.end\n');
+});
+
+test('op-amp (E) and MOSFET (M + .model NMOS/PMOS) cards: text -> graph -> text round trip and solved circuit', () => {
+  const text = ['CS stage with PMOS load and op-amp', 'V1 vdd 0 DC 5', 'V2 g 0 DC 2', 'M1 d g 0 0 mn W=20u L=2u', 'M2 d d vdd vdd mp W=40u L=2u',
+    'E1 out 0 d 0 10', 'R1 out 0 1k', '.model mn NMOS(VTO=1 KP=100u LAMBDA=0.01)', '.model mp PMOS(VTO=-1 KP=50u)', '.end'].join('\n');
+  const {doc, cs} = setup();
+  const r = applyNetlistText(cs, text);
+  assert.equal(errors(r).length, 0, JSON.stringify(r.diagnostics));
+  const types = Object.fromEntries(doc.state.components.map((c) => [c.id, c.type]));
+  assert.equal(types.M1, 'n_channel_e_mosfet_transistor'); assert.equal(types.M2, 'p_channel_e_mosfet_transistor'); assert.equal(types.E1, 'opamp_no_power');
+  assert.deepEqual(doc.getComponent('M1').params, {w: 20e-6, l: 2e-6, vto: 1, kp: 100e-6, lambda: 0.01});
+  assert.equal(doc.getComponent('E1').params.gain, 10);
+  // graph -> text -> graph again keeps the parameters and the types
+  const again = setup();
+  const r2 = applyNetlistText(again.cs, withLayout(doc));
+  assert.equal(errors(r2).length, 0, JSON.stringify(r2.diagnostics));
+  for (const c of doc.state.components) { const o = again.doc.getComponent(c.id); assert.equal(o.type, c.type, c.id); assert.deepEqual(o.params, c.params, c.id); }
+  // the generated netlist is accepted and solved by the native engine (gate fixed at 2 V, diode-connected PMOS load)
+  const sol = solveNonlinearDC(parseNetlistForSolve(buildNetlist(doc).text));
+  assert.ok(sol.converged);
+  assert.ok(Math.abs(sol.nodeVoltages.n004 - 10 * sol.nodeVoltages.n003) < 1e-6); // N003 = drain node, N004 = op-amp output
+  // diagnostics
+  const bad = (t) => errors(applyNetlistText(setup().cs, t)).map((d) => d.code);
+  assert.deepEqual(bad('t\nM1 d g s b mn\n.model mn NMOS(VTO=1)\n.end'), ['unsupported-mosfet-bulk']);
+  assert.deepEqual(bad('t\nE1 out x inp inn 5\n.end'), ['unsupported-controlled-source']);
+  assert.deepEqual(bad('t\nM1 d g 0 0 nope\n.end'), ['unknown-model']);
+  assert.deepEqual(bad('t\nM1 d g 0 0 mn AD=1p\n.model mn NMOS(VTO=1)\n.end'), ['unsupported-mosfet-param']);
+  assert.equal(bad('t\nM1 d g 0 0 mn\n.model mn NMOS(VTO=1 GAMMA=0.4)\n.end')[0], 'unsupported-model-param');
 });

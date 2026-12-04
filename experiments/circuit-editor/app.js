@@ -1,18 +1,18 @@
 // EEVL circuit editor (experimental page): palette + canvas + inspector + editable netlist (two-way sync) + operating point.
 // Wires the generic editor (assets/js/editor/) to the analog domain package. No eval, no innerHTML.
-import {createRegistry, createDocument} from '../../assets/js/editor/document.js?v=1.1.109';
-import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.109';
-import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.109';
-import {analogViewAdapter} from '../../assets/js/editor/domains/analog-view.js?v=1.1.109';
-import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.109';
-import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.109';
+import {createRegistry, createDocument} from '../../assets/js/editor/document.js?v=1.1.110';
+import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.110';
+import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.110';
+import {analogViewAdapter} from '../../assets/js/editor/domains/analog-view.js?v=1.1.110';
+import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.110';
+import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.110';
 import {createCircuitAnalysisExecution} from '../../assets/js/circuits/analysis-execution.js';
-import {initShell} from './shell.js?v=1.1.109';
-import {initMobile} from './mobile.js?v=1.1.109';
-import {initResults} from './results.js?v=1.1.109';
-import {analysisLines} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.109';
-import {initNetlistPanel} from './netlist-panel.js?v=1.1.109';
-import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.109';
+import {initShell} from './shell.js?v=1.1.110';
+import {initMobile} from './mobile.js?v=1.1.110';
+import {initResults} from './results.js?v=1.1.110';
+import {analysisLines} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.110';
+import {initNetlistPanel} from './netlist-panel.js?v=1.1.110';
+import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.110';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const $ = (sel) => document.querySelector(sel);
