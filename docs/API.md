@@ -412,8 +412,26 @@ Experimental, **sem consumidor no aplicativo** (apenas a página experimental do
   menos de `SPICE_FORMAT_RELTOL` (1e-14), pois o analisador do solver não é exato em todos os casos.
 - Netlist: `designator`, `validDesignator` (prefixo R/C/L/V/I/D; `R__` reservado),
   `netlistLines(tipo,nome,nós,params)` (diodo inclui `.model <nome>_m D(IS= N=)`),
-  `buildNetlist(doc)` → `{text,diagnostics}`, `analogDomain.serialize`. `parse` (texto → grafo) ainda não existe.
+  `buildNetlist(doc,{title?,analysis?,layout?})` → `{text,diagnostics}`, `analogDomain.serialize`, `analogDomain.parse` (ver abaixo).
   A seta da fonte de corrente do spice-ts aponta ao pino 0; por isso `n+` fica no pino inferior.
+
+### Sincronização netlist ↔ grafo (experimental): assets/js/editor/domains/analog-sync.js
+
+Política em [VISUAL-EDITOR.md §4](VISUAL-EDITOR.md#4-sincronização-netlistdiagrama). Sem DOM, sem `eval`; números e tokens vêm do tokenizador do solver (`tokenizeLine`, `parseNumber`) e `.tran` é validado por `validateTran`.
+
+- **Grafo → texto:** `buildNetlist(doc,{layout:true})` acrescenta antes de `.end` (SPICE continua válido; ignorado se `analysis` for dado), em ordem canônica:
+  `.op/.ac/.tran` (de `doc.state.meta.analysis = {op?, ac?:{sweep,points,fstart,fstop}, tran?:{tstep,tstop,tstart,tmax,uic}}`; o título é `meta.title`),
+  `* @pos <id> <x> <y> r<rot> [m]`, `* @label <id> <nome> <x> <y> r<rot> [m]`, `* @ground <id> <x> <y> r<rot> [m]` (um por componente, na ordem do documento),
+  `* @display <id> name=0|1 value=0|1` (só componentes com `display`), `* @params <id> k=v ...` (parâmetros **inativos** de fontes diferentes do padrão, p.ex. `dc` de uma PULSE),
+  `* @junction <id> <x> <y>` e `* @wire <id> <de> <para> <x1> <y1> ... <xn> <yn>` (`de/para`: `comp.porta`, id de junção ou `-` para ponta livre; os pontos são a polilinha completa).
+  Os nomes de nó do texto são derivados (`N001…`, rótulos, `0`); ao analisar, **os nomes de nó definem a conectividade**.
+- **Texto → grafo:** `analogDomain.parse(texto,{previousDoc?,registry?})` → `{ok, state?, diagnostics:[{line,column?,severity:'error'|'warning',code,message}], summary?}`.
+  `state` aceita `fromJSON({format:FORMAT,...state},registry)`. Com erros `ok=false` e `state` contém só os cartões válidos (não aplicar). Cartões: R C L (`IC=`), V I (`DC`, `AC`, `PULSE/SIN/PWL(...)`, `DC x` antes da forma de onda), D + `.model D(IS= N=)`, `.op .ac .tran .end`; qualquer outro cartão ou diretiva → erro `unsupported-card|unsupported-directive` (os demais componentes são mantidos). Código `duplicate-id` (sem distinguir maiúsculas) é erro. Avisos: `bad-layout`, `orphan-layout`, `stale-wire`, `stale-wire-geometry`, `defaulted-args`, `unused-model`, `moved-overlap`.
+  Geometria de `@wire/@junction` é mantida só se concorda com os nós; senão (componente novo, nó renomeado, fio velho) os fios dos portos minoritários de cada rede são descartados e a rede é refeita: portos a até `WIRE_MAX_DISTANCE` (200 px, Manhattan) ligam por `routeOrthogonal` numa árvore geradora mínima; mais longe, rótulos de rede com o nome do nó (um por aglomerado); o nó `0` ganha um símbolo de terra abaixo do pino por aglomerado sem terra. Componentes sem `@pos` (e sem correspondente no documento anterior) são colocados por busca em grade determinística (`PLACE_MARGIN` 20 px, raio `PLACE_RADIUS` 300 px, 4 rotações) minimizando a distância aos portos que compartilham nós; sem âncoras, à direita de tudo.
+- **Diff-apply:** `applyNetlistText(stack,texto)` (domínio-agnóstico; usa `registry.getPackage(doc.domain).parse` com `previousDoc = stack.doc`) → `{ok,changed,diagnostics,summary:{added,removed,changed,renamed,rebuilt}}`, **uma** entrada de histórico via `stack.applyState(estado,rótulo)` (novo comando: valida e substitui o estado; igual ao atual = sem efeito). Com erros nada muda. Correspondência por id (sem distinguir maiúsculas), mantendo posição, rotação, espelho, `display` e fios; renomear no texto é remover+adicionar, exceto mesmo tipo **e** mesmos nós (então renomeia, preservando tudo). Texto sem comentários de layout mantém terras, rótulos e fios do documento anterior; com layout, o texto manda. Valores numéricos que diferem do anterior por menos de `SPICE_FORMAT_RELTOL` mantêm o valor anterior.
+- **Ida e volta:** para qualquer documento `D`, `parse(buildNetlist(D,{layout:true}).text).state` reproduz `D` (exceto `counters`, recalculados dos ids, e `meta` além de `title`/`analysis`) e regenera o texto byte a byte, desde que os números sejam pontos fixos de `parse∘format` (o formatador garante só 1e-14 relativo; padrões do esquema são recuperados exatamente) e `ic`/`points` estejam na forma canônica.
+- Lacunas: componentes só visuais não têm texto (preservados pelo diff-apply, mas `buildNetlist` falha com eles); nomes de nó escolhidos pelo usuário (`in`, `out`) viram `N001…` na regeneração a menos que existam rótulos; fios que passam por cima de componentes não são evitados fora dos novos fios; só 4 rotações, sem espelho nas colocações automáticas.
+
 
 ## Vista SVG do editor (experimental): assets/js/editor/view/
 

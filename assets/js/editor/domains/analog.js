@@ -5,6 +5,7 @@
 import {parseNumber} from '../../../vendor/spice-ts/solver/dist/parser/tokenizer.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
 import {evalWaveform} from '../../circuits/linear-transient.js';
+import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js';
 
 export const ANALOG_DOMAIN_ID='analog';
 /** Grade de simbolos do spice-ts (px). Todos os pinos dos simbolos caem em multiplos de SNAP_GRID. */
@@ -407,6 +408,7 @@ function buildDocumentNetlist(doc,title,opts={}){
   // Rotulos de rede: o nome da rede e o do primeiro rotulo (ordem dos componentes); '0' = terra.
   const label=new Map(),reserved=new Set();
   const order=new Map(comps.map((c,i)=>[c.id,i]));
+  for(const c of comps)if(BY_ID.get(c.type)?.netlist?.kind==='label'&&typeof c.params?.name==='string')reserved.add(c.params.name.toLowerCase()); // floating labels too: auto names never collide
   for(const n of nets){
     if(!n.labels?.length)continue;
     const ls=[...n.labels].sort((a,b)=>order.get(a.componentId)-order.get(b.componentId));
@@ -435,7 +437,8 @@ function buildDocumentNetlist(doc,title,opts={}){
     try{const [card,...more]=netlistLines(c.type,c.id,nodes,c.params,opts);lines.push(card);extra.push(...more);}
     catch(e){throw new NetlistError('invalid-component',`Componente ${c.id} (${c.type}): ${e.message}`,c.id);}
   }
-  return {text:[...lines,...extra,'.end',''].join('\n'),diagnostics};
+  const tail=opts.layout&&!opts.analysis?[...analysisLines(doc.state.meta?.analysis),...layoutLines(doc)]:[];
+  return {text:[...lines,...extra,...tail,'.end',''].join('\n'),diagnostics};
 }
 /**
  * Netlist SPICE. Aceita (a) documento real do editor (ver buildDocumentNetlist; lanca para componentes visual-only) ou
@@ -446,8 +449,16 @@ function buildDocumentNetlist(doc,title,opts={}){
  * opts.analysis: undefined (netlist completa) ou 'op' (ponto de operação: fontes PULSE/SIN/PWL viram `DC <valor em t=0>`,
  * fontes AC mantêm só o DC), aceita pelos solvers DC.
  */
-export function buildNetlist(doc,{title='EEVL analog netlist',analysis}={}){
-  const opts={analysis};
+/**
+ * opts.layout (documentos do editor): acrescenta, antes de `.end`, as linhas de analise guardadas em meta.analysis
+ * (.op/.ac/.tran) e os comentarios estruturados `* @pos|@label|@ground|@display|@params|@junction|@wire` (ver
+ * analog-sync.js e docs/VISUAL-EDITOR.md secao 4). Continua SPICE valido; ignorado quando `analysis` e dado.
+ * Titulo: opts.title, senao meta.title, senao 'EEVL analog netlist'.
+ */
+export const DEFAULT_TITLE='EEVL analog netlist';
+export function buildNetlist(doc,{title,analysis,layout=false}={}){
+  const opts={analysis,layout:layout===true};
+  title??=(isDocument(doc)?doc.state.meta?.title:undefined)??DEFAULT_TITLE;
   return isDocument(doc)?buildDocumentNetlist(doc,title,opts):buildLegacyNetlist(doc,title,opts);
 }
 
@@ -480,7 +491,7 @@ function contractType(d){
   return out;
 }
 
-/** Pacote no formato DomainPackage (docs/VISUAL-EDITOR.md, secao 3). `parse` (texto -> grafo) ainda nao existe. */
+/** Pacote no formato DomainPackage (docs/VISUAL-EDITOR.md, secao 3). `parse(text,{previousDoc?,registry?})`: ver analog-sync.js. */
 export const analogDomain=Object.freeze({
   id:ANALOG_DOMAIN_ID,
   symbols:Object.freeze(Object.fromEntries(ANALOG_DESCRIPTORS.map(d=>[d.id,{ports:d.ports,draw:symbolImagePath(d)}]))),
@@ -489,6 +500,7 @@ export const analogDomain=Object.freeze({
   validateComponentName,
   legacy:LEGACY_GEOMETRY,
   serialize:doc=>buildNetlist(doc).text,
+  parse:(text,opts)=>parseNetlistText(text,opts),
   descriptors:ANALOG_DESCRIPTORS,
   types:Object.freeze(Object.fromEntries(ANALOG_DESCRIPTORS.map(d=>[d.id,contractType(d)])))
 });

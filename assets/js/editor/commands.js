@@ -360,6 +360,17 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
           wires: s.wires.map((w) => (w.from.componentId === id || w.to.componentId === id) ? {...w, from: ep(w.from), to: ep(w.to)} : w)}, result: newId};
       });
     },
+    /**
+     * applyState(next, label?) -> boolean: replace the whole document state in ONE history entry (used by the netlist
+     * text -> graph sync). `next` is validated first (throws EditorError, state and history unchanged); a state equal to the
+     * current one is a no-op (false, no entry).
+     */
+    applyState(next, label = 'aplicar estado') {
+      return run(label, (s) => {
+        validateState(next, registry);
+        return {state: JSON.stringify(next) === JSON.stringify(s) ? s : next, result: JSON.stringify(next) !== JSON.stringify(s)};
+      });
+    },
     /** addJunction({position, id?}) -> id. A junction is a free-standing connection node for wires. */
     addJunction({position, id} = {}) {
       return run('adicionar junção', (s) => {
