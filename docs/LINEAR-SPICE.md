@@ -283,3 +283,9 @@ uma recursão de impedância independente para a escada, tolerância relativa 1e
 `dense` × `sparse` ≤ 1e-9. Medição em Node (escada de 200 nós × 100 frequências,
 mediana de 20): `docs/validation/benchmarks/linear-ac-evidence.json`; Chromium não
 foi medido. Não houve comparação com ngspice nesta etapa.
+
+## Extensão não linear
+
+Diodos e Newton-Raphson DC (somente D e `.model D(IS,N)`) estão em
+[NONLINEAR-DC.md](NONLINEAR-DC.md); a API linear acima permanece inalterada e
+continua rejeitando cartões D.

@@ -79,3 +79,20 @@ já estavam vendorizadas. Reprodução: `scripts/vendor-spice-ac.mjs --check`, m
 `assets/vendor/spice-ts/solver/AC.json`, sem alterar `UPSTREAM.json`, `FOUNDATION.json`
 nem os JS emitidos antes. Alternativa interna: `cmatrix.csolve` (densa, O(n³)), mantida
 como referência e solver padrão. Medição: [linear-ac-evidence.json](validation/benchmarks/linear-ac-evidence.json).
+
+## Diodo e Newton-Raphson (spice-ts@21159f75)
+
+Auditoria do fechamento de diodo e Newton no mesmo commit upstream. Resultado:
+nada vendorizado.
+
+- `packages/core/src/devices/diode.ts` (62582 B, blob 29835f870c812497be87c4d9adefe79740e5a27d)
+  e `devices/devsup.ts` (1965 B, blob 308d8a306538b5825467d0b135182a81177b270c) são portes
+  de ngspice (dioload.c, diotemp.c, diosetup.c, devsup.c). A licença MIT da raiz não cobre
+  esse código; seria necessária análise BSD-3 e o upstream não traz NOTICE com os avisos.
+- `analysis/newton-raphson.ts` (9764 B, blob cd3206268413fa821f24847ac75dd3b4ff040138)
+  importa MOSFET (61904 B) e fonte comportamental (9527 B); `analysis/dc.ts`
+  (21461 B, blob f5da73b54104496973cca67fae8fc336339fa865) porta o stepping de gmin do ngspice.
+- Decisão: implementação nativa a partir de equações de livro-texto (Shockley; conceito
+  de limitação logarítmica de tensão de junção, Nagel 1975), sem consulta ao código dos portes.
+  Verificação por propriedades e por solução de Lambert W. ngspice, se usado, é só
+  referência externa de validação, nunca incorporado. Ver [NONLINEAR-DC.md](NONLINEAR-DC.md).
