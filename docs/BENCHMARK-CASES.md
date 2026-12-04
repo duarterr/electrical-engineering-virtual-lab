@@ -42,6 +42,9 @@ perpendiculares (incluindo ramificações), cruzamentos de obstáculos e
 sobreposições de caixas de rótulos fornecidas pelo adaptador.
 aggregateReports e collectionMarkdown agrupam resultados sem misturar
 tempos de ambientes distintos. Não produzem ranking automático.
-Ainda pendentes: adaptadores específicos das referências SciPy/Octave,
-casos SPICE não lineares e dinâmicos, extração de caixas de rótulos no DOM
-e validação de diagramas multiporta com um roteador compatível.
+diodeCase fabrica um ponto de operação Shockley; rcCase fornece resposta
+analítica ao degrau. references.mjs adapta três raízes SciPy e casos de
+discretização Octave existentes, preservando proveniência. O smoke Chromium
+registra sobreposição de caixas de rótulos em pixels CSS. Não há ainda
+roteador multiporta compatível, nem validação de um motor SPICE importado.
+Os casos são iniciais e não substituem futuras referências específicas.
