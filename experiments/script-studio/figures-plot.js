@@ -67,7 +67,7 @@ function toTraces(ax, i, theme, legendOn, tr) {
     const ya = t.yside === 'right' ? rightId(i) : i === 0 ? 'y' : `y${i + 1}`;
     const color = traceColor(t, theme);
     const rawName = t.name || `data${k + 1}`;
-    const name = figureText(rawName,ax.legend?.textMode??t.nameMode);
+    const name = t.nameDisplay?figureText(t.nameDisplay,'latex'):figureText(rawName,ax.legend?.textMode??t.nameMode);
     if (t.kind === 'polar') {
       out.push({
         type: 'scatterpolar', mode: t.lineStyle !== 'none' && t.marker !== 'none' ? 'lines+markers' : t.marker !== 'none' ? 'markers' : 'lines', subplot: `polar${i === 0 ? '' : i + 1}`,
@@ -209,8 +209,8 @@ export function buildPlot(spec, { theme = DEFAULT_THEME, tr = { x: 'x', y: 'y' }
     });
     const tight = ax.tight;
     const gx = gridOverride ? gridOverride === 'on' : ax.grid.x; const gy = gridOverride ? gridOverride === 'on' : ax.grid.y;
-    layout[`xaxis${n}`] = { ...common(figureText(ax.xlabel,ax.xlabelMode), ax.xscale, gx, rangeFor(ax.xlim || (tight ? dataRange(ax, 'x') : null), ax.xscale), ax.grid.minor), domain: [x0, x1], anchor: `y${n}` };
-    layout[`yaxis${n}`] = { ...common(figureText(ax.ylabel,ax.ylabelMode), ax.yscale, gy, rangeFor(ax.ylim || (tight ? dataRange(ax, 'y') : null), ax.yscale), ax.grid.minor), domain: [y0, y1], anchor: `x${n}` };
+    layout[`xaxis${n}`] = { ...common(ax.xlabelDisplay?figureText(ax.xlabelDisplay,'latex'):figureText(ax.xlabel,ax.xlabelMode), ax.xscale, gx, rangeFor(ax.xlim || (tight ? dataRange(ax, 'x') : null), ax.xscale), ax.grid.minor), domain: [x0, x1], anchor: `y${n}` };
+    layout[`yaxis${n}`] = { ...common(ax.ylabelDisplay?figureText(ax.ylabelDisplay,'latex'):figureText(ax.ylabel,ax.ylabelMode), ax.yscale, gy, rangeFor(ax.ylim || (tight ? dataRange(ax, 'y') : null), ax.yscale), ax.grid.minor), domain: [y0, y1], anchor: `x${n}` };
     if (ax.yright) {
       const rid = `yaxis${17 + i}`;
       const yr = ax.yright;
