@@ -1,11 +1,11 @@
 // Link project scripts in the caller scope and external functions before validated translation.
 import { sourcePiece, sliceSourcePiece, joinSourcePieces } from '../../source-map.js';
 import { parse } from '../parser.js';
-import { executableStem, conflictingFile } from './protected-names.js';
+import { executableStem, conflictingFile, protectedFunctionName } from './protected-names.js';
 import { makeScriptError } from './support.js';
 
 function children(node) {
-  return Object.entries(node || {}).filter(([k,v])=>k!=='loc' && v && typeof v==='object').flatMap(([,v])=>Array.isArray(v)?v:[v]);
+  return Object.entries(node || {}).filter(([k,v])=>k!=='loc' && k!=='nameLoc' && v && typeof v==='object').flatMap(([,v])=>Array.isArray(v)?v:[v]);
 }
 function* walk(node) {
   if(!node || typeof node!=='object')return;
@@ -41,6 +41,11 @@ export function linkExternalFiles(source, files, knownVariables = [], externalFu
     parsedFiles.set(name,{filename,text,ast:parsed.ast});
     if(!parsed.ast.body.length && parsed.ast.functions.length)externalFunctionNames.add(name);
   }
+  // Generated names must not be expressible by any identifier already present in the project.
+  const occupied=new Set((String(source)+'\n'+Object.values(files||{}).filter(v=>typeof v==='string').join('\n')).match(/[\p{L}_][\p{L}\p{N}_]*/gu)||[]);
+  for(const name of [...candidates.keys(),...knownVariables])occupied.add(name);
+  let privateSerial=0;
+  function freshPrivate(){let name;do{name='eevlPrivateFn_'+(++privateSerial);}while(occupied.has(name)||protectedFunctionName(name));occupied.add(name);return name;}
   let expandedBytes=0;
   function expand(text,known,depth=0,inheritedLocal=new Set(),isScript=false,file=''){
     if(depth>32)fail('External script recursion limit');
@@ -49,30 +54,50 @@ export function linkExternalFiles(source, files, knownVariables = [], externalFu
     const parsed=parse(text,{knownVariables:[...known]});
     if(!parsed.ok)return [sourcePiece(text,file)];
     const ast=parsed.ast,local=new Set([...inheritedLocal,...ast.functions.map(f=>f.name)]),replacements=[];
+    const piece=sourcePiece(text,file),privateNames=new Map();
+    const replaceName=(loc,name)=>replacements.push([loc.start,loc.end,[sourcePiece(name,file,loc.start,text)]]);
+    if(file&&!isScript){
+      const names=new Set();
+      for(const fn of ast.functions){
+        if(names.has(fn.name))fail('Duplicate function in '+file+': '+fn.name);
+        names.add(fn.name);
+        if(protectedFunctionName(fn.name))throw makeScriptError('protectedName',{name:fn.name});
+      }
+      for(const fn of ast.functions.slice(1)){const name=freshPrivate();privateNames.set(fn.name,name);replaceName(fn.nameLoc,name);}
+    }
+    const checkPrivateBinding=name=>{if(privateNames.has(name))throw makeScriptError('protectedName',{name});};
     if(isScript && [...walk(ast)].some(n=>n.type==='Return'))fail('return in an external script is not supported');
     function include(name,scope){
       if(!candidates.has(name)||local.has(name)||scope.has(name)||included.has(name))return;
       const f=get(name);
       if(f.ast.body.length||!f.ast.functions.length)return;
       if(f.ast.functions[0].name!==name)fail('Function name must match filename: '+name);
-      if(f.ast.functions.length>1)fail('Private helper functions in external files are not supported: '+name);
       included.set(name,[]);
       included.set(name,expand(f.text,new Set(),depth+1,new Set(),false,f.filename));
     }
     function expression(n,scope){
       if(!n||typeof n!=='object')return;
       if(n.type==='AnonFn'){
+        for(const p of n.params)if(!p.ignored)checkPrivateBinding(p.name);
         const inner=new Set([...scope,...n.params.filter(p=>!p.ignored).map(p=>p.name)]);
         expression(n.body,inner);return;
       }
-      if(n.type==='Ident'||n.type==='FuncHandle')include(n.name,scope);
+      if(n.type==='Ident'||n.type==='FuncHandle'){
+        if(privateNames.has(n.name)&&!scope.has(n.name)){
+          const start=n.loc.start+(n.type==='FuncHandle'?1:0);
+          // Handles may contain whitespace after @; locate the exact identifier.
+          const at=text.indexOf(n.name,start);
+          if(at<start||at+n.name.length>n.loc.end)fail('Invalid private function reference');
+          replaceName({start:at,end:at+n.name.length},privateNames.get(n.name));
+        }else include(n.name,scope);
+      }
       for(const child of children(n))expression(child,scope);
     }
     function bind(n,scope){
-      if(n?.type==='Ident')scope.add(n.name);
+      if(n?.type==='Ident'){checkPrivateBinding(n.name);scope.add(n.name);}
       else if(n?.type==='CallOrIndex'&&n.callee?.type==='Ident'){
         for(const arg of n.args)expression(arg,scope);
-        scope.add(n.callee.name);
+        checkPrivateBinding(n.callee.name);scope.add(n.callee.name);
       }
     }
     function block(body,scope){
@@ -92,7 +117,7 @@ export function linkExternalFiles(source, files, knownVariables = [], externalFu
         }
         switch(s.type){
           case 'Assign':expression(s.value,scope);for(const t of s.targets)bind(t,scope);break;
-          case 'Decl':for(const d of s.declarators){expression(d.init,scope);scope.add(d.name);}break;
+          case 'Decl':for(const d of s.declarators){expression(d.init,scope);checkPrivateBinding(d.name);scope.add(d.name);}break;
           case 'If':
             expression(s.condition,scope);block(s.body,scope);
             for(const ei of s.elseifs){expression(ei.condition,scope);block(ei.body,scope);}
@@ -109,11 +134,13 @@ export function linkExternalFiles(source, files, knownVariables = [], externalFu
     }
     block(ast.body,known);
     for(const fn of ast.functions){
-      const scope=new Set([...fn.params,...fn.outputs].filter(p=>!p.ignored).map(p=>p.name));
+      const params=[...fn.params,...fn.outputs].filter(p=>!p.ignored).map(p=>p.name);
+      for(const name of params)checkPrivateBinding(name);
+      const scope=new Set(params);
       for(const b of fn.argumentBlocks||[])expression(b,scope);
       block(fn.body,scope);
     }
-    const piece=sourcePiece(text,file),pieces=[];let cursor=0;
+    const pieces=[];let cursor=0;
     for(const [a,b,value] of replacements.sort((x,y)=>x[0]-y[0])){pieces.push(sliceSourcePiece(piece,cursor,a),...value);cursor=b;}
     pieces.push(sliceSourcePiece(piece,cursor,text.length));return pieces;
   }

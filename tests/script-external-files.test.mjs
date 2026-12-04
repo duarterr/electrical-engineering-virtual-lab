@@ -50,3 +50,21 @@ test('breakpoint updates resolve only within the requested source file',async()=
  ]);
  assert.deepEqual(mapSourceBreakpoints(null,[1,2],[1,{file:'sub/f.m',line:2}]),[1]);
 });
+
+for(const mode of ['debug','fast']){
+ test(mode+' private helpers with identical names remain isolated',async()=>{
+  const files={
+   'first.m':'function y=first(x)\ny=helper(x);\nend\nfunction y=helper(x)\ny=x+1;\nend',
+   'sub/second.m':'function y=second(x)\nh=@helper;\ny=h(x);\nend\nfunction y=helper(x)\ny=2*x;\nend'
+  };
+  const result=await runScript('a=first(3);\nb=second(3);',{mode,externalFiles:files});
+  assert.equal(result.error,null,JSON.stringify(result.error));
+  assert.equal(result.env.a,4);assert.equal(result.env.b,6);
+  const hidden=await runScript('a=first(3);\nb=helper(3);',{mode,externalFiles:files});
+  assert.notEqual(hidden.error,null);
+ });
+ test(mode+' private helper names cannot bind variables in their file',()=>{
+  const t=translate('a=first(3);',{mode,externalFiles:{'first.m':'function y=first(x)\nhelper=2;\ny=x;\nend\nfunction y=helper(x)\ny=x;\nend'}});
+  assert.equal(t.errors[0].code,'protectedName');
+ });
+}

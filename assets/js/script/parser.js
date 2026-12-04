@@ -401,7 +401,7 @@ class Parser {
       const r = this.parseBlock(BLOCK_END);
       if (!r.stop) this.missingEnd('function', start, nameTok.value);
       else { this.next(); this.eatTerminator(); }
-      return this.mk('Function', { name: nameTok.value, outputs, params, argumentBlocks, body: r.body }, start.start);
+      return this.mk('Function', { name: nameTok.value, nameLoc: this.locate(nameTok.start,nameTok.end), outputs, params, argumentBlocks, body: r.body }, start.start);
     } finally {
       this.funcDepth--;
       this.vars = outerVars;
