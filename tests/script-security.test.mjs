@@ -340,11 +340,11 @@ test('env nunca é indexado por chaves não-string nem por expressões do script
   }
 });
 
-test('variável chamada "ans", "e" e nomes do registro sombreando funções', async () => {
+test('nomes do registro não podem sombrear funções', async () => {
   const r = await attempt('sin = 3;\ny = sin(1);\nz = sin + 1;\n');
-  assert.equal(r.error, null, r.error && r.error.message);
-  assert.equal(r.env.y, 3);
-  assert.equal(r.env.z, 4);
+  assert.equal(r.rejected, true);
+  assert.equal(r.tr.errors[0].code, 'protectedName');
+  assert.equal(r.env.sin, undefined);
   assertPristine();
 });
 

@@ -131,6 +131,7 @@ const support = {
   breakOutsideLoop: (p) => `'${p.word}' can only be used inside a for or while loop.`,
   endInFunctionCall: (p) => `'end' only works inside the index of a variable; here ${q(p.name)} is a function.`,
   endOutsideIndex: () => "'end' can only appear inside an index, for example A(end).",
+  protectedName: (p) => `The name '${p.name}' belongs to an existing function. Choose another name.`,
   duplicateFunction: (p) => `The local function ${q(p.name)} is defined more than once (first at line ${p.line}).`,
   duplicateParam: (p) => `The name ${q(p.name)} appears more than once in the parameters of the function ${q(p.func)}.`,
   varargUnsupported: (p) => `${q(p.name)} (varargin/varargout) is not supported in this version; declare the parameters explicitly.`,

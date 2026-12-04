@@ -100,5 +100,5 @@ export const CORPUS = [
   ['statistics special functions', 'x = [0.1 0.5 0.9]; y = erf(x); a = erfinv(y); b = erfc(x); c2 = erfcinv(b); p = normcdf(norminv(x), 0, 1); f = normpdf(1, 2, 0.5); g = gamma(5.5); l = gammaln(100); h = beta(2.5, 3); k = factorial(6); n = nchoosek(10, 3); C = nchoosek([5 6 7 8], 2); fprintf("%.12g ", a, c2, p, f, g, l, h, k, n, C); fprintf("\\n");'],
   ['statistics randperm reproducible', 'rng(11); p = randperm(8); q = randperm(20, 4); rng(11); p2 = randperm(8); ok = isequal(p, p2); s = sort(p); fprintf("%d ", s, ok);'],
   ['statistics error', 'x = [1 2 3];\ny = gammaln(-1);\nz = 2;\n'],
-  ['while with function', 'n = 0; x = 27;\nwhile x ~= 1\n  x = step(x); n = n + 1;\nend\nfunction y = step(x)\n  if mod(x, 2) == 0, y = x / 2; else y = 3 * x + 1; end\nend\n'],
+  ['while with function', 'n = 0; x = 27;\nwhile x ~= 1\n  x = collatzStep(x); n = n + 1;\nend\nfunction y = collatzStep(x)\n  if mod(x, 2) == 0, y = x / 2; else y = 3 * x + 1; end\nend\n'],
 ];

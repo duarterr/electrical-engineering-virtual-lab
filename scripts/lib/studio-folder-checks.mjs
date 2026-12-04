@@ -27,7 +27,7 @@ const FAKE_FSA = `(() => {
   Object.defineProperty(window, 'showOpenFilePicker', { value: undefined, configurable: true, writable: true });
 })();`;
 
-export async function runFolderChecks({ cdp, events, base, shot }) {
+export async function runFolderChecks({ cdp, events, base, shot, projectOnly=false }) {
   const results = [];
   const record = (name, ok, detail = '') => results.push({ name, status: ok ? 'PASS' : 'FAIL', detail: ok ? '' : String(detail) });
   const test = async (name, fn) => { try { const r = await fn(); record(name, r === undefined || r === true, r); } catch (e) { record(name, false, (e && e.message) || e); } };
@@ -57,6 +57,7 @@ export async function runFolderChecks({ cdp, events, base, shot }) {
   await cdp('Page.navigate', { url });
   if (!(await waitFor("document.body.dataset.ready === '1'", 20000))) { record('pasta: a página monta', false, 'não montou'); return results; }
 
+  if(!projectOnly){
   await test('Abrir pasta lista os arquivos; formatos não editáveis usam o menu da árvore', async () => {
     await ev("document.getElementById('folder-pick').click(), true");
     if (!(await waitFor("document.querySelectorAll('#folder-disk li').length === 3"))) return JSON.stringify(await diskNames());
@@ -282,6 +283,51 @@ export async function runFolderChecks({ cdp, events, base, shot }) {
     return /Nenhuma pasta aberta/.test(c1) && dl && names.join() === 'baixado.csv' && msg ? true : JSON.stringify({ c1: c1.slice(-200), names, msg });
   });
 
+
+  }else{
+    await ev("document.getElementById('folder-pick').click(),true");
+    if(!await waitFor("document.querySelectorAll('#folder-disk li').length===3")){record('Abrir pasta',false,'pasta não abriu');return results;}
+  }
+  await test('Projeto recursivo: conflitos reservados e duplicados, recuperação e depuração entre abas',async()=>{
+    const SH="document.getElementById('cm-host').shadowRoot";
+    const sel=path=>'#folder-disk [data-path="'+path+'"]';
+    const button=path=>ev('document.querySelector('+JSON.stringify(sel(path))+').click(),true');
+    const selected=name=>waitFor('[...document.querySelectorAll("#filetabs .s-ftab[aria-selected=true] .s-ftab-name")].some(n=>n.textContent==='+JSON.stringify(name)+')');
+    await ev(String.raw`(()=>{const root=window.__dir;const sub=new root.constructor('lib');root.map.set('lib',sub);sub.put('calc.m','function y=calc(x)\ny=x+1;\ny=y*2;\nend');sub.put('duplicate.m','x=1;');root.put('duplicate.evls','x=2;');root.put('sin.m','x=1;');root.put('entry.m','x=3;\ny=calc(x);\ndisp(y);');document.getElementById('folder-refresh').click();return true;})()`);
+    if(!await waitFor("!!document.querySelector('#folder-disk [data-path=lib]')"))return 'subpasta não listada';
+    const rootConflict=path=>ev('(()=>{const b=document.querySelector('+JSON.stringify('#folder-disk [data-name="'+path+'"]')+');return !!b&&b.classList.contains("s-fitem-conflict")&&b.getAttribute("aria-disabled")==="true"&&!!b.dataset.tip;})()');
+    if(!await rootConflict('sin.m')||!await rootConflict('duplicate.evls'))return 'conflito de raiz não indicado antes de expandir';
+    await button('lib');
+    if(!await waitFor('!!document.querySelector('+JSON.stringify(sel('lib/duplicate.m'))+')'))return 'subpasta não expandiu';
+    const nested=await ev('(()=>{const b=document.querySelector('+JSON.stringify(sel('lib/duplicate.m'))+');return b.classList.contains("s-fitem-conflict")&&b.getAttribute("aria-disabled")==="true"&&!!b.dataset.tip;})()');
+    if(!nested)return 'conflito de subpasta não indicado';
+    const before=JSON.stringify(await tabs());await button('lib/duplicate.m');await sleep(150);
+    if(before!==JSON.stringify(await tabs()))return 'arquivo conflitante abriu';
+    // Remove one conflicting name as an external filesystem change, then refresh.
+    await ev("window.__dir.map.delete('duplicate.evls');document.getElementById('folder-refresh').click();true");
+    if(!await waitFor('!document.querySelector('+JSON.stringify(sel('lib/duplicate.m'))+').classList.contains("s-fitem-conflict")'))return 'conflito não desapareceu';
+    await button('lib/duplicate.m');if(!await selected('duplicate.m'))return 'arquivo recuperado não abriu';
+    await ev("document.querySelector('#folder-disk [data-name=\"entry.m\"]').click(),true");if(!await selected('entry.m'))return 'entrada não abriu';
+    await sleep(250);
+    const point=await ev('(()=>{const sh='+SH+';const l=sh.querySelectorAll(".cm-line")[1].getBoundingClientRect();const g=sh.querySelector(".cm-bp-gutter").getBoundingClientRect();return {x:g.x+g.width/2,y:l.y+l.height/2};})()');
+    for(const type of ['mousePressed','mouseReleased'])await cdp('Input.dispatchMouseEvent',{type,...point,button:'left',clickCount:1});
+    await sleep(150);await ev("document.getElementById('run').click(),true");
+    const paused=()=>waitFor("!document.getElementById('continue').disabled",10000);
+    try{
+      if(!await paused())return 'não pausou no chamador';
+      await ev("document.getElementById('step-into').click(),true");
+      if(!await selected('calc.m')||!await paused())return 'Step Into não abriu a função externa';
+      const marked=await ev('(()=>{const sh='+SH+';return [...sh.querySelectorAll(".cm-line")].findIndex(l=>l.classList.contains("cm-cur-line"))+1;})()');
+      if(marked!==2)return 'linha externa marcada: '+marked;
+      await ev("document.getElementById('step-out').click(),true");
+      if(!await selected('entry.m')||!await paused())return 'Step Out não retornou ao chamador';
+      await ev("document.getElementById('continue').click(),true");
+      if(!await waitFor("!document.getElementById('run').disabled",10000))return 'execução não terminou';
+      return /8/.test(await ev("document.getElementById('console').textContent"))?true:'resultado incorreto';
+    }finally{await ev("if(!document.getElementById('stop').disabled)document.getElementById('stop').click();true");}
+  });
+
+  if(projectOnly){await cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:firstScript});return results;}
   const csp = await ev('window.__csp');
   record('pasta: 0 violações da CSP', !csp.length, JSON.stringify(csp));
 

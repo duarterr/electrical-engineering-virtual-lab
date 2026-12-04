@@ -1,5 +1,6 @@
 // Lógica pura da lista de arquivos da pasta do computador (sem DOM, testada em Node: tests/script-studio-folder.test.mjs).
 // Usada por app.js. Decisões e limites: docs/SCRIPT-EXECUTION.md ("Arquivos e abas" → pasta do computador).
+import { conflictingFile } from '../../assets/js/script/translate/protected-names.js';
 import { validateName, extensionOf } from './files-core.js';
 
 /** Intervalo mínimo entre duas atualizações automáticas da lista (ao voltar o foco à janela). */
@@ -15,6 +16,7 @@ export function validateTarget(raw, current, taken) {
   const v = validateName(raw);
   if (!v.ok) return v;
   const name = extensionOf(v.name) ? v.name : `${v.name}${extensionOf(current) || '.evls'}`;
+  if (conflictingFile(name)) return {ok:false,error:'protected',name};
   if (name.length > 80) return { ok: false, error: 'tooLong' };
   if (name === current) return { ok: false, error: 'same', name };
   const lower = name.toLowerCase();

@@ -562,7 +562,7 @@ test('escopos separados: função não vê variáveis do script', async () => {
 
 test('bloco arguments: valores padrão e validadores', async () => {
   const src = (call) => `${call}
-function r = area(w, h)
+function r = rectArea(w, h)
   arguments
     w (1,1) double {mustBePositive, mustBeFinite}
     h (1,1) double {mustBeInteger, mustBeNonnegative} = 2
@@ -570,22 +570,22 @@ function r = area(w, h)
   r = w * h;
 end
 `;
-  let r = await ok(src('a = area(3); b = area(3, 4);'));
+  let r = await ok(src('a = rectArea(3); b = rectArea(3, 4);'));
   assert.deepEqual([r.env.a, r.env.b], [6, 12]);
-  r = await run(src('a = area(-1);'));
+  r = await run(src('a = rectArea(-1);'));
   assert.equal(r.error.code, 'argValidator');
   assert.equal(r.error.params.validator, 'mustBePositive');
   assert.equal(r.error.line, 1);
   assert.equal(r.error.func, null);
-  r = await run(src('a = area(1, 2.5);'));
+  r = await run(src('a = rectArea(1, 2.5);'));
   assert.equal(r.error.params.validator, 'mustBeInteger');
-  r = await run(src('a = area(Inf);'));
+  r = await run(src('a = rectArea(Inf);'));
   assert.equal(r.error.params.validator, 'mustBeFinite');
-  r = await run(src('a = area([1 2]);'));
+  r = await run(src('a = rectArea([1 2]);'));
   assert.equal(r.error.code, 'argSize');
-  r = await run(src("a = area('x');"));
+  r = await run(src("a = rectArea('x');"));
   assert.equal(r.error.code, 'argClass');
-  r = await run(src('a = area(1i);'));
+  r = await run(src('a = rectArea(1i);'));
   assert.equal(r.error.code, 'argValidator'); // complexo falha em mustBePositive
 });
 
@@ -652,8 +652,9 @@ end
   assert.deepEqual([r.env.a, r.env.b, r.env.c, r.env.d, r.env.e1, r.env.f, r.env.g], [0, 8, 11, 3, 6, 15, 12]);
 });
 
-test('anônima: usos de função por nome ainda funcionam; variável com nome de função é variável', async () => {
-  const r = await ok('sum = 3;\nx = sum(1);\ny = abs(-2);\n');
+test('anônima: chamadas continuam válidas e nomes de função são protegidos', async () => {
+  assert.equal(translate('sum = 3;').errors[0].code, 'protectedName');
+  const r = await ok('total = 3;\nx = total(1);\ny = abs(-2);\n');
   assert.equal(r.env.x, 3);
   assert.equal(r.env.y, 2);
 });

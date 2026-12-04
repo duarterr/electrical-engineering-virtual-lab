@@ -448,4 +448,39 @@ assert(abs(evalfr(Gc,2)-evalfr(G,2))<1e-9); assert(abs(evalfr(G2,1.1)-evalfr(Gr,
   }, { needsReal: true });
 }
 
+
+await test('external function debugger: into, out, over and live file breakpoint',async()=>{
+ const t=newSession();
+ try{
+  const files={'sub/calc.m':'function y=calc(x)\ny=x+1;\ny=y*2;\nend'};
+  const source='x=3;\ny=calc(x);\ndisp(y);';
+  t.s.setBreakpoints([2]);
+  let from=t.msgs.length;t.s.run(source,{files,folder:'proj',lang:'en'});
+  let p=await t.waitFor(m=>m.type==='paused',8000,from);
+  must(p.line===2&&!p.file,JSON.stringify(p));
+  from=t.msgs.length;t.s.stepInto();
+  p=await t.waitFor(m=>m.type==='paused',8000,from);
+  must(p.file==='sub/calc.m'&&p.line===2&&p.frames.length===2,JSON.stringify(p));
+  from=t.msgs.length;t.s.setBreakpoints([],[{file:'sub/calc.m',line:3}]);t.s.cont();
+  p=await t.waitFor(m=>m.type==='paused',8000,from);
+  must(p.file==='sub/calc.m'&&p.line===3,JSON.stringify(p));
+  from=t.msgs.length;t.s.stepOut();
+  p=await t.waitFor(m=>m.type==='paused',8000,from);
+  must(!p.file&&p.line===3,JSON.stringify(p));
+  from=t.msgs.length;t.s.cont();await t.waitFor(m=>m.type==='done',8000,from);
+  must(t.text(from).trim()==='8',t.text(from));
+  t.s.setBreakpoints([2],[]);from=t.msgs.length;t.s.run(source,{files,folder:'proj'});
+  await t.waitFor(m=>m.type==='paused',8000,from);
+  from=t.msgs.length;t.s.stepOver();p=await t.waitFor(m=>m.type==='paused',8000,from);
+  must(!p.file&&p.line===3,JSON.stringify(p));
+  from=t.msgs.length;t.s.cont();await t.waitFor(m=>m.type==='done',8000,from);
+ }finally{t.s.dispose();}
+},{needsReal:true});
+for(const mode of ['debug','fast'])await test('external source errors identify file and line '+mode,async()=>{
+ const t=newSession();try{
+ const from=await t.runAndWait('x=badcalc(1);',{mode,files:{'sub/badcalc.m':'function y=badcalc(x)\ny=missing(x);\nend'},folder:'proj'});
+ const e=t.msgs.slice(from).find(m=>m.type==='error')?.error;
+ must(e?.file==='sub/badcalc.m'&&e.line===2,JSON.stringify(e));
+ }finally{t.s.dispose();}
+},{needsReal:true});
 window.__scriptExec.done = true;

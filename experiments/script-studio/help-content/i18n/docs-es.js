@@ -97,7 +97,7 @@ export const DOCS = {
  "isinf": "Elemento a elemento: verdadero donde hay Inf o -Inf (en cualquier parte, si es complejo).",
  "isfinite": "Elemento a elemento: verdadero donde el valor es finito (NaN e Inf dan falso).",
  "isequal": "Verdadero si todos los argumentos tienen el mismo tamaño y valores iguales (cualquier clase numérica, texto o lógico); NaN ≠ NaN.",
- "ismember": "tf = ismember(A, S): verdadero donde el elemento de A está en S. [tf, loc] también da el menor índice en S (0 si no está).",
+ "ismember": "flag = ismember(A, S): verdadero donde el elemento de A está en S. [flag, loc] también da el menor índice en S (0 si no está).",
  "xor": "O exclusivo elemento a elemento, con broadcasting.",
  "pi": "π = 3,14159...; pi(m,n) da una matriz m×n de π.",
  "Inf": "Infinito; Inf(m,n) da una matriz m×n de Inf.",

@@ -16,6 +16,8 @@
 // `executableLines`: linhas com instrução (modo de depuração; vazio no rápido), para ajustar breakpoints.
 
 import { analyzeParfors } from './parfor.js';
+import { sourceLocation } from '../../source-map.js';
+import { linkExternalFiles } from './external-files.js';
 import { parse } from '../parser.js';
 import { resolve } from './resolve.js';
 import { generateDebug } from './codegen-debug.js';
@@ -66,7 +68,8 @@ export function translate(source, options = {}) {
   const localized = (errors) => (lang && lang !== 'pt-BR'
     ? errors.map((e) => (e && e.code ? { ...e, message: localizeError(e.code, e.params, lang, e.message) } : e))
     : errors);
-  const fail = (errors) => ({ ok: false, code: null, errors: localized(errors), sections: [], functions: [], name });
+  const provenance = {};
+  const fail = (errors) => ({ ok: false, code: null, errors: localized(errors).map(e=>{const loc=sourceLocation(provenance.lines,e.loc?.line);return loc?{...e,loc:{...e.loc,...loc}}:e;}), sections: [], functions: [], name });
 
   if (mode !== 'debug' && mode !== 'fast') return fail([makeCompileError('unsupportedMode', { mode }, null)]);
 
@@ -75,12 +78,30 @@ export function translate(source, options = {}) {
   const tooDeep = (depth) => fail([makeCompileError('nestingTooDeep', { depth, max: MAX_DEPTH }, null)]);
   let parsed, resolved, code;
   const execLines = new Set();
+  const externalFunctionNames = new Set();
   try {
+    if (options.externalFiles) {
+      try { source = linkExternalFiles(String(source), options.externalFiles, knownVariables, externalFunctionNames, provenance); }
+      catch (e) { return fail([makeCompileError(e.code || 'internalError', e.params || {detail:String(e)}, null)]); }
+    }
     parsed = parse(String(source), { knownVariables });
     if (!parsed.ok || parsed.errors.length) return fail(parsed.errors);
+    if(provenance.returnMarkers?.size){
+      const visit=(node,label=null)=>{
+        if(!node||typeof node!=='object')return;
+        if(node.type==='While'&&node.condition?.type==='Ident'&&provenance.returnMarkers.has(node.condition.name)){
+          label=node.condition.name;
+          node.externalScriptLabel=label;
+          node.condition={type:'Number',value:1,raw:'1',imaginary:false,loc:node.condition.loc};
+        }
+        if(node.type==='ExprStmt'&&node.expression?.type==='Ident'&&node.expression.name===label){node.type='Break';node.externalScriptExit=label;delete node.expression;}
+        for(const [k,v] of Object.entries(node)){if(k==='loc'||!v||typeof v!=='object')continue;if(Array.isArray(v))for(const item of v)visit(item,label);else visit(v,label);}
+      };
+      visit(parsed.ast);
+    }
     const depth = astDepth(parsed.ast);
     if (depth > MAX_DEPTH) return tooDeep(depth);
-    resolved = resolve(parsed.ast, { knownVariables });
+    resolved = resolve(parsed.ast, { knownVariables, externalFunctionNames });
     if (resolved.errors.length) return fail(resolved.errors);
     const parallel = analyzeParfors(parsed.ast, resolved.info, String(source));
     if (parallel.errors.length) return fail(parallel.errors);
@@ -109,6 +130,7 @@ export function translate(source, options = {}) {
     code,
     errors: [],
     sections: collectSections(parsed.ast),
+    ...(provenance.lines ? { sourceLines: provenance.lines } : {}),
     executableLines: [...execLines].sort((a, b) => a - b), // modo debug: linhas onde um breakpoint pode parar
     functions: [...info.funcs.keys()],
     async: mode === 'fast' && info.parfors.size > 0,

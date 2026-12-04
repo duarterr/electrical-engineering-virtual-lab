@@ -136,7 +136,7 @@
   "error": null
  },
  "tut-functions-1": {
-  "out": "area = 12.5664\ns = 7\np = 12\nans = 10\nans = 1\nans = 6\n",
+  "out": "areaDisco = 12.5664\ns = 7\np = 12\nans = 10\nans = 1\nans = 6\n",
   "error": null
  },
  "tut-debug-1": {

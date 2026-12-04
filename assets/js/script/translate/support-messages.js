@@ -24,6 +24,7 @@ export const SUPPORT_MESSAGES_PT = {
   breakOutsideLoop: (p) => `'${p.word}' só pode ser usado dentro de um laço for ou while.`,
   endInFunctionCall: (p) => `'end' só vale dentro do índice de uma variável; aqui ${q(p.name)} é uma função.`,
   endOutsideIndex: () => "'end' só pode aparecer dentro de um índice, por exemplo A(end).",
+  protectedName: (p) => `O nome '${p.name}' pertence a uma função existente. Escolha outro nome.`,
   duplicateFunction: (p) => `A função local ${q(p.name)} está definida mais de uma vez (primeira na linha ${p.line}).`,
   duplicateParam: (p) => `O nome ${q(p.name)} aparece mais de uma vez nos parâmetros da função ${q(p.func)}.`,
   varargUnsupported: (p) => `${q(p.name)} (varargin/varargout) não é suportado nesta versão; declare os parâmetros explicitamente.`,

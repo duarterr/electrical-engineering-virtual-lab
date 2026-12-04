@@ -1,7 +1,7 @@
 // Node-only adapter for trusted engineering scripts. Never accepts raw JavaScript.
 import {runScript} from '../tests/helpers/run-script.mjs';
 import {createVirtualFiles,decodeVirtualFiles,encodeVirtualFiles} from '../assets/js/virtual-files.js';
-import {virtualRunFiles,createScriptFileOutputs} from '../assets/js/script/exec/virtual-file-adapter.js';
+import {virtualRunFiles,createScriptFileOutputs,virtualSourceFiles} from '../assets/js/script/exec/virtual-file-adapter.js';
 import {renderHeadlessFigure} from '../experiments/script-studio/headless-figures.js';
 import {MAX_FILE_REQUEST_BYTES} from '../assets/js/file-transport.js';
 const tool='script-studio.run';
@@ -15,7 +15,8 @@ try {
   if(!req||req.tool!==tool||Object.keys(req).some(k=>!['tool','input'].includes(k))||!req.input||Object.keys(req.input).some(k=>!['code','files'].includes(k))||typeof req.input.code!=='string'||req.input.code.length>65536)throw Error('Invalid request');
   const input=req.input.files===undefined?createVirtualFiles():await decodeVirtualFiles(req.input.files);
   const start=performance.now();
-  const r=await runScript(req.input.code,{mode:'fast',format:'long',lang:'en',files:{virtual:true,virtualFiles:virtualRunFiles(input)}});
+  const records=virtualRunFiles(input);
+  const r=await runScript(req.input.code,{mode:'fast',format:'long',lang:'en',files:{virtual:true,virtualFiles:records},externalFiles:virtualSourceFiles(records)});
   const out=createScriptFileOutputs();out.accept({type:'files-out',files:r.filesOut});
   if(r.ok){out.accept({type:'fig-export',requests:r.figureExports});for(const request of r.figureExports)await out.acceptFigure(request,renderHeadlessFigure(request));}
   output=envelope(r.ok,{result:{ok:r.ok,console:r.text.slice(-200000),truncated:r.text.length>200000,errors:r.error?[r.error]:[],stats:{ok:r.ok,ms:performance.now()-start},...(r.ok?{fileBundle:await encodeVirtualFiles(out.store)}:{})}});

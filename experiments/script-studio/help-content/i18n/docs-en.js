@@ -97,7 +97,7 @@ export const DOCS = {
  "isinf": "Element-wise: true where there is Inf or -Inf (in any part, if complex).",
  "isfinite": "Element-wise: true where the value is finite (NaN and Inf give false).",
  "isequal": "True if all arguments have the same size and equal values (any numeric class, text or logical); NaN ≠ NaN.",
- "ismember": "tf = ismember(A, S): true where the element of A is in S. [tf, loc] also gives the lowest index in S (0 if absent).",
+ "ismember": "flag = ismember(A, S): true where the element of A is in S. [flag, loc] also gives the lowest index in S (0 if absent).",
  "xor": "Element-wise exclusive OR, with broadcasting.",
  "pi": "π = 3.14159...; pi(m,n) gives an m×n matrix of π.",
  "Inf": "Infinity; Inf(m,n) gives an m×n matrix of Inf.",

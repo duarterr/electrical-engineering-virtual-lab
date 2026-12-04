@@ -61,7 +61,7 @@ try {
   const parforFixture=process.argv.includes('--parfor');
   await cdp('Page.bringToFront');
   await cdp('Page.navigate', { url: `${base}/tests/browser/${foundationFixture?'linear-netlist':sparseFixture?'sparse':parforFixture?'script-parfor':'worker-tasks'}.html` });
-  const checks = await wait(() => ev('window.__workerChecks'), 'Worker fixture',sparseFixture||foundationFixture?120000:30000);
+  const checks = await wait(() => ev('window.__workerChecks'), 'Worker fixture',sparseFixture||foundationFixture||parforFixture?120000:30000);
   for (const check of checks) console.log(`${check.passed ? 'PASS' : 'FAIL'}  ${check.name}${check.error ? ': ' + check.error : ''}`);
   if (checks.some(check => !check.passed)) throw Error('Worker fixture failed');
   console.log(`Browser: ${(await json('/json/version')).Browser}`);

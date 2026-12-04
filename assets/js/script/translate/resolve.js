@@ -19,6 +19,7 @@
 //   funcs    Map nome -> nó Function;  funcInfo Map Function -> {vars: [nomes], mangled}
 // e `errors`, a lista de erros de compilação (formato dos erros de sintaxe).
 
+import { protectedVariableName, protectedFunctionName } from './protected-names.js';
 import { lookup } from '../runtime/registry.js';
 import {
   makeCompileError, SUPPORTED_VALIDATORS, SUPPORTED_ARGUMENT_CLASSES,
@@ -58,7 +59,7 @@ class Scope {
   }
 }
 
-export function resolve(ast, { knownVariables = [] } = {}) {
+export function resolve(ast, { knownVariables = [], externalFunctionNames = new Set() } = {}) {
   const errors = [];
   const info = {
     ident: new Map(),
@@ -76,6 +77,7 @@ export function resolve(ast, { knownVariables = [] } = {}) {
   // Funções locais primeiro: podem ser chamadas antes da definição, que fica no fim do arquivo.
   const fnByMangled = new Map();
   for (const fn of ast.functions || []) {
+    if (protectedFunctionName(fn.name)) err('protectedName', { name: fn.name }, fn);
     const old = info.funcs.get(fn.name);
     if (old) { err('duplicateFunction', { name: fn.name, line: old.loc.line }, fn); continue; }
     info.funcs.set(fn.name, fn);
@@ -86,6 +88,10 @@ export function resolve(ast, { knownVariables = [] } = {}) {
   }
 
   const known = new Set(knownVariables);
+  const protectedVariable = (name, node) => {
+    if (protectedVariableName(name) || info.funcs.has(name) || externalFunctionNames.has(name))
+      err('protectedName', { name }, node);
+  };
 
   function classify(name, scope) {
     if (scope.isVar(name)) return 'var';
@@ -161,7 +167,7 @@ export function resolve(ast, { knownVariables = [] } = {}) {
 
   function anonFn(n, scope) {
     const s = new Scope('anon', scope);
-    for (const p of n.params) if (!p.ignored) s.vars.add(p.name);
+    for (const p of n.params) if (!p.ignored) { protectedVariable(p.name, p); s.vars.add(p.name); }
     expr(n.body, s, { ends: [], inCall: null });
     info.anon.set(n, { captures: [...s.captures] });
     // Parâmetros e capturas viram locais v_<mangled>: nomes diferentes que geram o mesmo identificador
@@ -182,6 +188,7 @@ export function resolve(ast, { knownVariables = [] } = {}) {
   function target(t, scope, ctx) {
     if (t.type === 'Ignore') return;
     if (t.type === 'Ident') {
+      protectedVariable(t.name, t);
       if (needsCheck(t.name, scope)) info.checked.add(t);
       scope.vars.add(t.name);
       scope.assignedHere.add(t.name);
@@ -194,6 +201,7 @@ export function resolve(ast, { knownVariables = [] } = {}) {
           expr(a, scope, ctx);
           ctx.ends.pop();
         });
+        protectedVariable(t.callee.name, t);
         if (needsCheck(t.callee.name, scope)) info.checked.add(t);
         scope.vars.add(t.callee.name);
         scope.assignedHere.add(t.callee.name);
@@ -237,6 +245,7 @@ export function resolve(ast, { knownVariables = [] } = {}) {
         for (const d of s.declarators) {
           if (d.init) expr(d.init, scope, ctx);
           if (scope.assignedHere.has(d.name)) err('declAfterUse', { name: d.name }, d);
+          protectedVariable(d.name, d);
           scope.vars.add(d.name);
           scope.declared.add(d.name);
           info.checked.add(d);
@@ -311,12 +320,14 @@ export function resolve(ast, { knownVariables = [] } = {}) {
     for (const p of fn.params) {
       if (p.ignored) continue;
       if (seen.has(p.name)) err('duplicateParam', { name: p.name, func: fn.name }, p);
+      protectedVariable(p.name, p);
       seen.add(p.name);
       scope.vars.add(p.name);
     }
     for (const o of [...fn.params.filter((p) => !p.ignored), ...fn.outputs]) {
       if (o.name === 'varargin' || o.name === 'varargout') err('varargUnsupported', { name: o.name }, o);
     }
+    for (const o of fn.outputs) protectedVariable(o.name, o);
     checkArguments(fn, scope, ctx);
     block(fn.body, scope, ctx, 0);
     // Todas as variáveis do escopo viram `let` no topo; verifica colisões do nome mangulado.

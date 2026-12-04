@@ -319,7 +319,7 @@ export class Gen {
       case 'For': this.forStmt(s); break;
       case 'Parfor': this.parforStmt(s); break;
       case 'Switch': this.switchStmt(s); break;
-      case 'Break': this.at(s); this.emit('break;'); break;
+      case 'Break': this.at(s); this.emit(s.externalScriptExit?`break sl_${s.externalScriptExit};`:'break;'); break;
       case 'Continue': this.at(s); this.emit('continue;'); break;
       case 'Return': this.at(s); this.emit(this.frame.kind === 'script' ? 'return;' : `return ${this.outputsJs()};`); break;
       default: throw new Error(`instrução não suportada: ${s.type}`);
@@ -465,6 +465,10 @@ export class Gen {
   }
 
   whileStmt(s) {
+    if(s.externalScriptLabel){
+      this.emit(`sl_${s.externalScriptLabel}: while (true) {`);
+      this.ind++;this.block(s.body);this.ind--;this.emit('}');return;
+    }
     this.emit('while (true) {');
     this.ind++;
     this.at(s);

@@ -449,7 +449,9 @@
   "directoryEdit": "Editar",
   "directoryPreview": "Visualizar",
   "directoryDeleteConfirm": "Excluir permanentemente a pasta {name} e TODOS os seus arquivos e subpastas? Não é possível desfazer.",
-  "directoryRenameErr": "Não foi possível renomear {name}. O navegador pode não permitir renomear pastas não vazias."
+  "directoryRenameErr": "Não foi possível renomear {name}. O navegador pode não permitir renomear pastas não vazias.",
+  "fileRename_protected": "{name}: nome de função existente. Renomeie o arquivo para abrir ou executar.",
+  "fileRename_duplicateSource": "{name}: nome executável duplicado na pasta ou subpastas. Renomeie um dos arquivos."
  },
  "en": {
   "pageTitle": "EEVL Script Studio (experimental)",
@@ -901,7 +903,9 @@
   "directoryEdit": "Edit",
   "directoryPreview": "Preview",
   "directoryDeleteConfirm": "Permanently delete the folder {name} and ALL its files and subfolders? This cannot be undone.",
-  "directoryRenameErr": "Could not rename {name}. The browser may not support renaming nonempty folders."
+  "directoryRenameErr": "Could not rename {name}. The browser may not support renaming nonempty folders.",
+  "fileRename_protected": "{name}: existing function name. Rename the file to open or execute it.",
+  "fileRename_duplicateSource": "{name}: duplicate executable name in the project. Rename one of the files."
  },
  "es": {
   "pageTitle": "EEVL Script Studio (experimental)",
@@ -1353,6 +1357,8 @@
   "directoryEdit": "Editar",
   "directoryPreview": "Vista previa",
   "directoryDeleteConfirm": "¿Eliminar permanentemente la carpeta {name} y TODOS sus archivos y subcarpetas? No se puede deshacer.",
-  "directoryRenameErr": "No se pudo renombrar {name}. El navegador puede no admitir el cambio de nombre de carpetas no vacías."
+  "directoryRenameErr": "No se pudo renombrar {name}. El navegador puede no admitir el cambio de nombre de carpetas no vacías.",
+  "fileRename_protected": "{name}: nombre de función existente. Cambie el nombre del archivo para abrirlo o ejecutarlo.",
+  "fileRename_duplicateSource": "{name}: nombre ejecutable duplicado en el proyecto. Cambie el nombre de uno de los archivos."
  }
 }
