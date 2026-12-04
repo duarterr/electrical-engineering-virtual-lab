@@ -37,3 +37,14 @@ jobs:
           path: artifacts/benchmark/
           if-no-files-found: error
           retention-days: 14
+      - name: Script Studio benchmark regression smoke
+        env:
+          BENCH_REPS: '2'
+          BENCH_JSON: artifacts/benchmark/script-studio.json
+        run: node scripts/bench-script-studio.mjs "declarada real"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: script-studio-benchmark-smoke
+          path: artifacts/benchmark/script-studio.json
+          if-no-files-found: error
+          retention-days: 14
