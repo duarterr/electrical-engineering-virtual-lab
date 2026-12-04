@@ -65,7 +65,7 @@ encerrar este plano. A classificação experimental do Studio permanece.
 ## Primeiro simulador analógico (planejado)
 
 Priorizar o [plano de incorporação MIT e SPICE](docs/ANALOG-SPICE-PLAN.md),
-com benchmarks comparativos, reutilização gráfica e importação de modelos por pasta.
+com auditoria e benchmarks comparativos matemáticos e gráficos, reutilização gráfica e importação de modelos por pasta.
 Esta frente não implica motor universal nem funcionalidade já disponível.
 
 ## Dependências e riscos
