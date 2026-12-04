@@ -179,7 +179,8 @@ const merge = (spec, props) => {
 function groupNames(g, names, count) {
   const none = { xName: null, yName: null };
   if (!names || (isMatrix(g.y) && g.y.im)) return none;
-  return { xName: g.xi >= 0 ? names[g.xi] ?? null : null, yName: count === 1 ? names[g.yi] ?? null : null };
+  const shape=v=>{const [rows,cols]=sizeOf(v);return {rows,cols};};
+  return { xName: g.xi >= 0 ? names[g.xi] ?? null : null, yName: count === 1 ? names[g.yi] ?? null : null, xShape:shape(g.x), yShape:shape(g.y) };
 }
 
 function drawLines(fname, args, scales, names) {
@@ -213,13 +214,11 @@ export function labelArgs(args,name,offset=0){
   return [value,interpreter(args[offset+2],name)];
 }
 function figureFn(args){
-  let i=0,n,style;
+  let i=0,n,style;const properties={};
   if(args.length&&typeof args[0]!=='string'){n=num(args[0],'figure','o número da figura');i++;}
-  if(args.length!==i){
-    if(args.length!==i+2||text(args[i],'figure','propriedade').toLowerCase()!=='plotstyle')bad('figure','Use figure(n, "PlotStyle", estilo).');
-    style=text(args[i+1],'figure','PlotStyle');
-  }
-  return [F.figure(n,style)];
+  if((args.length-i)%2)bad('figure','As opções devem ser pares nome-valor.');
+  for(;i<args.length;i+=2){const k=text(args[i],'figure','propriedade').toLowerCase();if(k==='plotstyle')style=text(args[i+1],'figure','PlotStyle');else if(k==='height'||k==='mathnotation')properties[k]=args[i+1];else bad('figure','Figura ou propriedade desconhecida.');}
+  return [F.figure(n,style,properties)];
 }
 function graphicsSet(a){F.setGraphicsProperty(num(a[0],'set','handle'),text(a[1],'set','propriedade').toLowerCase(),a[2]);return [];}
 function graphicsGet(a){return [F.getGraphicsProperty(num(a[0],'get','handle'),text(a[1],'get','propriedade').toLowerCase())];}
@@ -444,11 +443,12 @@ function exportGraphicsFn(args) {
 // ---- tabela ------------------------------------------------------------------------------------------------
 
 const G = (name, fn, o) => add({ name, fn, ...o });
-G('figure', figureFn, { minIn: 0, maxIn: 3, maxOut: 1, retKind: 'double', retClass: 'alwaysReal', doc: 'Cria uma figura (figure) ou torna a figura n a atual (figure(n)); devolve o número.', example: 'figure(2)' });
+G('figure', figureFn, { minIn: 0, maxIn: 7, maxOut: 1, retKind: 'double', retClass: 'alwaysReal', doc: 'Cria uma figura (figure) ou torna a figura n a atual (figure(n)); devolve o número.', example: 'figure(2)' });
 G('gcf', () => [F.gcf()], { minIn: 0, maxIn: 0, maxOut: 1, retKind: 'double', retClass: 'alwaysReal', doc: 'Número da figura atual (cria uma se não houver).', example: 'n = gcf()' });
 G('groot', () => [0], {minIn:0,maxIn:0,maxOut:1,retKind:'double',doc:"Referência à raiz gráfica (0).",example:"groot"});
 G('set', graphicsSet, {minIn:3,maxIn:3,doc:"Define PlotStyle de uma figura ou DefaultFigurePlotStyle da raiz gráfica.",example:"set(groot, 'DefaultFigurePlotStyle', 'ieee-single')"});
-G('get', graphicsGet, {minIn:2,maxIn:2,maxOut:1,retKind:'char',doc:"Consulta PlotStyle de uma figura ou DefaultFigurePlotStyle da raiz gráfica.",example:"get(gcf, 'PlotStyle')"});
+G('latexname', (a,n,io,d,names)=>{F.setLatexName(names?.[0]??(typeof a[0]==='string'?a[0]:null),a[1]);return [];}, {minIn:2,maxIn:2,doc:'Define a notação LaTeX de uma variável.',example:"latexname(A, '\\mathbf{A}')"});
+G('get', graphicsGet, {minIn:2,maxIn:2,maxOut:1,retKind:'sameAsInput',doc:"Consulta PlotStyle de uma figura ou DefaultFigurePlotStyle da raiz gráfica.",example:"get(gcf, 'PlotStyle')"});
 G('exportgraphics', exportGraphicsFn, { minIn: 2, maxIn: 6, doc: 'Exporta a figura para SVG ou PNG na pasta de trabalho ou por download.', example: 'exportgraphics(gcf, "figura.svg")' });
 G('clf', () => { F.clf(); return []; }, { minIn: 0, maxIn: 0, doc: 'Limpa a figura atual (todos os eixos).', example: 'clf()' });
 G('cla', () => { F.cla(); return []; }, { minIn: 0, maxIn: 0, doc: 'Limpa os eixos atuais.', example: 'cla()' });
