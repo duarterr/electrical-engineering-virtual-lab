@@ -29,3 +29,150 @@ export function routeVertices(a, b, rects = [], foreignPins = [], {clearance = 1
   } catch { /* fall through to the L-shape */ }
   return {vertices: lShapeVertices(a, b), routed: false};
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Freehand trace -> orthogonal polyline, and click-click routing preview. Pure (no DOM).
+import {simplifyPath, asRect, samePoint} from '../wire-geometry.js';
+import {crossesRect} from '../../schematic/geometry.js';
+import {snap} from './geometry.js';
+
+/**
+ * orthogonalizeTrace(points, {grid=10, start, end, bendPenalty=2}) -> full polyline [start, ..., end].
+ *
+ * Method (documented in docs/VISUAL-EDITOR.md):
+ *  1. Snap the samples to the grid, drop repeats, and put the exact `start` / `end` at the two extremes.
+ *  2. Label every interval between consecutive samples 'h' or 'v' by a Viterbi (dynamic programming) pass minimising
+ *     sum(off-axis displacement in cells) + bendPenalty * (number of label changes). So jitter smaller than the
+ *     penalty is absorbed, while real staircases keep their steps.
+ *  3. Maximal runs of equal label become segments; the level of a run (y for 'h', x for 'v') is the median of its
+ *     snapped points. Consecutive runs are joined at their intersection, the first/last run are pinned to start/end.
+ *  4. If the trace collapses to one run and start/end are not aligned, one perpendicular run is appended (an L).
+ *  5. The result is simplified (collinear / zero-length points removed). Ends are exact, interior points are on the grid.
+ */
+export function orthogonalizeTrace(points, {grid = 10, start, end, bendPenalty = 2} = {}) {
+  if (!Number.isInteger(grid) || grid < 1) throw new RangeError('orthogonalizeTrace: grid must be an integer >= 1');
+  if (!start || !end || ![start.x, start.y, end.x, end.y].every(Number.isSafeInteger)) throw new TypeError('orthogonalizeTrace: integer start and end required');
+  const S = {x: start.x, y: start.y}, E = {x: end.x, y: end.y};
+  const sn = (p) => ({x: snap(p.x, grid), y: snap(p.y, grid)});
+  const snapped = [];
+  for (const p of [S, ...(points ?? []), E]) { const q = sn(p); if (!snapped.length || !samePoint(snapped[snapped.length - 1], q)) snapped.push(q); }
+  if (snapped.length < 2) return aligned2(S, E);
+  const m = snapped.length - 1;
+  // Viterbi over interval labels 0='h', 1='v'
+  const mismatch = (k, l) => { const a = snapped[k], b = snapped[k + 1]; return (l === 0 ? Math.abs(b.y - a.y) : Math.abs(b.x - a.x)) / grid; };
+  const cost = [[mismatch(0, 0), mismatch(0, 1)]], from = [[-1, -1]];
+  for (let k = 1; k < m; k++) {
+    const c = [0, 0], f = [0, 0];
+    for (const l of [0, 1]) {
+      const stay = cost[k - 1][l], sw = cost[k - 1][1 - l] + bendPenalty;
+      if (stay <= sw) { c[l] = stay + mismatch(k, l); f[l] = l; } else { c[l] = sw + mismatch(k, l); f[l] = 1 - l; }
+    }
+    cost.push(c); from.push(f);
+  }
+  const labels = new Array(m);
+  let l = cost[m - 1][0] <= cost[m - 1][1] ? 0 : 1;
+  for (let k = m - 1; k >= 0; k--) { labels[k] = l; l = from[k][l]; }
+  // runs
+  const runs = [];
+  for (let k = 0; k < m; k++) {
+    if (!runs.length || runs[runs.length - 1].l !== labels[k]) runs.push({l: labels[k], pts: [snapped[k]]});
+    runs[runs.length - 1].pts.push(snapped[k + 1]);
+  }
+  const median = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+  for (const r of runs) r.level = median(r.pts.map((p) => (r.l === 0 ? p.y : p.x)));
+  runs[0].level = runs[0].l === 0 ? S.y : S.x;
+  if (runs.length === 1) {
+    const only = runs[0];
+    if (only.l === 0 ? S.y !== E.y : S.x !== E.x) runs.push({l: 1 - only.l, level: only.l === 0 ? E.x : E.y});
+    else return simplifyPath([S, E]);
+  }
+  const lastRun = runs[runs.length - 1];
+  lastRun.level = lastRun.l === 0 ? E.y : E.x;
+  const out = [S];
+  for (let j = 0; j + 1 < runs.length; j++) {
+    const a = runs[j], b = runs[j + 1];
+    out.push(a.l === 0 ? {x: b.level, y: a.level} : {x: a.level, y: b.level});
+  }
+  out.push(E);
+  return simplifyPath(out);
+}
+function aligned2(S, E) {
+  if (S.x === E.x || S.y === E.y) return [S, E];
+  return [S, {x: E.x, y: S.y}, E];
+}
+
+// segment blocked by a body: crosses its open interior or runs along an edge (same rule as schematic/routing.js)
+function blockedBy(a, b, r) {
+  const seg = {x1: a.x, y1: a.y, x2: b.x, y2: b.y};
+  if (r.width <= 0 || r.height <= 0) return false;
+  if (crossesRect(seg, r)) return true;
+  if (a.x === b.x && (a.x === r.x || a.x === r.x + r.width)) return Math.max(Math.min(a.y, b.y), r.y) < Math.min(Math.max(a.y, b.y), r.y + r.height);
+  if (a.y === b.y && (a.y === r.y || a.y === r.y + r.height)) return Math.max(Math.min(a.x, b.x), r.x) < Math.min(Math.max(a.x, b.x), r.x + r.width);
+  return false;
+}
+const overlapLen = (a, b, c, d) => {                       // collinear overlap length of segments ab and cd
+  if (a.x === b.x && c.x === d.x && a.x === c.x) return Math.max(0, Math.min(Math.max(a.y, b.y), Math.max(c.y, d.y)) - Math.max(Math.min(a.y, b.y), Math.min(c.y, d.y)));
+  if (a.y === b.y && c.y === d.y && a.y === c.y) return Math.max(0, Math.min(Math.max(a.x, b.x), Math.max(c.x, d.x)) - Math.max(Math.min(a.x, b.x), Math.min(c.x, d.x)));
+  return 0;
+};
+
+/**
+ * routeOrthogonal(start, end, {obstacles=[], preferFirst='h', existingWires=[], grid=10, clearance=10, maxNodes=20000})
+ *   -> {points, routed}. `points` is the full orthogonal polyline [start..end] (simplified).
+ * Candidates: straight line, both L shapes and Z shapes (h-v-h / v-h-v) with the middle leg on candidate coordinates
+ * (grid lines between the ends plus lines around each obstacle). A candidate is rejected if any segment crosses an
+ * obstacle (rects {x,y,width,height} or {x,y,w,h}) or runs along its edge. Score = bends*100 + length +
+ * 60 * length overlapping existing wires (collinear overlap) + 3 when the first leg is not `preferFirst`; crossings of
+ * other wires are allowed (they do not connect). If no candidate is free, the bounded A* of schematic/routing.js is
+ * used (clearance = margin around bodies); `routed` is false when everything fails and the plain L is returned.
+ * Obstacles are expected to exclude the pins of the two ends (inset the boxes like the view does).
+ */
+export function routeOrthogonal(start, end, {obstacles = [], preferFirst = 'h', existingWires = [], grid = 10, clearance = 10, maxNodes = 20000} = {}) {
+  const S = {x: start.x, y: start.y}, E = {x: end.x, y: end.y};
+  const rects = obstacles.map(asRect);
+  const wireSegs = [];
+  for (const w of existingWires) { const pts = Array.isArray(w) ? w : w.points; for (let i = 1; i < pts.length; i++) wireSegs.push([pts[i - 1], pts[i]]); }
+  const xs = new Set([S.x, E.x]), ys = new Set([S.y, E.y]);
+  const lo = (a, b) => [Math.min(a, b), Math.max(a, b)];
+  const [x0, x1] = lo(S.x, E.x), [y0, y1] = lo(S.y, E.y);
+  for (let x = Math.ceil(x0 / grid) * grid; x <= x1; x += grid) xs.add(x);
+  for (let y = Math.ceil(y0 / grid) * grid; y <= y1; y += grid) ys.add(y);
+  for (const r of rects) { for (const dx of [-clearance, clearance]) { xs.add(r.x + dx); xs.add(r.x + r.width + dx); } for (const dy of [-clearance, clearance]) { ys.add(r.y + dy); ys.add(r.y + r.height + dy); } }
+  if (xs.size * ys.size > maxNodes * 2) { xs.clear(); xs.add(S.x); xs.add(E.x); ys.clear(); ys.add(S.y); ys.add(E.y); }
+  const cands = S.x === E.x || S.y === E.y ? [[S, E]] : [];
+  cands.push([S, {x: E.x, y: S.y}, E], [S, {x: S.x, y: E.y}, E]);
+  for (const x of xs) cands.push([S, {x, y: S.y}, {x, y: E.y}, E]);
+  for (const y of ys) cands.push([S, {x: S.x, y}, {x: E.x, y}, E]);
+  let best = null, bestScore = Infinity;
+  for (const c of cands) {
+    const pts = simplifyPath(c);
+    let ok = true, len = 0, ov = 0;
+    for (let i = 1; i < pts.length && ok; i++) {
+      const a = pts[i - 1], b = pts[i];
+      if (rects.some((r) => blockedBy(a, b, r))) ok = false;
+      len += Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+      for (const [p, q] of wireSegs) ov += overlapLen(a, b, p, q);
+    }
+    if (!ok) continue;
+    const firstH = pts.length > 1 && pts[0].y === pts[1].y && pts[0].x !== pts[1].x;
+    const score = (pts.length - 2) * 100 + len + 60 * ov + ((firstH ? 'h' : 'v') === preferFirst || pts.length < 3 ? 0 : 3);
+    if (score < bestScore) { bestScore = score; best = pts; }
+  }
+  if (best) return {points: best, routed: true};
+  try {
+    const segs = routePair(S, E, rects, [], [], {clearance, maxNodes});
+    if (segs && segs.length) {
+      const pts = simplifyPath([{x: segs[0].x1, y: segs[0].y1}, ...segs.map((q) => ({x: q.x2, y: q.y2}))]);
+      if (pts.every((p) => Number.isSafeInteger(p.x) && Number.isSafeInteger(p.y))) return {points: pts, routed: true};
+    }
+  } catch { /* fall through */ }
+  const L = preferFirst === 'v' ? [S, {x: S.x, y: E.y}, E] : [S, {x: E.x, y: S.y}, E];
+  return {points: simplifyPath(L), routed: false};
+}
+
+/** True when any segment of the polyline crosses an obstacle interior or runs along its edge (rects {x,y,width,height}). */
+export function pathBlocked(points, obstacles) {
+  const rects = obstacles.map(asRect);
+  for (let i = 1; i < points.length; i++) if (rects.some((r) => blockedBy(points[i - 1], points[i], r))) return true;
+  return false;
+}

@@ -1,5 +1,5 @@
 // Development only: real-Chrome smoke test of experiments/circuit-editor/ (CDP, real mouse/keyboard input).
-// Usage: node scripts/check-circuit-editor-browser.mjs [--screenshot=/path/a.png] [--screenshot2=/path/b.png] [--theme=light|dark]
+// Usage: node scripts/check-circuit-editor-browser.mjs [--screenshot-wiring=/path/w.png --screenshot-hover=/path/h.png] [--screenshot=/path/a.png] [--screenshot-narrow=/path/b.png] [--screenshot2=/path/c.png (before the inspector opens)] [--theme=light|dark]
 // Needs Node 22 and Chrome/Chromium (CHROME=/path, default /usr/bin/google-chrome; EEVL_CHROME_NO_SANDBOX=1 when root).
 import http from 'node:http';
 import assert from 'node:assert/strict';
@@ -212,19 +212,409 @@ try {
     assert.equal(await ev("document.querySelectorAll('.eev-menu-item svg.eev-menu-icon').length===document.querySelectorAll('.eev-menu-item').length"), true);
     await key('Escape', 'Escape', 27);
   });
+  // ---- Script Studio style shell: collapsible, resizable panels ----
+  const rect = (sel) => ev(`(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,cx:r.x+r.width/2,cy:r.y+r.height/2}})()`);
+  const attr = (sel, a) => ev(`document.querySelector(${JSON.stringify(sel)}).getAttribute(${JSON.stringify(a)})`);
+  const stored = () => ev("JSON.parse(localStorage.getItem('eevl-circuit-editor-layout')||'null')");
+  const focusEl = (sel) => ev(`document.querySelector(${JSON.stringify(sel)}).focus();true`);
+  const cols = () => ev("getComputedStyle(document.querySelector('#palette')).gridTemplateColumns.split(' ').length");
+  await step('shell: regions, separators with ARIA, collapse buttons with icon + aria-expanded + translated name', async () => {
+    for (const id of ['panel-components', 'panel-netlist', 'panel-op', 'panel-inspector']) assert.ok(await rect('#' + id), id);
+    for (const id of ['split-left', 'split-right', 'split-netlist']) {
+      assert.equal(await attr('#' + id, 'role'), 'separator');
+      assert.equal(await attr('#' + id, 'tabindex'), '0');
+      assert.ok(await attr('#' + id, 'aria-label'));
+      assert.ok(Number(await attr('#' + id, 'aria-valuenow')) >= Number(await attr('#' + id, 'aria-valuemin')));
+      assert.ok(Number(await attr('#' + id, 'aria-valuemax')) >= Number(await attr('#' + id, 'aria-valuenow')));
+    }
+    assert.equal(await attr('#split-left', 'aria-orientation'), 'vertical');
+    assert.equal(await attr('#split-netlist', 'aria-orientation'), 'horizontal');
+    const btns = await ev("[...document.querySelectorAll('.ce-collapse')].map(b=>({e:b.getAttribute('aria-expanded'),svg:!!b.querySelector('svg path[d]'),l:b.getAttribute('aria-label'),c:document.getElementById(b.getAttribute('aria-controls'))!==null}))");
+    assert.equal(btns.length, 4);
+    for (const b of btns) assert.ok(b.e === 'true' && b.svg && /^Collapse /.test(b.l) && b.c, JSON.stringify(b));
+    assert.equal(await attr('#split-left', 'aria-label'), 'Components panel width');
+  });
+  await step('shell: components splitter resized by pointer drag; ARIA value and persistence follow', async () => {
+    const before = (await rect('#panel-components')).w, sp = await rect('#split-left');
+    await drag({x: sp.cx, y: sp.cy}, {x: sp.cx + 90, y: sp.cy});
+    const after = (await rect('#panel-components')).w;
+    assert.ok(Math.abs(after - before - 90) <= 2, `${before} -> ${after}`);
+    assert.equal(Number(await attr('#split-left', 'aria-valuenow')), Math.round(after));
+    assert.equal(Math.round((await stored()).sizes.left), Math.round(after));
+    assert.ok((await rect('#canvas')).w > 300, 'canvas keeps flexing');
+  });
+  await step('shell: palette grid adapts its columns to the panel width', async () => {
+    await focusEl('#split-left'); await key('End', 'End', 35);
+    const wide = await cols(); await key('Home', 'Home', 36);
+    const narrow = await cols();
+    assert.ok(wide > narrow && narrow >= 1, `${narrow} vs ${wide}`);
+    assert.equal(Math.round((await rect('#panel-components')).w), 150, 'Home = minimum width');
+    assert.ok(await ev("document.querySelector('#palette').scrollWidth<=document.querySelector('#palette').clientWidth+1"), 'no horizontal overflow');
+  });
+  await step('shell: keyboard on splitters (arrows, Shift, Home/End); right dock sign is inverted; netlist height', async () => {
+    await focusEl('#split-left'); await key('End', 'End', 35); await key('Home', 'Home', 36);
+    const w0 = (await rect('#panel-components')).w;
+    await key('ArrowRight', 'ArrowRight', 39); assert.equal(Math.round((await rect('#panel-components')).w - w0), 16);
+    await key('ArrowRight', 'ArrowRight', 39, SHIFT); assert.equal(Math.round((await rect('#panel-components')).w - w0), 16 + 64);
+    await key('ArrowLeft', 'ArrowLeft', 37); assert.equal(Math.round((await rect('#panel-components')).w - w0), 64);
+    assert.equal(Number(await attr('#split-left', 'aria-valuenow')), Math.round(w0 + 64));
+    await focusEl('#split-right'); const r0 = (await rect('#dock-right')).w;
+    await key('ArrowLeft', 'ArrowLeft', 37); assert.equal(Math.round((await rect('#dock-right')).w - r0), 16, 'moving the bar left grows the right dock');
+    await focusEl('#split-netlist'); const h0 = (await rect('#panel-netlist')).h;
+    await key('ArrowDown', 'ArrowDown', 40); assert.equal(Math.round((await rect('#panel-netlist')).h - h0), 16);
+    await key('Home', 'Home', 36); assert.equal(Math.round((await rect('#panel-netlist')).h), 70);
+    const st = await stored(); assert.ok(st.sizes.left && st.sizes.right && st.sizes.netlist);
+    await focusEl('#split-left'); await ev("document.querySelector('#split-left').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));true");
+    assert.equal(Math.round((await rect('#panel-components')).w), 248, 'double click restores the default');
+  });
+  await step('shell: collapse and expand Components (rail) and the right panels', async () => {
+    await ev("document.querySelector('#collapse-left').click();true");
+    assert.equal(await attr('#collapse-left', 'aria-expanded'), 'false');
+    assert.match(await attr('#collapse-left', 'aria-label'), /^Expand /);
+    assert.equal(Math.round((await rect('#panel-components')).w), 44);
+    assert.equal(await ev("getComputedStyle(document.querySelector('#palette-body')).display"), 'none');
+    assert.equal(await ev("getComputedStyle(document.querySelector('#split-left')).display"), 'none');
+    assert.equal((await stored()).collapsed.left, true);
+    await ev("document.querySelector('#collapse-left').click();true");
+    assert.equal(Math.round((await rect('#panel-components')).w), 248);
+    for (const n of ['netlist', 'op']) {
+      await ev(`document.querySelector('#collapse-${n}').click();true`);
+      assert.equal(await attr('#collapse-' + n, 'aria-expanded'), 'false');
+      assert.equal(await ev(`getComputedStyle(document.querySelector('#${n}-body')).display`), 'none');
+    }
+    assert.ok((await rect('#panel-netlist')).h < 60);
+    await ev("document.querySelector('#collapse-op').click();document.querySelector('#collapse-netlist').click();true");
+    assert.ok((await rect('#panel-netlist')).h > 60);
+  });
+  await step('shell: palette search filters by name and shows an empty-state message', async () => {
+    await ev("(()=>{const i=document.querySelector('#palette-search');i.value='resis';i.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    assert.deepEqual(await ev("[...document.querySelectorAll('.ce-pal:not([hidden])')].map(b=>b.dataset.type)"), ['resistor']);
+    await ev("(()=>{const i=document.querySelector('#palette-search');i.value='zzzz';i.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    assert.equal(await ev("document.querySelector('#palette-none').hidden"), false);
+    await ev("(()=>{const i=document.querySelector('#palette-search');i.value='';i.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    assert.ok(await ev("document.querySelectorAll('.ce-pal:not([hidden])').length") >= 7);
+    assert.equal(await ev("document.querySelector('#palette-none').hidden"), true);
+  });
+  await step('shell: inspector lives in the right dock; context menu expands and focuses it; closing returns focus to the canvas', async () => {
+    assert.equal(await ev("document.querySelector('.eev-inspector').parentElement.id"), 'inspector-body');
+    assert.equal(await ev("document.querySelector('#inspector-empty').hidden"), false);
+    await ev("document.querySelector('#collapse-inspector').click();true");
+    assert.equal(await ev("getComputedStyle(document.querySelector('#inspector-body')).display"), 'none');
+    const r = await ev(`${H}.doc.getComponent('R1').position`);
+    await click(await client(r.x + 20, r.y + 10), {button: 'right', buttons: 2});
+    await wait(() => ev("!!document.querySelector('.eev-menu')"), 'menu');
+    await ev("document.querySelector('.eev-menu-item[data-action=params]').click();true");
+    await wait(() => ev("!!document.querySelector('.eev-inspector:not([hidden]) input[data-param=value]')"), 'inspector');
+    assert.equal(await attr('#collapse-inspector', 'aria-expanded'), 'true');
+    assert.equal(await ev("document.activeElement.matches('#inspector-body input')"), true, 'parameter field focused');
+    assert.equal(await ev("document.querySelector('#inspector-empty').hidden"), true);
+    const ib = await rect('.eev-inspector'), cv = await rect('#canvas'), dk = await rect('#dock-right');
+    assert.ok(ib.x >= dk.x && ib.x + ib.w <= dk.x + dk.w + 1, 'inside right dock');
+    assert.ok(ib.x >= cv.x + cv.w - 1, 'not floating over the canvas');
+    await ev("document.querySelector('.eev-inspector button[type=button]').click();true");
+    assert.equal(await ev("document.activeElement.classList.contains('eev-svg')"), true);
+    assert.equal(await ev("document.querySelector('#inspector-empty').hidden"), false);
+  });
+  await step('shell: sizes and collapsed state persist across reload', async () => {
+    await focusEl('#split-left'); await key('End', 'End', 35); await key('ArrowLeft', 'ArrowLeft', 37, SHIFT);
+    const w = Math.round((await rect('#panel-components')).w);
+    await focusEl('#split-right'); await key('Home', 'Home', 36);
+    const rw = Math.round((await rect('#dock-right')).w);
+    await ev("document.querySelector('#collapse-op').click();true");
+    await cdp('Page.reload'); await sleep(200);
+    await wait(() => ev("document.documentElement.dataset.ready==='1'"), 'page ready after reload');
+    assert.equal(Math.round((await rect('#panel-components')).w), w);
+    assert.equal(Math.round((await rect('#dock-right')).w), rw);
+    assert.equal(await attr('#collapse-op', 'aria-expanded'), 'false');
+    assert.equal(await attr('#collapse-left', 'aria-expanded'), 'true');
+    assert.equal(Number(await attr('#split-left', 'aria-valuenow')), w);
+    await ev("document.querySelector('#collapse-op').click();true");
+    await ev("document.querySelector('#collapse-left').click();true");
+    await cdp('Page.reload'); await sleep(200);
+    await wait(() => ev("document.documentElement.dataset.ready==='1'"), 'page ready after reload 2');
+    assert.equal(Math.round((await rect('#panel-components')).w), 44, 'collapsed Components rail persists');
+    await ev("document.querySelector('#collapse-left').click();true");
+    // damaged storage falls back to defaults without errors
+    await ev("localStorage.setItem('eevl-circuit-editor-layout','{broken');true");
+    await cdp('Page.reload'); await sleep(200);
+    await wait(() => ev("document.documentElement.dataset.ready==='1'"), 'page ready after bad storage');
+    assert.equal(Math.round((await rect('#panel-components')).w), 248);
+  });
+  await step('shell: narrow width (600px) stacks the panels, hides splitters, no horizontal overflow, panels still collapse', async () => {
+    await cdp('Emulation.setDeviceMetricsOverride', {width: 600, height: 900, deviceScaleFactor: 1, mobile: false});
+    await sleep(150);
+    assert.equal(await ev("getComputedStyle(document.querySelector('#split-left')).display"), 'none');
+    assert.ok(await ev("document.documentElement.scrollWidth<=window.innerWidth+1"), 'no horizontal overflow');
+    const c = await rect('#canvas'), p = await rect('#panel-components'), d = await rect('#dock-right');
+    assert.ok(c.y < p.y && p.y < d.y, 'canvas, components, right panels in this order');
+    assert.ok(c.w > 400 && p.w > 400 && d.w > 400);
+    await ev("document.querySelector('#collapse-left').click();true");
+    assert.ok((await rect('#panel-components')).h < 70 && (await rect('#panel-components')).w > 400, 'collapses to its title bar, not a rail');
+    await ev("document.querySelector('#collapse-left').click();true");
+    await cdp('Emulation.setDeviceMetricsOverride', {width: 1366, height: 900, deviceScaleFactor: 1, mobile: false});
+    await sleep(150);
+  });
+  // ---- wiring interaction: ghost rotation, click-click, trace, T junctions, pins, edits (real mouse) ----
+  const palBtn = (type) => ev(`(()=>{const r=document.querySelector('.ce-pal[data-type=${type}]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+  const rightClick = (p) => click(p, {button: 'right', buttons: 2});
+  const resetDoc = () => ev(`(()=>{const h=${H};const ids=h.doc.state.components.map(c=>c.id);if(ids.length)h.stack.removeComponent(ids);h.stack.clearHistory();h.view.setTool('select');return true})()`);
+  const focusSvg = () => ev(`${H}.view.svg.focus();true`);
+  const place = async (type, wx, wy, rots = 0) => {
+    await click(await palBtn(type)); await focusSvg();
+    const p = await client(wx, wy); await mouse('mouseMoved', p, {buttons: 0});
+    for (let i = 0; i < rots; i++) await key('r', 'KeyR', 82, 0, 'r');
+    await click(p);
+  };
+  const wireTool = async () => { await focusSvg(); await key('w', 'KeyW', 87, 0, 'w'); assert.equal(await ev(`${H}.view.getTool()`), 'wire'); };
+  const selectTool = async () => { await focusSvg(); await key('v', 'KeyV', 86, 0, 'v'); assert.equal(await ev(`${H}.view.getTool()`), 'select'); };
+  const wpts = (id) => ev(`${H}.doc.wirePoints(${JSON.stringify(id)})`);
+  const ortho = (pts) => pts.every((q, i) => i === 0 || q.x === pts[i - 1].x || q.y === pts[i - 1].y);
+  const portW = (c, p) => ev(`${H}.doc.ports(${JSON.stringify(c)}).find(p=>p.id===${JSON.stringify(p)}).position`);
+  const cl = (w) => client(w.x, w.y);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const bends = (pts) => { let n = 0; for (let i = 2; i < pts.length; i++) if ((pts[i].x === pts[i - 1].x) !== (pts[i - 1].x === pts[i - 2].x)) n++; return n; };
+  const undoK = async () => { await focusSvg(); await key('z', 'KeyZ', 90, CTRL); };
+  const traceDrag = async (pts) => {
+    await mouse('mouseMoved', pts[0], {buttons: 0}); await mouse('mousePressed', pts[0]);
+    for (let k = 1; k < pts.length; k++) for (let i = 1; i <= 6; i++) await mouse('mouseMoved', {x: pts[k - 1].x + (pts[k].x - pts[k - 1].x) * i / 6, y: pts[k - 1].y + (pts[k].y - pts[k - 1].y) * i / 6}, {buttons: 1});
+    await mouse('mouseReleased', pts[pts.length - 1]);
+  };
+
+  await step('placement ghost: R and right-click rotate it (no context menu), left click places rotated, Esc cancels', async () => {
+    await resetDoc();
+    await click(await palBtn('resistor')); await focusSvg();
+    const p = await client(250, 100); await mouse('mouseMoved', p, {buttons: 0});
+    assert.equal(await ev("document.querySelectorAll('.eev-ghost').length"), 1);
+    const m0 = await ev("document.querySelector('.eev-ghost').getAttribute('transform')");
+    await key('r', 'KeyR', 82, 0, 'r');
+    assert.equal(await ev(`${H}.view.getGhost().rotation`), 90);
+    assert.notEqual(await ev("document.querySelector('.eev-ghost').getAttribute('transform')"), m0);
+    await rightClick(p); assert.equal(await ev(`${H}.view.getGhost().rotation`), 180);
+    await rightClick(p); assert.equal(await ev(`${H}.view.getGhost().rotation`), 270);
+    assert.equal(await ev("!!document.querySelector('.eev-menu')"), false, 'right-click while placing must not open the menu');
+    assert.equal(await ev(`${H}.view.getTool()`), 'insert');
+    await click(p);
+    assert.equal(await ev(`${H}.doc.getComponent('R1').rotation`), 270);
+    assert.equal(await ev(`${H}.view.getTool()`), 'select'); assert.equal(await ev("document.querySelectorAll('.eev-ghost').length"), 0);
+    await click(await palBtn('resistor')); await focusSvg(); await key('Escape', 'Escape', 27);
+    assert.equal(await ev(`${H}.view.getTool()`), 'select'); assert.equal((await state()).components.length, 1);
+    await key('z', 'KeyZ', 90, CTRL); assert.equal((await state()).components.length, 0);
+  });
+
+  let wBase;
+  await step('click-click wire: click pin, click a corner, click the other pin (no button held)', async () => {
+    await resetDoc();
+    await place('vsource', 100, 110); await place('resistor', 200, 50); await place('resistor', 300, 130, 1); await place('ground', 100, 220);
+    await wireTool();
+    const a = await portW('V1', 'plus'), b = await portW('R1', 'a');
+    const corner = {x: a.x, y: b.y};
+    await click(await cl(a));
+    assert.equal(await ev(`${H}.view.isWiring()`), true, 'first click starts the rubber band');
+    await mouse('mouseMoved', await cl({x: corner.x + 40, y: corner.y + 20}), {buttons: 0});
+    assert.equal(await ev("document.querySelectorAll('.eev-wire-preview').length"), 1);
+    await click(await cl(corner));
+    assert.equal(await ev(`${H}.view.isWiring()`), true);
+    await click(await cl(b));
+    assert.equal(await ev(`${H}.view.isWiring()`), false);
+    const s = await state(); assert.equal(s.wires.length, 1);
+    assert.ok(same(s.wires[0].vertices, [corner]), JSON.stringify(s.wires[0]) + JSON.stringify([a, b]));
+    assert.ok(same(s.wires[0].from, {componentId: 'V1', portId: 'plus'}) && same(s.wires[0].to, {componentId: 'R1', portId: 'a'}));
+    await undoK(); assert.equal((await state()).wires.length, 0);
+    await key('y', 'KeyY', 89, CTRL); assert.equal((await state()).wires.length, 1);
+    wBase = (await state()).wires[0].id;
+  });
+  await step('Esc cancels a wire, Backspace removes the last corner, Enter and double-click end at a free point', async () => {
+    const a = await cl({x: 330, y: 200}), c1 = await cl({x: 330, y: 240}), c2 = await cl({x: 370, y: 240});
+    await click(a); await click(c1); await click(c2);
+    await key('Backspace', 'Backspace', 8);
+    assert.equal(await ev(`${H}.view.isWiring()`), true);
+    await key('Escape', 'Escape', 27);
+    assert.equal(await ev(`${H}.view.isWiring()`), false); assert.equal(await ev(`${H}.view.getTool()`), 'wire'); assert.equal((await state()).wires.length, 1);
+    await click(a); await click(c1); await mouse('mouseMoved', c2, {buttons: 0}); await key('Enter', 'Enter', 13);
+    let s = await state(); assert.equal(s.wires.length, 2);
+    assert.ok(s.wires[1].from.point && s.wires[1].to.point, JSON.stringify(s.wires[1]));
+    await undoK();
+    await click(a); await click(c1); await click(c2); await click(c2);
+    s = await state(); assert.equal(s.wires.length, 2); assert.ok(s.wires[1].to.point);
+    assert.deepEqual(await ev(`${H}.doc.wirePoints('${s.wires[1].id}').at(-1)`), await ev(`(()=>{const p=${H}.view.getScene().wires.at(-1).points;return p[p.length-1]})()`));
+    await undoK(); assert.equal((await state()).wires.length, 1);
+  });
+  await step('drag-trace wire follows the mouse path with few bends (and avoids a straight diagonal through bodies)', async () => {
+    const a = await portW('R1', 'b'), b = await portW('R2', 'a');
+    const A = await cl(a), B = await cl(b), corner = await cl({x: b.x, y: a.y});
+    const jitter = (p, i) => ({x: p.x + (i % 2 ? 1 : -1), y: p.y + (i % 3 ? 1 : -1)});
+    await traceDrag([A, jitter({x: (A.x + corner.x) / 2, y: A.y}, 1), jitter(corner, 2), jitter({x: corner.x, y: (corner.y + B.y) / 2}, 3), B]);
+    const s = await state(); assert.equal(s.wires.length, 2, JSON.stringify(s.wires));
+    const w = s.wires[1], pts = await wpts(w.id);
+    assert.ok(same(w.from, {componentId: 'R1', portId: 'b'}) && same(w.to, {componentId: 'R2', portId: 'a'}));
+    assert.ok(ortho(pts) && bends(pts) <= 2, JSON.stringify(pts));
+    await undoK(); assert.equal((await state()).wires.length, 1);
+    await traceDrag([A, B]);   // straight diagonal: falls back to the automatic router
+    assert.equal((await state()).wires.length, 2); assert.ok(ortho(await wpts((await state()).wires[1].id)));
+    await undoK();
+  });
+  let tJ;
+  await step('T connection on a wire interior: junction dot, one undo entry, nets merged in the netlist', async () => {
+    const a = await portW('V1', 'minus'), g = await portW('GND1', 'gnd');
+    await click(await cl(a)); await click(await cl(g));
+    let s = await state(); assert.equal(s.wires.length, 2);
+    const gw = s.wires[1], pts = await wpts(gw.id);
+    const k = pts.findIndex((p, i) => i > 0 && (Math.abs(p.x - pts[i - 1].x) + Math.abs(p.y - pts[i - 1].y)) >= 30);
+    assert.ok(k > 0, JSON.stringify(pts));
+    const m = {x: (pts[k].x + pts[k - 1].x) / 2, y: (pts[k].y + pts[k - 1].y) / 2}; const mw = {x: Math.round(m.x / 10) * 10, y: Math.round(m.y / 10) * 10};
+    const r2b = await portW('R2', 'b');
+    const before = await state(), depth = await ev(`${H}.stack.undoDepth`);
+    await click(await cl(r2b));
+    await mouse('mouseMoved', await cl(mw), {buttons: 0});
+    assert.equal(await ev("document.querySelectorAll('.eev-snap').length"), 1, 'snap indicator on the wire');
+    await click(await cl(mw));
+    s = await state();
+    assert.equal(s.junctions.length, 1); assert.equal(s.wires.length, 4);
+    assert.equal(await ev(`${H}.stack.undoDepth`), depth + 1, 'one history entry');
+    assert.equal(await ev(`${H}.doc.connectionDots().filter(d=>d.kind==='junction'&&d.degree===3).length`), 1);
+    assert.equal(await ev("document.querySelectorAll('.eev-junction[data-kind=junction]').length"), 1);
+    assert.equal(await ev(`${H}.doc.netOf('R2','b').id===${H}.doc.netOf('V1','minus').id`), true);
+    assert.match(await netlist(), /^R2 \S+ 0 /m, await netlist());
+    tJ = s.junctions[0].id;
+    await undoK(); assert.ok(same(await state(), before));
+    await key('y', 'KeyY', 89, CTRL); assert.equal((await state()).junctions.length, 1);
+  });
+  await step('connected pins are hidden; every pin shows in wire mode; pins show on hover', async () => {
+    await selectTool();
+    await mouse('mouseMoved', {x: 5, y: 5}, {buttons: 0});
+    const total = await ev(`${H}.view.getScene().ports.length`), conn = await ev(`${H}.doc.connectedPorts().size`);
+    assert.ok(conn > 0 && conn < total);
+    assert.equal(await ev("document.querySelectorAll('.eev-port').length"), total - conn);
+    assert.equal(await ev("document.querySelectorAll('.eev-port.eev-wired').length"), 0);
+    await mouse('mouseMoved', await portClient('V1', 'plus'), {buttons: 0});
+    assert.equal(await ev("document.querySelectorAll('.eev-port.eev-wired').length") >= 1, true);
+    await wireTool();
+    assert.equal(await ev("document.querySelectorAll('.eev-port').length"), total);
+    await selectTool();
+  });
+  await step('segment drag keeps 90 degrees and attachments, is one undo entry; Ctrl+Z restores', async () => {
+    const id = wBase, before = await wpts(id), st0 = await state(), depth = await ev(`${H}.stack.undoDepth`);
+    const k = before.findIndex((p, i) => i > 0 && p.y === before[i - 1].y && p.x !== before[i - 1].x);
+    assert.ok(k > 0, JSON.stringify(before));
+    const mx = (before[k].x + before[k - 1].x) / 2, y = before[k].y;
+    await mouse('mouseMoved', await cl({x: mx, y}), {buttons: 0});
+    assert.equal(await ev("document.querySelector('.eev-svg').dataset.hover"), 'seg-h', 'perpendicular resize cursor');
+    await drag(await cl({x: mx, y}), await cl({x: mx, y: y + 20}));
+    const after = await wpts(id);
+    assert.ok(ortho(after)); assert.ok(same(after[0], before[0]) && same(after.at(-1), before.at(-1)));
+    assert.ok(after.some((p) => p.y === y + 20), JSON.stringify(after));
+    assert.equal(await ev(`${H}.stack.undoDepth`), depth + 1);
+    await undoK(); assert.ok(same(await state(), st0));
+  });
+  await step('vertex drag moves the elbow keeping 90 degrees; junction drag moves the junction; undo restores each', async () => {
+    let s = await state();
+    const w = s.wires.find((x) => x.vertices.length >= 1), before = await wpts(w.id), v = w.vertices[0], st0 = s;
+    await drag(await cl(v), await cl({x: v.x + 20, y: v.y - 20}));
+    const after = await wpts(w.id);
+    assert.ok(ortho(after) && same(after[0], before[0]) && same(after.at(-1), before.at(-1)));
+    assert.ok(after.some((p) => p.x === v.x + 20 && p.y === v.y - 20), JSON.stringify(after));
+    await undoK(); assert.ok(same(await state(), st0));
+    const j = st0.junctions[0], depth = await ev(`${H}.stack.undoDepth`);
+    await drag(await cl(j.position), await cl({x: j.position.x + 20, y: j.position.y}));
+    s = await state(); assert.equal(s.junctions[0].position.x, j.position.x + 20);
+    for (const x of s.wires) assert.ok(ortho(await wpts(x.id)));
+    assert.equal(await ev(`${H}.stack.undoDepth`), depth + 1);
+    await undoK(); assert.ok(same(await state(), st0));
+    assert.ok(tJ);
+  });
+  await step('wire selection + Delete; wire context menu offers Delete wire / Delete segment', async () => {
+    const st0 = await state(), id = wBase, pts = await wpts(id);
+    const k = pts.findIndex((p, i) => i > 0 && p.y === pts[i - 1].y && p.x !== pts[i - 1].x);
+    const m = await cl({x: (pts[k].x + pts[k - 1].x) / 2, y: pts[k].y});
+    await click(m); assert.deepEqual(await ev(`${H}.view.getSelection()`), ['w:' + id]);
+    await rightClick(m); await wait(() => ev("!!document.querySelector('.eev-menu')"), 'wire menu');
+    assert.deepEqual(await ev("[...document.querySelectorAll('.eev-menu-item')].map(b=>[b.dataset.action,!b.disabled])"), [['delete-wire', true], ['delete-segment', true]]);
+    await ev("document.querySelector('.eev-menu-item[data-action=delete-segment]').click();true");
+    const s1 = await state(); assert.ok(s1.wires.length >= st0.wires.length && !s1.wires.some((w) => w.id === id && same(w, st0.wires.find((q) => q.id === id))));
+    await undoK(); assert.ok(same(await state(), st0));
+    await click(m); await focusSvg(); await key('Delete', 'Delete', 46);
+    assert.ok(!(await state()).wires.some((w) => w.id === id)); assert.equal((await state()).junctions.length, 1);
+    await undoK(); assert.ok(same(await state(), st0));
+  });
+  await step('touch: tap-tap wiring works; long-press opens the menu only outside wiring', async () => {
+    const touch = (type, p) => cdp('Input.dispatchTouchEvent', {type, touchPoints: type === 'touchEnd' ? [] : [{x: p.x, y: p.y, id: 1}]});
+    const tap = async (p) => { await touch('touchStart', p); await touch('touchEnd', p); await sleep(40); };
+    const st0 = await state();
+    await ev(`${H}.view.setTool('wire');true`);
+    const a = await portW('R1', 'a'), b = await portW('R2', 'a');
+    await tap(await cl(a)); assert.equal(await ev(`${H}.view.isWiring()`), true);
+    await sleep(400);
+    await tap(await cl(b));
+    assert.equal((await state()).wires.length, st0.wires.length + 1);
+    await undoK(); await ev(`${H}.view.setTool('select');true`);
+    const wp = await wpts(wBase), k = wp.findIndex((p, i) => i > 0 && p.y === wp[i - 1].y && p.x !== wp[i - 1].x);
+    const m = await cl({x: (wp[k].x + wp[k - 1].x) / 2, y: wp[k].y});
+    await touch('touchStart', m); await sleep(750); await touch('touchEnd', m);
+    assert.equal(await ev("!!document.querySelector('.eev-menu')"), true, 'long-press menu in select mode');
+    await key('Escape', 'Escape', 27);
+    await ev(`${H}.view.setTool('wire');true`);
+    await touch('touchStart', await cl({x: 330, y: 200})); await sleep(750); await touch('touchEnd', {x: 0, y: 0});
+    assert.equal(await ev("!!document.querySelector('.eev-menu')"), false, 'no menu while wiring');
+    await ev(`${H}.view.setTool('select');true`);
+  });
+  await step('maintainer scene: V1, four resistors and ground built with the click tools only', async () => {
+    await resetDoc();
+    await place('vsource', 80, 120); await place('ground', 80, 230);
+    await place('resistor', 190, 50); await place('resistor', 190, 140); await place('resistor', 320, 100, 1); await place('resistor', 320, 200, 1);
+    await wireTool();
+    const comps = (await state()).components, idOf = (t, n = 0) => comps.filter((c) => c.type === t)[n].id;
+    const V = idOf('vsource'), G = idOf('ground'), [R1, R2, R3, R4] = [0, 1, 2, 3].map((n) => idOf('resistor', n));
+    const link = async (c1, p1, c2, p2) => { await click(await cl(await portW(c1, p1))); await click(await cl(await portW(c2, p2))); };
+    await link(V, 'plus', R1, 'a'); await link(R1, 'b', R3, 'a'); await link(R3, 'b', R4, 'a');
+    await link(R4, 'b', G, 'gnd'); await link(V, 'minus', G, 'gnd');
+    // R2 branches off the first wire (T junction on its interior)
+    const w1 = (await state()).wires[0], pts = await wpts(w1.id);
+    const k = pts.findIndex((p, i) => i > 0 && p.y === pts[i - 1].y && Math.abs(p.x - pts[i - 1].x) >= 20);
+    const jp = {x: Math.round((pts[k].x + pts[k - 1].x) / 20) * 10, y: pts[k].y};
+    await click(await cl(await portW(R2, 'a'))); await click(await cl(jp));
+    await link(R2, 'b', G, 'gnd');
+    const s = await state();
+    assert.equal(s.components.length, 6); assert.ok(s.junctions.length >= 1);
+    for (const w of s.wires) assert.ok(ortho(await wpts(w.id)), w.id);
+    const rects = await ev(`${H}.view.getScene().components.map(c=>c.bbox)`);
+    for (const w of s.wires) { const p = await wpts(w.id); for (let i = 1; i < p.length; i++) for (const r of rects) {
+      const x0 = Math.min(p[i].x, p[i - 1].x), x1 = Math.max(p[i].x, p[i - 1].x), y0 = Math.min(p[i].y, p[i - 1].y), y1 = Math.max(p[i].y, p[i - 1].y);
+      assert.ok(!(x0 < r.x + r.w - 2 && x1 > r.x + 2 && y0 < r.y + r.h - 2 && y1 > r.y + 2), `${w.id} crosses a body`);
+    } }
+    await selectTool();
+  });
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
 
   // ---- screenshots ----
   const shot = async (path) => { const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(path, Buffer.from(r.data, 'base64')); };
+  if (arg('screenshot-wiring')) {
+    await mouse('mouseMoved', {x: 5, y: 5}, {buttons: 0});
+    await ev(`${H}.view.fit();true`); await sleep(100);
+    await shot(arg('screenshot-wiring'));
+    if (arg('screenshot-hover')) {
+      await ev(`${H}.view.setTool('wire');true`);
+      const w0 = await wpts((await state()).wires[0].id);
+      const k0 = w0.findIndex((p, i) => i > 0 && p.y === w0[i - 1].y && Math.abs(p.x - w0[i - 1].x) >= 20);
+      const hp = await client((w0[k0].x + w0[k0 - 1].x) / 2 + 3, w0[k0].y + 2);
+      await mouse('mouseMoved', hp, {buttons: 0}); await sleep(80);
+      await shot(arg('screenshot-hover'));
+    }
+  }
   if (arg('screenshot')) {
     await ev(`${H}.stack.undo();${H}.stack.undo();true`);
     await ev("(()=>{const c=document.querySelector('#show-visual');c.checked=false;c.dispatchEvent(new Event('change'));})()");
     await ev(`${H}.loadExample();${H}.view.fit();true`);
     await ev(`${H}.view.selectComponents(['R2']);true`);
-    await shot(arg('screenshot'));
-    await ev(`${H}.view.editParams('R2');document.querySelector('#run-op').click();true`);
-    await sleep(100);
     if (arg('screenshot2')) await shot(arg('screenshot2'));
+    await ev(`${H}.view.editParams('R2');document.querySelector('#run-op').click();true`);
+    await sleep(150);
+    await shot(arg('screenshot'));
+    if (arg('screenshot-narrow')) {
+      await cdp('Emulation.setDeviceMetricsOverride', {width: 480, height: 1100, deviceScaleFactor: 1, mobile: false});
+      await sleep(200);
+      await ev(`${H}.view.fit();true`); await sleep(100);
+      await shot(arg('screenshot-narrow'));
+    }
   }
   failed = results.some(([ok]) => !ok);
   console.log(`Browser: ${(await json('/json/version')).Browser}; ${results.filter(([ok]) => ok).length}/${results.length} passed`);

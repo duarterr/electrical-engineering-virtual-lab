@@ -22,7 +22,7 @@ export function keyToAction(ev, {tool = 'select'} = {}) {
     case 'ArrowRight': return ev.shiftKey ? 'pan-right' : 'nudge-right';
     case 'ArrowUp': return ev.shiftKey ? 'pan-up' : 'nudge-up';
     case 'ArrowDown': return ev.shiftKey ? 'pan-down' : 'nudge-down';
-    case 'Enter': return tool === 'insert' ? 'place' : null;
+    case 'Enter': return tool === 'insert' ? 'place' : tool === 'wire' ? 'wire-finish' : null;
     case '[': return 'select-prev';
     case ']': return 'select-next';
     default: break;

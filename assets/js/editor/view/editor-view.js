@@ -1,19 +1,21 @@
 // SVG view + interaction layer of the generic visual editor (experimental). Domain-agnostic: the domain package plugs in
 // through `symbolRenderer`, `numbers` and `paramActive`. No frameworks, no eval, no innerHTML: every node is built with
 // createElementNS / createElement. Rendering is FULL and synchronous on every stack event (simple and always consistent;
-// cost is linear in components+wires, fine for hundreds). Wires whose stored vertices no longer form an orthogonal path
-// (because a component moved) are re-routed at render time without touching the document. See docs/API.md.
+// cost is linear in components+wires, fine for hundreds). Stored wires are authoritative (the model keeps them
+// orthogonal with rubber-band edits); the view never re-routes at render time. See docs/API.md.
 import {EditorError} from '../document.js';
 import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld, worldToClient, zoomAt, panBy, fitBox, unionBox,
-  rectFromPoints, transformBBox, placementMatrix, hitTest, nearestPort, marqueeSelect, isOrthogonalPath} from './geometry.js';
+  rectFromPoints, transformBBox, placementMatrix, nearestPort, marqueeSelect} from './geometry.js';
+import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize, ghostPosition} from './interaction.js';
+import {simplifyPath, locateOnPath} from '../wire-geometry.js';
 import {keyToAction, NUDGE} from './keymap.js';
 import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js';
-import {routeVertices, lShapeVertices} from './wire-route.js';
+import {routeOrthogonal, orthogonalizeTrace, pathBlocked} from './wire-route.js';
 import {createInspector} from './inspector.js';
 import {strokeIcon} from '../../ui/icons.js';
 
 // Context-menu item id -> shared stroke icon name (assets/js/ui/icons.js).
-const MENU_ICONS = {rotate: 'rotate', mirror: 'mirror', delete: 'clear', params: 'pen', undo: 'undo', redo: 'redo', fit: 'fit'};
+const MENU_ICONS = {rotate: 'rotate', mirror: 'mirror', delete: 'clear', 'delete-wire': 'clear', 'delete-segment': 'clear', params: 'pen', undo: 'undo', redo: 'redo', fit: 'fit'};
 
 const NS = 'http://www.w3.org/2000/svg';
 let uid = 0;
@@ -31,7 +33,6 @@ const H = (tag, attrs = {}) => {
 // Routing obstacle: the component box inset by 2 so wires may run along its edge/leave from boundary pins.
 const obstacle = (b) => (b.w > 4 && b.h > 4 ? {x: b.x + 2, y: b.y + 2, width: b.w - 4, height: b.h - 4} : {x: b.x, y: b.y, width: Math.max(b.w, 1), height: Math.max(b.h, 1)});
 const keyC = (id) => 'c:' + id, keyW = (id) => 'w:' + id;
-const DRAG_PX = {mouse: 4, pen: 5, touch: 9};
 const LONG_PRESS_MS = 550;
 
 /**
@@ -61,8 +62,9 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   // ---------- state ----------
   let vb = {...DEFAULT_VIEWBOX}, tool = 'select', insertType = null, insertKeep = false;
   let selection = new Set();           // 'c:<id>' | 'w:<id>'
-  let scene = {ports: [], components: [], wires: []};
-  let gesture = null, menu = null, spaceHeld = false, hoverPort = null, lastWorld = null, destroyed = false;
+  let scene = {ports: [], components: [], wires: [], junctions: []};
+  let gesture = null, menu = null, spaceHeld = false, hoverPort = null, hoverComp = null, hoverTarget = null, lastWorld = null, destroyed = false;
+  let ghostRot = 0, ghostMirror = false, wiring = null, lastFinish = null, menuSeg = null, lastClientPos = {x: 0, y: 0};
   let lastPointerType = 'mouse';
   const pointers = new Map();
   const rectOf = () => { const r = svg.getBoundingClientRect(); return {left: r.left, top: r.top, width: r.width || 1, height: r.height || 1}; };
@@ -86,9 +88,6 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   }
 
   // ---------- scene + rendering ----------
-  const endpointPos = (e, portPos) => e.componentId !== undefined ? portPos.get(e.componentId + '.' + e.portId)
-    : e.junctionId !== undefined ? doc.state.junctions.find((j) => j.id === e.junctionId)?.position : e.point;
-
   function render() {
     if (destroyed) return;
     const state = doc.state;
@@ -99,25 +98,16 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       comps.push({c, out, bbox});
       for (const p of doc.ports(c.id)) { ports.push({componentId: c.id, portId: p.id, x: p.position.x, y: p.position.y}); portPos.set(c.id + '.' + p.id, p.position); }
     }
-    const rects = comps.map(({bbox}) => obstacle(bbox));
-    // wires
-    const wires = [], degree = new Map();
-    const bump = (e) => { const k = e.componentId !== undefined ? 'p:' + e.componentId + '.' + e.portId : e.junctionId !== undefined ? 'j:' + e.junctionId : null; if (k) degree.set(k, (degree.get(k) ?? 0) + 1); };
-    for (const w of state.wires) {
-      bump(w.from); bump(w.to);
-      const a = endpointPos(w.from, portPos), b = endpointPos(w.to, portPos);
-      if (!a || !b) continue;
-      let pts = [a, ...w.vertices, b];
-      if (!isOrthogonalPath(pts)) {
-        const own = new Set([w.from, w.to].filter((e) => e.componentId !== undefined).map((e) => e.componentId + '.' + e.portId));
-        const foreign = ports.filter((p) => !own.has(p.componentId + '.' + p.portId)).map((p) => ({x: p.x, y: p.y}));
-        pts = [a, ...routeVertices(a, b, rects, foreign).vertices, b];
-      }
-      wires.push({id: w.id, points: pts, from: w.from, to: w.to});
-    }
-    scene = {ports, components: comps.map(({c, bbox}) => ({id: c.id, bbox})), wires, portPos};
+    const wires = [];
+    for (const w of state.wires) { const pts = doc.wirePoints(w.id); if (pts) wires.push({id: w.id, points: pts, from: w.from, to: w.to}); }
+    const junctions = state.junctions.map((j) => ({id: j.id, x: j.position.x, y: j.position.y}));
+    scene = {ports, components: comps.map(({c, bbox}) => ({id: c.id, bbox})), wires, junctions, portPos};
 
     gComps.replaceChildren(); gLabels.replaceChildren(); gWires.replaceChildren(); gJunctions.replaceChildren(); gPorts.replaceChildren();
+    const obstacles = {
+      segments: wires.flatMap((w) => w.points.slice(1).map((p, i) => [w.points[i], p])),
+      points: ports.map((p) => ({x: p.x, y: p.y, r: 5})), rects: []
+    };
     for (const {c, out, bbox} of comps) {
       const d = registry.getType(c.type), sel = selection.has(keyC(c.id));
       const g = S('g', {class: 'eev-comp' + (sel ? ' eev-selected' : ''), 'data-id': c.id, 'data-type': c.type, role: 'img',
@@ -126,28 +116,138 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       g.append(out.node);
       gComps.append(g);
       if (sel) gComps.append(S('rect', {class: 'eev-sel-box', x: bbox.x - 4, y: bbox.y - 4, width: bbox.w + 8, height: bbox.h + 8, rx: 3}));
-      const lab = S('text', {class: 'eev-label', x: bbox.x + bbox.w / 2, y: bbox.y + bbox.h + 14, 'text-anchor': 'middle'});
-      lab.textContent = out.valueText ? `${c.id} ${out.valueText}` : c.id;
+    }
+    // labels: pick the side with the fewest overlaps with wires, pins, other bodies and earlier labels
+    for (const {c, out, bbox} of comps) {
+      const text = out.valueText ? `${c.id} ${out.valueText}` : c.id;
+      const others = comps.filter((o) => o.c !== c).map((o) => ({x: o.bbox.x, y: o.bbox.y, w: o.bbox.w, h: o.bbox.h}));
+      const pick = chooseLabelPlacement(bbox, labelSize(text), {...obstacles, rects: [...others, ...obstacles.rects]});
+      obstacles.rects.push({...pick.box, label: true});
+      const lab = S('text', {class: 'eev-label', x: pick.box.x + pick.box.w / 2, y: pick.box.y + pick.box.h - 3, 'text-anchor': 'middle', 'data-side': pick.side});
+      lab.textContent = text;
       gLabels.append(lab);
     }
+    scene.labels = obstacles.rects.filter((r) => r.label);
     for (const w of wires) {
       gWires.append(S('polyline', {class: 'eev-wire' + (selection.has(keyW(w.id)) ? ' eev-selected' : ''), 'data-id': w.id, points: w.points.map((p) => `${p.x},${p.y}`).join(' '),
         fill: 'none', role: 'img', 'aria-label': t('aria.wire', {id: w.id})}));
     }
-    for (const j of state.junctions) gJunctions.append(S('circle', {class: 'eev-junction', cx: j.position.x, cy: j.position.y, r: 3.5}));
-    for (const [k, n] of degree) {
-      if (n < 3 || !k.startsWith('p:')) continue;
-      const pos = portPos.get(k.slice(2));
-      if (pos) gJunctions.append(S('circle', {class: 'eev-junction', cx: pos.x, cy: pos.y, r: 3.5}));
-    }
-    const wired = new Set([...degree.keys()].filter((k) => k.startsWith('p:')).map((k) => k.slice(2)));
+    for (const d of doc.connectionDots()) gJunctions.append(S('circle', {class: 'eev-junction', cx: d.x, cy: d.y, r: 3.5, 'data-kind': d.kind}));
+    // pins: only unconnected ones, plus every pin in wire mode and the pins under the pointer
+    const connected = doc.connectedPorts(), showAll = tool === 'wire' || !!wiring;
     for (const p of ports) {
+      const key = p.componentId + '.' + p.portId, isConn = connected.has(key);
       const isHover = hoverPort && hoverPort.componentId === p.componentId && hoverPort.portId === p.portId;
-      gPorts.append(S('circle', {class: 'eev-port' + (wired.has(p.componentId + '.' + p.portId) ? ' eev-wired' : '') + (isHover ? ' eev-hover' : '') + (tool === 'wire' ? ' eev-armed' : ''),
-        cx: p.x, cy: p.y, r: isHover ? 5 : tool === 'wire' ? 4 : 3, 'data-port': p.componentId + '.' + p.portId}));
+      if (isConn && !showAll && !isHover && hoverComp !== p.componentId) continue;
+      gPorts.append(S('circle', {class: 'eev-port' + (isConn ? ' eev-wired' : '') + (isHover ? ' eev-hover' : '') + (showAll ? ' eev-armed' : ''),
+        cx: p.x, cy: p.y, r: isHover ? 5 : showAll ? 4 : 3, 'data-port': key}));
     }
     renderOverlay();
     svg.dataset.tool = tool;
+  }
+
+  // ---------- wiring (click-click and press-and-drag trace) ----------
+  const specPos = (s) => ({x: s.x, y: s.y});
+  const endpointOf = (s) => s.kind === 'port' ? {componentId: s.componentId, portId: s.portId} : s.kind === 'wire' ? {wireId: s.wireId, point: {x: s.x, y: s.y}} : {point: {x: s.x, y: s.y}};
+  const specLabel = (s) => s.kind === 'port' ? `${s.componentId}.${s.portId}` : s.kind === 'wire' ? s.wireId : `(${s.x}, ${s.y})`;
+  const freeSpec = (world) => { const p = snapPoint(world, grid); return {kind: 'free', x: p.x, y: p.y}; };
+  function targetAt(world, touch, exclude = null) {
+    const tp = nearestPort(scene, world, tolPort(touch) * 1.2, exclude);
+    if (tp) return {kind: 'port', componentId: tp.componentId, portId: tp.portId, x: tp.x, y: tp.y};
+    const nw = nearestOnWires(scene.wires, world, pxToWorld(touch ? 10 : 6), grid);
+    if (nw) return {kind: 'wire', wireId: nw.wireId, segment: nw.segment, x: nw.point.x, y: nw.point.y};
+    return null;
+  }
+  const insideBody = (world) => scene.components.some((c) => world.x > c.bbox.x + 3 && world.x < c.bbox.x + c.bbox.w - 3 && world.y > c.bbox.y + 3 && world.y < c.bbox.y + c.bbox.h - 3);
+  function routeObstacles(...specs) {
+    const own = new Set(specs.filter((s) => s?.kind === 'port').map((s) => s.componentId + '.' + s.portId));
+    const rects = scene.components.map(({bbox}) => obstacle(bbox));
+    for (const p of scene.ports) if (!own.has(p.componentId + '.' + p.portId)) rects.push({x: p.x - 1, y: p.y - 1, width: 2, height: 2});
+    return rects;
+  }
+  const dirOf = (a, b) => (a.y === b.y ? 'h' : 'v');
+  function routePath(w, end) {
+    const base = [w.startPos, ...w.fixed], from = base[base.length - 1];
+    let preferFirst = 'h';
+    if (base.length > 1) preferFirst = dirOf(base[base.length - 2], from) === 'h' ? 'v' : 'h';
+    else if (w.start.kind === 'wire') { const pts = scene.wires.find((x) => x.id === w.start.wireId)?.points; if (pts) preferFirst = dirOf(pts[w.start.segment], pts[w.start.segment + 1]) === 'h' ? 'v' : 'h'; }
+    const r = routeOrthogonal(from, end, {obstacles: routeObstacles(w.start, w.target), preferFirst, existingWires: scene.wires.map((x) => x.points), grid});
+    return simplifyPath([...base, ...r.points.slice(1)]);
+  }
+  function tracePath(w, end) {
+    const tr = orthogonalizeTrace(w.trace, {grid, start: w.startPos, end});
+    const obs = routeObstacles(w.start, w.target);
+    if (!pathBlocked(tr, obs)) return tr;
+    return simplifyPath([...[w.startPos], ...routeOrthogonal(w.startPos, end, {obstacles: obs, existingWires: scene.wires.map((x) => x.points), grid}).points.slice(1)]);
+  }
+  const wiringPath = (w, end) => (w.tracing ? tracePath(w, end) : routePath(w, end));
+  function startWiring(spec, {fromSelect = false, tracing = false, time = 0, client = null} = {}) {
+    wiring = {start: spec, startPos: specPos(spec), fixed: [], history: [], cursor: specPos(spec), target: null, tracing, trace: tracing ? [specPos(spec)] : [], fromSelect, lastClick: client ? {t: time, ...client} : null};
+    say(t('status.wireContinue'));
+    render();
+  }
+  function cancelWiring(msg = true) { if (!wiring) return; wiring = null; if (msg) say(t('status.cancelled')); render(); }
+  function updateWiringCursor(world, touch) {
+    wiring.cursor = world;
+    wiring.target = targetAt(world, touch, wiring.start.kind === 'port' ? wiring.start : null);
+    renderOverlay();
+  }
+  function wiringEnd() { return wiring.target ?? freeSpec(wiring.cursor); }
+  function wiringOk() {
+    const tg = wiring.target;
+    if (tg?.kind === 'port' && wiring.start.kind === 'port') return doc.checkConnection(endpointOf(wiring.start), endpointOf(tg)).ok;
+    return true;
+  }
+  /** addWire; wire-interior ends are resolved to junctions inside one transaction (one undo entry). */
+  function addWireSpecs(a, b, vertices) {
+    if (a.wireId === undefined && b.wireId === undefined) return stack.addWire({from: a, to: b, vertices});
+    return stack.transaction(t('undo.wire'), (s) => {
+      const resolve = (e) => {
+        if (e.wireId === undefined) return e;
+        const w = [e.wireId, ...s.state.wires.map((x) => x.id)].find((id) => s.state.wires.some((x) => x.id === id) && locateOnPath(doc.wirePoints(id), e.point));
+        if (!w) return e;
+        const jid = s.splitWire(w, e.point);
+        return jid ? {junctionId: jid} : {wireId: w, point: e.point};
+      };
+      const from = resolve(a), to = resolve(b);
+      return s.addWire({from, to, vertices});
+    });
+  }
+  function finishWiring(endSpec) {
+    const w = wiring;
+    const end = specPos(endSpec);
+    w.target = endSpec.kind === 'free' ? null : endSpec;
+    const path = wiringPath(w, end);
+    if (path.every((p) => p.x === path[0].x && p.y === path[0].y)) { wiring = null; render(); return; }
+    const a = endpointOf(w.start), b = endpointOf(endSpec);
+    if (endSpec.kind === 'port' && w.start.kind === 'port') {
+      const r = doc.checkConnection(a, b);
+      if (!r.ok) { say(refusal(r.code, r.reason), 'error'); if (w.fromSelect || w.tracing) wiring = null; render(); return; }
+    }
+    const wid = attempt(() => addWireSpecs(a, b, path.slice(1, -1)));
+    lastFinish = {t: performance.now(), x: lastClientPos.x, y: lastClientPos.y};
+    if (wid !== undefined) { wiring = null; say(t('status.wired', {from: specLabel(w.start), to: specLabel(endSpec)})); }
+    else if (w.fromSelect || w.tracing) wiring = null;
+    render();
+  }
+  function wiringClick(world, e, touch) {
+    const tg = targetAt(world, touch, wiring.start.kind === 'port' ? wiring.start : null);
+    if (tg) { wiring.target = tg; finishWiring(tg); return; }
+    if (insideBody(world)) return;
+    const now = {t: e.timeStamp, x: e.clientX, y: e.clientY};
+    const p = freeSpec(world);
+    if (isDoubleClick(wiring.lastClick, now)) { wiring.cursor = world; finishWiring(p); return; }
+    wiring.history.push(wiring.fixed);
+    wiring.target = null;
+    wiring.fixed = wiringPath(wiring, specPos(p)).slice(1);
+    wiring.lastClick = now;
+    wiring.cursor = world;
+    renderOverlay();
+  }
+  function wiringBackspace() {
+    if (!wiring.history.length) { cancelWiring(); return; }
+    wiring.fixed = wiring.history.pop();
+    renderOverlay();
   }
 
   // ---------- overlay (marquee, wire preview, insert ghost) ----------
@@ -157,30 +257,31 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       const r = rectFromPoints(gesture.start, gesture.current);
       gOverlay.append(S('rect', {class: 'eev-marquee', x: r.x, y: r.y, width: r.w, height: r.h}));
     }
-    if (gesture?.type === 'wire') {
-      const from = scene.portPos.get(gesture.from.componentId + '.' + gesture.from.portId);
-      const to = gesture.target ? {x: gesture.target.x, y: gesture.target.y} : snapPoint(gesture.current, grid);
-      const pts = [from, ...lShapeVertices(from, to), to];
-      gOverlay.append(S('polyline', {class: 'eev-wire-preview' + (gesture.target ? (gesture.ok ? ' eev-ok' : ' eev-bad') : ''), points: pts.map((p) => `${p.x},${p.y}`).join(' '), fill: 'none'}));
+    if (wiring) {
+      const end = wiringEnd(), pts = wiringPath(wiring, specPos(end));
+      gOverlay.append(S('polyline', {class: 'eev-wire-preview' + (wiring.target ? (wiringOk() ? ' eev-ok' : ' eev-bad') : ''), points: pts.map((p) => `${p.x},${p.y}`).join(' '), fill: 'none'}));
+      gOverlay.append(S('circle', {class: 'eev-wire-start', cx: wiring.startPos.x, cy: wiring.startPos.y, r: 3.5}));
+      if (wiring.target) gOverlay.append(S('circle', {class: 'eev-snap', cx: end.x, cy: end.y, r: end.kind === 'port' ? 6 : 4.5}));
+    } else if (tool === 'wire' && hoverTarget) {
+      gOverlay.append(S('circle', {class: 'eev-snap', cx: hoverTarget.x, cy: hoverTarget.y, r: hoverTarget.kind === 'port' ? 6 : 4.5, 'data-kind': hoverTarget.kind}));
     }
-    if (tool === 'insert' && insertType && (lastWorld || true)) {
+    if (tool === 'insert' && insertType) {
       const w = lastWorld ?? {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2};
-      const pos = ghostPosition(w);
       try {
-        const out = symbolRenderer(ghostComponent(pos));
-        gOverlay.append(S('g', {class: 'eev-ghost', transform: `translate(${pos.x} ${pos.y})`}, out.node));
+        const out = symbolRenderer(ghostComponent({x: 0, y: 0}));
+        const pos = ghostPosition(out.bbox, ghostRot, ghostMirror, w, grid);
+        gOverlay.append(S('g', {class: 'eev-ghost', 'data-rotation': ghostRot, 'data-mirror': ghostMirror, transform: `matrix(${placementMatrix(ghostRot, ghostMirror, pos).join(' ')})`}, out.node));
       } catch { /* renderer refused the ghost: no preview */ }
     }
   }
   function ghostComponent(pos) {
     const d = registry.getType(insertType), params = {};
     for (const [n, s] of Object.entries(d.params)) params[n] = s.default;
-    return {id: '__ghost', type: insertType, domainId: d.domainId, position: pos, rotation: 0, mirror: false, params};
+    return {id: '__ghost', type: insertType, domainId: d.domainId, position: pos, rotation: ghostRot, mirror: ghostMirror, params};
   }
-  function ghostPosition(w) {
-    const out = symbolRenderer(ghostComponent({x: 0, y: 0}));
-    return snapPoint({x: w.x - (out.bbox.x + out.bbox.w / 2), y: w.y - (out.bbox.y + out.bbox.h / 2)}, grid);
-  }
+  function ghostPos(w) { return ghostPosition(symbolRenderer(ghostComponent({x: 0, y: 0})).bbox, ghostRot, ghostMirror, w, grid); }
+  function rotateGhost() { ghostRot = (ghostRot + 90) % 360; renderOverlay(); say(t('status.ghostRotated', {deg: ghostRot})); }
+  function mirrorGhost() { ghostMirror = !ghostMirror; renderOverlay(); }
 
   // ---------- selection ----------
   function setSelectionKeys(keys, {silent = false} = {}) {
@@ -227,24 +328,32 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   }
   function doUndo() { stack.undo() ? say(t('status.undone')) : say(t('status.nothingUndo')); }
   function doRedo() { stack.redo() ? say(t('status.redone')) : say(t('status.nothingRedo')); }
-  function place(world) {
+  function doDeleteSegment() {
+    if (!menuSeg || !doc.state.wires.some((w) => w.id === menuSeg.wireId)) return;
+    const {wireId, segment} = menuSeg; menuSeg = null;
+    attempt(() => stack.deleteWireSegment(wireId, segment));
+    selection = new Set();
+    say(t('status.segmentDeleted'));
+  }
+  function place(world, keepNow = false) {
     if (!insertType) return;
-    const pos = ghostPosition(world);
-    const cid = attempt(() => stack.addComponent({type: insertType, position: pos}));
+    const pos = ghostPos(world);
+    const cid = attempt(() => stack.addComponent({type: insertType, position: pos, rotation: ghostRot, mirror: ghostMirror}));
     if (cid === undefined) return;
     say(t('status.inserted', {id: cid}));
-    if (!insertKeep) { tool = 'select'; insertType = null; svg.dispatchEvent(new CustomEvent('eev-tool', {detail: tool})); }
+    if (!insertKeep && !keepNow) { tool = 'select'; insertType = null; ghostRot = 0; ghostMirror = false; svg.dispatchEvent(new CustomEvent('eev-tool', {detail: tool})); }
     setSelectionKeys([keyC(cid)], {silent: true}); render();
   }
   function connect(from, to) {
     const r = doc.checkConnection(from, to);
     if (!r.ok) { say(refusal(r.code, r.reason), 'error'); return false; }
-    const a = scene.portPos.get(from.componentId + '.' + from.portId), b = scene.portPos.get(to.componentId + '.' + to.portId);
-    const own = new Set([from, to].map((e) => e.componentId + '.' + e.portId));
-    const rects = scene.components.map(({bbox}) => obstacle(bbox));
-    const foreign = scene.ports.filter((p) => !own.has(p.componentId + '.' + p.portId)).map((p) => ({x: p.x, y: p.y}));
-    const {vertices} = routeVertices(a, b, rects, foreign);
-    const wid = attempt(() => stack.addWire({from, to, vertices}));
+    const find = (e) => doc.ports(e.componentId).find((p) => p.id === e.portId).position;
+    const a = find(from), b = find(to);
+    const rects = [];
+    for (const c of doc.state.components) { const o = symbolRenderer(c); const bb = transformBBox(o.bbox, c.rotation, c.mirror, c.position); rects.push(obstacle(bb)); }
+    const existing = doc.state.wires.map((w) => doc.wirePoints(w.id)).filter(Boolean);
+    const {points} = routeOrthogonal(a, b, {obstacles: rects, existingWires: existing, grid});
+    const wid = attempt(() => stack.addWire({from, to, vertices: points.slice(1, -1)}));
     if (wid !== undefined) { say(t('status.wired', {from: `${from.componentId}.${from.portId}`, to: `${to.componentId}.${to.portId}`})); return true; }
     return false;
   }
@@ -261,7 +370,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     switch (idv) {
       case 'rotate': doRotate(); break;
       case 'mirror': doMirror(); break;
-      case 'delete': doDelete(); break;
+      case 'delete': case 'delete-wire': doDelete(); break;
+      case 'delete-segment': doDeleteSegment(); break;
       case 'params': { const c = selectedComponents()[0]; if (c) editParams(c); break; }
       case 'undo': doUndo(); break;
       case 'redo': doRedo(); break;
@@ -269,12 +379,13 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       default: break;
     }
   }
-  function openContextMenu(clientX, clientY) {
+  function openContextMenu(clientX, clientY, seg = null) {
     closeMenu({restoreFocus: false});
+    menuSeg = seg;
     const cs = selectedComponents(), ws = selectedWires();
     const kind = cs.length ? 'component' : ws.length ? 'wire' : 'canvas';
     const hasParams = cs.length === 1 && Object.keys(registry.getType(doc.getComponent(cs[0]).type).params).length > 0;
-    const items = buildContextMenu({kind, components: cs.length, wires: ws.length, hasParams}, {canUndo: stack.canUndo, canRedo: stack.canRedo});
+    const items = buildContextMenu({kind, components: cs.length, wires: ws.length, hasParams, hasSegment: !!menuSeg && ws.length === 1 && ws[0] === menuSeg.wireId}, {canUndo: stack.canUndo, canRedo: stack.canRedo});
     const el = H('div', {class: 'eev-menu', role: 'menu', 'aria-label': t('menu.title')});
     const buttons = [];
     items.forEach((it, i) => {
@@ -321,7 +432,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
 
   // ---------- viewport ----------
   function contentBox() {
-    return unionBox([...scene.components.map((c) => c.bbox), ...scene.wires.map((w) => unionBox(w.points.map((p) => ({x: p.x, y: p.y, w: 0, h: 0}))))]);
+    return unionBox([...scene.components.map((c) => c.bbox), ...(scene.labels ?? []), ...scene.wires.map((w) => unionBox(w.points.map((p) => ({x: p.x, y: p.y, w: 0, h: 0}))))]);
   }
   function fit() { const r = rectOf(); vb = fitBox(contentBox(), r.width, r.height, 40, 360); applyViewBox(); }
   function zoomCentered(f) { zoomView(f, {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2}); }
@@ -331,8 +442,9 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   function setTool(next, {type = null, keep = false} = {}) {
     if (!['select', 'wire', 'insert'].includes(next)) throw new RangeError('Unknown tool: ' + next);
     if (next === 'insert' && (!type || !registry.hasType(type))) throw new RangeError('insert needs a registered type');
-    cancelGesture();
+    cancelGesture(); wiring = null; hoverTarget = null;
     tool = next; insertType = next === 'insert' ? type : null; insertKeep = keep;
+    ghostRot = 0; ghostMirror = false;
     if (next === 'insert') say(t('status.insertHint', {type: registry.getType(type).label}));
     else if (next === 'wire') say(t('status.wireHint'));
     svg.dispatchEvent(new CustomEvent('eev-tool', {detail: tool}));
@@ -340,16 +452,34 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   }
   function cancelGesture() {
     clearTimeout(gesture?.timer);
-    if (gesture?.type === 'move' && gesture.started && gesture.depth !== undefined) {
-      // abort a drag: undo the (single, coalesced) move entry
+    if (['move', 'wireedit', 'junction'].includes(gesture?.type) && gesture.started && gesture.depth !== undefined) {
+      // abort a drag: undo the (single, coalesced) entry
       if (stack.undoDepth > gesture.depth) stack.undo();
     }
+    if (gesture?.type === 'wire' && gesture.tracing) wiring = null;
     gesture = null;
   }
   const tolPort = (touch) => pxToWorld(touch ? 16 : 9);
+  const pickAt = (world, touch) => pickTarget(scene, world, {portRadius: tolPort(touch) * (tool === 'wire' ? 1.3 : 1), wireTol: pxToWorld(touch ? 10 : 5)});
+  // Selects what a context menu is about; returns the segment under the pointer (for "Delete segment").
+  function selectForMenu(hit) {
+    if (hit?.kind === 'component' && !selection.has(keyC(hit.id))) setSelectionKeys([keyC(hit.id)]);
+    else if ((hit?.kind === 'segment' || hit?.kind === 'vertex') && !selection.has(keyW(hit.wireId))) setSelectionKeys([keyW(hit.wireId)]);
+    else if (!hit || hit.kind === 'junction' || hit.kind === 'port') setSelectionKeys([]);
+    return hit?.kind === 'segment' ? {wireId: hit.wireId, segment: hit.segment} : null;
+  }
+  const clientPt = (e) => ({x: e.clientX, y: e.clientY});
+
+  function wireDown(e, world, touch) {
+    const base = {type: 'wire', pointerId: e.pointerId, startClient: clientPt(e), startTime: e.timeStamp, tracing: false};
+    if (wiring) { gesture = {...base, activeAtDown: true}; updateWiringCursor(world, touch); return; }
+    const spec = targetAt(world, touch) ?? freeSpec(world);
+    if (spec.kind === 'free' && insideBody(world)) { gesture = {type: 'idle', pointerId: e.pointerId}; return; }
+    gesture = {...base, spec};
+  }
 
   function onPointerDown(e) {
-    lastPointerType = e.pointerType || 'mouse';
+    lastPointerType = e.pointerType || 'mouse'; lastClientPos = clientPt(e);
     closeMenu({restoreFocus: false});
     svg.focus({preventScroll: true});
     pointers.set(e.pointerId, {x: e.clientX, y: e.clientY, type: e.pointerType});
@@ -361,85 +491,120 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const touch = e.pointerType === 'touch';
     if (e.button === 1 || spaceHeld) { gesture = {type: 'pan', last: {x: e.clientX, y: e.clientY}, pointerId: e.pointerId}; svg.classList.add('eev-panning'); e.preventDefault(); return; }
     if (e.button !== 0 && e.pointerType === 'mouse') return;
-    if (tool === 'insert') { gesture = {type: 'place', pointerId: e.pointerId, startClient: {x: e.clientX, y: e.clientY}}; return; }
-    const hit = hitTest(scene, world, {portRadius: tolPort(touch) * (tool === 'wire' ? 1.3 : 1), wireTol: pxToWorld(touch ? 10 : 5)});
+    if (tool === 'insert') { gesture = {type: 'place', pointerId: e.pointerId, startClient: clientPt(e)}; return; }
+    if (tool === 'wire') { wireDown(e, world, touch); return; }
+    const hit = pickAt(world, touch);
     const longPress = () => setTimeout(() => {
       if (!gesture || gesture.moved) return;
-      const g = gesture; gesture = null;
-      if (hit?.kind === 'component' && !selection.has(keyC(hit.id))) setSelectionKeys([keyC(hit.id)]);
-      else if (hit?.kind === 'wire' && !selection.has(keyW(hit.id))) setSelectionKeys([keyW(hit.id)]);
-      else if (!hit) setSelectionKeys([]);
-      void g; openContextMenu(e.clientX, e.clientY);
+      gesture = null;
+      const seg = selectForMenu(hit);
+      openContextMenu(e.clientX, e.clientY, seg);
     }, LONG_PRESS_MS);
+    const start = {pointerId: e.pointerId, startClient: clientPt(e), startTime: e.timeStamp, started: false, moved: false, start: world, applied: {x: 0, y: 0}};
     if (hit?.kind === 'port') {
-      gesture = {type: 'wire', pointerId: e.pointerId, from: {componentId: hit.componentId, portId: hit.portId}, current: world, startClient: {x: e.clientX, y: e.clientY}, target: null, ok: false, started: false};
+      gesture = {type: 'wire', pointerId: e.pointerId, startClient: clientPt(e), startTime: e.timeStamp, tracing: false, fromSelect: true,
+        spec: {kind: 'port', componentId: hit.componentId, portId: hit.portId, x: hit.x, y: hit.y}};
       return;
     }
-    if (hit?.kind === 'component' && tool !== 'wire') {
+    if (hit?.kind === 'junction') { gesture = {...start, type: 'junction', id: hit.id}; return; }
+    if (hit?.kind === 'component') {
       const k = keyC(hit.id);
       if (e.shiftKey) { const next = new Set(selection); next.has(k) ? next.delete(k) : next.add(k); setSelectionKeys([...next]); gesture = {type: 'idle', pointerId: e.pointerId}; return; }
       const wasSelected = selection.has(k);
       if (!wasSelected) setSelectionKeys([k]);
-      gesture = {type: 'move', pointerId: e.pointerId, start: world, applied: {x: 0, y: 0}, startClient: {x: e.clientX, y: e.clientY}, started: false, collapseTo: wasSelected && selection.size > 1 ? k : null, moved: false};
+      gesture = {...start, type: 'move', collapseTo: wasSelected && selection.size > 1 ? k : null};
       gesture.timer = touch ? longPress() : 0;
       return;
     }
-    if (hit?.kind === 'wire') {
-      const k = keyW(hit.id);
-      if (e.shiftKey) { const next = new Set(selection); next.has(k) ? next.delete(k) : next.add(k); setSelectionKeys([...next]); }
-      else setSelectionKeys([k]);
-      gesture = {type: 'idle', pointerId: e.pointerId, moved: false}; gesture.timer = touch ? longPress() : 0;
+    if (hit?.kind === 'segment' || hit?.kind === 'vertex') {
+      const k = keyW(hit.wireId);
+      if (e.shiftKey) { const next = new Set(selection); next.has(k) ? next.delete(k) : next.add(k); setSelectionKeys([...next]); gesture = {type: 'idle', pointerId: e.pointerId}; return; }
+      if (!(selection.size === 1 && selection.has(k))) setSelectionKeys([k]);
+      gesture = {...start, type: 'wireedit', kind: hit.kind, wireId: hit.wireId, index: hit.kind === 'segment' ? hit.segment : hit.index, horiz: hit.horiz};
+      gesture.timer = touch ? longPress() : 0;
       return;
     }
     // empty canvas
-    if (touch) { gesture = {type: 'pan', last: {x: e.clientX, y: e.clientY}, pointerId: e.pointerId, moved: false, clearOnTap: !e.shiftKey, startClient: {x: e.clientX, y: e.clientY}}; gesture.timer = longPress(); return; }
-    gesture = {type: 'marquee', pointerId: e.pointerId, start: world, current: world, startClient: {x: e.clientX, y: e.clientY}, started: false, additive: e.shiftKey};
+    if (touch) { gesture = {type: 'pan', last: {x: e.clientX, y: e.clientY}, pointerId: e.pointerId, moved: false, clearOnTap: !e.shiftKey, startClient: clientPt(e)}; gesture.timer = longPress(); return; }
+    gesture = {type: 'marquee', pointerId: e.pointerId, start: world, current: world, startClient: clientPt(e), started: false, additive: e.shiftKey};
   }
 
   function onPointerMove(e) {
     if (pointers.has(e.pointerId)) pointers.set(e.pointerId, {x: e.clientX, y: e.clientY, type: e.pointerType});
-    const world = toWorld(e); lastWorld = world;
+    const world = toWorld(e); lastWorld = world; lastClientPos = clientPt(e);
     if (gesture?.type === 'pinch') { updatePinch(); return; }
+    const touch = e.pointerType === 'touch';
     if (!gesture) {
-      if (tool === 'insert') renderOverlay();
-      const touch = e.pointerType === 'touch';
-      const hp = e.pointerType === 'touch' ? null : nearestPort(scene, world, tolPort(touch));
-      const changed = (hp?.componentId + '.' + hp?.portId) !== (hoverPort?.componentId + '.' + hoverPort?.portId);
-      if (changed) { hoverPort = hp ? {componentId: hp.componentId, portId: hp.portId} : null; render(); svg.classList.toggle('eev-over-port', !!hoverPort); }
+      if (tool === 'insert') { renderOverlay(); return; }
+      if (touch) return;
+      if (tool === 'wire') {
+        if (wiring) { updateWiringCursor(world, false); return; }
+        const tg = targetAt(world, false);
+        const hp = tg?.kind === 'port' ? {componentId: tg.componentId, portId: tg.portId} : null;
+        const portChanged = (hp?.componentId + '.' + hp?.portId) !== (hoverPort?.componentId + '.' + hoverPort?.portId);
+        hoverTarget = tg;
+        if (portChanged) { hoverPort = hp; render(); } else renderOverlay();
+        return;
+      }
+      const hit = pickAt(world, false);
+      const hp = hit?.kind === 'port' ? {componentId: hit.componentId, portId: hit.portId} : null;
+      const hc = hit?.kind === 'component' ? hit.id : hp ? hp.componentId : null;
+      const changed = (hp?.componentId + '.' + hp?.portId) !== (hoverPort?.componentId + '.' + hoverPort?.portId) || hc !== hoverComp;
+      hoverPort = hp; hoverComp = hc;
+      svg.dataset.hover = cursorFor(hit); svg.classList.toggle('eev-over-port', !!hp);
+      if (changed) render();
       return;
     }
     if (e.pointerId !== gesture.pointerId) return;
     const dxPx = gesture.startClient ? e.clientX - gesture.startClient.x : 0, dyPx = gesture.startClient ? e.clientY - gesture.startClient.y : 0;
-    const farEnough = Math.hypot(dxPx, dyPx) >= (DRAG_PX[e.pointerType] ?? 4);
+    const farEnough = isDrag({distPx: Math.hypot(dxPx, dyPx), ms: gesture.startTime !== undefined ? e.timeStamp - gesture.startTime : Infinity, pointerType: e.pointerType});
     if (farEnough && gesture.timer !== undefined) { gesture.moved = true; clearTimeout(gesture.timer); }
-    switch (gesture.type) {
+    const g = gesture;
+    const begin = () => { g.started = true; g.moved = true; stack.breakCoalescing(); g.depth = stack.undoDepth; };
+    const total = () => snapPoint({x: world.x - g.start.x, y: world.y - g.start.y}, grid);
+    switch (g.type) {
       case 'pan': {
-        if (farEnough) gesture.moved = true;
+        if (farEnough) g.moved = true;
         const r = rectOf();
-        vb = panBy(vb, (e.clientX - gesture.last.x) * vb.w / r.width, (e.clientY - gesture.last.y) * vb.h / r.height);
-        gesture.last = {x: e.clientX, y: e.clientY}; applyViewBox(); break;
+        vb = panBy(vb, (e.clientX - g.last.x) * vb.w / r.width, (e.clientY - g.last.y) * vb.h / r.height);
+        g.last = {x: e.clientX, y: e.clientY}; applyViewBox(); break;
       }
       case 'move': {
-        if (!gesture.started) {
-          if (!farEnough || tool === 'wire') break;
-          gesture.started = true; gesture.moved = true; stack.breakCoalescing(); gesture.depth = stack.undoDepth;
-        }
-        const d = snapPoint({x: world.x - gesture.start.x, y: world.y - gesture.start.y}, grid);
-        const ids = selectedComponents();
-        const inc = {x: d.x - gesture.applied.x, y: d.y - gesture.applied.y};
-        if ((inc.x || inc.y) && ids.length) { attempt(() => stack.moveComponents(ids, inc.x, inc.y)); gesture.applied = d; }
+        if (!g.started) { if (!farEnough) break; begin(); }
+        const d = total(), ids = selectedComponents(), inc = {x: d.x - g.applied.x, y: d.y - g.applied.y};
+        if ((inc.x || inc.y) && ids.length) { attempt(() => stack.moveComponents(ids, inc.x, inc.y)); g.applied = d; }
+        break;
+      }
+      case 'junction': {
+        if (!g.started) { if (!farEnough) break; begin(); }
+        const d = total(), inc = {x: d.x - g.applied.x, y: d.y - g.applied.y};
+        if (inc.x || inc.y) { if (attempt(() => stack.moveJunction(g.id, inc.x, inc.y)) !== undefined) g.applied = d; }
+        break;
+      }
+      case 'wireedit': {
+        if (g.dead) break;
+        if (!g.started) { if (!farEnough) break; begin(); }
+        const d = total(), inc = {x: d.x - g.applied.x, y: d.y - g.applied.y};
+        let idx;
+        if (g.kind === 'segment') { const n = g.horiz ? inc.y : inc.x; if (!n) break; idx = attempt(() => stack.moveWireSegment(g.wireId, g.index, n)); }
+        else { if (!inc.x && !inc.y) break; idx = attempt(() => stack.moveWireVertex(g.wireId, g.index, inc.x, inc.y)); }
+        if (idx === undefined) break;
+        g.applied = d;
+        if (idx < 0) g.dead = true; else g.index = idx;
         break;
       }
       case 'marquee':
-        if (!gesture.started && farEnough) gesture.started = true;
-        gesture.current = world; renderOverlay(); break;
+        if (!g.started && farEnough) g.started = true;
+        g.current = world; renderOverlay(); break;
       case 'wire': {
-        if (!gesture.started && farEnough) gesture.started = true;
-        gesture.current = world;
-        const tp = nearestPort(scene, world, tolPort(e.pointerType === 'touch') * 1.2, gesture.from);
-        gesture.target = tp; gesture.ok = false;
-        if (tp) { const r = doc.checkConnection(gesture.from, {componentId: tp.componentId, portId: tp.portId}); gesture.ok = r.ok; }
-        renderOverlay(); break;
+        if (g.activeAtDown) { if (wiring) updateWiringCursor(world, touch); break; }
+        if (!g.tracing) {
+          if (!farEnough) break;
+          g.tracing = true; startWiring(g.spec, {fromSelect: !!g.fromSelect, tracing: true});
+        }
+        appendTrace(wiring.trace, world, pxToWorld(3));
+        updateWiringCursor(world, touch);
+        break;
       }
       default: break;
     }
@@ -448,16 +613,20 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   function onPointerUp(e) {
     pointers.delete(e.pointerId);
     try { svg.releasePointerCapture(e.pointerId); } catch { /* not captured */ }
+    lastClientPos = clientPt(e);
     const g = gesture;
     if (g?.type === 'pinch') { if (pointers.size < 2) { gesture = null; } return; }
     if (!g || e.pointerId !== g.pointerId) return;
     clearTimeout(g.timer); gesture = null; svg.classList.remove('eev-panning');
-    const world = toWorld(e);
+    const world = toWorld(e), touch = e.pointerType === 'touch';
     switch (g.type) {
-      case 'place': if (Math.hypot(e.clientX - g.startClient.x, e.clientY - g.startClient.y) < 12) place(world); break;
+      case 'place': if (Math.hypot(e.clientX - g.startClient.x, e.clientY - g.startClient.y) < 12) place(world, e.shiftKey); break;
       case 'move':
         if (g.started) { stack.breakCoalescing(); say(t('status.moved')); }
         else if (g.collapseTo && !e.shiftKey) setSelectionKeys([g.collapseTo]);
+        break;
+      case 'wireedit': case 'junction':
+        if (g.started) { stack.breakCoalescing(); say(t('status.moved')); }
         break;
       case 'marquee': {
         if (g.started) {
@@ -469,10 +638,24 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       }
       case 'pan': if (!g.moved && g.clearOnTap) setSelectionKeys([]); break;
       case 'wire': {
-        const tp = nearestPort(scene, world, tolPort(e.pointerType === 'touch') * 1.2, g.from);
-        if (g.started && tp) connect(g.from, {componentId: tp.componentId, portId: tp.portId});
-        else if (g.started) say(t('status.wireCancelled'));
-        render(); break;
+        if (g.activeAtDown) { if (wiring) wiringClick(world, e, touch); break; }
+        if (!g.tracing) {
+          if (g.fromSelect) break;
+          if (isDoubleClick(lastFinish, {t: e.timeStamp, x: e.clientX, y: e.clientY})) break;   // second click of a finishing double click
+          startWiring(g.spec, {time: e.timeStamp, client: clientPt(e)});
+          break;
+        }
+        const tg = targetAt(world, touch, g.spec.kind === 'port' ? g.spec : null);
+        if (tg) { wiring.target = tg; finishWiring(tg); }
+        else if (wiring.fromSelect) { say(t('status.wireCancelled')); wiring = null; render(); }
+        else {   // released on empty canvas: the trace becomes fixed corners and wiring continues click by click
+          const p = freeSpec(world);
+          wiring.fixed = tracePath(wiring, specPos(p)).slice(1);
+          wiring.tracing = false; wiring.trace = []; wiring.target = null; wiring.cursor = world;
+          wiring.lastClick = {t: e.timeStamp, x: e.clientX, y: e.clientY};
+          renderOverlay();
+        }
+        break;
       }
       default: break;
     }
@@ -501,15 +684,15 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   }
   function onContextMenu(e) {
     e.preventDefault();
-    const world = toWorld(e);
-    const hit = hitTest(scene, world, {portRadius: 0, wireTol: pxToWorld(6)});
-    if (hit?.kind === 'component' && !selection.has(keyC(hit.id))) setSelectionKeys([keyC(hit.id)]);
-    else if (hit?.kind === 'wire' && !selection.has(keyW(hit.id))) setSelectionKeys([keyW(hit.id)]);
-    else if (!hit) setSelectionKeys([]);
-    openContextMenu(e.clientX, e.clientY);
+    if (tool === 'insert') { if (lastPointerType !== 'touch') rotateGhost(); return; }   // right-click rotates the ghost, never a menu
+    if (tool === 'wire' && lastPointerType === 'touch') return;                          // long-press while wiring: no menu
+    if (wiring) { cancelWiring(); return; }
+    const seg = selectForMenu(pickTarget(scene, toWorld(e), {portRadius: 0, wireTol: pxToWorld(6)}));
+    openContextMenu(e.clientX, e.clientY, seg);
   }
   function onDblClick(e) {
-    const hit = hitTest(scene, toWorld(e), {portRadius: 0});
+    if (tool !== 'select') return;
+    const hit = pickTarget(scene, toWorld(e), {portRadius: 0, wireTol: 0});
     if (hit?.kind === 'component') editParams(hit.id);
   }
 
@@ -529,9 +712,10 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       case 'undo': doUndo(); break;
       case 'redo': doRedo(); break;
       case 'select-all': setSelectionKeys([...doc.state.components.map((c) => keyC(c.id)), ...doc.state.wires.map((w) => keyW(w.id))]); break;
-      case 'delete': doDelete(); break;
-      case 'rotate': doRotate(); break;
-      case 'mirror': doMirror(); break;
+      case 'delete': if (wiring) wiringBackspace(); else doDelete(); break;
+      case 'rotate': if (tool === 'insert') rotateGhost(); else doRotate(); break;
+      case 'mirror': if (tool === 'insert') mirrorGhost(); else doMirror(); break;
+      case 'wire-finish': if (wiring) finishWiring(wiring.target ?? freeSpec(wiring.cursor)); break;
       case 'fit': fit(); break;
       case 'zoom-in': zoomCentered(1.25); break;
       case 'zoom-out': zoomCentered(1 / 1.25); break;
@@ -542,7 +726,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       case 'select-prev': cycle(-1); break;
       case 'place': place(lastWorld ?? {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2}); break;
       case 'cancel':
-        if (gesture) { cancelGesture(); render(); say(t('status.cancelled')); }
+        if (wiring) { cancelGesture(); cancelWiring(); }
+        else if (gesture) { cancelGesture(); render(); say(t('status.cancelled')); }
         else if (tool !== 'select') { setTool('select'); say(t('status.cancelled')); }
         else if (inspector.componentId) inspector.hide();
         else setSelectionKeys([]);
@@ -567,7 +752,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   on(svg, 'pointerdown', onPointerDown); on(svg, 'pointermove', onPointerMove); on(svg, 'pointerup', onPointerUp);
   on(svg, 'pointercancel', onPointerCancel); on(svg, 'wheel', onWheel, {passive: false}); on(svg, 'contextmenu', onContextMenu);
   on(svg, 'dblclick', onDblClick); on(svg, 'keydown', onKeyDown); on(svg, 'keyup', onKeyUp);
-  on(svg, 'pointerleave', () => { if (!gesture && hoverPort) { hoverPort = null; render(); } });
+  on(svg, 'pointerleave', () => { if (!gesture && (hoverPort || hoverComp || hoverTarget)) { hoverPort = null; hoverComp = null; hoverTarget = null; render(); } });
   on(svg, 'blur', () => { spaceHeld = false; svg.classList.remove('eev-space'); });
   on(container, 'eev-inspector-close', () => svg.focus({preventScroll: true}));
   // Every event (including those inside a transaction: commit() emits none) re-renders; selection is pruned first.
@@ -590,12 +775,14 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     getViewBox: () => ({...vb}), setViewBox(v) { vb = {...v}; applyViewBox(); },
     fit, zoomBy: (f) => zoomCentered(f), zoomAt: (f, x, y) => zoomView(f, {x, y}),
     editParams, openContextMenu, closeMenu,
-    rotate: doRotate, mirror: doMirror, remove: doDelete, undo: doUndo, redo: doRedo,
+    rotate: () => (tool === 'insert' ? rotateGhost() : doRotate()), mirror: () => (tool === 'insert' ? mirrorGhost() : doMirror()), remove: doDelete,
+    /** Diagnostics: placement ghost state and whether a wire is being drawn. */
+    getGhost: () => ({type: insertType, rotation: ghostRot, mirror: ghostMirror}), isWiring: () => !!wiring, undo: doUndo, redo: doRedo,
     /** Wire two ports like the wire tool does (route + validate + addWire). Returns true on success. */
     connect, refresh: render,
     /** Test/diagnostic helpers (no mutation). */
     worldToClient: (x, y) => { const p = worldToClient(vb, rectOf(), x, y); return p; },
-    getScene: () => ({ports: scene.ports.map((p) => ({...p})), components: scene.components.map((c) => ({...c, bbox: {...c.bbox}})), wires: scene.wires.map((w) => ({id: w.id, points: w.points.map((p) => ({...p}))}))}),
+    getScene: () => ({ports: scene.ports.map((p) => ({...p})), components: scene.components.map((c) => ({...c, bbox: {...c.bbox}})), wires: scene.wires.map((w) => ({id: w.id, points: w.points.map((p) => ({...p}))})), junctions: scene.junctions.map((j) => ({...j}))}),
     destroy() {
       if (destroyed) return;
       cancelGesture(); closeMenu({restoreFocus: false});

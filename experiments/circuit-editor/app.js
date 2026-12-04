@@ -7,6 +7,8 @@ import {analogViewAdapter} from '../../assets/js/editor/domains/analog-view.js';
 import {createEditorView} from '../../assets/js/editor/view/editor-view.js';
 import {strokeIcon} from '../../assets/js/ui/icons.js';
 import {solveNonlinearDC} from '../../assets/js/circuits/nonlinear-dc.js';
+import {initShell} from './shell.js';
+import {netlistNodeNames, displayNodeName} from './op-names.js';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const $ = (sel) => document.querySelector(sel);
@@ -46,6 +48,8 @@ function translateStatic() {
     if (n.dataset.m) n.setAttribute('aria-label', label); else n.querySelector('[data-m]').textContent = label;
   }
   for (const n of document.querySelectorAll('[data-m-tip]:not([data-icon])')) { n.title = tr(n.dataset.mTip); n.setAttribute('aria-label', tr(n.dataset.m) + ' — ' + tr(n.dataset.mTip)); }
+  for (const n of document.querySelectorAll('[data-m-title]')) n.title = tr(n.dataset.mTitle);
+  for (const n of document.querySelectorAll('[data-m-ph]')) n.placeholder = tr(n.dataset.mPh);
   for (const n of document.querySelectorAll('[data-m-aria]')) n.setAttribute('aria-label', tr(n.dataset.mAria));
   const list = $('#help-list'); list.replaceChildren();
   for (let i = 1; i <= 6; i++) list.append(el('li', {}, tr('help.' + i)));
@@ -58,7 +62,7 @@ function applyTheme(v) { document.documentElement.dataset.theme = v === 'auto' ?
 const registry = createRegistry([analogDomain]);
 const doc = createDocument({domain: ANALOG_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
-let view, showVisual = false, activeType = null;
+let view, shell, showVisual = false, activeType = null;
 
 function typeLabel(name) { const k = 'type.' + name, s = tr(k); return s === k ? registry.getType(name).label : s; }
 function buildPalette() {
@@ -76,9 +80,21 @@ function buildPalette() {
       b.append(svg);
     } catch { /* no preview */ }
     b.append(el('span', {}, typeLabel(name)));
-    b.addEventListener('click', (e) => { activeType = name; view.setTool('insert', {type: name, keep: e.shiftKey}); markPalette(); });
+    b.addEventListener('click', (e) => { activeType = name; view.setTool('insert', {type: name, keep: e.shiftKey}); markPalette(); view.svg.focus({preventScroll: true}); });
     box.append(b);
   }
+  filterPalette();
+}
+// Optional filter of the palette (accent- and case-insensitive, matches the shown name or the type id).
+const fold = (x) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+function filterPalette() {
+  const q = fold($('#palette-search').value.trim());
+  let shown = 0;
+  for (const b of document.querySelectorAll('.ce-pal')) {
+    const hit = !q || fold(b.textContent).includes(q) || fold(b.dataset.type).includes(q);
+    b.hidden = !hit; if (hit) shown++;
+  }
+  $('#palette-none').hidden = shown > 0;
 }
 function markPalette() { for (const b of document.querySelectorAll('.ce-pal')) b.setAttribute('aria-pressed', String(b.dataset.type === activeType)); }
 function syncToolButtons() {
@@ -122,8 +138,9 @@ function runOperatingPoint() {
     const table = el('table'), head = el('tr');
     head.append(el('th', {}, tr('opNode')), el('th', {}, tr('opVoltage')));
     table.append(head);
+    const names = netlistNodeNames(lastNetlist);
     for (const [node, v] of Object.entries(r.nodeVoltages)) {
-      const tr = el('tr'); tr.append(el('td', {}, node), el('td', {}, formatSpiceNumber(v))); table.append(tr);
+      const tr = el('tr'); tr.append(el('td', {}, displayNodeName(names, node)), el('td', {}, formatSpiceNumber(v))); table.append(tr);
     }
     out.append(table);
     for (const d of r.diodes) out.append(el('p', {}, tr('opDiode', {name: d.name, v: formatSpiceNumber(d.v), i: formatSpiceNumber(d.i)})));
@@ -165,11 +182,21 @@ async function boot() {
   view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: analogViewAdapter.symbolRenderer, i18n,
     numbers: analogViewAdapter.numbers, paramActive: analogViewAdapter.paramActive, grid: 10});
   view.svg.addEventListener('eev-tool', syncToolButtons);
+  // Shell: collapsible/resizable panels. The inspector (created inside the canvas by the editor view) lives in the right dock.
+  shell = initShell({layout: $('#ce-layout'), store, tr});
+  const insp = view.inspector, inspRoot = insp.element, inspBody = $('#inspector-body'), inspEmpty = $('#inspector-empty');
+  inspBody.append(inspRoot);
+  const syncInspEmpty = () => { inspEmpty.hidden = !inspRoot.hidden; };
+  new MutationObserver(syncInspEmpty).observe(inspRoot, {attributes: true, attributeFilter: ['hidden']});
+  syncInspEmpty();
+  const showInspector = insp.show;
+  insp.show = (id) => { shell.expand('inspector'); showInspector(id); };
   buildPalette(); syncHistoryButtons(); updateNetlist();
+  $('#palette-search').addEventListener('input', filterPalette);
   stack.subscribe(() => { updateNetlist(); syncHistoryButtons(); clearOperatingPoint(); });
 
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); buildPalette(); view.refresh(); updateNetlist();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); shell.refreshLabels(); buildPalette(); view.refresh(); updateNetlist();
   });
   $('#show-visual').addEventListener('change', (e) => { showVisual = e.target.checked; buildPalette(); });
   $('#tool-select').addEventListener('click', () => view.setTool('select'));
@@ -186,7 +213,7 @@ async function boot() {
   $('#run-op').addEventListener('click', runOperatingPoint);
 
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__editorTestHook = {view, doc, stack, registry, getNetlist: () => $('#netlist').textContent, loadExample, runOperatingPoint};
+    window.__editorTestHook = {view, shell, doc, stack, registry, getNetlist: () => $('#netlist').textContent, loadExample, runOperatingPoint};
   }
   document.documentElement.dataset.ready = '1';
 }

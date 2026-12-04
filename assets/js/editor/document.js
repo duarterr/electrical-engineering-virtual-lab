@@ -1,9 +1,12 @@
 // Domain-agnostic document model of the generic visual editor (experimental, no app consumer yet).
 // Pure logic, no DOM. See docs/VISUAL-EDITOR.md (sections 2.1, 3, 6) and docs/API.md.
 import {indexNets} from '../schematic/connectivity.js';
+import {isOrthogonalPath, orthogonalizePath} from './wire-geometry.js';
 
 export const FORMAT = 'eevl-editor-document';
-export const FORMAT_VERSION = 1;
+export const FORMAT_VERSION = 2;
+/** Older versions accepted by fromJSON and migrated on load (v1 -> v2: wires made orthogonal). */
+export const MIGRATABLE_VERSIONS = Object.freeze([1]);
 export const PORT_KINDS = Object.freeze(['electrical', 'signal-in', 'signal-out']);
 export const ROTATIONS = Object.freeze([0, 90, 180, 270]);
 export const PARAM_TYPES = Object.freeze(['number', 'integer', 'string', 'boolean', 'enum']);
@@ -294,6 +297,23 @@ export function normalizeEndpoint(state, registry, e) {
   if ('point' in e) return {point: checkPoint(e.point, 'endpoint.point')};
   return fail('invalid-endpoint', 'Endpoint deve ser {componentId,portId}, {junctionId} ou {point:{x,y}}.', e);
 }
+/** Absolute position of a normalized endpoint (port, junction or free point), or null if it cannot be resolved. */
+export function endpointPosition(state, registry, e) {
+  if (e.componentId !== undefined) {
+    const c = state.components.find((x) => x.id === e.componentId);
+    const d = c && registry.hasType(c.type) ? registry.getType(c.type) : null;
+    const p = d?.ports.find((q) => q.id === e.portId);
+    return p ? transformPoint(p.offset, c.rotation, c.mirror, c.position) : null;
+  }
+  if (e.junctionId !== undefined) { const j = state.junctions.find((x) => x.id === e.junctionId); return j ? {x: j.position.x, y: j.position.y} : null; }
+  return e.point ? {x: e.point.x, y: e.point.y} : null;
+}
+/** Full polyline of a wire [from, ...vertices, to] in document coordinates (null when an end cannot be resolved). */
+export function wirePoints(state, registry, w) {
+  const a = endpointPosition(state, registry, w.from), b = endpointPosition(state, registry, w.to);
+  return a && b ? [a, ...w.vertices.map((v) => ({x: v.x, y: v.y})), b] : null;
+}
+export const endpointKey = (e) => epKey(e);
 const epKey = (e) => e.componentId !== undefined ? `p:${e.componentId}.${e.portId}` : e.junctionId !== undefined ? `j:${e.junctionId}` : null;
 
 /**
@@ -376,6 +396,9 @@ export function validateState(state, registry) {
     w.vertices.forEach((v, i) => checkPoint(v, `${w.id}.vertices[${i}]`));
     const ka = epKey(from), kb = epKey(to);
     if (ka && ka === kb) fail('invalid-wire', `${w.id}: extremidades idênticas.`);
+    if (!isOrthogonalPath([endpointPosition(state, registry, from), ...w.vertices, endpointPosition(state, registry, to)])) {
+      fail('wire-not-orthogonal', `${w.id}: o traçado do fio deve ser ortogonal (segmentos horizontais/verticais).`, {id: w.id});
+    }
     if (ka && kb) {
       const pk = [ka, kb].sort().join('|');
       if (pairs.has(pk)) fail('duplicate-wire', `${w.id}: fio duplicado entre ${ka} e ${kb}.`);
@@ -464,9 +487,65 @@ export function createDocument({domain = null, registry, meta = {}, state} = {})
       return doc.nets().find((n) => n.ports.some((p) => p.componentId === componentId && p.portId === portId)) ?? null;
     },
     checkConnection: (a, b) => checkConnection(current, registry, a, b),
+    /** Full polyline [from, ...vertices, to] of a wire (document coordinates). */
+    wirePoints(wireId) {
+      const w = current.wires.find((x) => x.id === wireId);
+      if (!w) fail('unknown-wire', `Fio "${wireId}" inexistente.`, {id: wireId});
+      return wirePoints(current, registry, w);
+    },
+    /** True when at least one wire end is attached to the port (views hide connected pins). */
+    isPortConnected: (componentId, portId) => current.wires.some((w) => [w.from, w.to].some((e) => e.componentId === componentId && e.portId === portId)),
+    /** Set of "componentId.portId" keys that have at least one wire attached. */
+    connectedPorts() {
+      const set = new Set();
+      for (const w of current.wires) for (const e of [w.from, w.to]) if (e.componentId !== undefined) set.add(e.componentId + '.' + e.portId);
+      return set;
+    },
+    /** Number of wire ends attached to a junction. */
+    junctionDegree: (junctionId) => current.wires.reduce((n, w) => n + (w.from.junctionId === junctionId) + (w.to.junctionId === junctionId), 0),
+    /**
+     * Visible connection dots: junctions with >= 3 wire ends (T / cross junction) and ports with >= 2 wire ends.
+     * Returns [{kind:'junction'|'port', id, x, y, degree}] (id = junction id or "comp.port"). Wires that merely cross
+     * are never connected (no dot).
+     */
+    connectionDots() {
+      const out = [];
+      for (const j of current.junctions) {
+        const degree = doc.junctionDegree(j.id);
+        if (degree >= 3) out.push({kind: 'junction', id: j.id, x: j.position.x, y: j.position.y, degree});
+      }
+      const deg = new Map();
+      for (const w of current.wires) for (const e of [w.from, w.to]) if (e.componentId !== undefined) { const k = e.componentId + '.' + e.portId; deg.set(k, (deg.get(k) ?? 0) + 1); }
+      for (const [k, degree] of deg) {
+        if (degree < 2) continue;
+        const [componentId, portId] = [k.slice(0, k.indexOf('.')), k.slice(k.indexOf('.') + 1)];
+        const p = doc.ports(componentId).find((q) => q.id === portId);
+        out.push({kind: 'port', id: k, x: p.position.x, y: p.position.y, degree});
+      }
+      return out;
+    },
     toJSON() { return {format: FORMAT, ...clone(current)}; }
   };
   return doc;
+}
+
+/**
+ * v1 -> v2: v1 stored wire vertices as a routing hint and the view re-routed non-orthogonal paths when drawing.
+ * v2 stores the authoritative orthogonal polyline, so each non-orthogonal wire gets one elbow per diagonal pair
+ * (orthogonalizePath, horizontal first) and collinear/zero-length points are removed. Unresolvable wires are left
+ * untouched so validation reports the original error.
+ */
+export function migrateToCurrent(data, registry) {
+  if (!isObj(data) || !Array.isArray(data.wires) || !Array.isArray(data.components)) return data;
+  const probe = {components: data.components, junctions: Array.isArray(data.junctions) ? data.junctions : []};
+  const wires = data.wires.map((w) => {
+    try {
+      const pts = [endpointPosition(probe, registry, w.from), ...w.vertices, endpointPosition(probe, registry, w.to)];
+      if (pts.some((p) => !p || !Number.isSafeInteger(p.x) || !Number.isSafeInteger(p.y))) return w;
+      return {...w, vertices: orthogonalizePath(pts, 'h').slice(1, -1)};
+    } catch { return w; }
+  });
+  return {...data, version: FORMAT_VERSION, wires};
 }
 
 /** Parse (string or object), validate and build a document. Throws EditorError with explicit reasons. */
@@ -479,6 +558,7 @@ export function fromJSON(input, registry) {
   if (data.format !== FORMAT) fail('invalid-document', `format deve ser "${FORMAT}".`);
   if (data.version === undefined) fail('missing-version', 'Campo version ausente.');
   if (!registry || typeof registry.getType !== 'function') fail('invalid-registry', 'registry obrigatório.');
+  if (MIGRATABLE_VERSIONS.includes(data.version)) data = migrateToCurrent(data, registry);
   const {format, ...rest} = data;
   const state = {version: rest.version, domain: rest.domain ?? null, components: rest.components, junctions: rest.junctions ?? [],
     wires: rest.wires, meta: rest.meta ?? {}, counters: rest.counters ?? {component: {}, wire: 0, junction: 0}};

@@ -1,6 +1,6 @@
 // Pure model of the context menu (no DOM). Labels are i18n keys resolved by the view.
 /**
- * target: {kind:'component'|'wire'|'canvas', components:number, wires:number, hasParams:boolean}
+ * target: {kind:'component'|'wire'|'canvas', components:number, wires:number, hasParams:boolean, hasSegment?:boolean (wire menu: the pointer is over a segment)}
  * state: {canUndo, canRedo}
  * Returns [{id, labelKey, shortcut?, enabled, separatorBefore?}].
  */
@@ -8,7 +8,10 @@ export function buildContextMenu(target, state = {}) {
   const items = [];
   const n = (target.components ?? 0) + (target.wires ?? 0);
   const comps = target.components ?? 0;
-  if (n > 0) {
+  if (comps === 0 && (target.wires ?? 0) > 0) {
+    items.push({id: 'delete-wire', labelKey: 'menu.deleteWire', shortcut: 'Del', enabled: true});
+    items.push({id: 'delete-segment', labelKey: 'menu.deleteSegment', enabled: !!target.hasSegment});
+  } else if (n > 0) {
     items.push({id: 'rotate', labelKey: 'menu.rotate', shortcut: 'R', enabled: comps > 0});
     items.push({id: 'mirror', labelKey: 'menu.mirror', shortcut: 'M', enabled: comps > 0});
     items.push({id: 'delete', labelKey: 'menu.delete', shortcut: 'Del', enabled: true});

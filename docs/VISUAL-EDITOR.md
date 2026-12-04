@@ -124,4 +124,4 @@ Cada etapa inclui testes determinísticos, ensaio de teclado/toque e i18n.
 - **Contraste e temas:** símbolos e fios legíveis em todos os temas.
 - **Persistência:** versão do formato e migrações antes de compartilhar arquivos.
 - **Scripts sobre o diagrama:** contrato de API mínima e limites de recursos a definir.
-- **Roteamento manual versus automático:** quando fios editados à mão devem ser preservados.
+- **Roteamento manual versus automático:** decidido no modelo (formato v2): a geometria do fio é do usuário e autoritativa; não há reroteamento global. Mover componentes ajusta só os segmentos das extremidades (fio elástico ortogonal); `routeOrthogonal` serve apenas à pré-visualização/criação e `orthogonalizeTrace` converte traço livre em polilinha ortogonal. Ligar a qualquer ponto de um fio divide-o e cria junção (ponto visível com 3+ extremidades); cruzamento sem junção não conecta. *Modelo pronto e testado; falta a interação de ponteiro na vista (arrastar segmentos, traço livre, ocultar pinos ligados com `doc.connectedPorts()`).*

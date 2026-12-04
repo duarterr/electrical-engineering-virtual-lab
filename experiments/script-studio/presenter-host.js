@@ -1,5 +1,5 @@
 // The teacher owns the presentation state. Projection windows never execute scripts.
-import { createPresenterController } from '../../assets/js/presenter/controller.js?v=1.1.100';
+import { createPresenterController } from '../../assets/js/presenter/controller.js?v=1.1.103';
 import { validState, validAction } from './presenter-core.js?v=1.1.87';
 export { PRESENTER_HOST_MESSAGES } from '../../assets/js/presenter/messages.js?v=1.1.86';
 
