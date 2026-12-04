@@ -179,6 +179,24 @@ try {
     const vb3 = await ev(`${H}.view.getViewBox()`); assert.ok(vb3.x < vb2.x && vb3.y < vb2.y);
     await ev(`${H}.view.fit();true`);
   });
+  await step('inspector shows the selected mode fields immediately; operating point uses t=0 value of a PULSE source', async () => {
+    await ev(`${H}.view.editParams('V1');true`);
+    const vis = (p) => ev(`(()=>{const i=document.querySelector('.eev-inspector [data-param="${p}"]');return !!i&&!i.closest('.eev-field').hidden;})()`);
+    const sel = "document.querySelector('.eev-inspector select[data-param=\"mode\"]')";
+    const setMode = (m) => ev(`(()=>{const s=${sel};s.value='${m}';s.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`);
+    await setMode('pulse');
+    assert.equal(await vis('v1'), true, 'pulse fields shown'); assert.equal(await vis('vo'), false); assert.equal(await vis('dc'), false);
+    await setMode('sin');
+    assert.equal(await vis('vo'), true, 'sin fields shown without applying'); assert.equal(await vis('v1'), false); assert.equal(await vis('per'), false);
+    await setMode('pulse');
+    await ev("(()=>{const i=document.querySelector('.eev-inspector [data-param=\"v1\"]');i.value='2';i.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.eev-inspector button[type=submit]').click();return true;})()");
+    assert.match(await netlist(), /V1 \S+ 0 PULSE\(2 /);
+    await ev("document.querySelector('#run-op').click();true");
+    const res = JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
+    assert.ok(Object.values(res).some((v) => Math.abs(v - 2) < 1e-9), JSON.stringify(res));
+    await ev(`${H}.stack.undo();true`);
+    assert.doesNotMatch(await netlist(), /PULSE/);
+  });
   await step('operating point button solves the divider on the main thread', async () => {
     await ev(`${H}.stack.setParam('V1','dc',5);true`);
     await ev("document.querySelector('#run-op').click();true");

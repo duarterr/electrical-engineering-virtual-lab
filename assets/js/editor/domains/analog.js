@@ -4,6 +4,7 @@
 // Sem DOM, sem eval/Function. Numeros SPICE: o analisador e o do solver vendorizado (parseNumber).
 import {parseNumber} from '../../../vendor/spice-ts/solver/dist/parser/tokenizer.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
+import {evalWaveform} from '../../circuits/linear-transient.js';
 
 export const ANALOG_DOMAIN_ID='analog';
 /** Grade de simbolos do spice-ts (px). Todos os pinos dos simbolos caem em multiplos de SNAP_GRID. */
@@ -255,10 +256,20 @@ export function designator(typeId,index){
 }
 const f=formatSpiceNumber;
 /**
+ * Valor de uma fonte no instante t=0 (mesma regra do transiente, evalWaveform), usado pelo ponto de operação:
+ * como no SPICE, uma fonte PULSE/SIN/PWL sem valor DC contribui com seu valor em t=0.
+ */
+function sourceValueAtZero(v){
+  if(v.mode==='pulse')return evalWaveform({kind:'PULSE',v1:v.v1,v2:v.v2,td:v.td,tr:v.tr,tf:v.tf,pw:v.pw,per:v.per},0);
+  if(v.mode==='sin')return evalWaveform({kind:'SIN',vo:v.vo,va:v.va,freq:v.freq,td:v.td,theta:v.theta,phase:v.phase},0);
+  if(v.mode==='pwl')return evalWaveform({kind:'PWL',t:v.points.map(p=>p[0]),v:v.points.map(p=>p[1])},0);
+  return v.dc;
+}
+/**
  * Linhas SPICE de um componente: [cartao, ...extras]. nodes na ordem das portas do tipo. Lanca RangeError se os
  * parametros forem invalidos. O diodo emite o cartao `.model <nome>_m D(IS= N=)` como linha extra.
  */
-export function netlistLines(typeId,name,nodes,params={}){
+export function netlistLines(typeId,name,nodes,params={},{analysis}={}){
   const d=BY_ID.get(typeId);
   if(!d||!d.simulatable||d.netlist.kind!=='card')throw new RangeError('Type has no netlist card: '+typeId);
   if(!validDesignator(typeId,name))throw new RangeError('Invalid element name: '+name);
@@ -270,6 +281,7 @@ export function netlistLines(typeId,name,nodes,params={}){
     case 'R':return [`${head} ${f(v.value)}`];
     case 'C':case 'L':return [`${head} ${f(v.value)}`+(v.ic!==undefined?` IC=${f(v.ic)}`:'')];
     case 'V':case 'I':
+      if(analysis==='op')return [`${head} DC ${f(sourceValueAtZero(v))}`];
       if(v.mode==='dc')return [`${head} DC ${f(v.dc)}`];
       if(v.mode==='ac')return [`${head} DC ${f(v.dc)} AC ${f(v.acMag)} ${f(v.acPhase)}`];
       if(v.mode==='pulse')return [`${head} PULSE(${['v1','v2','td','tr','tf','pw','per'].map(k=>f(v[k])).join(' ')})`];
@@ -292,7 +304,7 @@ export function connectionRules(a,b){
  * Componentes visual-only geram diagnostico `unsupported-component` e sao omitidos. Portas soltas viram nos
  * unicos `nc_<componente>_<porta>` com diagnostico. Retorna {text,diagnostics:[{code,component?,port?}]}.
  */
-function buildLegacyNetlist(doc,title){
+function buildLegacyNetlist(doc,title,opts={}){
   const diagnostics=[],parent=new Map();
   const find=k=>{let r=k;while(parent.get(r)!==r)r=parent.get(r);while(parent.get(k)!==r){const n=parent.get(k);parent.set(k,r);k=n;}return r;};
   const key=(c,p)=>c+'\u0000'+p;
@@ -328,7 +340,7 @@ function buildLegacyNetlist(doc,title){
       if(!used.has(p.id)){diagnostics.push({code:'floating-port',component:c.id,port:p.id});return `nc_${c.id}_${p.id}`.replace(/[^A-Za-z0-9_.$:-]/g,'_');}
       return node(c,p);
     });
-    try{const [card,...more]=netlistLines(c.type,c.id,nodes,c.params);lines.push(card);extra.push(...more);}
+    try{const [card,...more]=netlistLines(c.type,c.id,nodes,c.params,opts);lines.push(card);extra.push(...more);}
     catch(e){diagnostics.push({code:'invalid-component',component:c.id,message:e.message});}
   }
   return {text:[...lines,...extra,'.end',''].join('\n'),diagnostics};
@@ -346,7 +358,7 @@ const isDocument=doc=>typeof doc?.nets==='function'&&doc.state&&Array.isArray(do
  * e identico apos ida e volta em JSON. Portas sem fio: no unico `nc_<componente>_<porta>` com diagnostico.
  * Lanca NetlistError (code unsupported-component | unknown-type | invalid-component) citando o componente.
  */
-function buildDocumentNetlist(doc,title){
+function buildDocumentNetlist(doc,title,opts={}){
   const diagnostics=[],comps=doc.state.components,nets=doc.nets();
   const netIndex=new Map();                                     // "comp\0porta" -> rede
   for(const n of nets)for(const p of n.ports)netIndex.set(p.componentId+'\u0000'+p.portId,n);
@@ -367,7 +379,7 @@ function buildDocumentNetlist(doc,title){
       if(!label.has(n))label.set(n,'N'+String(++auto).padStart(3,'0'));
       return label.get(n);
     });
-    try{const [card,...more]=netlistLines(c.type,c.id,nodes,c.params);lines.push(card);extra.push(...more);}
+    try{const [card,...more]=netlistLines(c.type,c.id,nodes,c.params,opts);lines.push(card);extra.push(...more);}
     catch(e){throw new NetlistError('invalid-component',`Componente ${c.id} (${c.type}): ${e.message}`,c.id);}
   }
   return {text:[...lines,...extra,'.end',''].join('\n'),diagnostics};
@@ -377,8 +389,13 @@ function buildDocumentNetlist(doc,title){
  * (b) grafo simples {components:[{id,type,params}],connections:[{id,ends:[{component,port}],name?}]} (modo tolerante:
  * visual-only viram diagnostico `unsupported-component` e sao omitidos). Retorna {text,diagnostics}.
  */
-export function buildNetlist(doc,{title='EEVL analog netlist'}={}){
-  return isDocument(doc)?buildDocumentNetlist(doc,title):buildLegacyNetlist(doc,title);
+/**
+ * opts.analysis: undefined (netlist completa) ou 'op' (ponto de operação: fontes PULSE/SIN/PWL viram `DC <valor em t=0>`,
+ * fontes AC mantêm só o DC), aceita pelos solvers DC.
+ */
+export function buildNetlist(doc,{title='EEVL analog netlist',analysis}={}){
+  const opts={analysis};
+  return isDocument(doc)?buildDocumentNetlist(doc,title,opts):buildLegacyNetlist(doc,title,opts);
 }
 
 /* ---------------- contrato DomainPackage de editor/document.js (types) ---------------- */

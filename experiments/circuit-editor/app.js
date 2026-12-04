@@ -132,7 +132,8 @@ function runOperatingPoint() {
   // TODO: the circuits Worker (assets/js/circuits/linear-worker.js) only runs solveLinearDC; move solveNonlinearDC there
   // (or to a new worker module on the shared task manager) so long solves cannot block the UI thread.
   try {
-    const r = solveNonlinearDC(lastNetlist);
+    // DC netlist: waveform sources contribute their t=0 value, as in SPICE.
+    const r = solveNonlinearDC(buildNetlist(doc, {analysis: 'op'}).text);
     out.replaceChildren();
     out.append(el('p', {}, r.converged ? tr('opConverged', {iterations: r.iterations}) : tr('opNotConverged', {reason: r.reason})));
     const table = el('table'), head = el('tr');
