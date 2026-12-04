@@ -21,6 +21,13 @@ body.ce{display:flex;flex-direction:column;min-height:100vh;background:var(--bg)
 .ce-sep{width:1px;align-self:stretch;background:var(--line);margin:0 2px}
 .ce-btn{border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:6px;padding:7px 11px;min-height:40px;min-width:40px;font-size:13px}
 .ce-btn:hover:not(:disabled){border-color:var(--blue)}.ce-btn[aria-pressed=true]{background:var(--blue-soft);border-color:var(--blue);color:var(--blue);font-weight:600}
+.ce-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
+.ce-icon-btn{padding:8px;min-width:42px;min-height:42px;color:var(--ink);background:transparent;border-color:transparent}
+.ce-icon-btn:hover:not(:disabled),.ce-icon-btn:focus-visible{color:var(--ink);background:var(--soft)}
+.ce-icon-btn[aria-pressed=true]{color:var(--blue);background:var(--blue-soft);border-color:var(--blue)}
+.ce-icon{display:block;width:24px;height:24px;flex:none;pointer-events:none}
+.ce-primary .ce-icon{width:20px;height:20px}
+.ce-btn:disabled{cursor:default}
 .ce-btn:disabled{opacity:.5;cursor:default}.ce-primary{background:#1569a8;color:#fff;border-color:#1569a8}.ce-primary:hover:not(:disabled){background:#0d5388;border-color:#0d5388}
 .ce-btn:focus-visible,.ce-pal:focus-visible,.eev-btn:focus-visible,.eev-menu-item:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .ce-canvas{position:relative;height:min(62vh,640px);min-height:320px;border:1px solid var(--line);border-radius:8px;background:var(--paper);overflow:hidden}
@@ -70,4 +77,5 @@ body.ce{display:flex;flex-direction:column;min-height:100vh;background:var(--bg)
 .eev-menu-item{display:flex;justify-content:space-between;gap:16px;width:100%;text-align:left;border:0;background:transparent;color:var(--ink);padding:9px 12px;min-height:40px;border-radius:5px;font-size:13px}
 .eev-menu-item:hover:not(:disabled),.eev-menu-item:focus{background:var(--blue-soft);color:var(--blue)}.eev-menu-item:disabled{opacity:.45}.eev-menu-item kbd{color:var(--muted);font-size:11px}
 .eev-menu-sep{height:1px;background:var(--line);margin:4px 2px}
+.eev-menu-label{display:inline-flex;align-items:center;gap:10px}.eev-menu-icon{display:block;width:18px;height:18px;flex:none}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

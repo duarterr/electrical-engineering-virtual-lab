@@ -1,3 +1,4 @@
+import { strokeIcon } from '../ui/icons.js?v=1.1.100';
 import { createSizePicker } from '../size-picker.js?v=1.1.87';
 import { COLORS, TOOLS, toolPreferences, TEXT_SIZES, createAnnotationState, normalizeDocument, ANNOTATION_VIEWBOX, ANNOTATION_LIMITS } from './core.js?v=1.1.87';
 
@@ -6,27 +7,7 @@ import { createAnnotationRenderer } from './renderer.js?v=1.1.87';
 export { ANNOTATION_LABELS } from './messages.js?v=1.1.87';
 const clamp = n => Math.max(0, Math.min(1, n));
 let paletteId = 0;
-const ICONS = {
-  pointer: 'M6 3l13 10-6 1-3 7-4-18Z',
-  pen: 'M4 20l1-5L16 4a2.1 2.1 0 0 1 3 3L8 18l-4 2Zm10-14 4 4',
-  highlight: 'M7 3v7l3 6h4l3-6V3M7 10h10M10 16v4l4-2v-2',
-  line: 'M4 20 20 4', arrow: 'M4 20 20 4M12 4h8v8',
-  box: 'M6 5h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3Z',
-  circle: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
-  text: 'M5 4h14M12 4v16',
-  eraser: 'M4 12 14 2a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3L12 20a5.7 5.7 0 0 1-8-8Zm1-1 8 8M16 3l5 5',
-  undo: 'M8 7H4V3M4 7c4-5 14-3 15 3 1 6-6 10-11 7',
-  clear: 'M4 7h16M9 3h6M6 7l1 14h10l1-14M10 10v7M14 10v7',
-  down: 'm6 9 6 6 6-6',
-  size: 'M3 19 8 5l5 14M5 14h6M19 4v16m-3-13 3-3 3 3m-6 10 3 3 3-3',
-};
-function icon(name, svgElement) {
-  const svg = svgElement('svg'); svg.classList.add('presenter-tool-icon');
-  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('fill', 'none'); svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '1.6'); svg.setAttribute('stroke-linecap', 'round'); svg.setAttribute('stroke-linejoin', 'round');
-  const path = svgElement('path'); path.setAttribute('d', ICONS[name]); svg.append(path); return svg;
-}
+const icon = (name, document) => strokeIcon(name, { document, className: 'presenter-tool-icon' });
 
 // The document belongs to the host viewport, not to underlying code or data.
 // The caller changes context only for a different overlay session, not content edits.
@@ -76,7 +57,7 @@ export function createAnnotations({host, toolbar, lang = 'pt-BR', onChange = () 
   const buttons = new Map();
   function button(key, action) {
     const el = document.createElement('button'); el.type = 'button'; el.dataset.annotationAction = key;
-    el.append(icon(key, svgElement)); listen(el, 'click', action); controls.append(el); buttons.set(key, el); return el;
+    el.append(icon(key, document)); listen(el, 'click', action); controls.append(el); buttons.set(key, el); return el;
   }
   TOOLS.filter(name => name !== 'eraser').forEach(name => button(name, () => setTool(name)));
   const sizeButton = document.createElement('button'); sizeButton.type='button'; sizeButton.dataset.annotationAction='size'; controls.append(sizeButton);
