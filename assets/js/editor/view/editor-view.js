@@ -3,16 +3,16 @@
 // createElementNS / createElement. Rendering is FULL and synchronous on every stack event (simple and always consistent;
 // cost is linear in components+wires, fine for hundreds). Stored wires are authoritative (the model keeps them
 // orthogonal with rubber-band edits); the view never re-routes at render time. See docs/API.md.
-import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf} from '../document.js';
+import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf} from '../document.js?v=1.1.108';
 import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld, worldToClient, zoomAt, panBy, fitBox, unionBox,
-  rectFromPoints, transformBBox, placementMatrix, nearestPort, marqueeSelect} from './geometry.js';
-import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize} from './interaction.js';
-import {simplifyPath, locateOnPath} from '../wire-geometry.js';
-import {keyToAction, NUDGE} from './keymap.js';
-import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js';
-import {routeOrthogonal, orthogonalizeTrace, orthogonalizeTraceWithLeads, pathBlocked} from './wire-route.js';
-import {createInspector} from './inspector.js';
-import {strokeIcon} from '../../ui/icons.js';
+  rectFromPoints, transformBBox, placementMatrix, nearestPort, marqueeSelect} from './geometry.js?v=1.1.108';
+import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize} from './interaction.js?v=1.1.108';
+import {simplifyPath, locateOnPath} from '../wire-geometry.js?v=1.1.108';
+import {keyToAction, NUDGE} from './keymap.js?v=1.1.108';
+import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js?v=1.1.108';
+import {routeOrthogonal, orthogonalizeTrace, orthogonalizeTraceWithLeads, pathBlocked} from './wire-route.js?v=1.1.108';
+import {createInspector} from './inspector.js?v=1.1.108';
+import {strokeIcon} from '../../ui/icons.js?v=1.1.108';
 
 // Context-menu item id -> shared stroke icon name (assets/js/ui/icons.js).
 const MENU_ICONS = {rotate: 'rotate-arrows', mirror: 'mirror', 'flip-vertical': 'flip-vertical', delete: 'clear', 'delete-wire': 'clear', 'delete-segment': 'clear', params: 'pen', undo: 'undo', redo: 'redo', fit: 'fit'};

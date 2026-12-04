@@ -1,16 +1,16 @@
 // EEVL circuit editor (experimental page): palette + canvas + inspector + editable netlist (two-way sync) + operating point.
 // Wires the generic editor (assets/js/editor/) to the analog domain package. No eval, no innerHTML.
-import {createRegistry, createDocument} from '../../assets/js/editor/document.js';
-import {createCommandStack} from '../../assets/js/editor/commands.js';
-import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js';
-import {analogViewAdapter} from '../../assets/js/editor/domains/analog-view.js';
-import {createEditorView} from '../../assets/js/editor/view/editor-view.js';
-import {strokeIcon} from '../../assets/js/ui/icons.js';
+import {createRegistry, createDocument} from '../../assets/js/editor/document.js?v=1.1.108';
+import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.108';
+import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.108';
+import {analogViewAdapter} from '../../assets/js/editor/domains/analog-view.js?v=1.1.108';
+import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.108';
+import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.108';
 import {solveNonlinearDC} from '../../assets/js/circuits/nonlinear-dc.js';
-import {initShell} from './shell.js';
-import {initMobile} from './mobile.js';
-import {initNetlistPanel} from './netlist-panel.js';
-import {netlistNodeNames, displayNodeName} from './op-names.js';
+import {initShell} from './shell.js?v=1.1.108';
+import {initMobile} from './mobile.js?v=1.1.108';
+import {initNetlistPanel} from './netlist-panel.js?v=1.1.108';
+import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.108';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const $ = (sel) => document.querySelector(sel);
