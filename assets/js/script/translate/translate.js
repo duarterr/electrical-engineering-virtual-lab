@@ -86,6 +86,19 @@ export function translate(source, options = {}) {
     }
     parsed = parse(String(source), { knownVariables });
     if (!parsed.ok || parsed.errors.length) return fail(parsed.errors);
+    if(provenance.returnMarkers?.size){
+      const visit=(node,label=null)=>{
+        if(!node||typeof node!=='object')return;
+        if(node.type==='While'&&node.condition?.type==='Ident'&&provenance.returnMarkers.has(node.condition.name)){
+          label=node.condition.name;
+          node.externalScriptLabel=label;
+          node.condition={type:'Number',value:1,raw:'1',imaginary:false,loc:node.condition.loc};
+        }
+        if(node.type==='ExprStmt'&&node.expression?.type==='Ident'&&node.expression.name===label){node.type='Break';node.externalScriptExit=label;delete node.expression;}
+        for(const [k,v] of Object.entries(node)){if(k==='loc'||!v||typeof v!=='object')continue;if(Array.isArray(v))for(const item of v)visit(item,label);else visit(v,label);}
+      };
+      visit(parsed.ast);
+    }
     const depth = astDepth(parsed.ast);
     if (depth > MAX_DEPTH) return tooDeep(depth);
     resolved = resolve(parsed.ast, { knownVariables, externalFunctionNames });

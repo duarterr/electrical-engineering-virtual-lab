@@ -267,6 +267,12 @@ export function validateGenerated(code, { allowedRt = null, mode = 'debug' } = {
         if (v === 'throw' && !(next.value === 'rt' && isPunct(T(k + 2), '.') && T(k + 3).value === 'atLine')) bad("'throw' só com rt.atLine(...)", t);
         continue;
       }
+      if(/^sl_eevlPrivateFn_\d+$/.test(v)){
+        const definition=isPunct(next,':')&&T(k+2).value==='while';
+        const exit=prev.value==='break'&&isPunct(next,';');
+        if(!definition&&!exit)bad('invalid external script label',t);
+        continue;
+      }
       if (BARE.has(v) || /^uf_[A-Za-z0-9_]+$/.test(v) || /^t\d+$/.test(v) || /^v_[A-Za-z0-9_]+$/.test(v) || (fast && /^a\d+$/.test(v))) {
         if (v === 'env' && !(isPunct(next, '[') || isPunct(next, ',') || isPunct(next, ')'))) bad("'env' só pode ser indexado com texto", t);
         continue;

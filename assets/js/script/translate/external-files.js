@@ -45,6 +45,8 @@ export function linkExternalFiles(source, files, knownVariables = [], externalFu
   const occupied=new Set((String(source)+'\n'+Object.values(files||{}).filter(v=>typeof v==='string').join('\n')).match(/[\p{L}_][\p{L}\p{N}_]*/gu)||[]);
   for(const name of [...candidates.keys(),...knownVariables])occupied.add(name);
   let privateSerial=0;
+  const scriptHelpers=new Map(), returnMarkers=new Set();
+  let scriptSerial=0;
   function freshPrivate(){let name;do{name='eevlPrivateFn_'+(++privateSerial);}while(occupied.has(name)||protectedFunctionName(name));occupied.add(name);return name;}
   let expandedBytes=0;
   function expand(text,known,depth=0,inheritedLocal=new Set(),isScript=false,file=''){
@@ -56,17 +58,21 @@ export function linkExternalFiles(source, files, knownVariables = [], externalFu
     const ast=parsed.ast,local=new Set([...inheritedLocal,...ast.functions.map(f=>f.name)]),replacements=[];
     const piece=sourcePiece(text,file),privateNames=new Map();
     const replaceName=(loc,name)=>replacements.push([loc.start,loc.end,[sourcePiece(name,file,loc.start,text)]]);
-    if(file&&!isScript){
+    if(file){
       const names=new Set();
       for(const fn of ast.functions){
         if(names.has(fn.name))fail('Duplicate function in '+file+': '+fn.name);
         names.add(fn.name);
         if(protectedFunctionName(fn.name))throw makeScriptError('protectedName',{name:fn.name});
       }
-      for(const fn of ast.functions.slice(1)){const name=freshPrivate();privateNames.set(fn.name,name);replaceName(fn.nameLoc,name);}
+      let namesForFile=scriptHelpers.get(file);
+      if(!namesForFile){namesForFile=new Map();for(const fn of ast.functions.slice(isScript?0:1))namesForFile.set(fn.name,freshPrivate());scriptHelpers.set(file,namesForFile);}
+      for(const fn of ast.functions.slice(isScript?0:1)){const name=namesForFile.get(fn.name);privateNames.set(fn.name,name);replaceName(fn.nameLoc,name);}
     }
     const checkPrivateBinding=name=>{if(privateNames.has(name))throw makeScriptError('protectedName',{name});};
-    if(isScript && [...walk(ast)].some(n=>n.type==='Return'))fail('return in an external script is not supported');
+    const marker=isScript?freshPrivate():null;
+    if(marker)returnMarkers.add(marker);
+    let inScriptBody=isScript;
     function include(name,scope){
       if(!candidates.has(name)||local.has(name)||scope.has(name)||included.has(name))return;
       const f=get(name);
@@ -106,7 +112,6 @@ export function linkExternalFiles(source, files, knownVariables = [], externalFu
         if(s.type==='ExprStmt'&&e?.type==='Ident'&&!scope.has(e.name)&&!local.has(e.name)&&candidates.has(e.name)){
           const f=get(e.name);
           if(f.ast.body.length||!f.ast.functions.length){
-            if(f.ast.functions.length)fail('External scripts with local functions are not supported: '+e.name);
             if(active.has(e.name))fail('Recursive external script: '+e.name);
             active.add(e.name);
             const body=expand(f.text,scope,depth+1,local,true,f.filename);
@@ -116,6 +121,9 @@ export function linkExternalFiles(source, files, knownVariables = [], externalFu
           }
         }
         switch(s.type){
+          case 'Return':
+            if(inScriptBody)replacements.push([s.loc.start,s.loc.end,[sourcePiece(marker+';\n',file,s.loc.start,text)]]);
+            break;
           case 'Assign':expression(s.value,scope);for(const t of s.targets)bind(t,scope);break;
           case 'Decl':for(const d of s.declarators){expression(d.init,scope);checkPrivateBinding(d.name);scope.add(d.name);}break;
           case 'If':
@@ -133,6 +141,7 @@ export function linkExternalFiles(source, files, knownVariables = [], externalFu
       }
     }
     block(ast.body,known);
+    inScriptBody=false;
     for(const fn of ast.functions){
       const params=[...fn.params,...fn.outputs].filter(p=>!p.ignored).map(p=>p.name);
       for(const name of params)checkPrivateBinding(name);
@@ -140,12 +149,21 @@ export function linkExternalFiles(source, files, knownVariables = [], externalFu
       for(const b of fn.argumentBlocks||[])expression(b,scope);
       block(fn.body,scope);
     }
-    const pieces=[];let cursor=0;
-    for(const [a,b,value] of replacements.sort((x,y)=>x[0]-y[0])){pieces.push(sliceSourcePiece(piece,cursor,a),...value);cursor=b;}
-    pieces.push(sliceSourcePiece(piece,cursor,text.length));return pieces;
+    function renderRange(start,end){
+      const pieces=[];let cursor=start;
+      for(const [a,b,value] of replacements.filter(([a,b])=>a>=start&&b<=end).sort((x,y)=>x[0]-y[0])){pieces.push(sliceSourcePiece(piece,cursor,a),...value);cursor=b;}
+      pieces.push(sliceSourcePiece(piece,cursor,end));return pieces;
+    }
+    if(!isScript)return renderRange(0,text.length);
+    const end=ast.functions[0]?.loc.start??text.length;
+    const key='script:'+file;
+    if(ast.functions.length&&!included.has(key))included.set(key,renderRange(end,text.length));
+    // A synthetic loop provides a structured exit without introducing caller variables.
+    // Its unique condition is replaced by a compiler-only block after parsing.
+    return [sourcePiece('while '+marker+'\n',null),...renderRange(0,end),sourcePiece('\nbreak;\nend\n',null)];
   }
   const main=expand(String(source),new Set(knownVariables));
   const linked=joinSourcePieces([...main,...[...included.values()].flatMap(p=>[sourcePiece('\n',null),...p])]);
-  if(provenance)provenance.lines=linked.lines;
+  if(provenance){provenance.lines=linked.lines;provenance.returnMarkers=returnMarkers;}
   return linked.source;
 }

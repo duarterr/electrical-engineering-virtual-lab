@@ -68,3 +68,17 @@ for(const mode of ['debug','fast']){
   assert.equal(t.errors[0].code,'protectedName');
  });
 }
+
+for(const mode of ['debug','fast']){
+ test(mode+' external script return exits only the called script even in nested loops',async()=>{
+  const result=await runScript('x=0;\nfor k=1:2\n setup;\n x=x+10;\nend',{mode,externalFiles:{'setup.m':'for j=1:3\n x=x+1;\n return;\nend\nx=999;'}});
+  assert.equal(result.error,null,JSON.stringify(result.error));assert.equal(result.env.x,22);
+ });
+ test(mode+' repeated scripts share their own private helpers without name conflicts',async()=>{
+  const result=await runScript('x=0;\nsetup;\nsetup;\nother;\ny=x;',{mode,externalFiles:{
+    'setup.m':'x=helper(x);\nfunction y=helper(x)\ny=x+1;\nend',
+    'other.m':'x=helper(x);\nfunction y=helper(x)\ny=x*3;\nend'
+  }});
+  assert.equal(result.error,null,JSON.stringify(result.error));assert.equal(result.env.y,6);
+ });
+}
