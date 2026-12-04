@@ -280,6 +280,7 @@ export const DOCS = {
  "figure": "Creates a figure (figure) or makes figure n the current one (figure(n)); returns the number.",
  "gcf": "Number of the current figure (creates one if there is none).",
  "groot": "Graphic root reference (0).",
+ "latexname": "Defines the LaTeX notation of a variable.",
  "set": "Sets a figure PlotStyle or the graphic root DefaultFigurePlotStyle.",
  "get": "Reads a figure PlotStyle or the graphic root DefaultFigurePlotStyle.",
  "exportgraphics": "Exports the figure to SVG or PNG in the working folder or by download.",
@@ -1469,6 +1470,7 @@ export const FORMS = {
   "number of the current figure (creates one if there is none)"
  ],
  "groot": ["graphic root reference"],
+ "latexname": ["automatic variable notation"],
  "set": ["default style for new figures","style of an existing figure"],
  "get": ["reads the default style","reads the current figure style"],
  "exportgraphics": ["exports the current figure as SVG","exports PNG at 300 DPI"],
