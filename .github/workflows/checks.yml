@@ -26,3 +26,14 @@ jobs:
           path: artifacts/schematics.png
           if-no-files-found: error
           retention-days: 14
+      - name: Benchmark harness browser smoke
+        env:
+          CHROME: /usr/bin/google-chrome
+          EEVL_CHROME_NO_SANDBOX: '1'
+        run: node scripts/benchmarks/check-browser.mjs artifacts/benchmark
+      - uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-browser-smoke
+          path: artifacts/benchmark/
+          if-no-files-found: error
+          retention-days: 14
