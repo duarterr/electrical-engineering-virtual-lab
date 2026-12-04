@@ -2,7 +2,8 @@
 // Every mutation goes through a command: a pure reducer (state) -> {state, result}. History keeps
 // immutable before/after snapshots (structurally shared), so undo restores the exact previous state.
 import {EditorError, ROTATIONS, checkComponentId, checkConnection, checkParamValue, checkPoint, nextId,
-  normalizeEndpoint, resolveParams, WIRE_PREFIX, JUNCTION_PREFIX} from './document.js';
+  normalizeEndpoint, resolveParams, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState} from './document.js';
+import {followEnds, locateOnPath, moveSegment, moveVertex, orthogonalizePath, samePoint, simplifyPath} from './wire-geometry.js';
 
 export const DEFAULT_LIMIT = 500;
 const fail = (code, message, details) => { throw new EditorError(code, message, details); };
@@ -18,6 +19,8 @@ function idList(state, ids, what = 'componente') {
   }
   return set;
 }
+const sameVerts = (a, b) => a.length === b.length && a.every((p, i) => samePoint(p, b[i]));
+const intOr = (v, what) => { if (!isInt(v)) fail('invalid-point', `${what} deve ser inteiro (grade).`); return v; };
 const mapComponents = (state, set, fn) => ({...state, components: state.components.map((c) => set.has(c.id) ? fn(c) : c)});
 
 /**
@@ -28,6 +31,100 @@ const mapComponents = (state, set, fn) => ({...state, components: state.componen
 export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError = (e) => console.error(e)} = {}) {
   if (!Number.isInteger(limit) || limit < 1) fail('invalid-limit', 'limit deve ser inteiro >= 1.');
   const registry = doc.registry;
+
+  // ----- wire model helpers (pure over states) -----
+  const pos = (s, e) => endpointPosition(s, registry, e);
+  const fullPts = (s, w) => [pos(s, w.from), ...w.vertices, pos(s, w.to)];
+  const findWire = (s, id) => { const w = s.wires.find((x) => x.id === id); if (!w) fail('unknown-wire', `Fio "${id}" inexistente.`, {id}); return w; };
+  const withWire = (s, w) => ({...s, wires: s.wires.map((x) => x.id === w.id ? w : x)});
+  const mapVerts = (pts) => pts.slice(1, -1);
+
+  /** Rubber-band: wires whose ends sit on moved components / junctions follow with minimal change. */
+  function followWires(prev, next, {components = new Set(), junctions = new Set()}) {
+    const moved = (e) => (e.componentId !== undefined && components.has(e.componentId)) || (e.junctionId !== undefined && junctions.has(e.junctionId));
+    let changed = false;
+    const wires = next.wires.map((w) => {
+      if (!moved(w.from) && !moved(w.to)) return w;
+      const oldPts = fullPts(prev, w), a = pos(next, w.from), b = pos(next, w.to);
+      let pts = followEnds(oldPts, a, b);
+      if (!pts.every((p, i) => i === 0 || p.x === pts[i - 1].x || p.y === pts[i - 1].y)) pts = orthogonalizePath(pts);
+      const vertices = mapVerts(pts);
+      if (sameVerts(vertices, w.vertices)) return w;
+      changed = true;
+      return {...w, vertices};
+    });
+    return changed ? {...next, wires} : next;
+  }
+
+  const degreeOf = (s, jid) => s.wires.reduce((n, w) => n + (w.from.junctionId === jid) + (w.to.junctionId === jid), 0);
+  /**
+   * Tidy junctions touched by a removal: degree 0 -> removed; degree 1 -> the wire end becomes a free point;
+   * degree 2 -> the two wires merge into one (path simplified) unless that would duplicate/loop. Others untouched.
+   */
+  function tidyJunctions(s, ids) {
+    for (const jid of ids) {
+      const j = s.junctions.find((x) => x.id === jid);
+      if (!j) continue;
+      const deg = degreeOf(s, jid);
+      if (deg === 0) { s = {...s, junctions: s.junctions.filter((x) => x.id !== jid)}; continue; }
+      if (deg === 1) {
+        const free = {point: {x: j.position.x, y: j.position.y}};
+        s = {...s, junctions: s.junctions.filter((x) => x.id !== jid), wires: s.wires.map((w) => ({...w,
+          from: w.from.junctionId === jid ? free : w.from, to: w.to.junctionId === jid ? free : w.to}))};
+        continue;
+      }
+      if (deg !== 2) continue;
+      const [w1, w2] = s.wires.filter((w) => w.from.junctionId === jid || w.to.junctionId === jid);
+      const p1 = fullPts(s, w1), p2 = fullPts(s, w2);
+      const in1 = w1.to.junctionId === jid, in2 = w2.from.junctionId === jid;
+      const a = in1 ? w1.from : w1.to, b = in2 ? w2.to : w2.from;
+      const ka = endpointKey(a), kb = endpointKey(b);
+      if (ka && ka === kb) continue;
+      if (ka && kb && s.wires.some((w) => w !== w1 && w !== w2 && (() => { const x = endpointKey(w.from), y = endpointKey(w.to); return x && y && [x, y].sort().join('|') === [ka, kb].sort().join('|'); })())) continue;
+      const left = in1 ? p1.slice(0, -1) : p1.slice(1).reverse();      // a ... (before J)
+      const right = in2 ? p2.slice(1) : p2.slice(0, -1).reverse();     // (after J) ... b
+      const pts = simplifyPath([...left, {x: j.position.x, y: j.position.y}, ...right]);
+      s = {...s, junctions: s.junctions.filter((x) => x.id !== jid),
+        wires: s.wires.filter((w) => w !== w2).map((w) => w === w1 ? {id: w1.id, from: a, to: b, vertices: mapVerts(pts)} : w)};
+    }
+    return s;
+  }
+  const junctionsOf = (wires) => [...new Set(wires.flatMap((w) => [w.from.junctionId, w.to.junctionId]).filter((x) => x !== undefined))];
+
+  /**
+   * Resolve a {wireId, point} target to a real endpoint, splitting the wire there when needed (the junction is created
+   * at the point; the wire is cut in two that meet at it). Returns {state, endpoint}.
+   */
+  function resolveOnWire(s, wireId, point) {
+    const w = findWire(s, wireId), p = checkPoint(point, 'point');
+    const pts = fullPts(s, w), loc = locateOnPath(pts, p);
+    if (!loc) fail('point-not-on-wire', `O ponto (${p.x}, ${p.y}) não está sobre o fio ${wireId}.`, {wireId, point: p});
+    const last = pts.length - 1;
+    const newJunction = (st) => {
+      const ex = st.junctions.find((j) => samePoint(j.position, p));
+      if (ex) return {st, id: ex.id};
+      const n = nextId(st, 'junction', JUNCTION_PREFIX);
+      return {st: {...st, counters: {...st.counters, junction: n.n}, junctions: [...st.junctions, {id: n.id, position: p}]}, id: n.id};
+    };
+    if (loc.vertex === 0 || loc.vertex === last) {
+      const end = loc.vertex === 0 ? w.from : w.to;
+      if (end.point === undefined) return {state: s, endpoint: end};
+      const {st, id} = newJunction(s);
+      const ep = {junctionId: id};
+      return {state: withWire(st, loc.vertex === 0 ? {...w, from: ep} : {...w, to: ep}), endpoint: ep};
+    }
+    const {st, id} = newJunction(s);
+    const ep = {junctionId: id};
+    const lastBefore = loc.vertex >= 0 ? loc.vertex - 1 : loc.segment;
+    const firstAfter = loc.vertex >= 0 ? loc.vertex + 1 : loc.segment + 1;
+    const wn = nextId(st, 'wire', WIRE_PREFIX);
+    const w1 = {...w, to: ep, vertices: pts.slice(1, lastBefore + 1)};
+    const w2 = {id: wn.id, from: ep, to: w.to, vertices: pts.slice(firstAfter, last)};
+    const wires = st.wires.flatMap((x) => x.id === w.id ? [w1, w2] : [x]);
+    return {state: {...st, counters: {...st.counters, wire: wn.n}, wires}, endpoint: ep};
+  }
+  const resolveEndpoint = (s, e) => (e && typeof e === 'object' && 'wireId' in e) ? resolveOnWire(s, e.wireId, e.point)
+    : {state: s, endpoint: normalizeEndpoint(s, registry, e)};
   let undoStack = [], redoStack = [];       // entries: {label, before, after, key}
   let tx = null;                            // {depth, label, before}
   let lastKey = null;                       // coalescing key of the top undo entry (null = closed)
@@ -42,9 +139,10 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
     if (undoStack.length > limit) undoStack.splice(0, undoStack.length - limit);
   }
   /** Apply reducer; record history unless inside a transaction; no-op results leave no entry. */
-  function run(label, reducer, key = null) {
+  function run(label, reducer, key0 = null) {
     const before = doc.state;
-    const {state, result} = reducer(before);
+    const {state, result, key: rkey} = reducer(before);
+    const key = rkey !== undefined ? rkey : key0;
     if (state === before) return result;
     doc.replaceState(state, {validate: false});
     if (tx) { lastKey = null; emit('do', label, before); return result; }
@@ -159,8 +257,9 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
     removeComponent(ids) {
       return run('remover componente', (s) => {
         const set = idList(s, ids);
-        return {state: {...s, components: s.components.filter((c) => !set.has(c.id)),
-          wires: s.wires.filter((w) => !set.has(w.from.componentId) && !set.has(w.to.componentId))}, result: [...set]};
+        const gone = s.wires.filter((w) => set.has(w.from.componentId) || set.has(w.to.componentId));
+        const next = {...s, components: s.components.filter((c) => !set.has(c.id)), wires: s.wires.filter((w) => !gone.includes(w))};
+        return {state: tidyJunctions(next, junctionsOf(gone)), result: [...set]};
       });
     },
     /** moveComponents(ids, dx, dy) by integer grid steps. Consecutive moves of the same set coalesce. */
@@ -171,7 +270,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         const set = idList(s, ids);
         key = 'move:' + [...set].sort().join(',');
         if (dx === 0 && dy === 0) return {state: s, result: false};
-        return {state: mapComponents(s, set, (c) => ({...c, position: {x: c.position.x + dx, y: c.position.y + dy}})), result: true};
+        return {state: followWires(s, mapComponents(s, set, (c) => ({...c, position: {x: c.position.x + dx, y: c.position.y + dy}})), {components: set}), result: true};
       }, (() => { try { return 'move:' + [...idList(doc.state, ids)].sort().join(','); } catch { return null; } })());
     },
     /** rotate(ids, degrees=90): adds a multiple of 90 (clockwise) to each component about its own origin. */
@@ -181,14 +280,14 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         const set = idList(s, ids);
         const delta = ((degrees % 360) + 360) % 360;
         if (delta === 0) return {state: s, result: false};
-        return {state: mapComponents(s, set, (c) => ({...c, rotation: (c.rotation + delta) % 360})), result: true};
+        return {state: followWires(s, mapComponents(s, set, (c) => ({...c, rotation: (c.rotation + delta) % 360})), {components: set}), result: true};
       });
     },
     /** mirror(ids): toggles the horizontal mirror (x -> -x, applied before rotation). */
     mirror(ids) {
       return run('espelhar', (s) => {
         const set = idList(s, ids);
-        return {state: mapComponents(s, set, (c) => ({...c, mirror: !c.mirror})), result: true};
+        return {state: followWires(s, mapComponents(s, set, (c) => ({...c, mirror: !c.mirror})), {components: set}), result: true};
       });
     },
     /** setParam(id, name, value) validated against the type's schema (type, min/max, enum). */
@@ -234,8 +333,9 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
     removeJunction(id) {
       return run('remover junção', (s) => {
         if (!s.junctions.some((j) => j.id === id)) fail('unknown-junction', `Junção "${id}" inexistente.`, {id});
-        return {state: {...s, junctions: s.junctions.filter((j) => j.id !== id),
-          wires: s.wires.filter((w) => w.from.junctionId !== id && w.to.junctionId !== id)}, result: id};
+        const gone = s.wires.filter((w) => w.from.junctionId === id || w.to.junctionId === id);
+        const next = {...s, junctions: s.junctions.filter((j) => j.id !== id), wires: s.wires.filter((w) => !gone.includes(w))};
+        return {state: tidyJunctions(next, junctionsOf(gone).filter((j) => j !== id)), result: id};
       });
     },
     /**
@@ -243,12 +343,15 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
      * Throws EditorError (code + reason) when the connection is refused; see doc.checkConnection for a pre-check.
      */
     addWire({from, to, vertices = [], id} = {}) {
-      return run('adicionar fio', (s) => {
-        const a = normalizeEndpoint(s, registry, from), b = normalizeEndpoint(s, registry, to);
+      return run('adicionar fio', (s0) => {
         if (!Array.isArray(vertices)) fail('invalid-wire', 'vertices deve ser array.');
         const vs = vertices.map((v, i) => checkPoint(v, `vertices[${i}]`));
+        const ra = resolveEndpoint(s0, from), rb = resolveEndpoint(ra.state, to);
+        const s = rb.state, a = ra.endpoint, b = rb.endpoint;
         const r = checkConnection(s, registry, a, b);
         if (!r.ok) fail(r.code, r.reason, {from: a, to: b});
+        // geometry is user-owned but must be orthogonal: diagonal hops get one elbow each (horizontal first)
+        const pts = orthogonalizePath([pos(s, a), ...vs, pos(s, b)], 'h');
         let wid = id, counters = s.counters;
         if (wid !== undefined) {
           if (typeof wid !== 'string' || !/^[A-Za-z][A-Za-z0-9_]*$/.test(wid) || wid.includes('__')) fail('invalid-id', `Id de fio inválido "${wid}".`);
@@ -257,13 +360,108 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
           const n = nextId(s, 'wire', WIRE_PREFIX);
           wid = n.id; counters = {...s.counters, wire: n.n};
         }
-        return {state: {...s, counters, wires: [...s.wires, {id: wid, from: a, to: b, vertices: vs}]}, result: wid};
+        return {state: {...s, counters, wires: [...s.wires, {id: wid, from: a, to: b, vertices: mapVerts(pts)}]}, result: wid};
       });
+    },
+    /**
+     * connectWireEnd(wireId, 'from'|'to', target): re-attach one end of a wire to another endpoint (port, junction,
+     * free point or {wireId, point} on a wire, which splits that wire). Geometry follows rubber-band style.
+     */
+    connectWireEnd(wireId, which, target) {
+      return run('ligar extremidade', (s0) => {
+        if (which !== 'from' && which !== 'to') fail('invalid-wire', "extremidade deve ser 'from' ou 'to'.");
+        const w0 = findWire(s0, wireId);
+        if (target && typeof target === 'object' && target.wireId === wireId) fail('invalid-wire', 'Não é possível ligar um fio a si mesmo.');
+        const {state: s, endpoint} = resolveEndpoint(s0, target);
+        const w = findWire(s, wireId);
+        const oldPts = fullPts(s0, w0);
+        const nw = {...w, [which]: endpoint};
+        const pts = orthogonalizePath(followEnds(oldPts, pos(s, nw.from), pos(s, nw.to)));
+        const out = {...nw, vertices: mapVerts(pts)};
+        const next = withWire(s, out);
+        validateState(next, registry);
+        return {state: next, result: endpoint};
+      });
+    },
+    /** splitWire(wireId, point) -> junction id: cut a wire at any point of its path and create (or reuse) a junction there. */
+    splitWire(wireId, point) {
+      return run('dividir fio', (s) => {
+        const r = resolveOnWire(s, wireId, point);
+        return {state: r.endpoint.junctionId !== undefined ? r.state : s, result: r.endpoint.junctionId ?? null};
+      });
+    },
+    /**
+     * moveWireSegment(wireId, segIndex, delta) -> new segment index. Segment `segIndex` (0 .. vertices.length) moves
+     * perpendicular to itself by `delta` (integer, or {x,y} of which only the perpendicular component is used).
+     * Adjacent vertices move to keep 90 degrees; attached ends stay (a vertex is inserted next to them).
+     * Consecutive drags of the same wire coalesce; call breakCoalescing() on pointer-up.
+     */
+    moveWireSegment(wireId, segIndex, delta) {
+      return run('mover segmento', (s) => {
+        const w = findWire(s, wireId), pts = fullPts(s, w);
+        if (!isInt(segIndex) || segIndex < 0 || segIndex > pts.length - 2) fail('invalid-segment', `Segmento ${segIndex} inexistente no fio ${wireId}.`, {wireId, segIndex});
+        const a = pts[segIndex], b = pts[segIndex + 1];
+        if (a.x !== b.x && a.y !== b.y) fail('invalid-segment', 'Segmento não ortogonal.', {wireId, segIndex});
+        if (a.x === b.x && a.y === b.y) fail('invalid-segment', 'Segmento de comprimento zero.', {wireId, segIndex});
+        const horiz = a.y === b.y;
+        const d = typeof delta === 'number' ? intOr(delta, 'delta') : intOr(horiz ? delta?.y : delta?.x, 'delta');
+        if (d === 0) return {state: s, result: segIndex};
+        const r = moveSegment(pts, segIndex, d);
+        return {state: withWire(s, {...w, vertices: mapVerts(r.pts)}), result: r.index, key: r.index >= 0 ? `wireseg:${wireId}:${r.index}` : null};
+      });
+    },
+    /** moveWireVertex(wireId, vertexIndex, dx, dy) -> new vertex index (or -1 if it merged). Interior vertices only. */
+    moveWireVertex(wireId, vertexIndex, dx, dy) {
+      return run('mover vértice', (s) => {
+        const w = findWire(s, wireId);
+        intOr(dx, 'dx'); intOr(dy, 'dy');
+        if (!isInt(vertexIndex) || vertexIndex < 0 || vertexIndex >= w.vertices.length) fail('invalid-vertex', `Vértice ${vertexIndex} inexistente no fio ${wireId}.`, {wireId, vertexIndex});
+        if (dx === 0 && dy === 0) return {state: s, result: vertexIndex};
+        let r;
+        try { r = moveVertex(fullPts(s, w), vertexIndex + 1, dx, dy); } catch (e) { fail('invalid-vertex', e.message, {wireId, vertexIndex}); }
+        const idx = r.index < 0 ? -1 : r.index - 1;
+        return {state: withWire(s, {...w, vertices: mapVerts(r.pts)}), result: idx, key: idx >= 0 ? `wirevtx:${wireId}:${idx}` : null};
+      });
+    },
+    /**
+     * deleteWireSegment(wireId, segIndex) -> ids of the remaining wires. The segment is removed; what remains on each
+     * side stays as a wire whose cut end becomes a free point (the first part keeps the id). Wires left without a
+     * segment disappear. Junctions at the far ends are tidied.
+     */
+    deleteWireSegment(wireId, segIndex) {
+      return run('excluir segmento', (s) => {
+        const w = findWire(s, wireId), pts = fullPts(s, w), n = pts.length;
+        if (!isInt(segIndex) || segIndex < 0 || segIndex > n - 2) fail('invalid-segment', `Segmento ${segIndex} inexistente no fio ${wireId}.`, {wireId, segIndex});
+        const parts = [];
+        if (segIndex > 0) parts.push({from: w.from, to: {point: {...pts[segIndex]}}, vertices: pts.slice(1, segIndex)});
+        if (segIndex + 1 < n - 1) parts.push({from: {point: {...pts[segIndex + 1]}}, to: w.to, vertices: pts.slice(segIndex + 2, n - 1)});
+        let counters = s.counters;
+        const made = parts.map((p, k) => {
+          if (k === 0) return {id: w.id, ...p};
+          const nn = nextId({...s, counters}, 'wire', WIRE_PREFIX);
+          counters = {...counters, wire: nn.n};
+          return {id: nn.id, ...p};
+        });
+        if (parts.length === 1 && segIndex === 0) made[0].id = w.id;
+        const wires = s.wires.flatMap((x) => x.id === w.id ? made : [x]);
+        const next = tidyJunctions({...s, counters, wires}, junctionsOf([w]));
+        return {state: next, result: made.map((m) => m.id)};
+      });
+    },
+    /** moveJunction(id, dx, dy): attached wires follow (rubber-band, one elbow per end). Coalesces like moveComponents. */
+    moveJunction(id, dx, dy) {
+      intOr(dx, 'dx'); intOr(dy, 'dy');
+      return run('mover junção', (s) => {
+        if (!s.junctions.some((j) => j.id === id)) fail('unknown-junction', `Junção "${id}" inexistente.`, {id});
+        if (dx === 0 && dy === 0) return {state: s, result: false};
+        const next = {...s, junctions: s.junctions.map((j) => j.id === id ? {...j, position: {x: j.position.x + dx, y: j.position.y + dy}} : j)};
+        return {state: followWires(s, next, {junctions: new Set([id])}), result: true};
+      }, 'movej:' + id);
     },
     removeWire(id) {
       return run('remover fio', (s) => {
-        if (!s.wires.some((w) => w.id === id)) fail('unknown-wire', `Fio "${id}" inexistente.`, {id});
-        return {state: {...s, wires: s.wires.filter((w) => w.id !== id)}, result: id};
+        const w = findWire(s, id);
+        return {state: tidyJunctions({...s, wires: s.wires.filter((x) => x !== w)}, junctionsOf([w])), result: id};
       });
     }
   };
