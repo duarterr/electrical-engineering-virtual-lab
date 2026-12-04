@@ -298,7 +298,9 @@ test('depuração: index.html tem os botões (rótulo e dica traduzidos), o pain
 
 test('depuração: app.js envia breakpoints ao host em toda mudança e usa os atalhos documentados', async () => {
   const app = await read('app.js');
-  assert.match(app, /setBreakpoints\(lines\)/);
+  assert.match(app, /setBreakpoints\(lines,\s*external\)/);
+  assert.match(app, /function projectBreakpointLines\(\)/);
+  assert.match(app, /sourceBreakpoints:liteUi\(\)/);
   for (const k of ["case 'F10'", "case 'F11'", "case 'F9'", "case 'F12'", "case 'F5'"]) assert.ok(app.includes(k), k);
   assert.match(app, /mod && e\.shiftKey\) \{ runSection/);
   for (const m of ['stepOver()', 'stepInto()', 'stepOut()', 'cont()', 'pause()', 'selectFrame(']) assert.ok(app.includes(m), m);
