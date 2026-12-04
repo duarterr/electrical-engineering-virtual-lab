@@ -7,7 +7,7 @@ export function summarize(values) {
     p95:a[Math.ceil(.95*n)-1], min:a[0], max:a[n-1]};
 }
 export async function benchmark({id, metadata={}, makeInput, candidates, validate},
-  {warmups=3, samples=15, clock=()=>performance.now(), environment={}}={}) {
+  {warmups=3, samples=15, clock=()=>performance.now(), environment={}, memory=null}={}) {
   if (!id || typeof makeInput!=='function' || typeof validate!=='function' ||
       !Array.isArray(candidates) || !candidates.length ||
       candidates.some(c=>!c.id || typeof c.run!=='function') ||
@@ -18,6 +18,8 @@ export async function benchmark({id, metadata={}, makeInput, candidates, validat
   async function trial(c, result, phase, index) {
     const record={phase,index,prepareMs:null,runMs:null,presentMs:null,valid:false,metrics:null,error:null};
     let stage='prepare';
+    const snapshot=()=>{try{return memory?.()??null;}catch{return null;}};
+    record.memoryBefore=snapshot();
     try {
       let t=clock();
       const input=await makeInput({phase,index});
@@ -27,6 +29,7 @@ export async function benchmark({id, metadata={}, makeInput, candidates, validat
       let output=c.run(state);
       if (output && typeof output.then==='function') output=await output;
       record.runMs=clock()-t;
+      record.memoryAfterRun=snapshot();
       if(c.present) {
         stage='present'; t=clock(); await c.present(output,state);
         record.presentMs=clock()-t;
@@ -42,6 +45,7 @@ export async function benchmark({id, metadata={}, makeInput, candidates, validat
       if(c.cleanup) try {await c.cleanup();} catch(e) {
         record.valid=false; record.error??={stage:'cleanup',message:String(e?.message??e)};
       }
+      record.memoryAfterCleanup=snapshot();
       result.trials.push(record);
     }
   }
