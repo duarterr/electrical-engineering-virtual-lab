@@ -280,6 +280,7 @@ export const REGISTRY_INDEX = Object.freeze({
     "gcf",
     "groot",
     "set",
+    "latexname",
     "get",
     "exportgraphics",
     "clf",
@@ -2808,7 +2809,7 @@ export const REGISTRY_INDEX = Object.freeze({
       "doc": "Cria uma figura (figure) ou torna a figura n a atual (figure(n)); devolve o número.",
       "example": "figure(2)",
       "minIn": 0,
-      "maxIn": 3,
+      "maxIn": 7,
       "maxOut": 1
     },
     "gcf": {
@@ -2836,6 +2837,15 @@ export const REGISTRY_INDEX = Object.freeze({
       "example": "set(groot, 'DefaultFigurePlotStyle', 'ieee-single')",
       "minIn": 3,
       "maxIn": 3,
+      "maxOut": 0
+    },
+    "latexname": {
+      "name": "latexname",
+      "aliases": [],
+      "doc": "Define a notação LaTeX de uma variável.",
+      "example": "latexname(A, '\\\\mathbf{A}')",
+      "minIn": 2,
+      "maxIn": 2,
       "maxOut": 0
     },
     "get": {
