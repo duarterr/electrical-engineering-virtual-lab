@@ -11,3 +11,18 @@ jobs:
         with:
           node-version: '22'
       - run: npm test
+      - name: Verify precompiled schematic modules
+        run: node scripts/vendor-spice-schematic.mjs --check
+      - name: Render schematic SVGs in Chromium
+        env:
+          CHROME: /usr/bin/google-chrome
+          EEVL_CHROME_NO_SANDBOX: '1'
+        run: |
+          mkdir -p artifacts
+          node scripts/check-schematic-browser.mjs artifacts/schematics.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: schematic-browser-preview
+          path: artifacts/schematics.png
+          if-no-files-found: error
+          retention-days: 14

@@ -24,7 +24,8 @@ Com Node.js 22 ou superior, execute os testes sem instalar dependências:
 npm.cmd test
 ```
 
-Não é necessário `npm install` nem build de produção. A suíte inclui verificações de integridade e testes numéricos; critérios e limites estão em [docs/VALIDATION.md](docs/VALIDATION.md).
+Não é necessário `npm install` nem build de produção. Ao atualizar fontes TypeScript vendorizadas,
+execute `node scripts/vendor-spice-schematic.mjs` (Node 22.18.0) e versione os módulos gerados. A suíte inclui verificações de integridade e testes numéricos; critérios e limites estão em [docs/VALIDATION.md](docs/VALIDATION.md).
 
 ## Aplicativos disponíveis
 
