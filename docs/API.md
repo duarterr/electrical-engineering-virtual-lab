@@ -355,6 +355,33 @@ Helpers KaTeX em nodal-analysis-ac/latex.js (latexComplex, idLatex, phasorLatex,
 sumLatex, unknownsLatex, symbolicSystemLatex, numericSystemLatex, kclRowsLatex)
 formatam dados do solver; não calculam nem validam o circuito.
 
+## Pacote de domínio analógico (experimental): assets/js/editor/domains/analog.js
+
+Experimental, **sem consumidor no aplicativo** e sem dependência do núcleo do editor
+(ainda inexistente neste ramo); segue o contrato `DomainPackage` de
+[VISUAL-EDITOR.md](VISUAL-EDITOR.md) (seção 3). Sem DOM, sem `eval`.
+
+- `ANALOG_DESCRIPTORS` (congelado), `getDescriptor(id)`, `simulatableTypes()`, `visualOnlyTypes()`. Cada tipo:
+  `{id,domain,status:'simulatable'|'visual-only',simulatable,ports[{id,kind,domain,side,offset}],pivot,symbol,parameterSchema,netlist:{prefix,letter},solver:{analyses}}`.
+  Simuláveis: `ground` (nó 0), `resistor`, `capacitor`, `inductor`, `vsource`, `isource` (modos
+  `dc|ac|pulse|sin|pwl`) e `diode` (`is`, `n`). Portas na ordem SPICE (`a,b`; `plus,minus`; `anode,cathode`).
+  Os 18 símbolos tscircuit restantes (BJT, MOSFET, JFET, amp. op., LED, Zener, ...) são
+  `status:'visual-only'`, `unsupportedReason:'no-solver-model'`, `hiddenByDefault:true`, `netlist:null`.
+- Geometria: pinos em múltiplos de `SNAP_GRID` (10) nas 4 rotações e no espelho; o pivô é a
+  primeira porta. `placePoint`, `placedPorts(descriptor,{pos,rot,mirror})`, `placementMatrix`;
+  `rot` horário na tela (y para baixo), espelho em x antes de girar. `fromTscircuitPin([x,y])`
+  converte pinos do JSON tscircuit (y **para cima**, verificado em [SCHEMATIC.md](SCHEMATIC.md)).
+  `symbolImagePath(d)` aponta o SVG tscircuit como recurso de imagem (nunca markup inline).
+- Parâmetros: `defaultParams`, `validateParams(tipo,params)` → `{ok,errors,values}` (aceita números ou
+  texto SPICE), com unidade SI, mínimo, máximo e padrão em `parameterSchema`.
+- Números: `parseSpiceNumber` reutiliza o `parseNumber` do solver vendorizado; `formatSpiceNumber`
+  (novo, sufixos `f p n u m k meg g t`) devolve o menor texto cujo valor reanalisado difere em
+  menos de `SPICE_FORMAT_RELTOL` (1e-14), pois o analisador do solver não é exato em todos os casos.
+- Netlist: `designator`, `validDesignator` (prefixo R/C/L/V/I/D; `R__` reservado),
+  `netlistLines(tipo,nome,nós,params)` (diodo inclui `.model <nome>_m D(IS= N=)`),
+  `buildNetlist(doc)` → `{text,diagnostics}`, `analogDomain.serialize`. `parse` (texto → grafo) ainda não existe.
+  A seta da fonte de corrente do spice-ts aponta ao pino 0; por isso `n+` fica no pino inferior.
+
 ## Núcleo matemático: assets/js/core/
 
 Módulos ESM puros (sem DOM, sem dependências, importáveis em Node e no navegador),

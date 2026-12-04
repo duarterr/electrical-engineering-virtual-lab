@@ -36,7 +36,7 @@ Use as image resources, not as unsanitized inline markup.
 - zener_diode.svg: 57303a6669ce39a290affbbdc235d2146dd25468
 
 ## Pin and geometry data (Git blob SHA, path assets/generated/X.json)
-- JSON `refblocks` are the pin positions; y-axis orientation versus the SVG is still to be verified before use.
+- JSON `refblocks` are the pin positions. Verified: JSON y points up, SVG y points down (see docs/SCHEMATIC.md, "tscircuit pin geometry"); convert with (x, -y).
 - generated/battery.json: 6382f6dddfe53d16077a6595cb9b6f75dd2dfea8
 - generated/capacitor.json: dd444869e67e71b8e4e06808c0f48c8743798c31
 - generated/capacitor_polarized.json: 30889f83f37f067dc9b6ced86b596019f565f92e
