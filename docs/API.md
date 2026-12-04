@@ -378,8 +378,7 @@ formatam dados do solver; não calculam nem validam o circuito.
 
 ## Pacote de domínio analógico (experimental): assets/js/editor/domains/analog.js
 
-Experimental, **sem consumidor no aplicativo** e sem dependência do núcleo do editor
-(ainda inexistente neste ramo); segue o contrato `DomainPackage` de
+Experimental, **sem consumidor no aplicativo** (apenas a página experimental do editor) e sem dependência do núcleo do editor; segue o contrato `DomainPackage` de
 [VISUAL-EDITOR.md](VISUAL-EDITOR.md) (seção 3). Sem DOM, sem `eval`.
 
 - `ANALOG_DESCRIPTORS` (congelado), `getDescriptor(id)`, `simulatableTypes()`, `visualOnlyTypes()`. Cada tipo:
@@ -402,6 +401,25 @@ Experimental, **sem consumidor no aplicativo** e sem dependência do núcleo do 
   `netlistLines(tipo,nome,nós,params)` (diodo inclui `.model <nome>_m D(IS= N=)`),
   `buildNetlist(doc)` → `{text,diagnostics}`, `analogDomain.serialize`. `parse` (texto → grafo) ainda não existe.
   A seta da fonte de corrente do spice-ts aponta ao pino 0; por isso `n+` fica no pino inferior.
+
+## Vista SVG do editor (experimental): assets/js/editor/view/
+
+Experimental. Camada de vista e interação do editor genérico, agnóstica de domínio (o pacote analógico se liga por
+callbacks). Sem frameworks, sem `eval`/`Function`, sem `innerHTML`: todo nó é criado com `createElementNS`/`createElement`.
+Símbolos tscircuit só entram como recurso `<image href>`, nunca inline. Página: `experiments/circuit-editor/index.html`
+(**não listada no catálogo**; abrir pela URL relativa; `?test=1` expõe `window.__editorTestHook`).
+
+`editor-view.js`: `createEditorView(container, {doc, stack, registry?, symbolRenderer, i18n, grid=10, numbers?, paramActive?, onMessage?, onSelection?})`.
+- `symbolRenderer(componente) → {node, bbox:{x,y,w,h}, valueText?}`: `node` SVG novo em coordenadas locais; a vista aplica `matrix(...)` da colocação do documento (espelho em x, rotação horária, translação) e o `bbox`. `i18n = {t(chave, params?)}` (chaves em `experiments/circuit-editor/locales.json`). `numbers = {parse, format}` vem do pacote de domínio (SPICE no analógico); `paramActive(componente, nome)` oculta parâmetros inativos (modos das fontes).
+- Retorno: `{svg, inspector, setTool('select'|'wire'|'insert', {type, keep}), getTool, getSelection, setSelection(chaves 'c:ID'/'w:ID'), selectComponents(ids), fit, zoomBy, zoomAt, getViewBox/setViewBox, editParams(id), openContextMenu(x,y), rotate, mirror, remove, undo, redo, connect(from,to), refresh, worldToClient, getScene, destroy}`. Evento `eev-tool` no `svg` quando a ferramenta muda.
+- Renderização: **completa e síncrona** a cada evento da pilha (inclusive dentro de transações; `commit()` não emite evento). Custo linear; adequado a centenas de itens. Fios cujos `vertices` guardados deixam de ser ortogonais (componente movido) são roteados na hora de desenhar, sem alterar o documento.
+- Interação (Pointer Events, mouse e toque): clique, Shift+clique e retângulo de seleção; arrastar move com snap à grade em **uma única entrada de histórico** (`moveComponents` coalescido; Esc durante o arrasto desfaz); `R` gira (90° em torno da origem do componente), `M` espelha, `Delete`/`Backspace` excluem (uma transação), `Ctrl/Cmd+Z`, `Ctrl+Y`, `Ctrl+Shift+Z`; setas movem a seleção, `[`/`]` percorrem componentes, `Ctrl+A`, `W`/`V` trocam a ferramenta, `0`/`F` ajustam, `+`/`-` zoom, Shift+setas deslocam; inserção por paleta (clique no tipo, clique no esquema; Shift mantém; Esc cancela; Enter insere na posição do cursor); fio: arrastar de porta a porta (`doc.checkConnection`; o motivo da recusa vai ao `role=status`; rota ortogonal por `schematic/routing.js` `routePair` com fallback em L); zoom por roda/pinça, pan por botão do meio, Espaço+arrastar ou um dedo no vazio; menu de contexto por botão direito, toque longo (550 ms) ou Shift+F10/ContextMenu (Rotacionar, Espelhar, Excluir, Editar parâmetros…); duplo clique edita parâmetros. O canvas é focável (`role=application`, foco visível) e os componentes têm `aria-label`.
+- `inspector.js`: `createInspector(container, {doc, stack, registry, i18n, numbers?, paramActive?, onMessage?})`, formulário gerado do esquema de parâmetros (número via `numbers.parse`, enum → select, boolean, texto); validação por campo com mensagens; **Aplicar** grava todos os campos alterados em uma transação (`setParam`), um único desfazer. `parseField(schema, texto, numbers)` é puro.
+- Auxiliares puros (testados em Node): `geometry.js` (`snap`, `snapPoint`, `fixAspect`, `clientToWorld`, `zoomAt`, `panBy`, `fitBox`, `hitTest`, `nearestPort`, `marqueeSelect`, `transformBBox`, `placementMatrix`), `keymap.js` (`keyToAction`), `context-menu-model.js` (`buildContextMenu`, `menuNavigate`, `placeMenu`), `wire-route.js` (`routeVertices`, `lShapeVertices`, `simplify`).
+- Adaptador analógico: `domains/analog-view.js` (`analogViewAdapter = {symbolRenderer, numbers, paramActive}`): símbolos spice-ts de R/C/L/V/I/D/terra (elementos validados pela lista branca exportada de `schematic/render.js`), tipos somente visuais como `<image>` tscircuit centrada na origem, com portas do JSON (convenção (x, −y)); o posicionamento da arte é aproximado, as portas são autoritativas.
+- Limitações conhecidas: sem criação de fios pelo teclado; girar é em torno da origem do componente (não do centro); sem junções criadas pelo usuário (pontos aparecem onde 3+ fios chegam a uma porta); recusas do núcleo chegam traduzidas por código (`reason.<code>`), mensagens de validação do núcleo (`EditorError`) continuam em português; roteamento não evita cruzar fios de outras redes; rotulagem simples sem anticolisão.
+- Operating point da página: `solveNonlinearDC` na thread principal. **TODO:** o Worker de circuitos (`linear-worker.js`) só executa `solveLinearDC`; mover o não linear para um Worker.
+- Testes: `tests/editor-view.test.mjs` (Node); navegador real: `node scripts/check-circuit-editor-browser.mjs` (Chrome headless via CDP com entrada real de mouse/teclado; `EEVL_CHROME_NO_SANDBOX=1` como root; `--screenshot=caminho.png`).
 
 ## Núcleo matemático: assets/js/core/
 
