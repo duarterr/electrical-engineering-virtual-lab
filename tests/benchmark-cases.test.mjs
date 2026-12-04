@@ -53,3 +53,17 @@ test('route quality and report collection',()=>{
   const c=aggregateReports([r,[r]]);assert.equal(c.summary.reports,2);assert.match(collectionMarkdown(c),/Run 2/);
   assert.throws(()=>aggregateReports([{}]));
 });
+
+import {readFileSync} from 'node:fs';
+import {diodeCase,rcCase} from '../scripts/benchmarks/cases.mjs';
+import {scipyRootCases,octaveDiscretizationCases} from '../scripts/benchmarks/references.mjs';
+test('diode and RC analytic references',()=>{
+  const d=diodeCase();assert.ok(Math.abs(d.residual(d.expected)[0])<1e-12);
+  const rc=rcCase();assert.ok(rc.exact(0)[0]===0);assert.ok(Math.abs(rc.exact(rc.tau)[0]-5*(1-Math.exp(-1)))<1e-12);
+});
+test('reuse independent SciPy and Octave fixtures',()=>{
+  const read=name=>JSON.parse(readFileSync(new URL('./fixtures/'+name,import.meta.url),'utf8'));
+  const roots=scipyRootCases(read('core-solvers.json'));assert.equal(roots.length,3);
+  for(const c of roots)assert.ok(c.residual(c.expected).every(v=>Math.abs(v)<1e-10));
+  const ds=octaveDiscretizationCases(read('discretization-octave.json'));assert.ok(ds.length>0);assert.equal(ds[0].expected.dend[0],1);
+});
