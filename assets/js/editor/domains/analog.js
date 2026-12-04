@@ -5,7 +5,7 @@
 import {parseNumber} from '../../../vendor/spice-ts/solver/dist/parser/tokenizer.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
 import {evalWaveform} from '../../circuits/linear-transient.js';
-import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js';
+import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.108';
 
 export const ANALOG_DOMAIN_ID='analog';
 /** Grade de simbolos do spice-ts (px). Todos os pinos dos simbolos caem em multiplos de SNAP_GRID. */
@@ -387,8 +387,10 @@ function buildLegacyNetlist(doc,title,opts={}){
 }
 
 /** Erro explicito do netlist de documento: `code` estavel e `component` (id) quando aplicavel. */
+const NETLIST_ERROR=Symbol.for('eevl.editor.NetlistError');
 export class NetlistError extends Error{
-  constructor(code,message,component){super(message);this.name='NetlistError';this.code=code;if(component!==undefined)this.component=component;}
+  static [Symbol.hasInstance](x){return x?.[NETLIST_ERROR]===true;}
+  constructor(code,message,component){super(message);Object.defineProperty(this,NETLIST_ERROR,{value:true});this.name='NetlistError';this.code=code;if(component!==undefined)this.component=component;}
 }
 const isDocument=doc=>typeof doc?.nets==='function'&&doc.state&&Array.isArray(doc.state.components);
 /**

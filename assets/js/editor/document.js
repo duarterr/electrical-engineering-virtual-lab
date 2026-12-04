@@ -1,7 +1,7 @@
 // Domain-agnostic document model of the generic visual editor (experimental, no app consumer yet).
 // Pure logic, no DOM. See docs/VISUAL-EDITOR.md (sections 2.1, 3, 6) and docs/API.md.
-import {indexNets} from '../schematic/connectivity.js';
-import {followEnds, isOrthogonalPath, orthogonalizePath} from './wire-geometry.js';
+import {indexNets} from '../schematic/connectivity.js?v=1.1.108';
+import {followEnds, isOrthogonalPath, orthogonalizePath} from './wire-geometry.js?v=1.1.108';
 
 export const FORMAT = 'eevl-editor-document';
 export const FORMAT_VERSION = 4;
@@ -17,9 +17,14 @@ export const ROTATIONS = Object.freeze([0, 90, 180, 270]);
 export const PARAM_TYPES = Object.freeze(['number', 'integer', 'string', 'boolean', 'enum']);
 
 /** Explicit error with a stable machine-readable `code`. */
+// Brand checked by instanceof, so errors stay recognisable when the module is loaded under two URLs
+// (e.g. with and without the ?v= cache-busting tag).
+const EDITOR_ERROR = Symbol.for('eevl.editor.EditorError');
 export class EditorError extends Error {
+  static [Symbol.hasInstance](x) { return x?.[EDITOR_ERROR] === true; }
   constructor(code, message, details) {
     super(message);
+    Object.defineProperty(this, EDITOR_ERROR, {value: true});
     this.name = 'EditorError';
     this.code = code;
     if (details !== undefined) this.details = details;
