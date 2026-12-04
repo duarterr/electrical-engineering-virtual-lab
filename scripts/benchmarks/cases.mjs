@@ -76,3 +76,21 @@ export function sparseCase({n=100,seed=1}={}) {
   }
   return {id:'sparse-tridiagonal-v1',n,seed,A:{format:'csc',rows:n,cols:n,colPtr,rowIndex,values},B,expected};
 }
+
+// Resistive ladder with ideal voltage source: symmetric indefinite MNA.
+export function mnaCase({sections=4,voltage=5,resistance=1000}={}) {
+  if(!Number.isInteger(sections)||sections<1||sections>128||!Number.isFinite(voltage)||!Number.isFinite(resistance)||resistance<=0)throw new RangeError('Invalid MNA case');
+  const n=sections+2,g=1/resistance,A=Array.from({length:n},()=>Array(n).fill(0)),B=Array.from({length:n},()=>[0]);
+  for(let i=0;i<sections;i++){A[i][i]+=g;A[i+1][i+1]+=g;A[i][i+1]-=g;A[i+1][i]-=g;}
+  A[sections][sections]+=g;A[0][n-1]=A[n-1][0]=1;B[n-1][0]=voltage;
+  const expected=Array.from({length:sections+1},(_,i)=>[voltage*(sections+1-i)/(sections+1)]);
+  expected.push([-voltage/(resistance*(sections+1))]);
+  return {id:'mna-resistive-v1',A,B,expected,complex:false};
+}
+// Generic signal graph, not accepted by the current electrical layout adapter.
+export function multiportCase({stages=4}={}) {
+  if(!Number.isInteger(stages)||stages<1||stages>32)throw new RangeError('Invalid stages');
+  const components=Array.from({length:stages},(_,i)=>({id:'block'+i,type:'block',ports:[
+    {id:'in',net:'signal'+i},{id:'feedback',net:'feedback'},{id:'out',net:'signal'+(i+1)}]}));
+  return {id:'multiport-v1',components,nets:[...indexNets(components)],obstacles:[{x:120,y:40,width:60,height:80}],coordinateUnits:'diagram'};
+}
