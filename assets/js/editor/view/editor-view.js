@@ -439,7 +439,9 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   function zoomView(f, w) { vb = zoomAt(vb, f, w.x, w.y, ZOOM_LIMITS); applyViewBox(); if (tool === 'insert') renderOverlay(); }
 
   // ---------- pointer handling ----------
-  function setTool(next, {type = null, keep = false} = {}) {
+  // Insertion is sticky by default: the chosen type stays armed after each placement until Esc, another
+  // tool or another palette item. keep:false gives a one-shot insertion.
+  function setTool(next, {type = null, keep = true} = {}) {
     if (!['select', 'wire', 'insert'].includes(next)) throw new RangeError('Unknown tool: ' + next);
     if (next === 'insert' && (!type || !registry.hasType(type))) throw new RangeError('insert needs a registered type');
     cancelGesture(); wiring = null; hoverTarget = null;

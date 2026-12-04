@@ -382,6 +382,7 @@ try {
     const p = await client(wx, wy); await mouse('mouseMoved', p, {buttons: 0});
     for (let i = 0; i < rots; i++) await key('r', 'KeyR', 82, 0, 'r');
     await click(p);
+    await key('Escape', 'Escape', 27); // insertion is sticky: leave it
   };
   const wireTool = async () => { await focusSvg(); await key('w', 'KeyW', 87, 0, 'w'); assert.equal(await ev(`${H}.view.getTool()`), 'wire'); };
   const selectTool = async () => { await focusSvg(); await key('v', 'KeyV', 86, 0, 'v'); assert.equal(await ev(`${H}.view.getTool()`), 'select'); };
@@ -413,10 +414,15 @@ try {
     assert.equal(await ev(`${H}.view.getTool()`), 'insert');
     await click(p);
     assert.equal(await ev(`${H}.doc.getComponent('R1').rotation`), 270);
+    // Sticky insertion: the resistor stays armed (with its rotation) for the next click, no re-pick needed.
+    assert.equal(await ev(`${H}.view.getTool()`), 'insert'); assert.equal(await ev("document.querySelectorAll('.eev-ghost').length"), 1);
+    const p2 = await client(350, 100); await mouse('mouseMoved', p2, {buttons: 0}); await click(p2);
+    assert.equal(await ev(`${H}.doc.getComponent('R2').rotation`), 270);
+    assert.equal((await state()).components.length, 2);
+    await key('Escape', 'Escape', 27);
     assert.equal(await ev(`${H}.view.getTool()`), 'select'); assert.equal(await ev("document.querySelectorAll('.eev-ghost').length"), 0);
-    await click(await palBtn('resistor')); await focusSvg(); await key('Escape', 'Escape', 27);
-    assert.equal(await ev(`${H}.view.getTool()`), 'select'); assert.equal((await state()).components.length, 1);
-    await key('z', 'KeyZ', 90, CTRL); assert.equal((await state()).components.length, 0);
+    assert.equal((await state()).components.length, 2);
+    await key('z', 'KeyZ', 90, CTRL); await key('z', 'KeyZ', 90, CTRL); assert.equal((await state()).components.length, 0);
   });
 
   let wBase;
