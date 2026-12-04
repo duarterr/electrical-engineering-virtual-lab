@@ -110,9 +110,7 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
   .s-split,.s-folder-panel{display:none!important}
   .s-panel{display:none;height:100%}
   .s-layout[data-panel=editor] .s-editor-panel,.s-layout[data-panel=console] .s-console-panel,.s-layout[data-panel=workspace] .s-ws-panel{display:flex}
-  .s-nav{display:flex;border-top:1px solid var(--line);background:var(--paper);padding-bottom:env(safe-area-inset-bottom)}
-  .s-tab{position:relative;flex:1;min-height:48px;border:0;border-top:3px solid transparent;background:transparent;color:var(--muted);font-weight:600;font-size:14px}
-  .s-tab[aria-selected=true]{color:var(--blue);border-top-color:var(--blue);background:var(--blue-soft)}
+  .s-nav{display:flex} /* look: assets/css/bottom-tabs.css (.ui-tabbar/.ui-tab) */
   .s-dot{position:absolute;top:8px;margin-left:6px;width:9px;height:9px;border-radius:50%;background:#e8710a}
   .s-btn,.s-letter{min-height:44px}
   .s-letter{width:44px;height:44px}
@@ -265,8 +263,6 @@ body.s-tab-dragging,body.s-tab-dragging *{cursor:grabbing!important;user-select:
   .s-btn{min-width:44px;min-height:44px;padding:6px}
   .s-ico{width:24px;height:24px}
   .s-lbl-show{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0)}
-  .s-tab{min-width:0;padding:0 2px;font-size:13px}
-  .s-nav{overflow:hidden}
   .s-main-bar{flex:1 1 auto;margin-left:0;width:auto;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
   .s-dbg-bar{order:5;flex:1 0 100%;width:100%;padding:0;border:0;border-top:1px solid var(--line);padding-top:4px;justify-content:space-between}
   .s-prefs{margin-left:auto}

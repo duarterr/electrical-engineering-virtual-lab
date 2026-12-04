@@ -33,6 +33,6 @@ test('directory action visibility is scoped to a single row and versioned on Stu
  assert.match(shared,/\.eevl-directory-row:hover>\.eevl-directory-actions/);
  assert.match(studio,/#folder-disk > \.s-frow > \.s-fact\{display:none!important\}/);
  assert.match(studio,/#folder-disk > \.s-frow:hover > \.s-fact\{display:inline-flex!important\}/);
- assert.match(page,/studio\.css\?v=1\.1\.78/);
+ assert.match(page,/studio\.css\?v=1\.1\.106/);
  assert.match(page,/project-directory\.css\?v=1\.1\.78/);
 });

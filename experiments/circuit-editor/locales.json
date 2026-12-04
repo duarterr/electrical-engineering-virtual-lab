@@ -222,7 +222,14 @@
   "nlErr.param-order": "{name}: os pontos de “{param}” devem ter tempos crescentes.",
   "nlErr.geometry-conflict": "Portas de nós diferentes coincidem e não puderam ser separadas.",
   "nlErr.invalid-document": "O texto produz um circuito inválido.",
-  "nlErr.unknown": "{message}"
+  "nlErr.unknown": "{message}",
+  "navLabel": "Painéis do editor",
+  "navCanvas": "Esquema",
+  "navParts": "Componentes",
+  "navNetlist": "Netlist",
+  "navOp": "Ponto op.",
+  "moreMenu": "Mais ações e configurações",
+  "menuRunOp": "Calcular ponto de operação"
  },
  "en": {
   "pageTitle": "EEVL Circuit Editor (experimental)",
@@ -447,7 +454,14 @@
   "nlErr.param-order": "{name}: the points of “{param}” need increasing times.",
   "nlErr.geometry-conflict": "Ports of different nodes coincide and could not be separated.",
   "nlErr.invalid-document": "The text produces an invalid circuit.",
-  "nlErr.unknown": "{message}"
+  "nlErr.unknown": "{message}",
+  "navLabel": "Editor panels",
+  "navCanvas": "Canvas",
+  "navParts": "Parts",
+  "navNetlist": "Netlist",
+  "navOp": "OP",
+  "moreMenu": "More actions and settings",
+  "menuRunOp": "Run operating point"
  },
  "es": {
   "pageTitle": "EEVL Editor de circuitos (experimental)",
@@ -672,6 +686,13 @@
   "nlErr.param-order": "{name}: los puntos de “{param}” necesitan tiempos crecientes.",
   "nlErr.geometry-conflict": "Puertos de nodos distintos coinciden y no se pudieron separar.",
   "nlErr.invalid-document": "El texto produce un circuito no válido.",
-  "nlErr.unknown": "{message}"
+  "nlErr.unknown": "{message}",
+  "navLabel": "Paneles del editor",
+  "navCanvas": "Esquema",
+  "navParts": "Piezas",
+  "navNetlist": "Netlist",
+  "navOp": "Punto op.",
+  "moreMenu": "Más acciones y ajustes",
+  "menuRunOp": "Calcular punto de operación"
  }
 }
