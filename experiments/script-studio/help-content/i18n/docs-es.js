@@ -4,6 +4,7 @@
 // confere nomes, quantidades e que nomes de função e código citados no texto não mudam.
 
 export const DOCS = {
+ "latexname": "Define la notación LaTeX de una variable.",
  "d2d": "d2d(sys, Ts[, método[, Wc]]): cambia el período de muestreo mediante d2c y c2d con el mismo método. Métodos 'zoh' (por defecto), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (Wc por debajo de Nyquist en ambos períodos), 'matched' (SISO) y 'euler' (didáctico).",
  "c2dm": "[numd, dend] = c2dm(num, den, Ts[, método[, Wc]]) o [Ad, Bd, Cd, Dd] = c2dm(A, B, C, D, Ts[, método[, Wc]]): mismo cálculo de c2d, con salida en coeficientes (filas) o matrices. Métodos 'zoh' (por defecto), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc en rad/s), 'matched' (SISO) y 'euler' (directo, didáctico). Ts positivo finito; sin sistemas impropios.",
  "zeros": "Matriz de ceros: zeros(n), zeros(m,n) o zeros([m n]).",
@@ -335,6 +336,7 @@ export const DOCS = {
 };
 
 export const FORMS = {
+ "latexname": ["notación automática de la variable"],
  "d2d": [
   "cambia el período de muestreo con zoh",
   "remuestrea mediante un modelo continuo intermedio con Tustin",
