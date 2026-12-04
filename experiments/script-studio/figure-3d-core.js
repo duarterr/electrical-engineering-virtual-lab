@@ -1,3 +1,5 @@
+import {figureText} from '../../assets/js/graphics/figure-text.js';
+import {ptToPx} from '../../assets/js/graphics/figure-styles.js';
 // Script Studio · renderizador 3-D próprio (SVG), parte pura e sem DOM (testável em Node). Substitui o Plotly 3-D, que usa WebGL/regl e
 // gera código com `new Function` (exigiria `unsafe-eval`, proibido pela CSP e por AGENTS.md). Contrato da especificação: docs/SCRIPT-EXECUTION.md
 // ("Figuras 3-D"). A parte com DOM (SVG vivo, interação, tooltip) está em figure-3d.js.
@@ -450,9 +452,9 @@ export function buildScene(ax, o) {
   const lowest = (e, f) => (Math.abs(e.mid[1] - f.mid[1]) > 1 ? f.mid[1] - e.mid[1] : e.mid[0] - f.mid[0]); // mais baixo; empate: mais à esquerda
   const leftmost = (e, f) => (Math.abs(e.mid[0] - f.mid[0]) > 1 ? e.mid[0] - f.mid[0] : e.mid[1] - f.mid[1]);
   const chosen = [best(edgesOf(0), lowest), best(edgesOf(1), lowest), best(edgesOf(2), leftmost)];
-  const names = [ax.xlabel, ax.ylabel, ax.zlabel];
-  const fsz = small ? 10 : 12;
-  const font = `font-family="system-ui, sans-serif" font-size="${fsz}" fill="${th.ink}"`;
+  const names = [figureText(ax.xlabel,ax.xlabelMode),figureText(ax.ylabel,ax.ylabelMode),figureText(ax.zlabel,ax.zlabelMode)];
+  const fsz = th.scientific?ptToPx(th.scientific.tickPt):small ? 10 : 12;
+  const font = `font-family="${esc(th.scientific?.fontFamily??'system-ui, sans-serif')}" font-size="${fsz}" fill="${th.ink}"`;
   const textAt = (x, y, s, anchor, extra = '') => `<text x="${r1(x)}" y="${r1(y)}" text-anchor="${anchor}" ${font}${extra}>${esc(s)}</text>`;
   const anchorOf = (nx) => (nx > 0.35 ? 'start' : nx < -0.35 ? 'end' : 'middle');
   ['x', 'y', 'z'].forEach((k, ai) => {
@@ -492,7 +494,7 @@ export function buildScene(ax, o) {
 
   // -- título, barra de cores, legenda, datatips fixos
   const over = [];
-  if (ax.title) over.push(`<text x="${r1(W / 2)}" y="${small ? 14 : 20}" text-anchor="middle" font-family="system-ui, sans-serif" font-size="${small ? 12 : 14}" font-weight="600" fill="${th.ink}">${esc(ax.title)}</text>`);
+  if (ax.title) over.push(`<text x="${r1(W / 2)}" y="${small ? 14 : 20}" text-anchor="middle" font-family="system-ui, sans-serif" font-size="${small ? 12 : 14}" font-weight="600" fill="${th.ink}">${esc(figureText(ax.title,ax.titleMode))}</text>`);
   if (hasCbar) {
     const bx = W - 62; const by = top + 10; const bh = Math.max(60, Math.min(H - top - 40, area.h * 0.9)); const bw = 14;
     const stops = Array.from({ length: 9 }, (_, i) => `<stop offset="${i / 8}" stop-color="${cmap[Math.round((i / 8) * 255)]}"/>`).join('');
@@ -523,7 +525,7 @@ export function buildScene(ax, o) {
       if (rw.t.kind === 'scatter3') g.push(`<circle cx="${r1(lx + 15)}" cy="${r1(yy)}" r="3.5" fill="${rw.t.filled ? col : 'none'}" stroke="${col}" stroke-width="1.2"/>`);
       else if (rw.t.kind === 'surf' || rw.t.kind === 'mesh') g.push(`<rect x="${r1(lx + 8)}" y="${r1(yy - 4)}" width="14" height="8" fill="${rw.t.kind === 'mesh' ? th.paper : col}" stroke="${col}" stroke-width="1"/>`);
       else g.push(`<path d="M${r1(lx + 8)} ${r1(yy)}h14" stroke="${col}" stroke-width="${rw.t.lineWidth * 1.5}" fill="none"${DASH[rw.t.lineStyle] ? ` stroke-dasharray="${DASH[rw.t.lineStyle]}"` : ''}/>`);
-      g.push(textAt(lx + 28, yy + fsz * 0.35, rw.name, 'start'));
+      g.push(textAt(lx + 28, yy + fsz * 0.35, figureText(rw.name,ax.legend?.textMode??rw.t.nameMode), 'start'));
     });
     over.push(`<g>${g.join('')}</g>`);
   }

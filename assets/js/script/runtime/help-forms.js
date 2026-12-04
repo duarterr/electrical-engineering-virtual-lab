@@ -1117,6 +1117,9 @@ def('graphics', 'figure', [
   ['n = figure()', 'devolve o número da figura'],
 ]);
 def('graphics', 'gcf', [['n = gcf()', 'número da figura atual (cria uma se não houver)']]);
+def('graphics', 'groot', [['r = groot()', 'referência à raiz gráfica']]);
+def('graphics', 'set', [['set(groot, "DefaultFigurePlotStyle", "ieee-single")', 'estilo padrão de novas figuras'], ['figure(2); set(gcf, "PlotStyle", "ieee-double")', 'estilo de uma figura existente']]);
+def('graphics', 'get', [['style = get(groot, "DefaultFigurePlotStyle")', 'consulta o estilo padrão'], ['style = get(gcf, "PlotStyle")', 'consulta o estilo da figura atual']]);
 def('graphics', 'exportgraphics', [['exportgraphics(gcf, "figura.svg")', 'exporta a figura atual em SVG'], ['exportgraphics(gcf, "figura.png", "Resolution", 300)', 'exporta PNG a 300 DPI']]);
 def('graphics', 'clf', [['clf()', 'limpa a figura atual']]);
 def('graphics', 'cla', [['cla()', 'limpa os eixos atuais']]);

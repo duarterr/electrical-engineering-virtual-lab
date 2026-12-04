@@ -1,3 +1,6 @@
+import {renderMathLabels,outlineFigureSvg,renderMathTitle} from '../../assets/js/graphics/figure-math-dom.js';
+import {figureText} from '../../assets/js/graphics/figure-text.js';
+import {scientificStyle,figureTheme,styledAxes,exportFigureSize,physicalSvg} from './figure-style-adapter.js';
 import { svgToPng, blobDataUrl, decodeSvgDataUrl, svgDataUrl } from '../../assets/js/graphics/image-export.js';
 import { hoverPlotlyAt } from '../../assets/js/presenter/plotly-hover.js?v=1.1.90';
 // Script Studio · figura individual e barra de ferramentas, compartilhadas pelo painel Figuras (figures.js), pela sobreposição
@@ -81,6 +84,7 @@ export function createFigureView(ctx, id, spec, div) {
     const { data, layout } = buildPlot(v.spec, { theme: ctx.theme(), tr: { x: ctx.tr('tipX'), y: ctx.tr('tipY') }, pins: v.pins, rev: String(v.rev), fmt: ctx.num, gridOverride: v.gridOverride, legendOverride: v.legendOverride });
     try {
       await P.react(v.div, data, layout, plotConfig(P));
+      await renderMathLabels(v.div);
       v.usedPlotly = true;
       v.dirty = false; v.rendered = true;
       bind();
@@ -136,7 +140,7 @@ export function createFigureView(ctx, id, spec, div) {
       const cell = { i, f, wrap, view: null, plotDiv: null };
       if (ax.dim3) {
         cell.view = createAxes3dView(wrap, {
-          theme: () => ctx.theme(), fmt: (x) => ctx.num(x), tr: (k, p) => ctx.tr(k, p), announce: (t) => ctx.announce(t), tipOn: () => ctx.tipMode(),
+          theme: () => figureTheme(ctx.theme(),v.spec), fmt: (x) => ctx.num(x), tr: (k, p) => ctx.tr(k, p), announce: (t) => ctx.announce(t), tipOn: () => ctx.tipMode(),
           gridOn: (a) => (v.gridOverride ? v.gridOverride === 'on' : !!(a.grid.x || a.grid.y)),
           legendOn: (a) => (v.legendOverride === 'off' ? false : v.legendOverride === 'on' ? true : !!a.legend.show),
           pins: () => v.pins.filter((p) => p.three && p.axes === i),
@@ -158,18 +162,19 @@ export function createFigureView(ctx, id, spec, div) {
       for (const sg of v.div.querySelectorAll('.s-fig3d-sg')) sg.remove();
       build3(); v.sig3 = sig;
     }
-    const sgEl = v.div.querySelector('.s-fig3d-sg'); if (sgEl) sgEl.textContent = spec.sgtitle;
+    const sgEl = v.div.querySelector('.s-fig3d-sg'); if (sgEl) await renderMathTitle(sgEl,spec.sgtitle,spec.sgtitleMode);
     v.div.setAttribute('aria-label', ctx.tr('fig3dCanvas', { n: id }));
     let P = null;
     for (const c of v.cells) {
       const ax = spec.axes[c.i];
-      if (c.view) { c.view.setAxes(ax); c.view.render(); continue; }
+      if (c.view) { c.view.setAxes(styledAxes(ax,scientificStyle(spec))); c.view.render(); continue; }
       try {
         P = P || await ctx.getPlotly();
         if (v.disposed || !v.wanted()) return;
         const sub = { ...spec, sgtitle: '', axes: [{ ...ax, cell: FULL }] };
         const { data, layout } = buildPlot(sub, { theme: ctx.theme(), tr: { x: ctx.tr('tipX'), y: ctx.tr('tipY') }, pins: [], rev: String(v.rev), fmt: ctx.num, gridOverride: v.gridOverride, legendOverride: v.legendOverride });
         await P.react(c.plotDiv, data, layout, { ...plotConfig(P), modeBarButtonsToAdd: [] });
+        await renderMathLabels(c.plotDiv);
         v.usedPlotly = true;
       } catch (e) { ctx.onError(e, 'render'); return; }
     }
@@ -193,6 +198,7 @@ export function createFigureView(ctx, id, spec, div) {
   function bind() {
     if (v.bound) return;
     v.bound = true;
+    v.div.on('plotly_afterplot',()=>{renderMathLabels(v.div).catch(e=>ctx.onError(e,'render'));});
     v.div.on('plotly_click', (ev) => {
       if (!ctx.tipMode()) return; // modo datatip desligado: clicar num ponto não fixa nada
       const p = ev && ev.points && ev.points[0];
@@ -275,7 +281,7 @@ export function createFigureView(ctx, id, spec, div) {
       }
       cells.push({ ...rect, inner });
     }
-    return composeFigureSvg({ width: w, height: h, theme: ctx.theme(), sgtitle: v.spec.sgtitle, cells });
+    return composeFigureSvg({ width: w, height: h, theme: figureTheme(ctx.theme(),v.spec), sgtitle: figureText(v.spec.sgtitle,v.spec.sgtitleMode), cells });
   }
   const dataSvg = (svg) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
@@ -283,18 +289,18 @@ export function createFigureView(ctx, id, spec, div) {
   v.svgData = async (w, h, background = ctx.theme().paper) => {
     if (!v.rendered) await v.draw();
     if (!v.rendered) throw Error('Figure rendering failed');
-    if (v.mode === '3d') return figureSvg3(w,h);
+    if (v.mode === '3d') return physicalSvg(await outlineFigureSvg(await figureSvg3(w,h)),v.spec);
     const P = await ctx.getPlotly();
     const raw = await P.toImage(v.div, {format:'svg',width:w,height:h});
     const svg=decodeSvgDataUrl(raw);
-    return svg.replace(/^(<svg\b[^>]*>)/, `$1<rect width="100%" height="100%" fill="${background}"/>`);
+    return physicalSvg(await outlineFigureSvg(svg.replace(/^(<svg\b[^>]*>)/, `$1<rect width="100%" height="100%" fill="${background}"/>`)),v.spec);
   };
   /** PNG sem blob: o Plotly gera o SVG (data URL), desenhado num canvas (a CSP só permite img-src 'self' data:). Eixos 3-D: o SVG é o nosso. */
   v.exportPng = async () => {
     if (!v.rendered) await v.draw();
-    const w=Math.max(320,v.div.clientWidth),h=Math.max(240,v.div.clientHeight);
-    const svg=await v.svgData(w,h,ctx.theme().paper);
-    const url=await blobDataUrl(await svgToPng(svg,{width:w,height:h,dpi:192,background:ctx.theme().paper}));
+    const size=exportFigureSize(v.spec,Math.max(320,v.div.clientWidth),Math.max(240,v.div.clientHeight),192),background=figureTheme(ctx.theme(),v.spec).paper;
+    const svg=await v.svgData(Math.round(size.width),Math.round(size.height),background);
+    const url=await blobDataUrl(await svgToPng(svg,{...size,background}));
     ctx.onExport && ctx.onExport({id,bytes:url.length,prefix:url.slice(0,22)});
     const a=el('a','',{href:url,download:'figure-'+id+'.png'});document.body.appendChild(a);a.click();a.remove();
     return url;
@@ -303,8 +309,8 @@ export function createFigureView(ctx, id, spec, div) {
   /** SVG vetorial da figura (Plotly toImage format svg; eixos 3-D: SVG próprio), baixado como figura-n.svg. Devolve o data URL. */
   v.exportSvg = async () => {
     if (!v.rendered) await v.draw();
-    const w = Math.max(320, v.div.clientWidth); const h = Math.max(240, v.div.clientHeight);
-    const url=svgDataUrl(await v.svgData(w,h,ctx.theme().paper));
+    const size=exportFigureSize(v.spec,Math.max(320,v.div.clientWidth),Math.max(240,v.div.clientHeight),192);
+    const url=svgDataUrl(await v.svgData(Math.round(size.width),Math.round(size.height),figureTheme(ctx.theme(),v.spec).paper));
     ctx.onExport && ctx.onExport({ id, bytes: url.length, prefix: url.slice(0, 26), format: 'svg' });
     const a = el('a', '', { href: url, download: `figura-${id}.svg` });
     document.body.appendChild(a); a.click(); a.remove();

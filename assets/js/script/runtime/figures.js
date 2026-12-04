@@ -12,6 +12,7 @@
 
 import { fail } from './errors.js';
 import { emitWarning } from './io.js';
+import { figureStyleNames, resolveFigureStyle } from '../../graphics/figure-styles.js';
 
 export const FIGURE_LIMITS = Object.freeze({
   maxFigures: 20, maxAxes: 16, maxTraces: 100, maxTracePoints: 20000, maxBarPoints: 5000, maxFigurePoints: 500000, maxContourCells: 100000,
@@ -22,6 +23,7 @@ export const PALETTE_SIZE = 7;
 
 const figs = new Map();
 let current = 0;
+let defaultPlotStyle = 'default';
 let ops = [];
 let hook = null;
 let exportsPending = [];
@@ -41,6 +43,7 @@ function touch(fig) {
 /** Esquece todas as figuras (início de cada Run do editor). A página recebe {op:'reset'}. */
 export function resetFigures() {
   figs.clear();
+  defaultPlotStyle = 'default';
   exportsPending = []; exportCount = 0; exportPoints = 0;
   current = 0;
   ops = [{ op: 'reset' }];
@@ -73,7 +76,7 @@ export function resetFigureExportLimits() { exportsPending = []; exportCount = 0
 /** Cópia (clonável) da figura: {id, sgtitle, current, axes:[...]}. */
 export function figureSpec(fig) {
   if (!fig) return null;
-  const spec = structuredClone({ id: fig.id, sgtitle: fig.sgtitle, current: fig.cur, axes: fig.axes });
+  const spec = structuredClone({ id: fig.id, sgtitle: fig.sgtitle, current: fig.cur, axes: fig.axes, ...(fig.plotStyle !== 'default' ? {plotStyle:fig.plotStyle} : {}), ...(fig.sgtitleMode ? {sgtitleMode:fig.sgtitleMode} : {}) });
   for (const a of spec.axes) autoLabels(a);
   return spec;
 }
@@ -129,7 +132,7 @@ function adopt(spec) {
     if (!a.explicit) a.explicit = { x: !!a.xlabel, y: !!a.ylabel, z: !!a.zlabel, legend: !!(a.legend && (a.legend.show || a.legend.labels)) };
   }
   const cur = Number.isInteger(c.current) && c.axes[c.current] ? c.current : c.axes.length ? c.axes.length - 1 : -1;
-  return { id: c.id, sgtitle: typeof c.sgtitle === 'string' ? c.sgtitle : '', cur, axes: c.axes };
+  return { id: c.id, sgtitle: typeof c.sgtitle === 'string' ? c.sgtitle : '', sgtitleMode:c.sgtitleMode, plotStyle:figureStyleNames.includes(c.plotStyle)?c.plotStyle:'default', cur, axes: c.axes };
 }
 
 /**
@@ -174,7 +177,7 @@ export function adoptFigure(spec) {
 
 function newFigure(id) {
   if (figs.size >= FIGURE_LIMITS.maxFigures) fail('figureLimit', { what: 'figuras abertas', limit: FIGURE_LIMITS.maxFigures });
-  const fig = { id, sgtitle: '', cur: -1, axes: [] };
+  const fig = { id, sgtitle: '', cur: -1, axes: [], plotStyle:defaultPlotStyle };
   figs.set(id, fig);
   return fig;
 }
@@ -182,16 +185,37 @@ function newFigure(id) {
 function lowestFreeId() { let n = 1; while (figs.has(n)) n++; return n; }
 
 /** figure() cria a próxima figura livre; figure(n) torna n atual (cria se não existir). Devolve o número. */
-export function figure(n) {
+export function figure(n, style) {
+  if(style!==undefined) style=validPlotStyle(style,'figure');
   if (n === undefined) n = lowestFreeId();
   if (!Number.isInteger(n) || n < 1) bad('figure', 'o número da figura deve ser um inteiro positivo.');
   let f = figs.get(n);
   if (!f) f = newFigure(n);
   current = n;
+  if(style!==undefined)f.plotStyle=style;
   touch(f);
   return n;
 }
 
+function validPlotStyle(style,name){
+  if(typeof style!=='string')bad(name,'PlotStyle deve ser um texto.');
+  const v=style.toLowerCase();
+  if(v!=='default'&&!figureStyleNames.includes(v))bad(name,'PlotStyle desconhecido: '+style);
+  return v;
+}
+export function getGraphicsProperty(id,property){
+  if(id===0&&property==='defaultfigureplotstyle')return defaultPlotStyle;
+  if(property!=='plotstyle'||!figs.has(id))bad('get','Figura ou propriedade desconhecida.');
+  return figs.get(id).plotStyle;
+}
+export function setGraphicsProperty(id,property,value){
+  if(id===0&&property==='defaultfigureplotstyle'){defaultPlotStyle=validPlotStyle(value,'set');return;}
+  if(property!=='plotstyle'||!figs.has(id))bad('set','Figura ou propriedade desconhecida.');
+  const f=figs.get(id);f.plotStyle=validPlotStyle(value,'set');touch(f);
+}
+export function defaultExportResolution(id){
+  const f=figs.get(id);return f&&f.plotStyle!=='default'?resolveFigureStyle(f.plotStyle).dpi:150;
+}
 export function closeFigure(n) {
   if (n === 'all') {
     for (const id of [...figs.keys()]) closeFigure(id);
@@ -214,7 +238,7 @@ export const gcf = () => curFig().id;
 
 export function clf() {
   const f = curFig();
-  f.axes = []; f.cur = -1; f.sgtitle = '';
+  f.axes = []; f.cur = -1; f.sgtitle = ''; delete f.sgtitleMode;
   touch(f);
 }
 
@@ -271,13 +295,14 @@ export function subplot(m, n, p) {
 
 function mutate(fn) { const a = curAxes(); fn(a); touch(curFig()); return a; }
 
-export const setTitle = (s) => mutate((a) => { a.title = s; });
-export const setXLabel = (s) => mutate((a) => { a.xlabel = s; a.explicit.x = true; });
-export const setYLabel = (s) => mutate((a) => { if (a.yside === 'right' && a.yright) a.yright.ylabel = s; else { a.ylabel = s; a.explicit.y = true; } });
-export const setSgtitle = (s) => { const f = curFig(); f.sgtitle = s; touch(f); };
+const labelMode=(a,key,mode)=>{if(mode&&mode!=='auto')a[key+'Mode']=mode;else delete a[key+'Mode'];};
+export const setTitle = (s,mode) => mutate((a) => { a.title = s; labelMode(a,'title',mode); });
+export const setXLabel = (s,mode) => mutate((a) => { a.xlabel = s; labelMode(a,'xlabel',mode); a.explicit.x = true; });
+export const setYLabel = (s,mode) => mutate((a) => { if (a.yside === 'right' && a.yright) {a.yright.ylabel = s;labelMode(a.yright,'ylabel',mode);} else { a.ylabel = s; labelMode(a,'ylabel',mode); a.explicit.y = true; } });
+export const setSgtitle = (s,mode) => { const f = curFig(); f.sgtitle = s; labelMode(f,'sgtitle',mode); touch(f); };
 export const setScale = (xs, ys) => mutate((a) => { if (xs) a.xscale = xs; if (ys) { if (a.yside === 'right' && a.yright) a.yright.yscale = ys; else a.yscale = ys; } });
 export const setXLim = (v) => mutate((a) => { a.xlim = v; if (v) a.tight = false; });
-export const setZLabel = (s) => mutate((a) => { a.zlabel = s; a.explicit.z = true; });
+export const setZLabel = (s,mode) => mutate((a) => { a.zlabel = s; labelMode(a,'zlabel',mode); a.explicit.z = true; });
 export const setZLim = (v) => mutate((a) => { a.zlim = v; if (v) a.tight = false; });
 /** view(az, el) em graus; `null` volta ao padrão. */
 export const setView = (az, el) => mutate((a) => { a.view = az === null ? null : { az, el }; });
@@ -301,6 +326,7 @@ export function setYSide(side) {
 export function setGrid(mode) { // 'on' | 'off' | 'minor' | 'toggle'
   mutate((a) => {
     const on = mode === 'toggle' ? !(a.grid.x || a.grid.y) : mode !== 'off';
+    a.gridExplicit = true;
     a.grid = { x: on, y: on, minor: mode === 'minor' ? true : mode === 'on' ? a.grid.minor : false };
   });
 }
@@ -311,17 +337,18 @@ export function releaseHold() { const f = curFig(); for (const a of f.axes) a.ho
 export function isHold() { const f = current !== 0 ? figs.get(current) : null; const a = f && f.cur >= 0 ? f.axes[f.cur] : null; return !!(a && a.hold); }
 /** Liga ou desliga hold em todos os eixos da figura atual (fim de um gráfico automático sob hold('on')). */
 export function setHoldAll(on) { const f = current !== 0 ? figs.get(current) : null; if (!f) return; for (const a of f.axes) a.hold = !!on; touch(f); }
-export function cla() { mutate((a) => { Object.assign(a, defaultAxes(a.cell)); }); }
-export function addText(x, y, text) { mutate((a) => { if (a.texts.length >= 200) fail('figureLimit', { what: 'textos por eixos', limit: 200 }); a.texts.push({ x, y, text }); }); }
+export function cla() { mutate((a) => { for(const key of ['titleMode','xlabelMode','ylabelMode','zlabelMode','gridExplicit'])delete a[key]; Object.assign(a, defaultAxes(a.cell)); }); }
+export function addText(x, y, text, mode) { mutate((a) => { if (a.texts.length >= 200) fail('figureLimit', { what: 'textos por eixos', limit: 200 }); a.texts.push({ x, y, text, ...(mode&&mode!=='auto'?{mode}:{}) }); }); }
 
 export const LEGEND_LOCATIONS = ['best', 'north', 'south', 'east', 'west', 'northeast', 'northwest', 'southeast', 'southwest'];
 /** legend: labels (array de textos) opcional; show true/false; location opcional. */
-export function setLegend({ labels, show, location }) {
+export function setLegend({ labels, show, location, mode }) {
   mutate((a) => {
     if (labels || show !== undefined) a.explicit.legend = true;
-    if (labels) { labels.forEach((s, i) => { if (a.traces[i]) a.traces[i].name = s; }); a.legend.labels = labels.slice(); a.legend.show = true; }
+    if (labels) { labels.forEach((s, i) => { if (a.traces[i]) {a.traces[i].name = s;delete a.traces[i].nameMode;} }); a.legend.labels = labels.slice(); a.legend.show = true; }
     if (show !== undefined) a.legend.show = show;
     if (location) a.legend.location = location;
+    if(mode!==undefined||labels)labelMode(a.legend,'text',mode);
   });
 }
 
@@ -361,12 +388,12 @@ function figurePoints(fig) { let t = 0; for (const a of fig.axes) for (const tr 
 export function beginPlot() {
   const ax = curAxes();
   if (ax.hold || ax.traces.length === 0) return;
-  if (!ax.yright) { Object.assign(ax, defaultAxes(ax.cell)); return; }
+  if (!ax.yright) { const cell=ax.cell; for(const key of ['titleMode','xlabelMode','ylabelMode','zlabelMode','gridExplicit'])delete ax[key]; Object.assign(ax, defaultAxes(cell)); return; }
   // eixos y duplos: só o lado ativo é substituído (com as suas propriedades de y); título, x e o outro lado ficam
   const right = ax.yside === 'right';
   if (!ax.traces.some((t) => (t.yside === 'right') === right)) return;
   ax.traces = ax.traces.filter((t) => (t.yside === 'right') !== right);
-  if (right) ax.yright = { ylabel: '', yscale: 'linear', ylim: null }; else { ax.ylabel = ''; ax.yscale = 'linear'; ax.ylim = null; }
+  if (right) ax.yright = { ylabel: '', yscale: 'linear', ylim: null }; else { ax.ylabel = ''; delete ax.ylabelMode; ax.yscale = 'linear'; ax.ylim = null; }
   ax.nextColor = ax.traces.reduce((m, t) => (t.colorIndex === null ? m : Math.max(m, t.colorIndex + 1)), 0);
   ax.legend.labels = null;
 }
@@ -412,7 +439,7 @@ export function addSeries(t) {
   if (decimated) emitWarning(`série com ${decimated} pontos reduzida a ${y.length} para o gráfico (os valores do workspace não mudam).`, 'Graphics:decimated', { decimated, kept: y.length });
   const explicit = typeof t.color === 'string';
   const tr = {
-    kind: t.kind, x, y, dataTips, name: t.name || '', color: explicit ? t.color : null, colorIndex: explicit ? null : ax.nextColor % PALETTE_SIZE,
+    kind: t.kind, x, y, dataTips, name: t.name || '', ...(t.nameMode?{nameMode:t.nameMode}:{}), styleIndex:ax.nextColor, lineStyleExplicit:t.lineStyle!==undefined, lineWidthExplicit:t.lineWidth!==undefined, markerSizeExplicit:t.markerSize!==undefined, color: explicit ? t.color : null, colorIndex: explicit ? null : ax.nextColor % PALETTE_SIZE,
     lineStyle: t.lineStyle ?? '-', lineWidth: t.lineWidth ?? 1, marker: t.marker ?? 'none', markerSize: t.markerSize ?? 6,
     markerFace: t.markerFace ?? null, markerEdge: t.markerEdge ?? null, filled: !!t.filled, sizes: t.sizes ?? null,
     baseline: t.baseline ?? 0, barWidth: t.barWidth ?? null, shape: t.shape ?? null, decimated,
@@ -460,7 +487,7 @@ export function addSeries3(t) {
   const colored = t.kind === 'line3' || (t.kind === 'scatter3' && !cvals && !crgb);
   ax.dim3 = true;
   const tr = {
-    kind: t.kind, x, y, z, name: t.name || '', color: explicit ? t.color : null, colorIndex: explicit || !colored ? null : ax.nextColor % PALETTE_SIZE,
+    kind: t.kind, x, y, z, name: t.name || '', ...(t.nameMode?{nameMode:t.nameMode}:{}), styleIndex:ax.nextColor, lineStyleExplicit:t.lineStyle!==undefined, lineWidthExplicit:t.lineWidth!==undefined, markerSizeExplicit:t.markerSize!==undefined, color: explicit ? t.color : null, colorIndex: explicit || !colored ? null : ax.nextColor % PALETTE_SIZE,
     lineStyle: t.lineStyle ?? '-', lineWidth: t.lineWidth ?? (grid ? 0.5 : 1), marker: t.marker ?? 'none', markerSize: t.markerSize ?? 6,
     markerFace: t.markerFace ?? null, markerEdge: t.markerEdge ?? null, filled: !!t.filled, sizes: sizes ?? null,
     rows: t.rows ?? 0, cols: t.cols ?? 0, cvals: cvals ?? null, crgb: crgb ?? null,

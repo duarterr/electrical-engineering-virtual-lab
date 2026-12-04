@@ -509,3 +509,7 @@ Limites atuais: arquivos de dados físicos ainda são lidos da raiz; arquivos vi
 A verificação de CI executa também o fixture de execução real em Chromium (`--only-execution`) e os Workers paralelos (`--parfor`), incluindo funções externas, erros com arquivo e linha, passos de depuração e breakpoints alterados durante a pausa. A suíte de interface completa continua disponível pelo verificador de navegador.
 
 Somente i e j podem ser redefinidos dentre os nomes predefinidos. ans é atualizado implicitamente, nunca por atribuição explícita. O editor considera scripts e funções válidos da árvore de projeto, atualizando diagnósticos após releitura da pasta.
+
+### Estilos e matemática nas figuras
+
+O estado clonável guarda PlotStyle por figura; o padrão da raiz vale para novas figuras no mesmo Run. A interface mantém os renderizadores existentes: buildPlot aplica o adaptador de estilos; as etiquetas SVG marcadas são compostas com os contornos KaTeX compartilhados após o desenho e na exportação. O texto fonte continua no estado, não é HTML do usuário. O exportador de snapshot, usado pelo Studio e AI Connection, usa largura e altura físicas do preset e resolução padrão do runtime. O renderizador 3-D aplica paleta e fonte básica e rótulos matemáticos, mas ainda requer calibração visual de títulos, legendas, margens e tamanhos em comparação com o 2-D. A tela pode ser redimensionada sem alterar o tamanho físico exportado. Não há seletor visual de estilo nesta etapa. Testes adicionados em script-figures, scientific-graphics e math-export.

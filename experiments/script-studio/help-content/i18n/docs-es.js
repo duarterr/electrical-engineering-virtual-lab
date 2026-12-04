@@ -279,6 +279,9 @@ export const DOCS = {
  "fminbnd": "[x, fval, exitflag] = fminbnd(f, x1, x2): mínimo local de f(x) en el intervalo [x1, x2] (Brent: sección áurea y parábola). f nunca se evalúa en los extremos. Opciones en pares: \"TolX\" (1e-4), \"MaxIter\", \"MaxFunEvals\".",
  "figure": "Crea una figura (figure) o hace que la figura n sea la actual (figure(n)); devuelve el número.",
  "gcf": "Número de la figura actual (crea una si no hay).",
+ "groot": "Referencia a la raíz gráfica (0).",
+ "set": "Define PlotStyle de una figura o DefaultFigurePlotStyle de la raíz gráfica.",
+ "get": "Consulta PlotStyle de una figura o DefaultFigurePlotStyle de la raíz gráfica.",
  "exportgraphics": "Exporta la figura a SVG o PNG en la carpeta de trabajo o mediante descarga.",
  "clf": "Limpia la figura actual (todos los ejes).",
  "cla": "Limpia los ejes actuales.",
@@ -1465,6 +1468,9 @@ export const FORMS = {
  "gcf": [
   "número de la figura actual (crea una si no hay)"
  ],
+ "groot": ["referencia a la raíz gráfica"],
+ "set": ["estilo predeterminado de nuevas figuras","estilo de una figura existente"],
+ "get": ["consulta el estilo predeterminado","consulta el estilo de la figura actual"],
  "exportgraphics": ["exporta la figura actual en SVG","exporta PNG a 300 DPI"],
  "clf": [
   "limpia la figura actual"
