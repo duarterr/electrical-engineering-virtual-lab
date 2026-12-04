@@ -238,6 +238,33 @@ modelos, includes, expressões, formas de onda ou análises AC/transientes.
 Workers para `submit({netlist,options},{signal})`. [Contrato completo, limites,
 fontes MIT, bloqueios legais e evidências](LINEAR-SPICE.md).
 
+## Diodos e DC não linear: assets/js/circuits/
+
+Módulos `diode-model.js`, `nonlinear-netlist.js` e `nonlinear-dc.js`; contrato,
+cartões e limites em [NONLINEAR-DC.md](NONLINEAR-DC.md). Unidades SI; v = V(anodo) - V(catodo).
+
+- `diodeEval(v,params={})` retorna `{i,g}` com `i = Is(exp(v/(n Vt))-1)+gmin v` e
+  `g = di/dv`. Padrões `{Is:1e-14,n:1,Vt:0.025852,gmin:1e-12}` (`DIODE_DEFAULTS`).
+  Acima de v/(n Vt)=80 o exponencial é continuado linearmente. `RangeError` se
+  Is, n, Vt não forem finitos > 0, gmin < 0 ou v não finito.
+- `junctionVcrit(Is,n,Vt)` retorna `n Vt ln(n Vt/(sqrt(2) Is))`; `RangeError` para parâmetros inválidos.
+- `limitJunction(vNew,vOld,nVt,vcrit)` retorna `{v,limited}`. Só limita se
+  vNew > vcrit e |vNew-vOld|/nVt > 2 (compressão logarítmica); `limited` é
+  verdadeiro quando v difere de vNew. `RangeError` para argumentos não finitos ou nVt <= 0.
+- `parseNetlist(text,{firstLineIsTitle=true})` aceita R/C/L/V/I, `Dnome a k modelo` e
+  `.model nome D(IS=.. N=..)`. Retorna `{nodes,components,diodes,models,linearText,firstLineIsTitle}`;
+  cada diodo traz `{name,anode,cathode,model,Is,n,lineNumber,placeholder}`. Erros com
+  `code` (`PARSE_ERROR`, `NETLIST_UNSUPPORTED`, `NETLIST_LIMIT`, `NETLIST_RESERVED_NAME`)
+  e `lineNumber`. Nomes iniciados por `R__` são reservados. Somente o nó `"0"` é terra.
+  `TypeError` para argumentos de tipo errado.
+- `solveNonlinearDC(netlistOuParsed,options)` com padrões `NONLINEAR_DC_DEFAULTS`:
+  `reltol 1e-3, vntol 1e-6, abstol 1e-12, gmin 1e-12, maxIter 100, gminStepping false,
+  sourceStepping false` (e `firstLineIsTitle`). Opções inválidas lançam `RangeError`/`TypeError`.
+  Resultado: `converged`, `reason` (`converged|max-iterations|singular|non-finite`), `iterations`,
+  `x`, `nodes`, `nodeVoltages`, `branchCurrents`, `components`, `diodes[{name,v,i,g}]`,
+  `residual`/`maxKclResidual`, `maxVoltageConstraintResidual`, `powerBalanceError`, `history`.
+  Falhas estruturais (ilhas flutuantes, laços V/L) lançam os erros de `solveLinearDC`.
+
 ## Análise nodal DC: simulators/electrical-circuits/nodal-analysis/model.js
 
 Exporta LIMITS, PRESETS, defaults, `validateCircuit(circuit)`,
