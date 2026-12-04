@@ -10,7 +10,7 @@ import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFo
 import {simplifyPath, locateOnPath} from '../wire-geometry.js';
 import {keyToAction, NUDGE} from './keymap.js';
 import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js';
-import {routeOrthogonal, orthogonalizeTrace, pathBlocked} from './wire-route.js';
+import {routeOrthogonal, orthogonalizeTrace, orthogonalizeTraceWithLeads, pathBlocked} from './wire-route.js';
 import {createInspector} from './inspector.js';
 import {strokeIcon} from '../../ui/icons.js';
 
@@ -57,7 +57,9 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   svg.firstChild.textContent = t('aria.canvas');
   const status = H('div', {class: 'eev-status', id: `eev-status-${id}`, role: 'status', 'aria-live': 'polite'});
   container.append(svg, status);
-  const inspector = createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, onMessage: (m, kind) => say(m, kind), onRename: (from, to) => { renameFollow = from === null ? null : {from, to}; }});
+  const inspector = createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, onMessage: (m, kind) => say(m, kind), onRename: (from, to) => { renameFollow = from === null ? null : {from, to}; },
+    onLabelName: (name) => { lastLabelName = name; }});
+  let lastLabelName = null;   // sticky net-label placement repeats the last name used / typed
 
   // ---------- state ----------
   let vb = {...DEFAULT_VIEWBOX}, tool = 'select', insertType = null, insertKeep = false;
@@ -181,7 +183,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     return simplifyPath([...base, ...r.points.slice(1)]);
   }
   function tracePath(w, end) {
-    const tr = orthogonalizeTrace(w.trace, {grid, start: w.startPos, end});
+    const tr = orthogonalizeTraceWithLeads(w.trace, {grid, start: w.startPos, end, startDir: portDir(w.start), endDir: portDir(w.target)}) ?? orthogonalizeTrace(w.trace, {grid, start: w.startPos, end});
     const obs = routeObstacles(w.start, w.target);
     if (!pathBlocked(tr, obs)) return tr;
     return simplifyPath([...[w.startPos], ...routeOrthogonal(w.startPos, end, {obstacles: obs, existingWires: scene.wires.map((x) => x.points), grid, startDir: portDir(w.start), endDir: portDir(w.target)}).points.slice(1)]);
@@ -350,16 +352,27 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     selection = new Set();
     say(t('status.segmentDeleted'));
   }
+  /** Name for the next placed net label: the last one used (so one label can be dropped at several places), else the first free "N<k>". */
+  function nextLabelName(d) {
+    if (lastLabelName) return lastLabelName;
+    const p = d.netLabel.param, used = new Set(doc.state.components.filter((c) => c.type === insertType).map((c) => String(c.params[p] ?? '').toLowerCase()));
+    let k = 1; while (used.has('n' + k)) k++;
+    return 'N' + k;
+  }
   function place(world, keepNow = false) {
     if (!insertType) return;
-    const pos = ghostPos(world);
-    const cid = attempt(() => stack.addComponent({type: insertType, position: pos, rotation: ghostRot, mirror: ghostMirror}));
+    const pos = ghostPos(world), d = registry.getType(insertType), label = !!d.netLabel;
+    const params = label ? {[d.netLabel.param]: nextLabelName(d)} : undefined;
+    const cid = attempt(() => stack.addComponent({type: insertType, position: pos, rotation: ghostRot, mirror: ghostMirror, ...(params ? {params} : {})}));
     if (cid === undefined) return;
     say(t('status.inserted', {id: cid}));
-    // A net label is useless until it has a name: stop inserting and open the inspector with the Name field focused.
-    if (registry.getType(insertType).netLabel) { tool = 'select'; insertType = null; ghostRot = 0; ghostMirror = false; svg.dispatchEvent(new CustomEvent('eev-tool', {detail: tool})); setSelectionKeys([keyC(cid)], {silent: true}); render(); inspector.show(cid); inspector.focus(); return; }
-    if (!insertKeep && !keepNow) { tool = 'select'; insertType = null; ghostRot = 0; ghostMirror = false; svg.dispatchEvent(new CustomEvent('eev-tool', {detail: tool})); }
+    if (label) lastLabelName = params[d.netLabel.param];
+    const sticky = insertKeep || keepNow;
+    if (!sticky) { tool = 'select'; insertType = null; ghostRot = 0; ghostMirror = false; svg.dispatchEvent(new CustomEvent('eev-tool', {detail: tool})); }
     setSelectionKeys([keyC(cid)], {silent: true}); render();
+    // Sticky insertion never steals focus: the placed label is selected in the inspector so its name can be edited later.
+    // A one-shot label opens the inspector with the Name field focused (a label is useless until named).
+    if (label) { inspector.show(cid); if (!sticky) inspector.focus(); }
   }
   function connect(from, to) {
     const r = doc.checkConnection(from, to);
@@ -490,6 +503,19 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   }
   const clientPt = (e) => ({x: e.clientX, y: e.clientY});
 
+  // A wire end that is not attached to anything (a {point} end) is a connection point too: pressing it in the select tool
+  // starts a wire from it (a T junction on that end), like the wire tool does.
+  function freeEndSpec(world, touch) {
+    const tol = pxToWorld(touch ? 10 : 6);
+    for (const w of doc.state.wires) {
+      const pts = scene.wires.find((x) => x.id === w.id)?.points;
+      if (!pts) continue;
+      for (const [end, pt, segment] of [[w.from, pts[0], 0], [w.to, pts[pts.length - 1], pts.length - 2]]) {
+        if (end.componentId === undefined && end.junctionId === undefined && Math.hypot(world.x - pt.x, world.y - pt.y) <= tol) return {kind: 'wire', wireId: w.id, segment, x: pt.x, y: pt.y};
+      }
+    }
+    return null;
+  }
   function wireDown(e, world, touch) {
     const base = {type: 'wire', pointerId: e.pointerId, startClient: clientPt(e), startTime: e.timeStamp, tracing: false};
     if (wiring) { gesture = {...base, activeAtDown: true}; updateWiringCursor(world, touch); return; }
@@ -512,7 +538,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (e.button === 1 || spaceHeld) { gesture = {type: 'pan', last: {x: e.clientX, y: e.clientY}, pointerId: e.pointerId}; svg.classList.add('eev-panning'); e.preventDefault(); return; }
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     if (tool === 'insert') { gesture = {type: 'place', pointerId: e.pointerId, startClient: clientPt(e)}; return; }
-    if (tool === 'wire') { wireDown(e, world, touch); return; }
+    if (tool === 'wire' || wiring) { wireDown(e, world, touch); return; }
     const hit = pickAt(world, touch);
     const longPress = () => setTimeout(() => {
       if (!gesture || gesture.moved) return;
@@ -526,6 +552,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         spec: {kind: 'port', componentId: hit.componentId, portId: hit.portId, x: hit.x, y: hit.y}};
       return;
     }
+    const freeEnd = !hit || hit.kind === 'segment' ? freeEndSpec(world, touch) : null;
+    if (freeEnd) { gesture = {type: 'wire', pointerId: e.pointerId, startClient: clientPt(e), startTime: e.timeStamp, tracing: false, fromSelect: true, spec: freeEnd}; return; }
     if (hit?.kind === 'junction') { gesture = {...start, type: 'junction', id: hit.id}; return; }
     if (hit?.kind === 'component') {
       const k = keyC(hit.id);
@@ -557,8 +585,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (!gesture) {
       if (tool === 'insert') { renderOverlay(); return; }
       if (touch) return;
+      if (wiring) { updateWiringCursor(world, false); return; }
       if (tool === 'wire') {
-        if (wiring) { updateWiringCursor(world, false); return; }
         const tg = targetAt(world, false);
         const hp = tg?.kind === 'port' ? {componentId: tg.componentId, portId: tg.portId} : null;
         const portChanged = (hp?.componentId + '.' + hp?.portId) !== (hoverPort?.componentId + '.' + hoverPort?.portId);
@@ -660,7 +688,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       case 'wire': {
         if (g.activeAtDown) { if (wiring) wiringClick(world, e, touch); break; }
         if (!g.tracing) {
-          if (g.fromSelect) break;
+          if (g.fromSelect) { startWiring(g.spec, {fromSelect: true, time: e.timeStamp, client: clientPt(e)}); break; }   // click on a pin / free end of the select tool: click-click wiring
           if (isDoubleClick(lastFinish, {t: e.timeStamp, x: e.clientX, y: e.clientY})) break;   // second click of a finishing double click
           startWiring(g.spec, {time: e.timeStamp, client: clientPt(e)});
           break;

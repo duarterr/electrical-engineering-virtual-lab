@@ -4,13 +4,14 @@ import {indexNets} from '../schematic/connectivity.js';
 import {followEnds, isOrthogonalPath, orthogonalizePath} from './wire-geometry.js';
 
 export const FORMAT = 'eevl-editor-document';
-export const FORMAT_VERSION = 3;
+export const FORMAT_VERSION = 4;
 /**
  * Older versions accepted by fromJSON and migrated on load: v1 -> v2 wires made orthogonal; v2 -> v3 symbol geometry
  * changed (longer leads: the package's `legacy` table gives the old pins, components are shifted so bodies stay put and
- * wires attached to them follow rubber-band style). v3 also allows the optional component `display` flags.
+ * wires attached to them follow rubber-band style). v3 also allows the optional component `display` flags. v3 -> v4: the net
+ * label symbol got a one-grid lead between its pin and the flag (package.legacy[3].netlabel, same mechanism as v2 -> v3).
  */
-export const MIGRATABLE_VERSIONS = Object.freeze([1, 2]);
+export const MIGRATABLE_VERSIONS = Object.freeze([1, 2, 3]);
 export const PORT_KINDS = Object.freeze(['electrical', 'signal-in', 'signal-out']);
 export const ROTATIONS = Object.freeze([0, 90, 180, 270]);
 export const PARAM_TYPES = Object.freeze(['number', 'integer', 'string', 'boolean', 'enum']);
@@ -407,6 +408,32 @@ export function wirePoints(state, registry, w) {
 export const endpointKey = (e) => epKey(e);
 const epKey = (e) => e.componentId !== undefined ? `p:${e.componentId}.${e.portId}` : e.junctionId !== undefined ? `j:${e.junctionId}` : null;
 
+
+const posKey = (pt) => `${pt.x},${pt.y}`;
+/**
+ * Coincidence rule (domain-agnostic): ports of DIFFERENT components that sit at exactly the same point are connected
+ * without a wire when both are electrical, in the same domain and the domain's connectionRules accept the pair; a wire end
+ * ({point} or {junctionId}) that lands exactly on a port is connected to it. `comps` = [{c, ports}] (ports with position).
+ * Returns {pairs:[[portKey,portKey]], links:[[wireKey,portKey]], groups: Map(posKey -> [{key, c, p}])}.
+ */
+function coincidences(state, registry, comps) {
+  const groups = new Map();
+  for (const {c, ports} of comps) for (const p of ports) { const k = posKey(p.position); if (!groups.has(k)) groups.set(k, []); groups.get(k).push({key: `p:${c.id}.${p.id}`, c, p}); }
+  const ok = (a, b) => {
+    if (a.c.id === b.c.id || a.p.kind !== 'electrical' || b.p.kind !== 'electrical' || a.p.domain !== b.p.domain) return false;
+    if (registry.hasPackage?.(a.p.domain)) { const rule = registry.getPackage(a.p.domain).connectionRules; if (rule) { const r = rule(a.p, b.p); if (!r || r.ok !== true) return false; } }
+    return true;
+  };
+  const pairs = [], links = [];
+  for (const g of groups.values()) for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) if (ok(g[i], g[j])) pairs.push([g[i].key, g[j].key]);
+  for (const w of state.wires) for (const e of [w.from, w.to]) {
+    if (e.componentId !== undefined) continue;
+    const pos = endpointPosition(state, registry, e), g = pos && groups.get(posKey(pos));
+    if (g) links.push([`w:${w.id}`, g[0].key]);
+  }
+  return {pairs, links, groups};
+}
+
 /**
  * Derive nets: union-find over ports, junctions and wires (free-point ends join only their wire).
  * Reuses schematic/connectivity.js `indexNets` to group port refs per net.
@@ -434,6 +461,23 @@ export function computeNets(state, registry) {
     const lk = `L:${d.domainId}:${labelKey(d, name)}`;
     union(lk, `p:${c.id}.${d.ports[0].id}`);
   }
+  // coincidence (see coincidences()): applied last and only when it cannot mix electrical and signal ports in one net
+  const co = coincidences(state, registry, comps), touched = new Set();
+  {
+    const kindOf = new Map();
+    for (const {c, ports} of comps) for (const p of ports) kindOf.set(`p:${c.id}.${p.id}`, p.kind === 'electrical' ? 'e' : 's');
+    const kinds = new Map();
+    const kindsOf = (k) => { const r = find(k); if (!kinds.has(r)) { const set = new Set(); for (const [pk, kd] of kindOf) if (find(pk) === r) set.add(kd); kinds.set(r, set); } return kinds.get(r); };
+    const tryUnion = (a, b) => {
+      if (find(a) === find(b)) return true;
+      const merged = new Set([...kindsOf(a), ...kindsOf(b)]);
+      if (merged.size > 1) return false;
+      union(a, b); kinds.clear(); return true;
+    };
+    for (const [a, b] of co.pairs) if (tryUnion(a, b)) { touched.add(a); touched.add(b); }
+    for (const [w, pk] of co.links) if (tryUnion(w, pk)) touched.add(pk);
+  }
+  const coRoots = new Set([...touched].map(find));
   const portIndex = indexNets(comps.map(({c, ports}) => ({id: c.id, ports: ports.map((p) => ({id: p.id, net: find(`p:${c.id}.${p.id}`)}))})));
   const byRoot = new Map();
   const get = (root) => { if (!byRoot.has(root)) byRoot.set(root, {ports: [], wires: [], junctions: []}); return byRoot.get(root); };
@@ -443,8 +487,9 @@ export function computeNets(state, registry) {
   const desc = new Map(comps.map(({c, ports}) => [c.id, new Map(ports.map((p) => [p.id, p]))]));
   const nets = [];
   const labelComps = new Map(state.components.filter((c) => registry.getType(c.type).netLabel).map((c) => [c.id, c.params[registry.getType(c.type).netLabel.param]]));
+  const rootOf = new Map([...byRoot].map(([r, n]) => [n, r]));
   for (const n of byRoot.values()) {
-    if (!n.wires.length) continue;
+    if (!n.wires.length && !coRoots.has(rootOf.get(n))) continue;
     const pd = n.ports.map((r) => desc.get(r.componentId).get(r.portId));
     const kinds = new Set(pd.map((p) => p.kind === 'electrical' ? 'electrical' : 'signal'));
     const labels = n.ports.filter((r) => labelComps.has(r.componentId)).map((r) => ({componentId: r.componentId, name: labelComps.get(r.componentId)}));
@@ -563,7 +608,19 @@ export function createDocument({domain = null, registry, meta = {}, state} = {})
   if (!registry || typeof registry.getType !== 'function') fail('invalid-registry', 'createDocument exige um registry (createRegistry).');
   if (domain !== null && !registry.hasPackage(domain)) fail('unknown-domain', `Domínio desconhecido "${domain}".`);
   let current = state ? deepFreeze(validateState(state, registry)) : emptyState(domain, meta);
-  const netCache = new WeakMap();
+  const netCache = new WeakMap(), coCache = new WeakMap();
+  const coincidenceOf = (st) => {
+    let r = coCache.get(st);
+    if (!r) { r = coincidences(st, registry, st.components.map((c) => ({c, ports: portsOf(registry, c)}))); coCache.set(st, r); }
+    return r;
+  };
+  /** "comp.port" keys connected only by coincidence (another port / a wire end on the same point). */
+  const coincidentPorts = () => {
+    const co = coincidenceOf(current), set = new Set();
+    for (const [a, b] of co.pairs) { set.add(a.slice(2)); set.add(b.slice(2)); }
+    for (const [, k] of co.links) set.add(k.slice(2));
+    return set;
+  };
   const doc = {
     registry,
     get domain() { return current.domain; },
@@ -597,11 +654,12 @@ export function createDocument({domain = null, registry, meta = {}, state} = {})
       return wirePoints(current, registry, w);
     },
     /** True when at least one wire end is attached to the port (views hide connected pins). */
-    isPortConnected: (componentId, portId) => current.wires.some((w) => [w.from, w.to].some((e) => e.componentId === componentId && e.portId === portId)),
+    isPortConnected: (componentId, portId) => current.wires.some((w) => [w.from, w.to].some((e) => e.componentId === componentId && e.portId === portId)) || coincidentPorts().has(componentId + '.' + portId),
     /** Set of "componentId.portId" keys that have at least one wire attached. */
     connectedPorts() {
       const set = new Set();
       for (const w of current.wires) for (const e of [w.from, w.to]) if (e.componentId !== undefined) set.add(e.componentId + '.' + e.portId);
+      for (const k of coincidentPorts()) set.add(k);
       return set;
     },
     /** Number of wire ends attached to a junction. */
@@ -612,18 +670,27 @@ export function createDocument({domain = null, registry, meta = {}, state} = {})
      * are never connected (no dot).
      */
     connectionDots() {
-      const out = [];
+      const out = [], groups = coincidenceOf(current).groups;
       for (const j of current.junctions) {
         const degree = doc.junctionDegree(j.id);
         if (degree >= 3) out.push({kind: 'junction', id: j.id, x: j.position.x, y: j.position.y, degree});
       }
-      const deg = new Map();
+      // One dot per point where >= 3 connections meet: ports there (coincident ones count) + wire ends attached to / landing on them.
+      const deg = new Map(), at = (k) => k.slice(2);
       for (const w of current.wires) for (const e of [w.from, w.to]) if (e.componentId !== undefined) { const k = e.componentId + '.' + e.portId; deg.set(k, (deg.get(k) ?? 0) + 1); }
-      for (const [k, degree] of deg) {
-        if (degree < 2) continue;
-        const [componentId, portId] = [k.slice(0, k.indexOf('.')), k.slice(k.indexOf('.') + 1)];
-        const p = doc.ports(componentId).find((q) => q.id === portId);
-        out.push({kind: 'port', id: k, x: p.position.x, y: p.position.y, degree});
+      for (const w of current.wires) for (const e of [w.from, w.to]) {
+        if (e.componentId !== undefined) continue;
+        const pos = endpointPosition(current, registry, e), g = pos && groups.get(posKey(pos));
+        if (g) deg.set(at(g[0].key), (deg.get(at(g[0].key)) ?? 0) + 1);
+      }
+      const done = new Set();
+      for (const g of groups.values()) {
+        const keys = g.map((m) => at(m.key)), first = keys.find((k) => deg.has(k)) ?? keys[0];
+        const wireEnds = keys.reduce((n, k) => n + (deg.get(k) ?? 0), 0), degree = wireEnds + (g.length - 1);
+        if (degree < 2 || done.has(first)) continue;
+        done.add(first);
+        const p = doc.ports(g[0].c.id).find((q) => q.id === g[0].p.id);
+        out.push({kind: 'port', id: first, x: p.position.x, y: p.position.y, degree});
       }
       return out;
     },
@@ -632,11 +699,10 @@ export function createDocument({domain = null, registry, meta = {}, state} = {})
   return doc;
 }
 
-const LEGACY_GEOMETRY_VERSION = 2;   // key of package.legacy: geometry used by formats <= 2
-/** Registry view whose port offsets are the legacy (format <= 2) ones where a package declares them. */
-function legacyRegistry(registry) {
+/** Registry view whose port offsets are the legacy ones of `key` (formats <= key) where a package declares them. */
+function legacyRegistry(registry, key) {
   const view = (d) => {
-    const lg = registry.hasPackage(d.domainId) ? registry.getPackage(d.domainId).legacy?.[LEGACY_GEOMETRY_VERSION]?.[d.type] : undefined;
+    const lg = registry.hasPackage(d.domainId) ? registry.getPackage(d.domainId).legacy?.[key]?.[d.type] : undefined;
     if (!lg) return d;
     return {...d, ports: d.ports.map((p) => lg.ports?.[p.id] ? {...p, offset: lg.ports[p.id]} : p)};
   };
@@ -645,41 +711,26 @@ function legacyRegistry(registry) {
 const wireStillAnchored = (pts) => pts.every((p) => p && Number.isSafeInteger(p.x) && Number.isSafeInteger(p.y));
 
 /**
- * v1 -> v2: v1 stored wire vertices as a routing hint and the view re-routed non-orthogonal paths when drawing.
- * v2 stores the authoritative orthogonal polyline, so each non-orthogonal wire gets one elbow per diagonal pair
- * (orthogonalizePath, horizontal first) and collinear/zero-length points are removed. Unresolvable wires are left
- * untouched so validation reports the original error.
- * v2 -> v3: symbol geometry changed. For every component whose type has a `package.legacy[2][type]` entry
+ * Geometry step `key` -> key + 1. For every component whose type has a `package.legacy[key][type]` entry
  * ({shift:{x,y}, ports:{id:{x,y}}}), the local origin moves by `shift` (position -= transform(shift)), so the BODY stays
  * where it was and only the pins move outward; wires follow with followEnds (rubber-band, one elbow per end).
  * Connectivity (wire endpoints are ids) and the netlist are unchanged.
  */
-export function migrateToCurrent(data, registry) {
-  if (!isObj(data) || !Array.isArray(data.wires) || !Array.isArray(data.components)) return data;
-  const old = legacyRegistry(registry);
+function geometryStep(data, registry, key) {
+  const old = legacyRegistry(registry, key);
   const probe = {components: data.components, junctions: Array.isArray(data.junctions) ? data.junctions : []};
-  let wires = data.wires;
-  if (data.version === 1) {
-    wires = wires.map((w) => {
-      try {
-        const pts = [endpointPosition(probe, old, w.from), ...w.vertices, endpointPosition(probe, old, w.to)];
-        if (!wireStillAnchored(pts)) return w;
-        return {...w, vertices: orthogonalizePath(pts, 'h').slice(1, -1)};
-      } catch { return w; }
-    });
-  }
   let components = data.components;
   try {
     components = data.components.map((c) => {
       const lg = registry.hasType(c.type) && registry.hasPackage(registry.getType(c.type).domainId)
-        ? registry.getPackage(registry.getType(c.type).domainId).legacy?.[LEGACY_GEOMETRY_VERSION]?.[c.type] : undefined;
+        ? registry.getPackage(registry.getType(c.type).domainId).legacy?.[key]?.[c.type] : undefined;
       if (!lg?.shift || !isObj(c.position) || ![0, 90, 180, 270].includes(c.rotation)) return c;
       const v = transformPoint(lg.shift, c.rotation, c.mirror === true, {x: 0, y: 0});
       return {...c, position: {x: c.position.x - v.x + 0, y: c.position.y - v.y + 0}};
     });
   } catch { components = data.components; }
   const next = {components, junctions: probe.junctions};
-  wires = wires.map((w) => {
+  const wires = data.wires.map((w) => {
     try {
       const oldPts = [endpointPosition(probe, old, w.from), ...w.vertices, endpointPosition(probe, old, w.to)];
       const a = endpointPosition(next, registry, w.from), b = endpointPosition(next, registry, w.to);
@@ -688,7 +739,34 @@ export function migrateToCurrent(data, registry) {
       return {...w, vertices: pts.slice(1, -1)};
     } catch { return w; }
   });
-  return {...data, version: FORMAT_VERSION, components, wires};
+  return {...data, version: key + 1, components, wires};
+}
+
+/**
+ * v1 -> v2: v1 stored wire vertices as a routing hint and the view re-routed non-orthogonal paths when drawing.
+ * v2 stores the authoritative orthogonal polyline, so each non-orthogonal wire gets one elbow per diagonal pair
+ * (orthogonalizePath, horizontal first) and collinear/zero-length points are removed. Unresolvable wires are left
+ * untouched so validation reports the original error.
+ * v2 -> v3 and v3 -> v4: geometryStep (longer leads; net label lead).
+ */
+export function migrateToCurrent(data, registry) {
+  if (!isObj(data) || !Array.isArray(data.wires) || !Array.isArray(data.components)) return data;
+  let d = data;
+  if (d.version === 1) {
+    const old = legacyRegistry(registry, 2);
+    const probe = {components: d.components, junctions: Array.isArray(d.junctions) ? d.junctions : []};
+    const wires = d.wires.map((w) => {
+      try {
+        const pts = [endpointPosition(probe, old, w.from), ...w.vertices, endpointPosition(probe, old, w.to)];
+        if (!wireStillAnchored(pts)) return w;
+        return {...w, vertices: orthogonalizePath(pts, 'h').slice(1, -1)};
+      } catch { return w; }
+    });
+    d = {...d, version: 2, wires};
+  }
+  if (d.version === 2) d = geometryStep(d, registry, 2);
+  if (d.version === 3) d = geometryStep(d, registry, 3);
+  return d;
 }
 
 /** Parse (string or object), validate and build a document. Throws EditorError with explicit reasons. */
