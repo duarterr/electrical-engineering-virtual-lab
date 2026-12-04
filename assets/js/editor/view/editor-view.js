@@ -10,6 +10,10 @@ import {keyToAction, NUDGE} from './keymap.js';
 import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js';
 import {routeVertices, lShapeVertices} from './wire-route.js';
 import {createInspector} from './inspector.js';
+import {strokeIcon} from '../../ui/icons.js';
+
+// Context-menu item id -> shared stroke icon name (assets/js/ui/icons.js).
+const MENU_ICONS = {rotate: 'rotate', mirror: 'mirror', delete: 'clear', params: 'pen', undo: 'undo', redo: 'redo', fit: 'fit'};
 
 const NS = 'http://www.w3.org/2000/svg';
 let uid = 0;
@@ -276,7 +280,10 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     items.forEach((it, i) => {
       if (it.separatorBefore) el.append(H('div', {class: 'eev-menu-sep', role: 'separator'}));
       const b = H('button', {type: 'button', role: 'menuitem', class: 'eev-menu-item', tabindex: -1, disabled: !it.enabled, 'data-action': it.id});
-      b.append(H('span', {text: t(it.labelKey)}));
+      const label = H('span', {class: 'eev-menu-label'});
+      if (MENU_ICONS[it.id]) label.append(strokeIcon(MENU_ICONS[it.id], {className: 'eev-menu-icon'}));
+      label.append(H('span', {text: t(it.labelKey)}));
+      b.append(label);
       if (it.shortcut) b.append(H('kbd', {text: it.shortcut}));
       b.addEventListener('click', () => runMenu(it.id));
       buttons[i] = b; el.append(b);

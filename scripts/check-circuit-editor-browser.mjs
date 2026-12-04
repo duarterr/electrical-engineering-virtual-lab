@@ -1,5 +1,5 @@
 // Development only: real-Chrome smoke test of experiments/circuit-editor/ (CDP, real mouse/keyboard input).
-// Usage: node scripts/check-circuit-editor-browser.mjs [--screenshot=/path/a.png] [--screenshot2=/path/b.png]
+// Usage: node scripts/check-circuit-editor-browser.mjs [--screenshot=/path/a.png] [--screenshot2=/path/b.png] [--theme=light|dark]
 // Needs Node 22 and Chrome/Chromium (CHROME=/path, default /usr/bin/google-chrome; EEVL_CHROME_NO_SANDBOX=1 when root).
 import http from 'node:http';
 import assert from 'node:assert/strict';
@@ -57,7 +57,7 @@ try {
   };
   await cdp('Page.enable'); await cdp('Runtime.enable'); await cdp('Log.enable');
   await cdp('Emulation.setDeviceMetricsOverride', {width: 1366, height: 900, deviceScaleFactor: 1, mobile: false});
-  await cdp('Page.addScriptToEvaluateOnNewDocument', {source: "try{localStorage.setItem('eevl-language','en');localStorage.setItem('eevl-theme','light')}catch{}"});
+  await cdp('Page.addScriptToEvaluateOnNewDocument', {source: "try{localStorage.setItem('eevl-language','en');localStorage.setItem('eevl-theme','"+(arg('theme')==='dark'?'dark':'light')+"')}catch{}"});
   await cdp('Page.navigate', {url: `http://127.0.0.1:${port}/experiments/circuit-editor/index.html?test=1`});
   await wait(() => ev("document.documentElement.dataset.ready==='1'"), 'page ready');
   assert.equal(await ev('document.documentElement.dataset.error||""'), '');
@@ -192,6 +192,22 @@ try {
     assert.equal(await ev("document.querySelectorAll('.eev-comp image').length"), 1);
     assert.match(await netlist(), /visual-only|apenas visual|LED|X1/i);
     await ev(`${H}.view.selectComponents(['X1']);${H}.view.remove();${H}.stack.undo();true`);
+  });
+  await step('toolbar uses icon buttons: svg icon, aria-label, title with shortcut, aria-pressed, >=40px, menu icons', async () => {
+    const info = await ev(`[...document.querySelectorAll('.ce-toolbar button')].map(b=>({id:b.id,svg:!!b.querySelector('svg.ce-icon path[d]'),label:b.getAttribute('aria-label'),title:b.title,text:b.textContent.trim(),w:b.offsetWidth,h:b.offsetHeight}))`);
+    assert.equal(info.length, 11);
+    for (const b of info) { assert.ok(b.svg && b.label && b.title && b.text === '', JSON.stringify(b)); assert.ok(b.w >= 40 && b.h >= 40, b.id); }
+    assert.equal(info.find((b) => b.id === 'act-undo').label, 'Undo');
+    assert.equal(info.find((b) => b.id === 'act-undo').title, 'Undo (Ctrl+Z)');
+    assert.equal(await ev("document.querySelector('#tool-select').getAttribute('aria-pressed')"), 'true');
+    await ev("document.querySelector('#tool-wire').click();true");
+    assert.equal(await ev("document.querySelector('#tool-wire').getAttribute('aria-pressed')+document.querySelector('#tool-select').getAttribute('aria-pressed')"), 'truefalse');
+    await ev("document.querySelector('#tool-select').click();true");
+    assert.equal(await ev("document.querySelector('#run-op svg.ce-icon')!==null&&document.querySelector('#run-op').textContent.trim().length>0"), true);
+    await ev(`${H}.view.svg.focus();true`); await key('F10', 'F10', 121, SHIFT);
+    await wait(() => ev("!!document.querySelector('.eev-menu')"), 'menu');
+    assert.equal(await ev("document.querySelectorAll('.eev-menu-item svg.eev-menu-icon').length===document.querySelectorAll('.eev-menu-item').length"), true);
+    await key('Escape', 'Escape', 27);
   });
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
 
