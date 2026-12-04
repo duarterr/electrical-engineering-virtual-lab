@@ -1,5 +1,5 @@
 import {resolveFigureStyle,figureSize,ptToPx,seriesAppearance} from '../../assets/js/graphics/figure-styles.js';
-export const scientificStyle=spec=>spec?.plotStyle&&spec.plotStyle!=='default'?resolveFigureStyle(spec.plotStyle):null;
+export const scientificStyle=spec=>spec?.plotStyle&&spec.plotStyle!=='default'?resolveFigureStyle(spec.plotStyle,spec.heightMm!==undefined?{heightMm:spec.heightMm}:{}):null;
 export function figureTheme(theme,spec){
  const s=scientificStyle(spec);return s?{...theme,dark:false,ink:s.ink,paper:s.background,line:'#cccccc',muted:s.ink,scientific:s}:theme;
 }
@@ -12,9 +12,9 @@ export function styledAxes(ax,s){
  })};
 }
 export function exportFigureSize(spec,fallbackWidth,fallbackHeight,fallbackDpi){
- const s=scientificStyle(spec);return s?figureSize(s):{width:fallbackWidth,height:fallbackHeight,dpi:fallbackDpi};
+ const s=scientificStyle(spec);return s?figureSize(s):{width:fallbackWidth,height:spec?.heightMm!==undefined?spec.heightMm*96/25.4:fallbackHeight,dpi:fallbackDpi};
 }
 export function physicalSvg(source,spec){
- const s=scientificStyle(spec);if(!s)return source;
+ const s=scientificStyle(spec);if(!s){if(spec?.heightMm===undefined)return source;return source.replace(/<svg\b[^>]*>/,tag=>tag.replace(/\sheight="[^"]*"/g,'').slice(0,-1)+' height="'+spec.heightMm+'mm">');}
  return source.replace(/<svg\b[^>]*>/,tag=>tag.replace(/\s(width|height)="[^"]*"/g,'').slice(0,-1)+' width="'+s.widthMm+'mm" height="'+s.heightMm+'mm">');
 }
