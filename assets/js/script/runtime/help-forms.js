@@ -561,7 +561,7 @@ def('polynomials', 'conv', [
   ["c = conv(p, q, 'same')", "parte central, do tamanho do primeiro argumento ('full' é o padrão)"],
   ["c = conv(p, q, 'valid')", 'só as amostras calculadas sem preenchimento com zeros'],
 ]);
-one('polynomials', 'deconv', '[quo, rem] = deconv(p, q)', 'divisão de polinômios: p = conv(q, quo) + rem');
+one('polynomials', 'deconv', '[quo, remainder] = deconv(p, q)', 'divisão de polinômios: p = conv(q, quo) + remainder');
 one('polynomials', 'residue', '[r, pol, k] = residue(num, den)', 'frações parciais de num(s)/den(s): resíduos, polos e termo direto');
 
 // ---- sinais, transformadas e dados --------------------------------------------------------------
