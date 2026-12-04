@@ -5,6 +5,7 @@ import {createCommandStack} from '../../assets/js/editor/commands.js';
 import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js';
 import {analogViewAdapter} from '../../assets/js/editor/domains/analog-view.js';
 import {createEditorView} from '../../assets/js/editor/view/editor-view.js';
+import {strokeIcon} from '../../assets/js/ui/icons.js';
 import {solveNonlinearDC} from '../../assets/js/circuits/nonlinear-dc.js';
 
 const LANGS = ['pt-BR', 'en', 'es'];
@@ -31,11 +32,20 @@ function resolveLanguage() {
   const b = (navigator.language || 'en').toLowerCase();
   return b.startsWith('pt') ? 'pt-BR' : b.startsWith('es') ? 'es' : 'en';
 }
+function addButtonIcons() {
+  for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
+}
 function translateStatic() {
   document.documentElement.lang = lang;
   document.title = tr('pageTitle');
-  for (const n of document.querySelectorAll('[data-m]')) n.textContent = tr(n.dataset.m);
-  for (const n of document.querySelectorAll('[data-m-tip]')) { n.title = tr(n.dataset.mTip); n.setAttribute('aria-label', tr(n.dataset.m) + ' — ' + tr(n.dataset.mTip)); }
+  for (const n of document.querySelectorAll('[data-m]')) if (!n.dataset.icon) n.textContent = tr(n.dataset.m);
+  // Icon buttons: icon is static (added once); accessible name = label, tooltip = label + shortcut.
+  for (const n of document.querySelectorAll('[data-icon]')) {
+    const label = tr((n.dataset.m ?? n.querySelector('[data-m]')?.dataset.m)), tip = n.dataset.mTip ? tr(n.dataset.mTip) : label;
+    n.title = tip;
+    if (n.dataset.m) n.setAttribute('aria-label', label); else n.querySelector('[data-m]').textContent = label;
+  }
+  for (const n of document.querySelectorAll('[data-m-tip]:not([data-icon])')) { n.title = tr(n.dataset.mTip); n.setAttribute('aria-label', tr(n.dataset.m) + ' — ' + tr(n.dataset.mTip)); }
   for (const n of document.querySelectorAll('[data-m-aria]')) n.setAttribute('aria-label', tr(n.dataset.mAria));
   const list = $('#help-list'); list.replaceChildren();
   for (let i = 1; i <= 6; i++) list.append(el('li', {}, tr('help.' + i)));
@@ -95,6 +105,10 @@ function updateNetlist() {
     pre.textContent = tr('netlistError', {message: e.message});
   }
 }
+// Results belong to the netlist they were computed from: any edit invalidates them.
+function clearOperatingPoint() {
+  const out = $('#op-result'); out.replaceChildren(); delete out.dataset.result;
+}
 function runOperatingPoint() {
   const out = $('#op-result'); out.replaceChildren();
   if (!lastNetlist) { out.append(el('p', {class: 'ce-err'}, tr('opNoNetlist'))); return; }
@@ -146,13 +160,13 @@ async function boot() {
   $('#theme').value = theme; applyTheme(theme);
   system.addEventListener('change', () => { if (theme === 'auto') applyTheme(theme); });
   $('#theme').addEventListener('change', (e) => { theme = e.target.value; store.set('eevl-theme', theme); applyTheme(theme); });
-  translateStatic();
+  addButtonIcons(); translateStatic();
 
   view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: analogViewAdapter.symbolRenderer, i18n,
     numbers: analogViewAdapter.numbers, paramActive: analogViewAdapter.paramActive, grid: 10});
   view.svg.addEventListener('eev-tool', syncToolButtons);
   buildPalette(); syncHistoryButtons(); updateNetlist();
-  stack.subscribe(() => { updateNetlist(); syncHistoryButtons(); });
+  stack.subscribe(() => { updateNetlist(); syncHistoryButtons(); clearOperatingPoint(); });
 
   $('#language').addEventListener('change', (e) => {
     lang = e.target.value; store.set('eevl-language', lang); translateStatic(); buildPalette(); view.refresh(); updateNetlist();

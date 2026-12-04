@@ -27,7 +27,7 @@ import { allDiagnostics } from './editor-core.js';
 import { needsFiles, prepareRunFiles, createFileWriter, downloadText } from './files-io.js';
 import { indexProjectDirectory, projectNameConflict, listVisibleDirectory, imageMime, downloadFile, renameDirectoryEntry, duplicateDirectoryFile, removeDirectoryEntry, createDirectoryActionIcons, validLeaf, createImageViewer } from '../../assets/js/project-directory.js?v=1.1.78';
 import { saveProject } from '../../assets/js/project-files.js';
-import { createPresenterControls } from './presenter-host.js?v=1.1.90';
+import { createPresenterControls } from './presenter-host.js?v=1.1.100';
 import { createMirrorCapture } from './presenter-mirror.js?v=1.1.90';
 const figures = createFigurePanel(); // painel Figuras (figures.js): recebe as mensagens `fig` do Worker
 document.getElementById('col-right').append(figures.panel); // computador: Figuras na coluna direita, abaixo do Workspace (no celular a coluna é transparente)
@@ -1945,7 +1945,8 @@ function renderTreeEntry(en) {
     ...(!directory?[{icon:'i-copy',label:'folderActDuplicate',tip:'folderActDuplicateTip',name:en.name,onClick:()=>duplicateTreeEntry(en)}]:[]),
     {icon:'i-trash',label:'folderActDelete',tip:'folderActDeleteTip',name:en.name,danger:true,onClick:()=>deleteTreeEntry(en)}
   ];
-  const li=folderItem(en.name,{onClick:open,actions,conflict:directory?null:entryConflict(en)});
+  const tab=directory?null:folderTab(en.path);
+  const li=folderItem(en.name,{onClick:open,actions,mod:!!tab&&model.isModified(tab.id),current:!!tab&&tab.id===model.activeId,conflict:directory?null:entryConflict(en)});
   const b=li.querySelector('button');b.dataset.path=en.path;delete b.dataset.name;
   b.style.paddingLeft=(10+en.depth*14)+'px';
   const marker=document.createElement('span');marker.setAttribute('aria-hidden','true');marker.textContent=directory?(expandedPaths.has(en.path)?'▾ 📁':'▸ 📁'):image?'▧':'·';b.prepend(marker);

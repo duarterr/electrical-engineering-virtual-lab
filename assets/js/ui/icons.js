@@ -1,0 +1,49 @@
+// Shared stroke icon set (24x24 viewBox, currentColor, stroke-width 1.6, round caps/joins).
+// Presenter, annotation and circuit-editor toolbars use the same dictionary and factory.
+// Paths are static literals; the SVG is built with createElementNS/setAttribute only (no innerHTML).
+export const ICON_PATHS = {
+  // Annotation tools (unchanged from assets/js/annotations/view.js).
+  pointer: 'M6 3l13 10-6 1-3 7-4-18Z',
+  pen: 'M4 20l1-5L16 4a2.1 2.1 0 0 1 3 3L8 18l-4 2Zm10-14 4 4',
+  highlight: 'M7 3v7l3 6h4l3-6V3M7 10h10M10 16v4l4-2v-2',
+  line: 'M4 20 20 4', arrow: 'M4 20 20 4M12 4h8v8',
+  box: 'M6 5h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3Z',
+  circle: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
+  text: 'M5 4h14M12 4v16',
+  eraser: 'M4 12 14 2a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3L12 20a5.7 5.7 0 0 1-8-8Zm1-1 8 8M16 3l5 5',
+  undo: 'M8 7H4V3M4 7c4-5 14-3 15 3 1 6-6 10-11 7',
+  clear: 'M4 7h16M9 3h6M6 7l1 14h10l1-14M10 10v7M14 10v7',
+  down: 'm6 9 6 6 6-6',
+  size: 'M3 19 8 5l5 14M5 14h6M19 4v16m-3-13 3-3 3 3m-6 10 3 3 3-3',
+  // Presenter mode (unchanged from assets/js/presenter/icons.js).
+  presenter: 'M3 3h18M4 3v13h16V3M12 16v3m0 0-4 3m4-3 4 3M6 12l4-5 4 3 4-4',
+  open: 'M3 3h18M4 3v13h16V3M12 16v3m0 0-4 3m4-3 4 3M9 9h6m-3-3v6',
+  close: 'M3 3h18M4 3v13h16V3M12 16v3m0 0-4 3m4-3 4 3M9 6l6 6m0-6-6 6',
+  dismiss: 'M6 6l12 12M18 6 6 18',
+  // Circuit editor.
+  wire: 'M7 18h5V6h5M7 18a2 2 0 1 0-4 0 2 2 0 0 0 4 0ZM21 6a2 2 0 1 0-4 0 2 2 0 0 0 4 0Z',
+  redo: 'M16 7h4V3M20 7c-4-5-14-3-15 3-1 6 6 10 11 7',
+  rotate: 'M20 12a8 8 0 1 1-2.3-5.7M18 2.5v4.2h-4.2',
+  mirror: 'M12 3v3M12 10v4M12 18v3M9 7 4 17h5ZM15 7l5 10h-5Z',
+  'zoom-out': 'M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15ZM16 16l5 5M7.5 10.5h6',
+  'zoom-in': 'M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15ZM16 16l5 5M7.5 10.5h6M10.5 7.5v6',
+  fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
+  example: 'M6 3h9l4 4v14H6ZM15 3v4h4M9 16h1.5l1-3 2 5 1-2H16',
+  'operating-point': 'M7 4l13 8-13 8Z',
+};
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** Stroke icon as an SVG element. `size` adds width/height; `focusable` (optional) sets the focusable attribute. */
+export function strokeIcon(name, {document = globalThis.document, className, size, focusable} = {}) {
+  const d = ICON_PATHS[name];
+  if (typeof d !== 'string') throw new RangeError(`Unknown icon: ${name}`);
+  const svg = document.createElementNS(SVG_NS, 'svg'), path = document.createElementNS(SVG_NS, 'path');
+  if (className) svg.classList.add(className);
+  const attrs = {viewBox: '0 0 24 24', 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round'};
+  if (size !== undefined) { attrs.width = String(size); attrs.height = String(size); }
+  if (focusable !== undefined) attrs.focusable = String(focusable);
+  for (const [key, value] of Object.entries(attrs)) svg.setAttribute(key, value);
+  path.setAttribute('d', d); svg.append(path);
+  return svg;
+}

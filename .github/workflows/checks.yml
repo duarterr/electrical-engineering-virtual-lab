@@ -15,6 +15,10 @@ jobs:
         env:
           CHROME: /usr/bin/google-chrome
         run: node scripts/check-script-studio-browser.mjs --only-execution
+      - name: Verify recursive project interface in Chromium
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: node scripts/check-script-studio-browser.mjs --only-project
       - name: Verify Script Studio parallel external functions in Chromium
         env:
           CHROME: /usr/bin/google-chrome
