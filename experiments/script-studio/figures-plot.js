@@ -156,8 +156,8 @@ const rangeFor = (r, scale) => (r && Number.isFinite(r[0]) && Number.isFinite(r[
 export function gridState(spec, override = null) {
   if (override === 'on') return true;
   if (override === 'off') return false;
-  const style=scientificStyle(spec);
-  return spec.axes.some((a) => style&&!a.gridExplicit?style.grid:a.grid.x || a.grid.y);
+  const stylePreset=scientificStyle(spec);
+  return spec.axes.some((a) => stylePreset&&!a.gridExplicit?stylePreset.grid:a.grid.x || a.grid.y);
 }
 
 /** Legenda efetiva da figura (para o item Legenda do menu): `override` 'on'/'off' vence; sem ele vale a especificação (algum eixo com legend.show e séries). */
@@ -182,13 +182,13 @@ function axisLegend(ax, legendOverride) {
  * `tr` traz os textos {x, y}; `rev` mantém o zoom do usuário entre redesenhos (uirevision).
  */
 export function buildPlot(spec, { theme = DEFAULT_THEME, tr = { x: 'x', y: 'y' }, pins = [], rev = '', fmt = (v) => String(Number(v.toPrecision(6))), gridOverride = null, legendOverride = null } = {}) {
-  const style=scientificStyle(spec);theme=figureTheme(theme,spec);
+  const stylePreset=scientificStyle(spec);theme=figureTheme(theme,spec);
   const data = []; const layout = {
     paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: theme.paper, font: { color: theme.ink, size: 12 },
     margin: { l: 56, r: 18, t: spec.sgtitle ? 56 : 30, b: 44 }, hovermode: 'closest', dragmode: 'zoom', uirevision: `${spec.id}:${rev}`,
     showlegend: false, annotations: [], barmode: 'group',
   };
-  const axes = spec.axes.map(a=>styledAxes(a,style));
+  const axes = spec.axes.map(a=>styledAxes(a,stylePreset));
   const anyLegend = axes.find((a) => axisLegend(a, legendOverride));
   axes.forEach((ax, i) => {
     const c = ax.cell; const n = i === 0 ? '' : String(i + 1);
@@ -239,10 +239,10 @@ export function buildPlot(spec, { theme = DEFAULT_THEME, tr = { x: 'x', y: 'y' }
       bgcolor: theme.paper, bordercolor: theme.blue, borderwidth: 1, borderpad: 3, font: { color: theme.ink, size: 11 }, captureevents: true, align: 'left',
     });
   });
-  if(style){
-    const preset=plotlyStyle(style);
+  if(stylePreset){
+    const preset=plotlyStyle(stylePreset);
     Object.assign(layout,{font:preset.font,paper_bgcolor:preset.paper_bgcolor,plot_bgcolor:preset.plot_bgcolor,colorway:preset.colorway});
-    const baseFont=ptToPx(style.fontPt);
+    const baseFont=ptToPx(stylePreset.fontPt);
     layout.margin={l:Math.ceil(baseFont*4),r:Math.ceil(baseFont*1.5),t:Math.ceil(baseFont*(spec.sgtitle?4:2.5)),b:Math.ceil(baseFont*3.5)};
     for(const [key,ax] of Object.entries(layout)){
       if(/^[xy]axis\d*$/.test(key)){
@@ -250,10 +250,10 @@ export function buildPlot(spec, { theme = DEFAULT_THEME, tr = { x: 'x', y: 'y' }
         Object.assign(ax,{showline:p.showline,linewidth:p.linewidth,ticks:p.ticks,ticklen:p.ticklen,tickwidth:p.tickwidth,tickfont:p.tickfont,gridwidth:p.gridwidth,mirror:ax.overlaying?false:p.mirror,title:{...ax.title,font:p.title.font}});
         if(p.minor||oldMinor)ax.minor={...p.minor,...oldMinor};
       }
-      if(/^polar\d*$/.test(key))for(const q of [ax.angularaxis,ax.radialaxis])Object.assign(q,{tickfont:{size:ptToPx(style.tickPt)},linewidth:ptToPx(style.axisPt),ticklen:ptToPx(style.tickLengthPt)});
+      if(/^polar\d*$/.test(key))for(const q of [ax.angularaxis,ax.radialaxis])Object.assign(q,{tickfont:{size:ptToPx(stylePreset.tickPt)},linewidth:ptToPx(stylePreset.axisPt),ticklen:ptToPx(stylePreset.tickLengthPt)});
     }
-    if(layout.legend)Object.assign(layout.legend,preset.legend,{bgcolor:style.background,bordercolor:style.ink});
-    for(const a of layout.annotations)if(!a.name?.startsWith('pin:'))a.font={...a.font,size:baseFont,color:style.ink};
+    if(layout.legend)Object.assign(layout.legend,preset.legend,{bgcolor:stylePreset.background,bordercolor:stylePreset.ink});
+    for(const a of layout.annotations)if(!a.name?.startsWith('pin:'))a.font={...a.font,size:baseFont,color:stylePreset.ink};
   }
   return JSON.parse(JSON.stringify({ data, layout })); // sem chaves undefined (o Plotly não as aceita em alguns atributos)
 }
