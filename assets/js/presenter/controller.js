@@ -1,5 +1,5 @@
 import { createPresenterManager } from './manager.js?v=1.1.83';
-import { createPresenterHostControls } from './controls.js?v=1.1.104';
+import { createPresenterHostControls } from './controls.js?v=1.1.107';
 import { createPresenterPreferences } from './preferences.js?v=1.1.86';
 import { validPresentationState, validPresentationAction } from './schema.js?v=1.1.90';
 import { createAnnotationSession } from '../annotations/session.js?v=1.1.87';
