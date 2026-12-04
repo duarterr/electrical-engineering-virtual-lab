@@ -38,3 +38,18 @@ test('prescribed condition and native sparse storage',()=>{
   assert.equal(s.A.colPtr.at(-1),2998);
   for(let i=0;i<s.n;i++)assert.ok(Math.abs(s.B[i]-(4*s.expected[i]-(s.expected[i-1]??0)-(s.expected[i+1]??0)))<1e-12);
 });
+
+import {mnaCase,multiportCase} from '../scripts/benchmarks/cases.mjs';
+import {routeQuality} from '../scripts/benchmarks/metrics.mjs';
+import {aggregateReports,collectionMarkdown} from '../scripts/benchmarks/aggregate.mjs';
+test('analytic MNA and generic multiport fixtures',()=>{
+  const f=mnaCase();assert.ok(linearMetrics(f,msolve(f.A,f.B)).absolute<1e-10);
+  assert.equal(multiportCase().components[0].ports.length,3);
+});
+test('route quality and report collection',()=>{
+  const layout={wires:[{net:'n',segments:[{x1:0,y1:0,x2:4,y2:0},{x1:4,y1:0,x2:4,y2:4}]}]};
+  assert.deepEqual(routeQuality(layout,{obstacles:[{x:1,y:-1,width:2,height:2}],labels:[{x:0,y:0,width:2,height:2},{x:1,y:1,width:2,height:2}]}),{perpendicularMeetings:1,obstacleCrossings:1,labelOverlaps:1});
+  const r={schema:'eevl-benchmark/1',id:'case',environment:{node:'test'},samples:1,results:[]};
+  const c=aggregateReports([r,[r]]);assert.equal(c.summary.reports,2);assert.match(collectionMarkdown(c),/Run 2/);
+  assert.throws(()=>aggregateReports([{}]));
+});
