@@ -1406,6 +1406,29 @@ try {
     assert.ok(vd !== undefined, 'drain voltage is the triode analytic solution: ' + JSON.stringify(v));
     assert.ok(Object.values(v).some((x) => Math.abs(x - 10 * vd) < 1e-5), 'op-amp output = gain x input');
   });
+  await step('BJT: NPN and PNP drawn as vector symbols, fixed-bias stage solved (Ic = BF Ib)', async () => {
+    await resetFresh();
+    const A = (t, x, y, params = {}) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}},params:${JSON.stringify(params)}});true`);
+    await A('vsource', 60, 120, {dc: 10}); await A('resistor', 160, 60, {value: 930000}); await A('resistor', 260, 60, {value: 2000});
+    await A('npn_bipolar_transistor', 260, 180); await A('ground', 100, 340); await A('pnp_bipolar_transistor', 420, 180);
+    const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
+    const W = (a, b) => ev(`${H}.stack.addWire({from:${a},to:${b}});true`);
+    await W(P2('V1', 'plus'), P2('R1', 'a')); await W(P2('V1', 'plus'), P2('R2', 'a')); await W(P2('R1', 'b'), P2('Q1', 'left1')); await W(P2('R2', 'b'), P2('Q1', 'top1'));
+    await W(P2('Q1', 'bottom1'), P2('GND1', 'gnd')); await W(P2('V1', 'minus'), P2('GND1', 'gnd'));
+    await ev(`${H}.view.fit();true`); await sleep(150);
+    assert.ok(await ev("document.querySelectorAll('.eev-comp[data-type=npn_bipolar_transistor] circle,.eev-comp[data-type=pnp_bipolar_transistor] circle').length") >= 2, 'BJT bodies drawn as circles');
+    assert.equal(await ev("document.querySelectorAll('.eev-comp[data-type=npn_bipolar_transistor] image,.eev-comp[data-type=pnp_bipolar_transistor] image').length"), 0);
+    // the unconnected PNP is left floating on purpose: removing it keeps the OP solvable
+    await ev(`${H}.stack.removeComponent('Q2');true`);
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"), 'op result');
+    const v = JSON.parse((await ev("document.querySelector('#op-result').dataset.result||'null'")) ?? 'null');
+    assert.ok(v, 'OP solved: ' + await ev("document.querySelector('#op-result').textContent"));
+    const vals = Object.values(v), vb = vals.find((x) => x > 0.6 && x < 0.72), vc = vals.find((x) => x > 1 && x < 9.5);
+    assert.ok(vb !== undefined && vc !== undefined, JSON.stringify(v));
+    const ib = (10 - vb) / 930000, ic = (10 - vc) / 2000;
+    assert.ok(Math.abs(ic / ib - 100) < 1.5, 'Ic/Ib ~ BF: ' + ic / ib);
+  });
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
 
   // ---- screenshots ----

@@ -5,7 +5,7 @@
 import {parseNumber} from '../../../vendor/spice-ts/solver/dist/parser/tokenizer.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
 import {evalWaveform} from '../../circuits/linear-transient.js';
-import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.110';
+import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.111';
 
 export const ANALOG_DOMAIN_ID='analog';
 /** Grade de simbolos do spice-ts (px). Todos os pinos dos simbolos caem em multiplos de SNAP_GRID. */
@@ -172,6 +172,15 @@ const SIMULATABLE=[
       parameterSchema:{w:num({unit:'m',min:1e-9,max:1,default:20e-6}),l:num({unit:'m',min:1e-9,max:1,default:2e-6}),
         vto:num({unit:'V',min:-100,max:100,default:vto}),kp:num({unit:'A/V^2',min:1e-9,max:100,default:kp}),lambda:num({unit:'1/V',min:0,max:10,default:0})},
       solver:sim(['dc'])})),
+  // BJT Ebers-Moll (transporte), 3 terminais: cartao `Q c b e <nome>_m` e `.model <nome>_m NPN|PNP(IS= BF= BR=)`; sem efeito Early,
+  // resistencias ou capacitancias. Pinos do simbolo tscircuit (verificados no desenho): top1 = coletor, left1 = base, bottom1 = emissor
+  // (o terminal de baixo traz a seta). So ponto de operacao.
+  ...[['npn_bipolar_transistor','NPN','NPN BJT'],['pnp_bipolar_transistor','PNP','PNP BJT']].map(([id,model,name])=>
+    descriptor({id,nameKey:'editor.analog.'+model.toLowerCase(),name,netlist:{kind:'card',prefix:'Q',letter:'Q',model},
+      ports:[port('top1','C','t',0,-20),port('left1','B','l',-30,0),port('bottom1','E','b',0,20)],center:{x:-10,y:0},
+      symbol:{renderer:'vector',vector:id,bbox:{x:-30,y:-20,w:40,h:40}},
+      parameterSchema:{is:num({unit:'A',min:1e-30,max:1,default:1e-14}),bf:num({unit:'',min:0.1,max:1e6,default:100}),br:num({unit:'',min:0.01,max:1e6,default:1})},
+      solver:sim(['dc'])})),
   // Rotulo de rede: uma porta, sem cartao SPICE. Rotulos de mesmo nome (sem distinguir maiusculas, como os nos do solver)
   // formam uma unica rede, mesmo sem fio entre eles. Nome '0' = terra. Pino em (0,0); terminal de 10 px (uma grade) ate a bandeira, que fica a direita (corpo a partir de x=10).
   descriptor({id:'netlabel',nameKey:'editor.analog.netlabel',name:'Net label',netlist:{kind:'label',prefix:null,letter:null},
@@ -218,9 +227,9 @@ export const TSCIRCUIT_PINS=Object.freeze({
   zener_diode:{left1:[-0.52,0.04],right1:[0.52,0.04]}
 });
 const VISUAL_LABEL={battery:'Battery',capacitor_polarized:'Polarized capacitor',fuse:'Fuse',led:'LED',
-  njfet_transistor:'N-channel JFET',npn_bipolar_transistor:'NPN BJT',
+  njfet_transistor:'N-channel JFET',
   opamp_with_power:'Op-amp (with supply pins)',
-  pjfet_transistor:'P-channel JFET',pnp_bipolar_transistor:'PNP BJT',potentiometer:'Potentiometer',schottky_diode:'Schottky diode',
+  pjfet_transistor:'P-channel JFET',potentiometer:'Potentiometer',schottky_diode:'Schottky diode',
   spdt_switch:'SPDT switch',spst_switch:'SPST switch',vcc:'VCC rail',zener_diode:'Zener diode'};
 // Entradas somente visuais: nao ha modelo no solver. A UI deve ocultar ou marcar (status 'visual-only').
 // As funcoes dos pinos (coletor, porta, ...) nao foram verificadas; os ids sao os refblocks do tscircuit.
@@ -323,7 +332,7 @@ function sourceValueAtZero(v){
 }
 /**
  * Linhas SPICE de um componente: [cartao, ...extras]. nodes na ordem das portas do tipo. Lanca RangeError se os
- * parametros forem invalidos. O diodo emite o cartao `.model <nome>_m D(IS= N=)` como linha extra; o MOSFET, `.model <nome>_m NMOS|PMOS(VTO= KP= LAMBDA=)`; o amp-op, `E<nome> out 0 inp inn <ganho>`.
+ * parametros forem invalidos. O diodo emite o cartao `.model <nome>_m D(IS= N=)` como linha extra; o MOSFET, `.model <nome>_m NMOS|PMOS(VTO= KP= LAMBDA=)`; o amp-op, `E<nome> out 0 inp inn <ganho>`; o BJT, `Q<nome> c b e <nome>_m` e `.model <nome>_m NPN|PNP(IS= BF= BR=)`.
  */
 export function netlistLines(typeId,name,nodes,params={},{analysis}={}){
   const d=BY_ID.get(typeId);
@@ -347,6 +356,8 @@ export function netlistLines(typeId,name,nodes,params={},{analysis}={}){
     case 'E':return [`${name} ${nodes[0]} 0 ${nodes[1]} ${nodes[2]} ${f(v.gain)}`];
     case 'M':{const model=`${name}_m`;return [`${name} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${nodes[2]} ${model} W=${f(v.w)} L=${f(v.l)}`,
       `.model ${model} ${d.netlist.model}(VTO=${f(v.vto)} KP=${f(v.kp)} LAMBDA=${f(v.lambda)})`];}
+    case 'Q':{const model=`${name}_m`;return [`${name} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${model}`,
+      `.model ${model} ${d.netlist.model}(IS=${f(v.is)} BF=${f(v.bf)} BR=${f(v.br)})`];}
     default:throw new RangeError('Unsupported netlist letter');
   }
 }

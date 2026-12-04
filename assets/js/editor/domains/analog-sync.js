@@ -10,10 +10,10 @@ import {translateMicroSign} from '../../../vendor/spice-ts/solver/dist/parser/mi
 import {validateTran} from '../../circuits/linear-transient.js';
 import {LINEAR_NETLIST_LIMITS} from '../../circuits/linear-netlist.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
-import {ANALOG_DOMAIN_ID, SPICE_FORMAT_RELTOL, analogDomain, buildNetlist, formatSpiceNumber, getDescriptor, parseSpiceNumber, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.110';
-import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.110';
-import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.110';
-import {routeOrthogonal} from '../view/wire-route.js?v=1.1.110';
+import {ANALOG_DOMAIN_ID, SPICE_FORMAT_RELTOL, analogDomain, buildNetlist, formatSpiceNumber, getDescriptor, parseSpiceNumber, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.111';
+import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.111';
+import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.111';
+import {routeOrthogonal} from '../view/wire-route.js?v=1.1.111';
 
 /** Ports of one net closer than this (Manhattan, px) are joined by a new wire; farther clusters get net labels named after the node. */
 export const WIRE_MAX_DISTANCE = 200;
@@ -22,10 +22,11 @@ export const PLACE_MARGIN = 20;
 /** Search radius (px) of the automatic placement around its target. */
 export const PLACE_RADIUS = 300;
 
-const CARD_TYPES = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'vsource', I: 'isource', D: 'diode', E: 'opamp_no_power', M: 'n_channel_e_mosfet_transistor'};
+const CARD_TYPES = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'vsource', I: 'isource', D: 'diode', E: 'opamp_no_power', M: 'n_channel_e_mosfet_transistor', Q: 'npn_bipolar_transistor'};
 const MOS_TYPE = {NMOS: 'n_channel_e_mosfet_transistor', PMOS: 'p_channel_e_mosfet_transistor'};
+const BJT_TYPE = {NPN: 'npn_bipolar_transistor', PNP: 'pnp_bipolar_transistor'};
 /** Nodes of a card in editor port order (E: out inp inn; M: d g s). */
-const cardNodes = (t) => (t[0][0].toUpperCase() === 'E' ? [t[1], t[3], t[4]] : t[0][0].toUpperCase() === 'M' ? t.slice(1, 4) : t.slice(1, 3));
+const cardNodes = (t) => (t[0][0].toUpperCase() === 'E' ? [t[1], t[3], t[4]] : 'MQ'.includes(t[0][0].toUpperCase()) ? t.slice(1, 4) : t.slice(1, 3));
 const NODE_RE = /^[A-Za-z0-9_.$:-]{1,64}$/;
 const INT_RE = /^-?\d+$/;
 const ROT_RE = /^r(0|90|180|270)$/;
@@ -181,11 +182,12 @@ function parseSource(t) {
 
 function parseModel(tokens) {
   const t = tokens.filter((x) => x !== '(' && x !== ')');
-  if (t.length < 3) throw {code: 'syntax', message: 'Expected .model <name> D(IS=.. N=..) or NMOS|PMOS(VTO=.. KP=.. LAMBDA=..).'};
+  if (t.length < 3) throw {code: 'syntax', message: 'Expected .model <name> D(IS=.. N=..), NMOS|PMOS(VTO=.. KP=.. LAMBDA=..) or NPN|PNP(IS=.. BF=.. BR=..).'};
   const kind = t[2].toUpperCase();
-  if (kind !== 'D' && kind !== 'NMOS' && kind !== 'PMOS') throw {code: 'unsupported-model', message: `Unsupported .model type "${t[2]}" (supported: D, NMOS, PMOS).`, token: t[2]};
-  const allowed = kind === 'D' ? ['IS', 'N'] : ['VTO', 'KP', 'LAMBDA'];
-  const par = kind === 'D' ? {is: DIODE_DEFAULTS.Is, n: DIODE_DEFAULTS.n} : {vto: 0, kp: 2e-5, lambda: 0}, seen = new Set(); // SPICE level 1 defaults (as mosfet-model.js MOSFET_DEFAULTS)
+  if (!['D', 'NMOS', 'PMOS', 'NPN', 'PNP'].includes(kind)) throw {code: 'unsupported-model', message: `Unsupported .model type "${t[2]}" (supported: D, NMOS, PMOS, NPN, PNP).`, token: t[2]};
+  const bjt = kind === 'NPN' || kind === 'PNP';
+  const allowed = kind === 'D' ? ['IS', 'N'] : bjt ? ['IS', 'BF', 'BR'] : ['VTO', 'KP', 'LAMBDA'];
+  const par = kind === 'D' ? {is: DIODE_DEFAULTS.Is, n: DIODE_DEFAULTS.n} : bjt ? {is: 1e-16, bf: 100, br: 1} : {vto: 0, kp: 2e-5, lambda: 0}, seen = new Set(); // SPICE level 1 defaults (as mosfet-model.js MOSFET_DEFAULTS)
   for (const tok of t.slice(3)) {
     const m = /^([^=]+)=(.+)$/.exec(tok);
     if (!m) throw {code: 'syntax', message: `Expected PARAM=value in .model, received "${tok}".`, token: tok};
@@ -481,7 +483,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   const reg = registry ?? previousDoc?.registry ?? defaultRegistry();
   const prev = previousDoc ? previousDoc.state : null;
   const {title, cards, dirs} = lex(text, D);
-  if (/^[RCLVIDEM]\w*\s+\S+\s+\S+/i.test(title) || title.startsWith('.')) D(1, 'warning', 'title-looks-like-card', 'The first line is the title (not a card); it looks like a card.');
+  if (/^[RCLVIDEMQ]\w*\s+\S+\s+\S+/i.test(title) || title.startsWith('.')) D(1, 'warning', 'title-looks-like-card', 'The first line is the title (not a card); it looks like a card.');
   const L = parseDirectives(dirs, D);
 
   /* ---- cards ---- */
@@ -498,14 +500,26 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
         else if (name === '.ac' || name === '.tran') {
           const {key, value} = parseAnalysis(tokens);
           if (analysis[key]) err('duplicate-analysis', `Duplicate ${name} card.`); else analysis[key] = value;
-        } else err('unsupported-directive', `Unsupported directive ${head} (supported: .model D/NMOS/PMOS, .op, .ac, .tran, .end).`);
+        } else err('unsupported-directive', `Unsupported directive ${head} (supported: .model D/NMOS/PMOS/NPN/PNP, .op, .ac, .tran, .end).`);
       } catch (e) { if (e.code) err(e.code, e.message, e.token); else throw e; }
       continue;
     }
     const letter = head[0].toUpperCase(), type = CARD_TYPES[letter];
-    if (!type) { err('unsupported-card', `Unsupported card "${head}" (supported: R C L V I D E M).`); continue; }
+    if (!type) { err('unsupported-card', `Unsupported card "${head}" (supported: R C L V I D E M Q).`); continue; }
     const rec = {id: head, type, kind: 'card', line: card.line, nodes: [], params: {}};
     if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(head) || head.includes('__') || !validDesignator(type, head)) { err('invalid-name', `Invalid element name "${head}" (letters, digits and _; no "__").`); continue; }
+    if (letter === 'Q') {
+      // BJT: Q c b e model (no substrate node, no area); polarity and IS/BF/BR come from the .model
+      if (tokens.length !== 5) { err('syntax', 'Expected Qname collector base emitter modelName (no substrate node, no area).'); continue; }
+      const bad = tokens.slice(1, 4).find((n) => !NODE_RE.test(n));
+      if (bad) { err('invalid-node', `Invalid node name "${bad}".`, bad); continue; }
+      rec.model = lc(tokens[4]); rec.params = {};
+      rec.nodes = tokens.slice(1, 4).map((n) => (n === '0' ? '0' : lc(n)));
+      rec.spelling = tokens.slice(1, 4);
+      if (!claim(head, card.line)) continue;
+      byId.set(lc(head), rec); recs.push(rec);
+      continue;
+    }
     if (letter === 'E' || letter === 'M') {
       // op-amp (E out 0 inp inn gain) and MOSFET (M d g s b model [W= L=]); everything else is rejected, never guessed
       if (tokens.length < 6 || (letter === 'E' && tokens.length !== 6)) { err('syntax', letter === 'E' ? 'Expected Ename out 0 inp inn <gain>.' : 'Expected Mname d g s b modelName [W=.. L=..].'); continue; }
@@ -562,10 +576,16 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     if (!m || m.kind !== 'D') { D(rec.line, 'error', m ? 'wrong-model-kind' : 'unknown-model', m ? `Model "${rec.model}" is not a diode model.` : `Unknown diode model "${rec.model}".`); byId.delete(lc(rec.id)); rec.dead = true; continue; }
     m.used = true; rec.params = {is: m.is, n: m.n};
   }
+  // BJTs: polarity and IS/BF/BR come from the .model
+  for (const rec of recs.filter((r) => r.model && r.id[0].toUpperCase() === 'Q')) {
+    const m = models.get(rec.model);
+    if (!m || !BJT_TYPE[m.kind]) { D(rec.line, 'error', m ? 'wrong-model-kind' : 'unknown-model', m ? `Model "${rec.model}" is not an NPN/PNP model.` : `Unknown BJT model "${rec.model}".`); byId.delete(lc(rec.id)); rec.dead = true; continue; }
+    m.used = true; rec.type = BJT_TYPE[m.kind]; rec.params = {is: m.is, bf: m.bf, br: m.br};
+  }
   // MOSFETs: polarity and VTO/KP/LAMBDA come from the .model; W/L from the card (descriptor defaults when absent)
   for (const rec of recs.filter((r) => r.model && r.id[0].toUpperCase() === 'M')) {
     const m = models.get(rec.model);
-    if (!m || m.kind === 'D') { D(rec.line, 'error', m ? 'wrong-model-kind' : 'unknown-model', m ? `Model "${rec.model}" is not an NMOS/PMOS model.` : `Unknown MOSFET model "${rec.model}".`); byId.delete(lc(rec.id)); rec.dead = true; continue; }
+    if (!m || !MOS_TYPE[m.kind]) { D(rec.line, 'error', m ? 'wrong-model-kind' : 'unknown-model', m ? `Model "${rec.model}" is not an NMOS/PMOS model.` : `Unknown MOSFET model "${rec.model}".`); byId.delete(lc(rec.id)); rec.dead = true; continue; }
     m.used = true; rec.type = MOS_TYPE[m.kind];
     rec.params = {w: rec.params.w, l: rec.params.l, vto: m.vto, kp: m.kp, lambda: m.lambda};
     for (const k of ['w', 'l']) if (rec.params[k] === undefined) delete rec.params[k];

@@ -440,6 +440,10 @@ numéricos com extensões de terminal até os pinos da grade. `analog-sync.js` a
 [W= L=]` e `.model NMOS|PMOS`; erros: `unsupported-controlled-source`, `unsupported-mosfet-bulk`, `unsupported-mosfet-param`,
 `unknown-model`, `wrong-model-kind`, `unsupported-model-param`.
 
+BJT: `npn_bipolar_transistor` e `pnp_bipolar_transistor` também são simuláveis (só ponto de operação; portas `top1`=coletor, `left1`=base,
+`bottom1`=emissor; cartão `Q<nome> c b e <nome>_m` mais `.model <nome>_m NPN|PNP(IS= BF= BR=)`; parâmetros `is`, `bf`, `br`). `analog-sync.js`
+aceita `Q c b e modelo` (sem substrato nem área) e `.model NPN|PNP`; ausentes IS/BF/BR assumem 1e-16/100/1.
+
 ### Sincronização netlist ↔ grafo (experimental): assets/js/editor/domains/analog-sync.js
 
 Política em [VISUAL-EDITOR.md §4](VISUAL-EDITOR.md#4-sincronização-netlistdiagrama). Sem DOM, sem `eval`; números e tokens vêm do tokenizador do solver (`tokenizeLine`, `parseNumber`) e `.tran` é validado por `validateTran`.

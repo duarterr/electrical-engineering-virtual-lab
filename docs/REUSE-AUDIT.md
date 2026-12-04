@@ -113,3 +113,10 @@ da geometria numérica de `assets/vendor/tscircuit/schematic-symbols/generated/*
 `assets/js/editor/domains/analog-vector.js` e comparada por teste com os arquivos vendorizados). Hashes e manifestos de
 `assets/vendor` ficam intactos. Ver [NONLINEAR-DC.md](NONLINEAR-DC.md#mosfet-nível-1-e-model-genérico).
 
+## BJT Ebers–Moll (nativo)
+
+Nada vendorizado, nada portado do ngspice nem do spice-ts (modelos BJT do upstream não usados nem consultados). `assets/js/circuits/bjt-model.js` é
+implementação nativa das equações de livro-texto (transporte de Ebers–Moll). Os símbolos NPN/PNP vêm da geometria numérica de
+`assets/vendor/tscircuit/schematic-symbols/generated/*.json` (MIT), copiada sem alteração em `analog-vector.js` e comparada por teste com os
+arquivos vendorizados. Ver [NONLINEAR-DC.md](NONLINEAR-DC.md#bjt-ebersmoll).
+

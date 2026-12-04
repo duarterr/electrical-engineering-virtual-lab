@@ -74,9 +74,24 @@ os prefixos `R__` e `G__` são reservados. Validação analítica em
 `tests/mosfet-level1.test.mjs`: fonte comum (triodo, 5v²−41v+5=0), PMOS no lado alto,
 diodo-MOS (Vgs = VTO + √(2I/β)), inversor CMOS e dispositivo invertido.
 
+## BJT Ebers–Moll
+
+`.model <nome> NPN|PNP(IS BF BR)` (padrões SPICE 1e-16, 100, 1) e cartões `Q<nome> c b e <modelo>` (sem nó de
+substrato nem área; `VAF`, `NF`, `NR`, `RB`, `CJE` etc. são rejeitados explicitamente). Implementação nativa a partir das equações de
+livro-texto, forma de transporte (`assets/js/circuits/bjt-model.js`): `If = Is(exp(vbe/Vt) − 1)`, `Ir = Is(exp(vbc/Vt) − 1)`,
+`ic = If − Ir(1 + 1/BR)`, `ib = If/BF + Ir/BR`, `ie = −(ic + ib)`; PNP é o dispositivo espelhado (tensões e correntes com sinal trocado,
+mesmos parâmetros); gmin em cada junção; a exponencial continua linearmente além de `DIODE_MAX_EXPONENT` (regra do diodo). Newton com
+estampa 3×3 a partir da jacobiana de (ic, ib) em (vbe, vbc) e limitação logarítmica de cada junção (`limitJunction`, na tensão equivalente
+NPN). Cartões substitutos: `R__<nome>_be b e 1` no lugar do Q e, antes de `.end`, `R__<nome>_bc b c 1` e `R__<nome>_ce c e 1` (omitidos
+entre nós iguais, p.ex. BJT com base ligada ao coletor), de modo que as nove posições da estampa existam no padrão de esparsidade fixo.
+A região (corte, ativo direto, ativo reverso, saturação) é só informativa (limiar de 0,5 V por junção). Resultado: `bjts:[{name,vbe,vbc,vce,ic,ib,ie,gm,region}]`.
+Validação analítica em `tests/bjt-ebers-moll.test.mjs` (resolução com `reltol` apertado, pois a tolerância padrão de 1e-3 interrompe o Newton cedo,
+como no SPICE): polarização fixa (Ic = BF·Ib, vbe por bisecção independente), saturação (equações de Ebers–Moll invertidas), PNP espelhado,
+espelho de corrente (Iout = Iref/(1 + 2/BF)) e seguidor de emissor.
+
 ## Limitações
 
-Sem temperatura; sem Rs, Cj, TT ou ruptura reversa; sem BJT/JFET/IGBT, nem fontes
+Sem temperatura; sem Rs, Cj, TT ou ruptura reversa; sem JFET/IGBT, nem fontes
 comportamentais; sem AC nem transiente de dispositivos não lineares; sem
 modelos de fabricantes, `.include`, `.lib` ou `.subckt`. Não há alegação de
 compatibilidade SPICE integral. Os módulos são armazenados quando visitados e ainda

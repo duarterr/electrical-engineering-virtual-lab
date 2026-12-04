@@ -33,7 +33,7 @@ test('descriptor shape and unique ids', () => {
     assert.ok(d.id in A.analogDomain.symbols&&d.id in A.analogDomain.parameterSchema);
   }
   assert.equal(D.length,8+18);
-  assert.deepEqual(D.filter(d=>d.simulatable).map(d=>d.id),['ground','resistor','capacitor','inductor','vsource','isource','diode','opamp_no_power','n_channel_e_mosfet_transistor','p_channel_e_mosfet_transistor','netlabel']);
+  assert.deepEqual(D.filter(d=>d.simulatable).map(d=>d.id),['ground','resistor','capacitor','inductor','vsource','isource','diode','opamp_no_power','n_channel_e_mosfet_transistor','p_channel_e_mosfet_transistor','npn_bipolar_transistor','pnp_bipolar_transistor','netlabel']);
 });
 
 test('ports follow SPICE order and match the vendored spice-ts symbol pins', () => {
@@ -131,7 +131,7 @@ test('SPICE suffix formatting round-trips with the shared parser', () => {
 
 test('every simulatable type maps to a netlist letter accepted by the existing parsers', () => {
   const sim=A.simulatableTypes().filter(d=>d.netlist.kind==='card');
-  assert.deepEqual(sim.map(d=>d.netlist.letter),['R','C','L','V','I','D','E','M','M']);
+  assert.deepEqual(sim.map(d=>d.netlist.letter),['R','C','L','V','I','D','E','M','M','Q','Q']);
   for(const d of sim){assert.equal(d.netlist.letter,d.netlist.prefix); assert.ok(A.validDesignator(d.id,A.designator(d.id,1)));}
   const classic=sim.filter(d=>'RCLVID'.includes(d.netlist.letter));
   const lines=['one of each'];
@@ -148,7 +148,7 @@ test('every simulatable type maps to a netlist letter accepted by the existing p
   assert.equal(lin.components.find(c=>c.type==='R').value,1000);
   // ground has no card; visual-only types cannot produce one
   assert.throws(()=>A.netlistLines('ground','G1',['0']),RangeError);
-  assert.throws(()=>A.netlistLines('npn_bipolar_transistor','Q1',['a','b','c']),RangeError);
+  assert.throws(()=>A.netlistLines('led','X1',['a','b','c']),RangeError);
   assert.throws(()=>A.netlistLines('resistor','C1',['a','b']),RangeError);
   assert.throws(()=>A.netlistLines('resistor','R__1',['a','b']),RangeError);
   assert.throws(()=>A.netlistLines('resistor','R1',['a']),TypeError);
@@ -193,13 +193,13 @@ test('buildNetlist: ground nets, shared names, diagnostics and DomainPackage ser
     {id:'R1',type:'resistor',params:{value:'2.2k'},pos:{x:0,y:0},rot:0,mirror:false},
     {id:'D1',type:'diode',params:{},pos:{x:0,y:0},rot:0,mirror:false},
     {id:'G1',type:'ground',params:{},pos:{x:0,y:0},rot:0,mirror:false},
-    {id:'Q1',type:'npn_bipolar_transistor',params:{},pos:{x:0,y:0},rot:0,mirror:false}],
+    {id:'X1',type:'led',params:{},pos:{x:0,y:0},rot:0,mirror:false}],
   connections:[
     {id:'n1',name:'vin',ends:[{component:'V1',port:'plus'},{component:'R1',port:'a'}]},
     {id:'n2',ends:[{component:'R1',port:'b'},{component:'D1',port:'anode'}]},
     {id:'n3',ends:[{component:'D1',port:'cathode'},{component:'G1',port:'gnd'},{component:'V1',port:'minus'}]}]};
   const {text,diagnostics}=A.buildNetlist(doc);
-  assert.deepEqual(diagnostics,[{code:'unsupported-component',component:'Q1'}]);
+  assert.deepEqual(diagnostics,[{code:'unsupported-component',component:'X1'}]);
   assert.match(text,/^V1 vin 0 DC 5$/m); assert.match(text,/^R1 vin n1 2\.2k$/m); assert.match(text,/^D1 n1 0 D1_m$/m);
   assert.equal(A.analogDomain.serialize(doc),text);
   const solved=solveNonlinearDC(text);
@@ -211,12 +211,12 @@ test('buildNetlist: ground nets, shared names, diagnostics and DomainPackage ser
 
 test('unsupported (visual-only) types are flagged and expose pins as grid offsets', () => {
   const v=A.visualOnlyTypes();
-  assert.equal(v.length,15);
+  assert.equal(v.length,13);
   for(const d of v){
     assert.equal(d.status,'visual-only'); assert.equal(d.simulatable,false); assert.equal(d.netlist,null);
     assert.equal(d.unsupportedReason,'no-solver-model'); assert.equal(d.hiddenByDefault,true);
   }
-  for(const id of ['npn_bipolar_transistor','pnp_bipolar_transistor','opamp_with_power','njfet_transistor'])
+  for(const id of ['opamp_with_power','njfet_transistor','pjfet_transistor'])
     assert.ok(A.getDescriptor(id)&&!A.getDescriptor(id).simulatable,id);
   assert.equal(A.getDescriptor('ground').hiddenByDefault,undefined);
   // y do JSON e para cima: top1 (y>0) vira y negativo (para cima na tela)
@@ -297,7 +297,7 @@ test('operating-point netlist: waveform sources contribute their t=0 value as DC
 
 test('op-amp and MOSFET descriptors: pins on the grid, cards accepted by the engine parsers and solved', async () => {
   const {VECTOR_SYMBOLS,vectorElements,vectorPin}=await import('../assets/js/editor/domains/analog-vector.js');
-  const ids=['opamp_no_power','n_channel_e_mosfet_transistor','p_channel_e_mosfet_transistor'];
+  const ids=['opamp_no_power','n_channel_e_mosfet_transistor','p_channel_e_mosfet_transistor','npn_bipolar_transistor','pnp_bipolar_transistor'];
   for(const id of ids){
     const d=A.getDescriptor(id); assert.ok(d.simulatable&&d.symbol.renderer==='vector',id);
     assert.ok(VECTOR_SYMBOLS[id]);

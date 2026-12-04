@@ -56,7 +56,7 @@ test('explicit failures and non-convergence reporting',()=>{
   const bad=(s,re,line)=>assert.throws(()=>solveNonlinearDC(s),e=>re.test(e.message)&&(line===undefined||e.lineNumber===line),s);
   bad('t\nV1 a 0 1\nD1 a 0 nope\n.end',/Unknown diode model "nope"/,3);
   bad('t\nV1 a 0 1\nD1 a 0\n.end',/Dname anode cathode modelName/,3);
-  bad('t\nV1 a 0 1\nD1 a 0 m\n.model m NPN(IS=1e-14)\n.end',/Unsupported \.model type "NPN"/,4);
+  bad('t\nV1 a 0 1\nD1 a 0 m\n.model m NJF(IS=1e-14)\n.end',/Unsupported \.model type "NJF"/,4);
   bad('t\nV1 a 0 1\nD1 a 0 m\n.model m D(IS=1e-14 RS=1)\n.end',/parameter "RS"/,4);
   bad('t\nV1 a 0 1\nD1 a 0 m\n.model m D(TEMP=27)\n.end',/parameter "TEMP"/,4);
   bad('t\nV1 a 0 1\nD1 a 0 m\n.model m D(IS=-1)\n.end',/Is must be/,4);

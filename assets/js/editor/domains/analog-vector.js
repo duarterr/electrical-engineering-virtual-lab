@@ -1,4 +1,4 @@
-// Vector geometry of the tscircuit symbols used by the simulatable op-amp and MOSFETs of the analog domain.
+// Vector geometry of the tscircuit symbols used by the simulatable op-amp, MOSFETs and BJTs of the analog domain.
 // Source: assets/vendor/tscircuit/schematic-symbols/generated/<name>.json (MIT, see that folder's LICENSE and UPSTREAM.md); numbers are
 // copied unchanged (tscircuit units, y UP) and a test compares them with the vendored files. They are drawn here as numeric <path>
 // and <circle> elements (never inline markup) so that the leads end exactly where the editor pins are. Local pixels:
@@ -18,6 +18,14 @@ export const VECTOR_SYMBOLS = Object.freeze({
     lines: [[[-0.42,-0.1],[0.05,-0.11]],[[0.3,0.55],[0.3,0.11]],[[0.31,-0.55],[0.31,-0.01]],[[0.09,0.11],[0.31,0.11]],[[0.09,0.15],[0.09,0.07]],[[0.09,-0.1],[0.31,-0.1]],[[0.09,-0.08],[0.09,-0.15]],[[0.09,0.03],[0.09,-0.04]],[[0.09,0],[0.31,-0.01]],[[0.05,0.11],[0.05,-0.11]]],
     filled: [[[0.2,0.03],[0.2,-0.04],[0.27,-0.01],[0.2,0.03]]],
     circles: [[0.16,0,0.29]]}),
+  npn_bipolar_transistor: Object.freeze({scale: 36.36, tx: -10.54, ty: 0,
+    lines: [[[-0.4,0],[0.06,-0.01]],[[0.07,0.27],[0.07,-0.28]],[[0.28,0.24],[0.08,0.11]],[[0.29,-0.24],[0.09,-0.11]],[[0.29,0.25],[0.29,0.55]],[[0.29,-0.55],[0.29,-0.25]]],
+    filled: [[[0.19,-0.1],[0.12,-0.2],[0.22,-0.2],[0.19,-0.1]]],
+    circles: [[0.14,0,0.29]]}),
+  pnp_bipolar_transistor: Object.freeze({scale: 36.36, tx: -10.54, ty: 0,
+    lines: [[[-0.4,0],[0.06,-0.01]],[[0.07,0.27],[0.07,-0.28]],[[0.28,0.24],[0.08,0.11]],[[0.29,-0.24],[0.09,-0.11]],[[0.29,0.25],[0.29,0.55]],[[0.29,-0.55],[0.29,-0.25]]],
+    filled: [[[0.15,-0.23],[0.22,-0.12],[0.12,-0.12],[0.15,-0.23]]],
+    circles: [[0.14,0,0.29]]}),
 });
 
 const r2 = (v) => Math.round(v * 100) / 100;
