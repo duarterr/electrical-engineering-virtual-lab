@@ -63,9 +63,25 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
     g.appendChild(r);
     return {node: g, bbox: {x: -w / 2, y: -h / 2, w, h}, valueText: ''};
   }
+  if (d.netlist?.kind === 'label') {
+    // flag: pin at (0,0), 10 px lead, pentagon pointing right with the label text; width follows the name length.
+    const name = String(component.params.name ?? ''), w = 10 + Math.max(30, Math.ceil((7 * name.length + 14) / 10) * 10), h = 16;
+    appendSymbolElements(g, [
+      {tag: 'line', attrs: {x1: 0, y1: 0, x2: 10, y2: 0}},
+      {tag: 'polyline', attrs: {points: `10,0 18,${-h / 2} ${w},${-h / 2} ${w},${h / 2} 18,${h / 2} 10,0`, fill: 'none'}},
+      {tag: 'text', attrs: {x: 22, y: 0, 'font-size': 10, 'dominant-baseline': 'middle'}, text: name}
+    ], doc);
+    return {node: g, bbox: {x: 0, y: -h / 2, w, h}, valueText: ''};
+  }
   const s = symbolFor(d, component);
-  appendSymbolElements(g, s.elements, doc);
-  return {node: g, bbox: {x: 0, y: 0, w: s.width, h: s.height}, valueText: valueText(component)};
+  // Terminals longer than the spice-ts natural ones: the body is shifted inside the symbol and the extra lead lines are
+  // drawn here (descriptor.symbol.shift / extend), so the pins sit on the editor grid with a visible lead.
+  const sh = d.symbol.shift ?? {x: 0, y: 0};
+  const body = (sh.x || sh.y) ? doc.createElementNS(NS, 'g') : g;
+  if (body !== g) { body.setAttribute('transform', `translate(${sh.x} ${sh.y})`); g.appendChild(body); }
+  appendSymbolElements(body, s.elements, doc);
+  appendSymbolElements(g, (d.symbol.extend ?? []).map(([x1, y1, x2, y2]) => ({tag: 'line', attrs: {x1, y1, x2, y2}})), doc);
+  return {node: g, bbox: {x: 0, y: 0, w: d.symbol.width, h: d.symbol.height}, valueText: valueText(component)};
 }
 /** Parameters of other source modes are hidden (analog parameterSchema.modes). */
 export function analogParamActive(component, name) {
