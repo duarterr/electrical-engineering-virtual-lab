@@ -247,6 +247,17 @@ uma ferramenta ao catálogo nem altera a Skill. Próxima frente: fechamento MIT
 de modelos não lineares, Newton e análises/companion, mantendo os bloqueios
 legais do parser completo e do ruído explícitos.
 
+## Fontes controladas lineares e amp-op ideal
+
+`E` (VCVS) e `H` (CCVS) adicionam uma corrente de ramo ao sistema MNA; `G` (VCCS) e `F`
+(CCCS) injetam corrente nas linhas de KCL. Sintaxe: `E n+ n- nc+ nc- ganho`,
+`G n+ n- nc+ nc- gm`, `F n+ n- Vcontrole ganho`, `H n+ n- Vcontrole rm`; a corrente
+positiva vai de n+ para n- dentro da fonte e o elemento controlador de `F`/`H` deve ser
+uma fonte `V`. Valem em op, ac e tran (testes em `tests/dependent-sources.test.mjs`).
+O amp-op ideal é um VCVS de ganho alto (`E saida 0 in+ in- 1meg`), netlist SPICE válido.
+No editor, apenas o amp-op de três terminais (`E out 0 inp inn ganho`) tem símbolo; as
+demais fontes controladas existem no motor e no texto, sem símbolo.
+
 ## Análise AC
 
 Extensão linear e de pequenos sinais, sem transientes nem modelos não lineares.
