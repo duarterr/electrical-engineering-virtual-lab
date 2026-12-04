@@ -110,6 +110,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .eev-field input[type=text],.eev-field select{width:100%;padding:7px 8px;min-height:36px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);font-size:13px}
 .eev-field input:focus-visible,.eev-field select:focus-visible{outline:3px solid var(--blue);outline-offset:1px}
 .eev-field input[aria-invalid=true]{border-color:#ba3535}.eev-unit{color:var(--muted)}
+.eev-field.eev-check{display:flex;align-items:center;gap:8px;margin-bottom:4px}.eev-field.eev-check input{width:18px;height:18px;margin:0}
 .eev-field-error{color:#ba3535;font-size:11px;min-height:0}[data-theme=dark] .eev-field-error{color:#ff9a9a}
 .eev-actions{display:flex;gap:8px;margin-top:6px}
 .eev-btn{border:1px solid var(--line);background:var(--soft);color:var(--ink);border-radius:6px;padding:7px 12px;min-height:38px;font-size:13px}.eev-primary{background:#1569a8;color:#fff;border-color:#1569a8}

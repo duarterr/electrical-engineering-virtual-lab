@@ -73,6 +73,8 @@ test('keymap', () => {
   const k = (key, o = {}) => keyToAction({key, ...o});
   assert.equal(k('z', {ctrlKey: true}), 'undo'); assert.equal(k('Z', {ctrlKey: true, shiftKey: true}), 'redo');
   assert.equal(k('y', {metaKey: true}), 'redo'); assert.equal(k('r'), 'rotate'); assert.equal(k('M'), 'mirror');
+  assert.equal(k('m'), 'mirror'); assert.equal(k('M', {shiftKey: true}), 'flip-vertical'); assert.equal(k('m', {shiftKey: true}), 'flip-vertical');
+  assert.equal(k('M', {ctrlKey: true, shiftKey: true}), null); assert.equal(k('R', {shiftKey: true}), null);
   assert.equal(k('Delete'), 'delete'); assert.equal(k('Backspace'), 'delete'); assert.equal(k('+'), 'zoom-in'); assert.equal(k('-'), 'zoom-out');
   assert.equal(k('F10', {shiftKey: true}), 'context-menu'); assert.equal(k('ContextMenu'), 'context-menu'); assert.equal(k('F10'), null);
   assert.equal(k('ArrowLeft'), 'nudge-left'); assert.equal(k('ArrowLeft', {shiftKey: true}), 'pan-left');
@@ -81,8 +83,9 @@ test('keymap', () => {
 });
 test('context menu model and navigation', () => {
   const one = buildContextMenu({kind: 'component', components: 1, wires: 0, hasParams: true});
-  assert.deepEqual(one.map((i) => i.id), ['rotate', 'mirror', 'delete', 'params']);
+  assert.deepEqual(one.map((i) => i.id), ['rotate', 'mirror', 'flip-vertical', 'delete', 'params']);
   assert.ok(one.every((i) => i.enabled));
+  assert.deepEqual(one.find((i) => i.id === 'flip-vertical'), {id: 'flip-vertical', labelKey: 'menu.flipVertical', shortcut: 'Shift+M', enabled: true});
   assert.equal(buildContextMenu({kind: 'component', components: 1, wires: 0, hasParams: false}).at(-1).enabled, false);
   const many = buildContextMenu({kind: 'component', components: 2, wires: 0, hasParams: true});
   assert.ok(!many.some((i) => i.id === 'params'));

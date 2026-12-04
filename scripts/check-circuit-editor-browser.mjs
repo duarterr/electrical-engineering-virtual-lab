@@ -143,7 +143,7 @@ try {
     await click(await client(r.x + 20, r.y + 10), {button: 'right', buttons: 2});
     await wait(() => ev("!!document.querySelector('.eev-menu')"), 'menu');
     const items = await ev("[...document.querySelectorAll('.eev-menu-item')].map(b=>b.dataset.action)");
-    assert.deepEqual(items, ['rotate', 'mirror', 'delete', 'params']);
+    assert.deepEqual(items, ['rotate', 'mirror', 'flip-vertical', 'delete', 'params']);
     await ev("document.querySelector('.eev-menu-item[data-action=params]').click();true");
     await wait(() => ev("!!document.querySelector('.eev-inspector:not([hidden]) input[data-param=value]')"), 'inspector');
     const depth = await ev(`${H}.stack.undoDepth`);
@@ -152,7 +152,7 @@ try {
     assert.equal(await ev(`${H}.stack.undoDepth`), depth + 1);
     assert.match(await netlist(), /^R1 N001 0 4\.7k$/m);
     await ev("(()=>{const i=document.querySelector('input[data-param=value]');i.value='abc';i.dispatchEvent(new Event('input',{bubbles:true}));})()");
-    assert.match(await ev("document.querySelector('.eev-field-error').textContent"), /Invalid number/);
+    assert.match(await ev("document.querySelector('input[data-param=value]').closest('.eev-field').querySelector('.eev-field-error').textContent"), /Invalid number/);
     await ev("document.querySelector('.eev-inspector button[type=submit]').click();true");
     assert.equal(await ev(`${H}.doc.getComponent('R1').params.value`), 4700, 'invalid input not applied');
   });
@@ -216,7 +216,7 @@ try {
   });
   await step('toolbar uses icon buttons: svg icon, aria-label, title with shortcut, aria-pressed, >=40px, menu icons', async () => {
     const info = await ev(`[...document.querySelectorAll('.ce-toolbar button')].map(b=>({id:b.id,svg:!!b.querySelector('svg.ce-icon path[d]'),label:b.getAttribute('aria-label'),title:b.title,text:b.textContent.trim(),w:b.offsetWidth,h:b.offsetHeight}))`);
-    assert.equal(info.length, 11);
+    assert.equal(info.length, 12);
     for (const b of info) { assert.ok(b.svg && b.label && b.title && b.text === '', JSON.stringify(b)); assert.ok(b.w >= 40 && b.h >= 40, b.id); }
     assert.equal(info.find((b) => b.id === 'act-undo').label, 'Undo');
     assert.equal(info.find((b) => b.id === 'act-undo').title, 'Undo (Ctrl+Z)');
@@ -606,6 +606,207 @@ try {
       assert.ok(!(x0 < r.x + r.w - 2 && x1 > r.x + 2 && y0 < r.y + r.h - 2 && y1 > r.y + 2), `${w.id} crosses a body`);
     } }
     await selectTool();
+  });
+  // ---- vertical flip, centre pivot, net labels, inspector name/visibility, lead-axis routing ----
+  const resetFresh = () => ev(`(async()=>{const m=await import('/assets/js/editor/document.js');${H}.view.setTool('select');${H}.doc.replaceState(m.emptyState(${H}.doc.state.domain),{validate:false});${H}.stack.clearHistory();return true})()`);
+  const mid = async (id) => { const ps = await ev(`${H}.doc.ports(${JSON.stringify(id)}).map(p=>p.position)`); return {x: ps.reduce((a, q) => a + q.x, 0) / ps.length, y: ps.reduce((a, q) => a + q.y, 0) / ps.length}; };
+  const comp = (id) => ev(`(()=>{const c=${H}.doc.getComponent(${JSON.stringify(id)});return c&&{rotation:c.rotation,mirror:c.mirror,position:c.position,display:c.display,params:c.params}})()`);
+  const depth = () => ev(`${H}.stack.undoDepth`);
+  const setField = (sel, value) => ev(`(()=>{const i=document.querySelector(${JSON.stringify(sel)});i.value=${JSON.stringify(value)};i.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+  const setCheck = (sel, on) => ev(`(()=>{const i=document.querySelector(${JSON.stringify(sel)});i.checked=${on};i.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  const submit = () => ev("document.querySelector('.eev-inspector button[type=submit]').click();true");
+  const labelTexts = () => ev("[...document.querySelectorAll('.eev-label')].map(t=>t.textContent)");
+  const addC = (o) => ev(`${H}.stack.addComponent(${JSON.stringify(o)})`);
+  const PP = (componentId, portId) => ({componentId, portId});
+  const conn = (a, b) => ev(`${H}.view.connect(${JSON.stringify(a)},${JSON.stringify(b)})`);
+  await step('vertical flip: toolbar button and Shift+M, one undo entry each; pins stay on the grid and the centre stays put', async () => {
+    await resetFresh();
+    const V1 = await addC({type: 'vsource', position: {x: 100, y: 60}});
+    await ev(`${H}.view.selectComponents([${JSON.stringify(V1)}]);true`);
+    const m0 = await mid(V1), top0 = (await portW(V1, 'plus')).y, d0 = await depth();
+    await ev("document.querySelector('#act-flip-v').click();true");
+    assert.equal(await depth(), d0 + 1);
+    const c1 = await comp(V1); assert.deepEqual([c1.rotation, c1.mirror], [180, true]);
+    assert.ok((await portW(V1, 'plus')).y > top0, 'plus is now at the bottom');
+    assert.deepEqual(await mid(V1), m0, 'flipped about the centre');
+    for (const q of await ev(`${H}.doc.ports("V1").map(p=>p.position)`)) assert.ok(q.x % 10 === 0 && q.y % 10 === 0, 'pins on the grid');
+    await focusSvg(); await key('M', 'KeyM', 77, SHIFT);
+    assert.equal(await depth(), d0 + 2);
+    const c2 = await comp(V1); assert.deepEqual([c2.rotation, c2.mirror], [0, false]);
+    assert.deepEqual(await mid(V1), m0);
+    await key('M', 'KeyM', 77, SHIFT); await key('z', 'KeyZ', 90, CTRL);
+    assert.deepEqual([(await comp(V1)).rotation, (await comp(V1)).mirror], [0, false], 'undo is a single step');
+    await key('m', 'KeyM', 77, 0, 'm'); assert.equal((await comp(V1)).mirror, true); assert.equal((await comp(V1)).rotation, 0, 'M is the horizontal mirror');
+    await key('z', 'KeyZ', 90, CTRL);
+    // context menu entry
+    const v = await ev(`${H}.doc.getComponent('V1').position`);
+    await click(await client(v.x + 20, v.y + 30), {button: 'right', buttons: 2});
+    await wait(() => ev("!!document.querySelector('.eev-menu-item[data-action=flip-vertical]')"), 'menu item');
+    assert.match(await ev("document.querySelector('.eev-menu-item[data-action=flip-vertical]').textContent"), /Flip vertically\s*Shift\+M/);
+    await ev("document.querySelector('.eev-menu-item[data-action=flip-vertical]').click();true");
+    assert.equal((await comp(V1)).rotation, 180);
+    assert.match(await attr('#act-flip-v', 'title'), /Shift\+M/);
+  });
+  let R1, R2;
+  await step('placement ghost rotates and flips about its centre; the centre stays under the cursor and placement uses it', async () => {
+    await resetFresh();
+    await click(await palBtn('resistor')); await focusSvg();
+    const p = await client(255, 105), snapped = {x: 260, y: 110}; await mouse('mouseMoved', p, {buttons: 0});
+    const check = async (label) => {
+      const g = await ev(`${H}.view.getGhost()`);
+      assert.deepEqual(g.pivot, snapped, label + ' ' + JSON.stringify(g));
+      const box = await ev("(()=>{const r=document.querySelector('.eev-ghost').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
+      const c = await client(snapped.x, snapped.y);
+      assert.ok(Math.abs(box.x - c.x) < 6 && Math.abs(box.y - c.y) < 6, `${label}: ghost box centre ${JSON.stringify(box)} vs cursor ${JSON.stringify(c)}`);
+    };
+    await check('r0');
+    for (const n of [90, 180, 270]) { await key('r', 'KeyR', 82, 0, 'r'); await check('r' + n); }
+    await key('M', 'KeyM', 77, SHIFT); await check('flipV');
+    assert.equal(await ev(`${H}.view.getGhost().mirror`), true);
+    await key('m', 'KeyM', 77, 0, 'm'); await check('mirror');
+    await key('r', 'KeyR', 82, 0, 'r'); await check('rot after flips');
+    const g = await ev(`${H}.view.getGhost()`);
+    await click(p);
+    R1 = (await state()).components[0].id;
+    assert.deepEqual(await mid(R1), snapped, 'placed component has its centre at the snapped cursor');
+    const c = await comp(R1); assert.deepEqual([c.rotation, c.mirror], [g.rotation, g.mirror]);
+    await key('Escape', 'Escape', 27);
+  });
+  await step('rotate the selection about its centre (button and R); one undo entry; centre unchanged; selection box follows', async () => {
+    const m0 = await mid(R1), d0 = await depth();
+    await ev(`${H}.view.selectComponents(['R1']);true`);
+    await ev("document.querySelector('#act-rotate').click();true");
+    assert.equal(await depth(), d0 + 1); assert.deepEqual(await mid(R1), m0);
+    assert.equal(await ev(`${H}.view.getScene().components[0].bbox.w`), 20, 'rotated bbox is 20 wide (new symbol bbox)');
+    await focusSvg(); await key('r', 'KeyR', 82, 0, 'r');
+    assert.deepEqual(await mid(R1), m0); assert.equal(await depth(), d0 + 2);
+    const sel = await ev("(()=>{const r=document.querySelector('.eev-sel-box');return {x:+r.getAttribute('x'),y:+r.getAttribute('y'),w:+r.getAttribute('width'),h:+r.getAttribute('height')}})()");
+    assert.ok(Math.abs(sel.x + sel.w / 2 - m0.x) <= 1 && Math.abs(sel.y + sel.h / 2 - m0.y) <= 1, 'selection box centred on the pivot ' + JSON.stringify(sel));
+    await key('z', 'KeyZ', 90, CTRL); await key('z', 'KeyZ', 90, CTRL); assert.deepEqual(await mid(R1), m0);
+  });
+  await step('net labels: palette entry, name prompt in the inspector, two islands joined by labels, netlist and OP', async () => {
+    await resetFresh();
+    assert.equal((await ev("document.querySelector('.ce-pal[data-type=netlabel] > span').textContent")).trim(), 'Net label');
+    const add = addC, P = PP;
+    const V = await add({type: 'vsource', position: {x: 60, y: 60}, params: {dc: 6}}); R1 = await add({type: 'resistor', position: {x: 140, y: 60}}); const G1 = await add({type: 'ground', position: {x: 50, y: 170}});
+    R2 = await add({type: 'resistor', position: {x: 160, y: 220}}); const G2 = await add({type: 'ground', position: {x: 250, y: 280}});
+    assert.ok(await conn(P(V, 'plus'), P(R1, 'a'))); assert.ok(await conn(P(V, 'minus'), P(G1, 'gnd'))); assert.ok(await conn(P(R2, 'b'), P(G2, 'gnd')));
+    // place the first label through the UI: prompts for the name
+    await click(await palBtn('netlabel')); await focusSvg();
+    const at = await client(280, 70); await mouse('mouseMoved', at, {buttons: 0}); await click(at);
+    await wait(() => ev("!!document.querySelector('.eev-inspector:not([hidden]) input[data-param=name]')"), 'label inspector');
+    assert.equal(await ev("document.activeElement.matches('.eev-inspector input[data-param=name]')"), true, 'Name field has focus');
+    assert.equal(await ev("(()=>{const i=document.activeElement;return i.selectionStart===0&&i.selectionEnd===i.value.length})()"), true, 'name text preselected');
+    assert.equal(await ev(`${H}.view.getTool()`), 'select');
+    assert.equal(await ev("document.querySelector('.eev-inspector .eev-inspector-title').textContent.includes('LBL')"), false, 'internal id never shown');
+    assert.ok(await ev("document.querySelectorAll('.eev-inspector [data-field=designator]').length") === 0, 'a label has no designator field');
+    const lid = (await state()).components.find((c) => c.type === 'netlabel').id;
+    assert.match(await ev("document.querySelector('#netlist-diag').textContent"), /without a wire/i, 'floating label diagnostic');
+    await setField('.eev-inspector input[data-param=name]', 'a b'); await submit();
+    assert.match(await ev("document.querySelector('.eev-inspector .eev-field-error').textContent"), /Invalid label name/);
+    assert.equal((await comp(lid)).params.name, 'NET');
+    await setField('.eev-inspector input[data-param=name]', 'OUT'); const d0 = await depth(); await submit();
+    assert.equal((await comp(lid)).params.name, 'OUT'); assert.equal(await depth(), d0 + 1);
+    { const lt = await labelTexts(); assert.ok(lt.includes(`${R1} 1kΩ`) && !lt.some((x) => /LBL/.test(x)), 'no text for the net label id: ' + lt.join('|')); }
+    assert.ok(await ev("[...document.querySelectorAll('.eev-comp[data-type=netlabel] text')].some(t=>t.textContent==='OUT')"), 'flag draws its name');
+    assert.ok(await conn(P(R1, 'b'), P(lid, 'p')));
+    // the second label (rotated 180: flag points away from R2) via the model, same name different case
+    const l2 = await add({type: 'netlabel', position: {x: 120, y: 230}, rotation: 180, params: {name: 'out'}});
+    assert.ok(await conn(P(l2, 'p'), P(R2, 'a')));
+    const n = await netlist();
+    assert.match(n, new RegExp(`^${R1} \\S+ OUT 1k$`, 'm'), n); assert.match(n, new RegExp(`^${R2} OUT 0 1k$`, 'm'), n);
+    assert.equal(await ev("document.querySelectorAll('#netlist-diag li').length"), 0, 'no diagnostics when labels agree');
+    await ev("document.querySelector('#run-op').click();true");
+    const res = JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
+    assert.ok(Object.values(res).some((v) => Math.abs(v - 3) < 1e-6), JSON.stringify(res));
+    // conflicting label on the same net -> translated diagnostic; gnd -> hint
+    const d1 = await depth(); const l3 = await add({type: 'netlabel', position: {x: 300, y: 250}, params: {name: 'FOO'}}); assert.ok(l3);
+    assert.ok(await conn(P(l3, 'p'), P(R2, 'a')));
+    const diag = await ev("document.querySelector('#netlist-diag').textContent");
+    assert.match(diag, /Different labels on the same net/); assert.match(diag, /OUT/); assert.match(diag, /FOO/);
+    assert.equal(await ev("document.querySelectorAll('#netlist-diag li[data-code=label-conflict]').length"), 1);
+    await ev(`${H}.stack.setParam(${JSON.stringify(l3)},'name','gnd');true`);
+    assert.match(await ev("document.querySelector('#netlist-diag').textContent"), /ordinary node, not ground/);
+    while ((await depth()) > d1) await ev(`${H}.stack.undo();true`);
+    assert.equal(await ev("document.querySelectorAll('#netlist-diag li').length"), 0);
+  });
+  await step('inspector Name: rename R1 -> R10 (wires follow, one undo); refused: R10 -> C1 (designator), R10 -> R2 (duplicate), with translated messages', async () => {
+    await ev(`${H}.view.selectComponents([${JSON.stringify(R1)}]);${H}.view.editParams(${JSON.stringify(R1)});true`);
+    assert.equal(await ev("document.querySelector('.eev-inspector [data-field=designator]').value"), 'R1');
+    assert.equal(await ev("document.querySelector('.eev-inspector .eev-field input').dataset.field"), 'designator', 'Name is the first field');
+    const wires0 = (await state()).wires.length, d0 = await depth();
+    await setField('.eev-inspector [data-field=designator]', 'R10'); await submit();
+    assert.equal(await comp('R1'), null); assert.ok(await comp('R10')); assert.equal(await depth(), d0 + 1); assert.equal((await state()).wires.length, wires0);
+    assert.deepEqual(await ev(`${H}.view.getSelection()`), ['c:R10']); assert.equal(await ev(`${H}.view.inspector.componentId`), 'R10');
+    assert.match(await netlist(), /^R10 \S+ OUT 1k$/m);
+    await setField('.eev-inspector [data-field=designator]', 'C1'); await submit();
+    assert.ok(await comp('R10')); assert.equal(await comp('C1'), null); assert.equal(await depth(), d0 + 1);
+    const msg = await ev("document.querySelector('.eev-inspector [data-field=designator]').closest('.eev-field').querySelector('.eev-field-error').textContent");
+    assert.match(msg, /not a valid name for Resistor.*SPICE letter/i, msg);
+    assert.equal(await ev("document.querySelector('.eev-inspector [data-field=designator]').getAttribute('aria-invalid')"), 'true');
+    assert.deepEqual(await ev(`${H}.view.getSelection()`), ['c:R10'], 'selection kept after a refusal');
+    await setField('.eev-inspector [data-field=designator]', 'r2'); await submit();
+    assert.match(await ev("document.querySelector('.eev-inspector [data-field=designator]').closest('.eev-field').querySelector('.eev-field-error').textContent"), /already exists/);
+    assert.ok(await comp('R10')); assert.equal(await depth(), d0 + 1);
+    // name + value + visibility in ONE undo entry
+    await setField('.eev-inspector [data-field=designator]', 'R7'); await setField('.eev-inspector input[data-param=value]', '2.2k'); await setCheck('.eev-inspector [data-field=show-value]', false);
+    await submit();
+    assert.equal(await depth(), d0 + 2); const c = await comp('R7'); assert.equal(c.params.value, 2200); assert.deepEqual(c.display, {name: true, value: false});
+    await focusSvg(); await key('z', 'KeyZ', 90, CTRL);
+    const c0 = await comp('R10'); assert.equal(c0.params.value, 1000); assert.equal(c0.display, undefined); assert.equal(await comp('R7'), null);
+    assert.equal(await ev(`${H}.view.inspector.componentId`), null, 'inspector closes when its component vanishes');
+  });
+  await step('Show name / Show value checkboxes hide the schematic text; undo restores it', async () => {
+    await ev(`${H}.view.selectComponents(['R2']);${H}.view.editParams('R2');true`);
+    assert.ok((await labelTexts()).includes('R2 1kΩ'));
+    assert.equal(await ev("document.querySelector('.eev-inspector [data-field=show-name]').checked&&document.querySelector('.eev-inspector [data-field=show-value]').checked"), true);
+    const d0 = await depth();
+    await setCheck('.eev-inspector [data-field=show-value]', false); await submit();
+    assert.equal(await depth(), d0 + 1); assert.ok((await labelTexts()).includes('R2') && !(await labelTexts()).includes('R2 1kΩ'));
+    await setCheck('.eev-inspector [data-field=show-name]', false); await submit();
+    assert.ok(!(await labelTexts()).some((t) => t.startsWith('R2')), 'no text at all');
+    assert.equal(await ev(`${H}.doc.getComponent('R2').display.name`), false);
+    await focusSvg(); await ev(`${H}.stack.undo();${H}.stack.undo();true`);
+    assert.ok((await labelTexts()).includes('R2 1kΩ')); assert.equal(await ev(`${H}.doc.getComponent('R2').display===undefined`), true);
+    // scene for the screenshot: one value hidden, a vertical diode flipped top-bottom
+    await ev(`${H}.stack.setDisplay('R2',{value:false});true`);
+    await ev(`${H}.stack.addComponent({type:'diode',position:{x:260,y:250},rotation:90});true`);
+    const dd = (await state()).components.find((c) => c.type === 'diode').id;
+    await ev(`${H}.stack.flipVertical([${JSON.stringify(dd)}]);true`);
+    assert.deepEqual([(await comp(dd)).rotation, (await comp(dd)).mirror], [90, true], 'vertical diode flipped');
+    await ev(`(()=>{const w=${H}.doc.state.wires.find(w=>w.from.componentId==='R2'&&w.from.portId==='b'||w.to.componentId==='R2'&&w.to.portId==='b');${H}.stack.removeWire(w.id);return true})()`);
+    assert.ok(await conn(PP(dd, 'cathode'), PP('R2', 'b'))); assert.ok(await conn(PP(dd, 'anode'), PP('GND2', 'gnd')));
+    await ev("document.querySelector('#run-op').click();true");
+    assert.ok(await ev("document.querySelector('#op-result').dataset.result"), 'OP solves the two-island circuit: ' + await ev("document.querySelector('#op-result').textContent"));
+    await ev(`${H}.stack.moveComponents(['GND2'],0,40);${H}.view.setSelection([]);${H}.view.fit();true`);
+    if (arg('screenshot-labels')) { await mouse('mouseMoved', {x: 5, y: 5}, {buttons: 0}); await sleep(120); const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(arg('screenshot-labels'), Buffer.from(r.data, 'base64')); }
+  });
+  await step('auto-route leaves and enters along the pin lead axis (wire tool and connect())', async () => {
+    await resetFresh();
+    await ev(`${H}.stack.addComponent({type:'vsource',position:{x:100,y:100}});${H}.stack.addComponent({type:'resistor',position:{x:200,y:60}});${H}.stack.addComponent({type:'resistor',position:{x:200,y:180},rotation:90});true`);
+    const firstDir = (pts) => ({x: Math.sign(pts[1].x - pts[0].x), y: Math.sign(pts[1].y - pts[0].y)});
+    const lastDir = (pts) => ({x: Math.sign(pts.at(-1).x - pts.at(-2).x), y: Math.sign(pts.at(-1).y - pts.at(-2).y)});
+    const segLen = (pts, i) => Math.abs(pts[i + 1].x - pts[i].x) + Math.abs(pts[i + 1].y - pts[i].y);
+    await wireTool();
+    await click(await cl(await portW('V1', 'plus'))); await click(await cl(await portW('R1', 'a')));
+    let w = (await state()).wires; assert.equal(w.length, 1);
+    let pts = await wpts(w[0].id); assert.ok(ortho(pts));
+    assert.deepEqual(firstDir(pts), {x: 0, y: -1}, 'leaves the + pin upward ' + JSON.stringify(pts)); assert.ok(segLen(pts, 0) >= 10);
+    assert.deepEqual(lastDir(pts), {x: 1, y: 0}, 'enters R1.a from the left'); assert.ok(segLen(pts, pts.length - 2) >= 10);
+    await selectTool();
+    assert.ok(await ev(`${H}.view.connect({componentId:'V1',portId:'minus'},{componentId:'R2',portId:'b'})`));
+    w = (await state()).wires; pts = await wpts(w[1].id);
+    const dirs = await ev(`[${H}.doc.ports('V1').find(p=>p.id==='minus').dir,${H}.doc.ports('R2').find(p=>p.id==='b').dir]`);
+    assert.deepEqual(firstDir(pts), dirs[0], 'connect() leaves along dir'); assert.ok(segLen(pts, 0) >= 10);
+    const ld = lastDir(pts); assert.deepEqual(ld, {x: -dirs[1].x || 0, y: -dirs[1].y || 0}, 'enters along the target dir'); assert.ok(segLen(pts, pts.length - 2) >= 10);
+    // hover preview: the preview polyline obeys the same rule
+    await wireTool();
+    await click(await cl(await portW('R1', 'b')));
+    await mouse('mouseMoved', await cl(await portW('R2', 'a')), {buttons: 0});
+    const pv = await ev("document.querySelector('.eev-wire-preview').getAttribute('points')");
+    const pp = pv.split(' ').map((q) => { const [x, y] = q.split(',').map(Number); return {x, y}; });
+    assert.deepEqual(firstDir(pp), {x: 1, y: 0}, 'preview leaves R1.b to the right ' + pv);
+    await key('Escape', 'Escape', 27); await selectTool();
   });
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
 

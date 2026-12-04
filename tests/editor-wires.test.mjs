@@ -285,3 +285,33 @@ test('routeOrthogonal: straight, preferFirst, avoids a body and existing wires',
   const wall = routeOrthogonal({x: 50, y: 0}, {x: 150, y: 0}, {obstacles: [{x: 40, y: -10, width: 20, height: 20}, {x: 45, y: -5, width: 10, height: 10}], clearance: 10});
   assert.ok(isOrthogonalPath(wall.points));
 });
+
+test('routeOrthogonal: lead-axis preference (startDir/endDir) leaves and enters along the pin axis, at least one step out', () => {
+  const L = (x, y) => ({x, y});
+  const firstDir = (pts) => ({x: Math.sign(pts[1].x - pts[0].x), y: Math.sign(pts[1].y - pts[0].y)});
+  const lastDir = (pts) => ({x: Math.sign(pts.at(-1).x - pts.at(-2).x), y: Math.sign(pts.at(-1).y - pts.at(-2).y)});
+  const len = (pts, i) => Math.abs(pts[i + 1].x - pts[i].x) + Math.abs(pts[i + 1].y - pts[i].y);
+  // pin facing up, target to the lower right: unconstrained goes horizontal first, constrained leaves upward
+  const free = routeOrthogonal(L(0, 0), L(100, 40), {});
+  assert.deepEqual(firstDir(free.points), {x: 1, y: 0});
+  const up = routeOrthogonal(L(0, 0), L(100, 40), {startDir: L(0, -1), endDir: L(-1, 0)});
+  assert.ok(isOrthogonalPath(up.points) && up.routed);
+  assert.deepEqual(up.points[0], L(0, 0)); assert.deepEqual(up.points.at(-1), L(100, 40));
+  assert.deepEqual(firstDir(up.points), {x: 0, y: -1}); assert.ok(len(up.points, 0) >= 10, 'one grid step before turning');
+  assert.deepEqual(lastDir(up.points), {x: 1, y: 0}); assert.ok(len(up.points, up.points.length - 2) >= 10);
+  // pin facing left while the target is to the right: no folding back over the lead
+  const back = routeOrthogonal(L(0, 0), L(100, 40), {startDir: L(-1, 0)});
+  assert.deepEqual(firstDir(back.points), {x: -1, y: 0}); assert.ok(len(back.points, 0) >= 10);
+  assert.ok(back.points.every((p, i, a) => i < 2 || !(a[i - 2].y === a[i - 1].y && a[i - 1].y === p.y)), 'no collinear fold');
+  // facing pins on one line stay straight; too close for two leads falls back to the plain route
+  assert.deepEqual(routeOrthogonal(L(0, 0), L(100, 0), {startDir: L(1, 0), endDir: L(-1, 0)}).points, [L(0, 0), L(100, 0)]);
+  assert.deepEqual(routeOrthogonal(L(0, 0), L(10, 0), {startDir: L(1, 0), endDir: L(-1, 0)}).points, [L(0, 0), L(10, 0)]);
+  // the lead respects obstacles: a body above the pin forces the fallback (still a valid orthogonal path)
+  const blocked = routeOrthogonal(L(0, 0), L(100, 40), {startDir: L(0, -1), obstacles: [{x: -20, y: -30, width: 40, height: 25}]});
+  assert.ok(isOrthogonalPath(blocked.points));
+  // diagonal / zero / missing directions are ignored
+  assert.deepEqual(routeOrthogonal(L(0, 0), L(100, 40), {startDir: L(1, 1), endDir: L(0, 0)}).points, free.points);
+  // lead option
+  const far = routeOrthogonal(L(0, 0), L(100, 60), {startDir: L(0, 1), lead: 20});
+  assert.ok(len(far.points, 0) >= 20);
+});

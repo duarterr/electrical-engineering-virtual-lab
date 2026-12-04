@@ -1,5 +1,5 @@
 // The original app and its numerical state remain in the source iframe.
-import { createPresenterController } from '../../../assets/js/presenter/controller.js?v=1.1.103';
+import { createPresenterController } from '../../../assets/js/presenter/controller.js?v=1.1.104';
 import { createMirrorCapture } from '../../../assets/js/presenter/mirror.js?v=1.1.90';
 import { hoverPlotlyAt } from '../../../assets/js/presenter/plotly-hover.js?v=1.1.90';
 
