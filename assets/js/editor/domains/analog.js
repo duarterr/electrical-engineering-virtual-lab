@@ -1,0 +1,343 @@
+// Pacote de dominio analogico para o editor visual generico (docs/VISUAL-EDITOR.md, secao 3).
+// EXPERIMENTAL: sem consumidor no aplicativo e sem dependencia do nucleo do editor. Segue o contrato
+// DomainPackage (symbols, parameterSchema, connectionRules, serialize) para encaixe futuro.
+// Sem DOM, sem eval/Function. Numeros SPICE: o analisador e o do solver vendorizado (parseNumber).
+import {parseNumber} from '../../../vendor/spice-ts/solver/dist/parser/tokenizer.js';
+import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
+
+export const ANALOG_DOMAIN_ID='analog';
+/** Grade de simbolos do spice-ts (px). Todos os pinos dos simbolos caem em multiplos de SNAP_GRID. */
+export const SYMBOL_GRID=20;
+/** Grade de encaixe do editor: pinos de todos os tipos analogicos ficam em multiplos dela, em qualquer rotacao/espelho. */
+export const SNAP_GRID=10;
+/** Escala (px por unidade tscircuit) usada para converter pinos de simbolos tscircuit (R: 0,94 unidade ~ 40 px). */
+export const TSCIRCUIT_UNIT_PX=40;
+export const TSCIRCUIT_DIR='assets/vendor/tscircuit/schematic-symbols/';
+
+/* ---------------- numeros SPICE (parseNumber compartilhado; so a formatacao e nova) ---------------- */
+/** Analisa "4.7k", "1meg", "10u", "1e-9" etc. com o analisador do solver. Lanca Error se invalido. */
+export function parseSpiceNumber(text){
+  if(typeof text==='number'){if(!Number.isFinite(text))throw new RangeError('Nonfinite number');return text;}
+  if(typeof text!=='string')throw new TypeError('Expected string or number');
+  if(text.includes('μ'))throw new Error('Greek mu is unsupported; use u');
+  const v=parseNumber(text);
+  if(!Number.isFinite(v))throw new RangeError('Nonfinite number');
+  return v;
+}
+const SCALES=[[1e12,'t'],[1e9,'g'],[1e6,'meg'],[1e3,'k'],[1,''],[1e-3,'m'],[1e-6,'u'],[1e-9,'n'],[1e-12,'p'],[1e-15,'f']];
+/** Erro relativo maximo aceito entre v e parseSpiceNumber(formatSpiceNumber(v)): o analisador do solver usa pow10 e nao e exato (ex.: 0.3 -> 0.30000000000000004). */
+export const SPICE_FORMAT_RELTOL=1e-14;
+/** Formata com sufixo SPICE ('meg' para 1e6; 'm' = mili), no menor numero de digitos que o analisador devolve a menos de SPICE_FORMAT_RELTOL. */
+const close=(a,b)=>Math.abs(a-b)<=SPICE_FORMAT_RELTOL*Math.abs(b);
+export function formatSpiceNumber(v){
+  if(typeof v!=='number'||!Number.isFinite(v))throw new RangeError('Finite number required');
+  if(v===0)return '0';
+  const a=Math.abs(v),scale=SCALES.find(([s])=>a>=s);
+  if(scale&&a<1e15){
+    for(let p=1;p<=17;p++){
+      const m=Number((v/scale[0]).toPrecision(p));
+      if(Math.abs(m)>=1000)break;
+      const text=String(m)+scale[1];
+      if(close(parseNumber(text),v))return text;
+    }
+  }
+  const text=String(v);
+  if(!close(parseNumber(text),v))throw new RangeError('Cannot represent number');
+  return text;
+}
+
+/* ---------------- geometria: rotacao/espelho em grade ---------------- */
+const COS={0:1,90:0,180:-1,270:0},SIN={0:0,90:1,180:0,270:-1};
+const clean=n=>n===0?0:n; // evita -0
+/**
+ * Posicao absoluta de um ponto local do simbolo. Convencao de eixos: SVG (y para baixo); rot em graus
+ * no sentido horario na tela (como SVG rotate(a)); mirror espelha em x ANTES de girar. O pivo e o
+ * primeiro pino do tipo (descriptor.pivot), entao pos e a posicao dele e a grade nunca se perde.
+ */
+export function placePoint(local,pivot,inst){
+  const {pos,rot=0,mirror=false}=inst;
+  if(!(rot in COS))throw new RangeError('rot must be 0, 90, 180 or 270');
+  if(![pos?.x,pos?.y,local.x,local.y].every(Number.isFinite))throw new TypeError('Finite coordinates required');
+  const x=(mirror?-1:1)*(local.x-pivot.x),y=local.y-pivot.y,c=COS[rot],s=SIN[rot];
+  return {x:clean(pos.x+c*x-s*y),y:clean(pos.y+s*x+c*y)};
+}
+/** Matriz SVG [a b c d e f] do espaco local do simbolo (coordenadas do renderizador) para o mundo. */
+export function placementMatrix(descriptor,inst){
+  const o=placePoint({x:0,y:0},descriptor.pivot,inst),px=placePoint({x:1,y:0},descriptor.pivot,inst),py=placePoint({x:0,y:1},descriptor.pivot,inst);
+  return [px.x-o.x,px.y-o.y,py.x-o.x,py.y-o.y,o.x,o.y].map(clean);
+}
+/** Posicoes absolutas das portas de uma instancia: {portId:{x,y}}. */
+export function placedPorts(descriptor,inst){
+  return Object.fromEntries(descriptor.ports.map(p=>[p.id,placePoint(p.offset,descriptor.pivot,inst)]));
+}
+/** Pino tscircuit (eixo y PARA CIMA, verificado: docs/SCHEMATIC.md) -> deslocamento EEVL (y para baixo) na grade de encaixe. */
+export function fromTscircuitPin([x,y],unit=TSCIRCUIT_UNIT_PX,grid=SNAP_GRID){
+  const r=v=>clean(Math.round(v*unit/grid)*grid);
+  return {x:r(x),y:r(-y)};
+}
+
+/* ---------------- esquemas de parametros ---------------- */
+const num=(o)=>({type:'number',...o});
+const WAVE_MODES=['dc','ac','pulse','sin','pwl'];
+function sourceSchema(unit,dcDefault){
+  const big=1e9;
+  return {
+    mode:{type:'enum',values:WAVE_MODES,default:'dc'},
+    dc:num({unit,min:-big,max:big,default:dcDefault,modes:['dc','ac']}),
+    acMag:num({unit,min:0,max:big,default:1,modes:['ac']}),
+    acPhase:num({unit:'deg',min:-360,max:360,default:0,modes:['ac']}),
+    v1:num({unit,min:-big,max:big,default:0,modes:['pulse']}),
+    v2:num({unit,min:-big,max:big,default:1,modes:['pulse']}),
+    td:num({unit:'s',min:0,max:1e6,default:0,modes:['pulse','sin']}),
+    tr:num({unit:'s',min:0,max:1e6,default:1e-6,modes:['pulse']}),
+    tf:num({unit:'s',min:0,max:1e6,default:1e-6,modes:['pulse']}),
+    pw:num({unit:'s',min:0,max:1e6,default:5e-4,modes:['pulse']}),
+    per:num({unit:'s',min:1e-15,max:1e6,default:1e-3,modes:['pulse']}),
+    vo:num({unit,min:-big,max:big,default:0,modes:['sin']}),
+    va:num({unit,min:-big,max:big,default:1,modes:['sin']}),
+    freq:num({unit:'Hz',min:0,max:1e12,default:1e3,modes:['sin']}),
+    theta:num({unit:'1/s',min:0,max:1e12,default:0,modes:['sin']}),
+    phase:num({unit:'deg',min:-360,max:360,default:0,modes:['sin']}),
+    points:{type:'pairs',unit:['s',unit],default:[[0,0],[1e-3,1]],minLength:1,modes:['pwl']}
+  };
+}
+const ground=()=>[{id:'gnd',kind:'electrical',domain:ANALOG_DOMAIN_ID,label:'gnd',side:'t',offset:{x:10,y:0}}];
+const port=(id,label,side,x,y)=>({id,kind:'electrical',domain:ANALOG_DOMAIN_ID,label,side,offset:{x,y}});
+const two=(a,b,w)=>[port(a,a,'l',0,10),port(b,b,'r',w,10)];
+
+function descriptor(d){
+  const ports=Object.freeze(d.ports.map(p=>Object.freeze({...p,offset:Object.freeze({...p.offset})})));
+  return Object.freeze({
+    domain:ANALOG_DOMAIN_ID,status:'simulatable',simulatable:true,pivot:ports[0].offset,...d,ports
+  });
+}
+const sim=(analyses)=>({analyses:Object.freeze(analyses)});
+
+const SIMULATABLE=[
+  descriptor({id:'ground',nameKey:'editor.analog.ground',name:'Ground',netlist:{kind:'ground',node:'0',prefix:null,letter:null},
+    ports:ground(),symbol:{renderer:'spice-ts',symbol:'ground',width:20,height:12,asset:'ground',y:'down'},
+    parameterSchema:{},solver:sim(['dc','ac','tran'])}),
+  descriptor({id:'resistor',nameKey:'editor.analog.resistor',name:'Resistor',netlist:{kind:'card',prefix:'R',letter:'R'},
+    ports:two('a','b',40),symbol:{renderer:'spice-ts',type:'R',horizontal:true,width:40,height:20,asset:'resistor'},
+    parameterSchema:{value:num({unit:'ohm',min:1e-6,max:1e12,default:1e3})},solver:sim(['dc','ac','tran'])}),
+  descriptor({id:'capacitor',nameKey:'editor.analog.capacitor',name:'Capacitor',netlist:{kind:'card',prefix:'C',letter:'C'},
+    ports:two('a','b',40),symbol:{renderer:'spice-ts',type:'C',horizontal:true,width:40,height:20,asset:'capacitor'},
+    parameterSchema:{value:num({unit:'F',min:1e-15,max:1e3,default:1e-6}),ic:num({unit:'V',min:-1e9,max:1e9,optional:true})},solver:sim(['dc','ac','tran'])}),
+  descriptor({id:'inductor',nameKey:'editor.analog.inductor',name:'Inductor',netlist:{kind:'card',prefix:'L',letter:'L'},
+    ports:two('a','b',60),symbol:{renderer:'spice-ts',type:'L',horizontal:true,width:60,height:20,asset:'inductor'},
+    parameterSchema:{value:num({unit:'H',min:1e-12,max:1e3,default:1e-3}),ic:num({unit:'A',min:-1e9,max:1e9,optional:true})},solver:sim(['dc','ac','tran'])}),
+  descriptor({id:'vsource',nameKey:'editor.analog.vsource',name:'Voltage source',netlist:{kind:'card',prefix:'V',letter:'V'},
+    // SPICE: V n+ n-. O simbolo spice-ts assume o terminal positivo no pino 0 (topo).
+    ports:[port('plus','+','t',20,0),port('minus','-','b',20,40)],
+    symbol:{renderer:'spice-ts',type:'V',horizontal:false,width:40,height:40,displayValueByMode:{ac:'AC',sin:'SIN'}},
+    parameterSchema:sourceSchema('V',0),solver:sim(['dc','ac','tran'])}),
+  descriptor({id:'isource',nameKey:'editor.analog.isource',name:'Current source',netlist:{kind:'card',prefix:'I',letter:'I'},
+    // SPICE: I n+ n-; a corrente flui de n+ para n- DENTRO da fonte (stampDCCurrent). A seta do simbolo spice-ts aponta
+    // para cima (pino 0), logo n+ fica embaixo (pino 1) e n- no topo, para a seta coincidir com a convencao.
+    ports:[port('plus','+','b',20,40),port('minus','-','t',20,0)],
+    symbol:{renderer:'spice-ts',type:'I',horizontal:false,width:40,height:40,asset:'current_source',
+      note:'arrow-points-to-pin0'},
+    parameterSchema:sourceSchema('A',1e-3),solver:sim(['dc','ac','tran'])}),
+  descriptor({id:'diode',nameKey:'editor.analog.diode',name:'Diode',netlist:{kind:'card',prefix:'D',letter:'D',model:'D'},
+    ports:[port('anode','A','l',0,10),port('cathode','K','r',30,10)],
+    symbol:{renderer:'spice-ts',type:'D',horizontal:true,width:30,height:20,asset:'diode'},
+    parameterSchema:{is:num({unit:'A',min:1e-30,max:1e-3,default:DIODE_DEFAULTS.Is}),n:num({unit:'',min:0.1,max:10,default:DIODE_DEFAULTS.n})},
+    solver:sim(['dc'])})
+];
+
+// Pinos de generated/*.json (refblocks; y PARA CIMA, unidades tscircuit, 2 casas). Conferidos por teste contra os arquivos.
+export const TSCIRCUIT_PINS=Object.freeze({
+  battery:{left1:[-0.5,0.03],right1:[0.5,0.03]},
+  capacitor:{left1:[-0.3,0],right1:[0.3,0]},
+  capacitor_polarized:{left1:[-0.3,0],right1:[0.3,0]},
+  current_source:{left1:[-0.54,0.03],right1:[0.54,0.03]},
+  diode:{left1:[-0.52,0.04],right1:[0.52,0.04]},
+  fuse:{left1:[-0.53,0.04],right1:[0.53,0.04]},
+  ground:{left1:[-0.29,0.01]},
+  inductor:{left1:[-0.53,-0.02],right1:[0.53,-0.03]},
+  led:{left1:[-0.54,0],right1:[0.54,0]},
+  n_channel_e_mosfet_transistor:{top1:[0.3,0.55],bottom1:[0.31,-0.55],left1:[-0.42,-0.1]},
+  njfet_transistor:{top1:[0.28,0.55],bottom1:[0.29,-0.55],left1:[-0.4,0]},
+  npn_bipolar_transistor:{top1:[0.29,0.55],bottom1:[0.29,-0.55],left1:[-0.4,0]},
+  opamp_no_power:{left1:[-0.57,0.18],left2:[-0.57,-0.09],right1:[0.43,0.04]},
+  opamp_with_power:{left1:[-0.57,0.18],left2:[-0.57,-0.09],right1:[0.43,0.04],top2:[-0.1,0.44],bottom1:[-0.09,-0.34]},
+  p_channel_e_mosfet_transistor:{top1:[0.3,0.55],bottom1:[0.31,-0.55],left1:[-0.42,-0.1]},
+  pjfet_transistor:{top1:[0.28,0.55],bottom1:[0.29,-0.55],left1:[-0.4,0]},
+  pnp_bipolar_transistor:{top1:[0.29,0.55],bottom1:[0.29,-0.55],left1:[-0.4,0]},
+  potentiometer:{top1:[0,0.52],bottom1:[0,-0.52],left1:[-0.52,0],right1:[0.52,0]},
+  resistor:{left1:[-0.47,0.04],right1:[0.47,0.04]},
+  schottky_diode:{left1:[-0.52,0.04],right1:[0.52,0.04]},
+  spdt_switch:{left1:[-0.37,0.03],right1:[0.37,-0.06],right3:[0.37,0.17]},
+  spst_switch:{left1:[-0.12,-0.01],left2:[-0.38,0],right1:[0.12,-0.01],right2:[0.38,0]},
+  vcc:{left1:[-0.23,0]},
+  zener_diode:{left1:[-0.52,0.04],right1:[0.52,0.04]}
+});
+const VISUAL_LABEL={battery:'Battery',capacitor_polarized:'Polarized capacitor',fuse:'Fuse',led:'LED',
+  n_channel_e_mosfet_transistor:'N-channel MOSFET',njfet_transistor:'N-channel JFET',npn_bipolar_transistor:'NPN BJT',
+  opamp_no_power:'Op-amp (no supply pins)',opamp_with_power:'Op-amp (with supply pins)',p_channel_e_mosfet_transistor:'P-channel MOSFET',
+  pjfet_transistor:'P-channel JFET',pnp_bipolar_transistor:'PNP BJT',potentiometer:'Potentiometer',schottky_diode:'Schottky diode',
+  spdt_switch:'SPDT switch',spst_switch:'SPST switch',vcc:'VCC rail',zener_diode:'Zener diode'};
+// Entradas somente visuais: nao ha modelo no solver. A UI deve ocultar ou marcar (status 'visual-only').
+// As funcoes dos pinos (coletor, porta, ...) nao foram verificadas; os ids sao os refblocks do tscircuit.
+const VISUAL_ONLY=Object.freeze(Object.keys(VISUAL_LABEL).map(key=>{
+  const ports=Object.entries(TSCIRCUIT_PINS[key]).map(([id,p])=>({id,kind:'electrical',domain:ANALOG_DOMAIN_ID,offset:fromTscircuitPin(p)}));
+  return Object.freeze({
+    id:key,domain:ANALOG_DOMAIN_ID,nameKey:'editor.analog.'+key,name:VISUAL_LABEL[key],status:'visual-only',simulatable:false,
+    unsupportedReason:'no-solver-model',hiddenByDefault:true,netlist:null,
+    ports:Object.freeze(ports.map(Object.freeze)),pivot:ports[0].offset,
+    symbol:{renderer:'image',asset:key,width:null,height:null,y:'up-json'},parameterSchema:{},solver:null
+  });
+}));
+
+export const ANALOG_DESCRIPTORS=Object.freeze([...SIMULATABLE,...VISUAL_ONLY]);
+const BY_ID=new Map(ANALOG_DESCRIPTORS.map(d=>[d.id,d]));
+export function getDescriptor(id){return BY_ID.get(id);}
+export const simulatableTypes=()=>ANALOG_DESCRIPTORS.filter(d=>d.simulatable);
+export const visualOnlyTypes=()=>ANALOG_DESCRIPTORS.filter(d=>!d.simulatable);
+/** Caminho do recurso de imagem tscircuit (usar como <img>/resource; nunca markup inline). */
+export function symbolImagePath(d){return d.symbol?.asset?TSCIRCUIT_DIR+d.symbol.asset+'.svg':null;}
+export function symbolPinsPath(d){return d.symbol?.asset?TSCIRCUIT_DIR+'generated/'+d.symbol.asset+'.json':null;}
+/** Valor de exibicao entregue a getSymbol do spice-ts (V muda de simbolo em AC/SIN). */
+export function symbolDisplayValue(d,params={}){return d.symbol?.displayValueByMode?.[params.mode]??'';}
+
+/* ---------------- parametros ---------------- */
+const isActive=(spec,values)=>!spec.modes||spec.modes.includes(values.mode);
+/** Parametros padrao (somente os que tem default). */
+export function defaultParams(typeId){
+  const d=BY_ID.get(typeId);if(!d)throw new RangeError('Unknown type: '+typeId);
+  return Object.fromEntries(Object.entries(d.parameterSchema).filter(([,s])=>s.default!==undefined).map(([k,s])=>[k,s.type==='pairs'?s.default.map(p=>[...p]):s.default]));
+}
+/**
+ * Valida e normaliza parametros (numeros ou textos SPICE). Retorna {ok,errors:[{param,code}],values}; codigos:
+ * unknown-param, invalid, range, enum, order, missing. Parametros de outros modos sao ignorados.
+ */
+export function validateParams(typeId,params={}){
+  const d=BY_ID.get(typeId);if(!d)throw new RangeError('Unknown type: '+typeId);
+  const errors=[],values={};
+  const input={...defaultParams(typeId),...params};
+  for(const k of Object.keys(params))if(!(k in d.parameterSchema))errors.push({param:k,code:'unknown-param'});
+  if('mode' in d.parameterSchema){
+    const m=input.mode;
+    if(!d.parameterSchema.mode.values.includes(m))errors.push({param:'mode',code:'enum'});else values.mode=m;
+  }
+  for(const [k,s] of Object.entries(d.parameterSchema)){
+    if(k==='mode'||!isActive(s,values))continue;
+    const raw=input[k];
+    if(raw===undefined||raw===''||raw===null){if(!s.optional)errors.push({param:k,code:'missing'});continue;}
+    if(s.type==='pairs'){
+      if(!Array.isArray(raw)||raw.length<s.minLength){errors.push({param:k,code:'invalid'});continue;}
+      try{
+        const pts=raw.map(p=>{if(!Array.isArray(p)||p.length!==2)throw new Error('pair');return [parseSpiceNumber(p[0]),parseSpiceNumber(p[1])];});
+        if(pts[0][0]<0||pts.some((p,i)=>i&&!(p[0]>pts[i-1][0])))errors.push({param:k,code:'order'});else values[k]=pts;
+      }catch{errors.push({param:k,code:'invalid'});}
+      continue;
+    }
+    let v;
+    try{v=parseSpiceNumber(raw);}catch{errors.push({param:k,code:'invalid'});continue;}
+    if(v<s.min||v>s.max)errors.push({param:k,code:'range'});else values[k]=v;
+  }
+  return {ok:errors.length===0,errors,values};
+}
+
+/* ---------------- netlist ---------------- */
+const NAME_RE=/^[A-Za-z][A-Za-z0-9_.$:-]{0,63}$/;
+/** Nome de elemento valido para o tipo: comeca pela letra do prefixo e nao usa o prefixo reservado R__. */
+export function validDesignator(typeId,name){
+  const d=BY_ID.get(typeId),p=d?.netlist?.prefix;
+  return Boolean(p)&&typeof name==='string'&&NAME_RE.test(name)&&name[0].toUpperCase()===p&&!/^r__/i.test(name);
+}
+export function designator(typeId,index){
+  const p=BY_ID.get(typeId)?.netlist?.prefix;
+  if(!p||!Number.isSafeInteger(index)||index<0)throw new RangeError('Cannot build designator');
+  return p+index;
+}
+const f=formatSpiceNumber;
+/**
+ * Linhas SPICE de um componente: [cartao, ...extras]. nodes na ordem das portas do tipo. Lanca RangeError se os
+ * parametros forem invalidos. O diodo emite o cartao `.model <nome>_m D(IS= N=)` como linha extra.
+ */
+export function netlistLines(typeId,name,nodes,params={}){
+  const d=BY_ID.get(typeId);
+  if(!d||!d.simulatable||d.netlist.kind!=='card')throw new RangeError('Type has no netlist card: '+typeId);
+  if(!validDesignator(typeId,name))throw new RangeError('Invalid element name: '+name);
+  if(!Array.isArray(nodes)||nodes.length!==d.ports.length||nodes.some(n=>typeof n!=='string'||!/^[A-Za-z0-9_.$:-]{1,64}$/.test(n)))throw new TypeError('Invalid node list');
+  const {ok,errors,values:v}=validateParams(typeId,params);
+  if(!ok)throw new RangeError('Invalid parameters: '+errors.map(e=>e.param+':'+e.code).join(','));
+  const head=`${name} ${nodes.join(' ')}`;
+  switch(d.netlist.letter){
+    case 'R':return [`${head} ${f(v.value)}`];
+    case 'C':case 'L':return [`${head} ${f(v.value)}`+(v.ic!==undefined?` IC=${f(v.ic)}`:'')];
+    case 'V':case 'I':
+      if(v.mode==='dc')return [`${head} DC ${f(v.dc)}`];
+      if(v.mode==='ac')return [`${head} DC ${f(v.dc)} AC ${f(v.acMag)} ${f(v.acPhase)}`];
+      if(v.mode==='pulse')return [`${head} PULSE(${['v1','v2','td','tr','tf','pw','per'].map(k=>f(v[k])).join(' ')})`];
+      if(v.mode==='sin')return [`${head} SIN(${['vo','va','freq','td','theta','phase'].map(k=>f(v[k])).join(' ')})`];
+      return [`${head} PWL(${v.points.flatMap(p=>p.map(f)).join(' ')})`];
+    case 'D':{const model=`${name}_m`;return [`${head} ${model}`,`.model ${model} D(IS=${f(v.is)} N=${f(v.n)})`];}
+    default:throw new RangeError('Unsupported netlist letter');
+  }
+}
+
+/** Regras de conexao do contrato: eletrica<->eletrica no mesmo dominio. */
+export function connectionRules(a,b){
+  if(a?.kind!=='electrical'||b?.kind!=='electrical')return {ok:false,reason:'kind-mismatch'};
+  if(a.domain!==b.domain)return {ok:false,reason:'domain-mismatch'};
+  return {ok:true};
+}
+
+/**
+ * Documento -> netlist. Redes por uniao das conexoes; portas de simbolos de terra pertencem ao no 0.
+ * Componentes visual-only geram diagnostico `unsupported-component` e sao omitidos. Portas soltas viram nos
+ * unicos `nc_<componente>_<porta>` com diagnostico. Retorna {text,diagnostics:[{code,component?,port?}]}.
+ */
+export function buildNetlist(doc,{title='EEVL analog netlist'}={}){
+  const diagnostics=[],parent=new Map();
+  const find=k=>{let r=k;while(parent.get(r)!==r)r=parent.get(r);while(parent.get(k)!==r){const n=parent.get(k);parent.set(k,r);k=n;}return r;};
+  const key=(c,p)=>c+'\u0000'+p;
+  const comps=doc.components;
+  for(const c of comps){const d=BY_ID.get(c.type);if(d)for(const p of d.ports)parent.set(key(c.id,p.id),key(c.id,p.id));}
+  const names=new Map();
+  for(const net of doc.connections??[]){
+    const ends=net.ends.filter(e=>parent.has(key(e.component,e.port)));
+    if(ends.length!==net.ends.length)diagnostics.push({code:'unknown-port',net:net.id});
+    for(let i=1;i<ends.length;i++)parent.set(find(key(ends[i].component,ends[i].port)),find(key(ends[0].component,ends[0].port)));
+    if(net.name&&ends.length)names.set(find(key(ends[0].component,ends[0].port)),net.name);
+  }
+  const groundRoots=new Set();
+  for(const c of comps)if(BY_ID.get(c.type)?.netlist?.kind==='ground')for(const p of BY_ID.get(c.type).ports)groundRoots.add(find(key(c.id,p.id)));
+  const label=new Map();let auto=0;
+  const node=(c,p)=>{
+    const r=find(key(c.id,p.id));
+    if(groundRoots.has(r))return '0';
+    if(!label.has(r)){
+      const given=names.get(r);
+      label.set(r,given&&/^[A-Za-z0-9_.$:-]{1,64}$/.test(given)&&given!=='0'?given.toLowerCase():'n'+(++auto));
+    }
+    return label.get(r);
+  };
+  const lines=[title.replace(/[\r\n]+/g,' ')],extra=[];
+  for(const c of comps){
+    const d=BY_ID.get(c.type);
+    if(!d){diagnostics.push({code:'unknown-type',component:c.id});continue;}
+    if(!d.simulatable){diagnostics.push({code:'unsupported-component',component:c.id});continue;}
+    if(d.netlist.kind==='ground')continue;
+    const used=new Set((doc.connections??[]).flatMap(n=>n.ends.filter(e=>e.component===c.id).map(e=>e.port)));
+    const nodes=d.ports.map(p=>{
+      if(!used.has(p.id)){diagnostics.push({code:'floating-port',component:c.id,port:p.id});return `nc_${c.id}_${p.id}`.replace(/[^A-Za-z0-9_.$:-]/g,'_');}
+      return node(c,p);
+    });
+    try{const [card,...more]=netlistLines(c.type,c.id,nodes,c.params);lines.push(card);extra.push(...more);}
+    catch(e){diagnostics.push({code:'invalid-component',component:c.id,message:e.message});}
+  }
+  return {text:[...lines,...extra,'.end',''].join('\n'),diagnostics};
+}
+
+/** Pacote no formato DomainPackage (docs/VISUAL-EDITOR.md, secao 3). `parse` (texto -> grafo) ainda nao existe. */
+export const analogDomain=Object.freeze({
+  id:ANALOG_DOMAIN_ID,
+  symbols:Object.freeze(Object.fromEntries(ANALOG_DESCRIPTORS.map(d=>[d.id,{ports:d.ports,draw:symbolImagePath(d)}]))),
+  parameterSchema:Object.freeze(Object.fromEntries(ANALOG_DESCRIPTORS.map(d=>[d.id,d.parameterSchema]))),
+  connectionRules,
+  serialize:doc=>buildNetlist(doc).text,
+  descriptors:ANALOG_DESCRIPTORS
+});
