@@ -105,6 +105,10 @@ function updateNetlist() {
     pre.textContent = tr('netlistError', {message: e.message});
   }
 }
+// Results belong to the netlist they were computed from: any edit invalidates them.
+function clearOperatingPoint() {
+  const out = $('#op-result'); out.replaceChildren(); delete out.dataset.result;
+}
 function runOperatingPoint() {
   const out = $('#op-result'); out.replaceChildren();
   if (!lastNetlist) { out.append(el('p', {class: 'ce-err'}, tr('opNoNetlist'))); return; }
@@ -162,7 +166,7 @@ async function boot() {
     numbers: analogViewAdapter.numbers, paramActive: analogViewAdapter.paramActive, grid: 10});
   view.svg.addEventListener('eev-tool', syncToolButtons);
   buildPalette(); syncHistoryButtons(); updateNetlist();
-  stack.subscribe(() => { updateNetlist(); syncHistoryButtons(); });
+  stack.subscribe(() => { updateNetlist(); syncHistoryButtons(); clearOperatingPoint(); });
 
   $('#language').addEventListener('change', (e) => {
     lang = e.target.value; store.set('eevl-language', lang); translateStatic(); buildPalette(); view.refresh(); updateNetlist();

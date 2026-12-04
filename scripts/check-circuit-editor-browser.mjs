@@ -184,6 +184,9 @@ try {
     await ev("document.querySelector('#run-op').click();true");
     const res = JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
     assert.ok(Object.values(res).some((v) => Math.abs(v - 5) < 1e-6), JSON.stringify(res));
+    await ev(`${H}.stack.setParam('V1','dc',6);true`);
+    assert.equal(await ev("document.querySelector('#op-result').dataset.result===undefined&&document.querySelector('#op-result').childElementCount===0"), true, 'stale operating point must be cleared on edit');
+    await ev(`${H}.stack.undo();true`);
   });
   await step('visual-only types render as <image> (never inlined) when enabled', async () => {
     await ev("(()=>{const c=document.querySelector('#show-visual');c.checked=true;c.dispatchEvent(new Event('change'));})()");
