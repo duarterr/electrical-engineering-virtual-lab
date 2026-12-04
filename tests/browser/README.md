@@ -10,6 +10,15 @@ workspace, persistência da sessão e limite de 10 000 linhas do console. Os tes
 
 ## Como executar
 
+Fundação linear de netlists: `node scripts/check-worker-browser.mjs --linear-spice`.
+Verifica parser/MNA/RLCVI, Worker, cancelamento/recuperação, comparação real com
+o modelo nodal e importação fria offline em subdiretório, sob CSP. [Escopo](../../docs/LINEAR-SPICE.md).
+
+Álgebra esparsa MIT publicada: `node scripts/check-worker-browser.mjs --sparse`.
+Reutiliza o driver de Workers para testar a API compartilhada sob CSP, oito
+relatórios de benchmark e uma importação em documento novo com o servidor
+desconectado após preparar o inventário offline. [Contrato](../../docs/SPARSE-LINEAR.md).
+
 Para tema e preparo offline na página real, rode
 `node scripts/check-script-studio-browser.mjs --only-preferences`.
 Esse modo não substitui o tradutor por um adaptador de teste. Confere posição do

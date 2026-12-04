@@ -39,6 +39,20 @@ Não transferir a evidência de um modelo a outro. API disponível em [API.md](A
 
 ### Biblioteca numérica compartilhada
 
+A [fundação RLCVI/DC](LINEAR-SPICE.md) tem referência analítica, KCL, potência,
+matrizes dinâmicas C/L, regressão dos presets nodais e testes de Worker/offline.
+Seu parser é deliberadamente limitado e não valida SPICE completo ou transientes.
+
+A [integração CSC MIT](SPARSE-LINEAR.md) acrescenta testes da API pública,
+proveniência, refatoração e recuperação, além de medições separadas do adaptador
+e teste de carregamento offline/subdiretório com CSP. A evidência do piloto
+continua histórica, com seus próprios dados e hashes preservados.
+
+O [piloto EEVL / spice-ts](validation/spice-lu-benchmark.md) registra a comparação
+de sistemas lineares reais com solução conhecida e MNA analítica, usando o
+executor compartilhado em Node e Chromium. Inclui dados brutos, tolerâncias,
+fases, proveniência e limites; não constitui validação de um motor SPICE completo.
+
 `assets/js/core/` também contém testes de contrato e comparações reproduzíveis
 com referências independentes para funções matemáticas específicas. Por exemplo,
 `tests/core-ode.test.mjs` verifica os integradores `ode23` e `ode45` em problemas

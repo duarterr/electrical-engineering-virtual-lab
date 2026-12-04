@@ -9,13 +9,73 @@ Status em 2026-12-04. Ler AGENTS.md, ARCHITECTURE.md, CONTRIBUTING.md, ROADMAP e
 - PR #135: runner compartilhado, harness Node/Chromium e integração inicial Script Studio.
 - PR #136: casos, métricas, referências e agregação; merge confirmado em 8d7ace28aca01ff4ddb11df3e524d8fbf7d0de64. Três workflows do HEAD cc155b3 passaram, incluindo npm test e smoke Chromium.
 
-## Próxima tarefa imediata
-Validar o sistema de benchmarks com uma comparação REAL entre EEVL msolve (assets/js/core/matrix.js) e spice-ts solveLU, antes de distribuir auditorias. Ainda não há medições verificadas entre esses dois algoritmos. Não usar números ilustrativos como evidência.
+## Piloto real executado (04/12/2026)
+
+Comparação de EEVL `msolve` e spice-ts `solveLU` concluída localmente sobre a
+base EEVL `b63fb37`, sem alterar algoritmos ou integrar solver ao runtime.
+[Relatório, licenças e reprodução](validation/spice-lu-benchmark.md);
+[tabelas e dados brutos](validation/benchmarks/spice-lu-results.md).
+Node 26.13.1 e Edge/Chromium 158.0.4370.45, Windows x64: 48 relatórios por
+ambiente, 24 fixtures nos cenários independente/padrão fixo, cinco aquecimentos
+e 30 amostras. Total arquivado: 7.200 amostras + 1.200 aquecimentos, zero falhas;
+erro absoluto máximo 1,394e-10 e backward máximo 6,468e-14.
+TypeScript 5.9.3 fez checagem strict e reproduziu todos os hashes JS.
+635 verificações determinísticas adicionais passaram. Smoke SVG encontrou nove
+rótulos reais por tentativa; smoke Studio executou um caso e dois candidatos,
+com rejeição explícita de filtro vazio. Limites e tentativas de navegador
+descartadas estão no relatório; não interpretar tempos zero como custo nulo.
+`npm.cmd test`: 5.418 aprovados, zero falhas, 2 ignorados e 12 TODO existentes
+(Node 26.13.1 / npm 11.20.0). Hashes dos arquivos de evidência conferidos.
+
+## Protocolo usado no piloto
+
+Validar a comparação real antes de distribuir auditorias. Não usar números ilustrativos como evidência.
 Upstream spicets/spice-ts, revisão 21159f75ea841530c8cdcaf64e5a98a844d79d47. Arquivos packages/core/src/solver/lu-solver.ts, sparse-matrix.ts, csc-matrix.ts, sparse-solver.ts, gilbert-peierls.ts e dependências transitivas. Auditar licenças por arquivo e dependência antes de copiar; excluir BSIM4 ECL, fixtures de licença incompatível e ngspice WASM. Compilar TS de forma reproduzível em ambiente de desenvolvimento, sem exigir build do portal publicado. Se necessário executar piloto em GitHub Actions com código upstream fixado e artefatos JSON/Markdown, sem incorporar solver ao runtime ainda.
 
 Usar scripts/benchmarks/runner.mjs, cases.mjs, metrics.mjs, references.mjs e aggregate.mjs. Casos linearCase (n 10,50,100,250,500; densidades 0.01,0.1,1; seed fixo), conditionedCase (cond 1,1e3,1e6 em casos separados), sparseCase e mnaCase. Densidade é probabilística e scaleRatio não é condição. Começar com subconjunto pequeno para validar adaptadores. Cinco warmups e 30 amostras para comparação completa. Mesma entrada e tolerância explícita; solução conhecida e erro backward; registrar falhas e ambiente, mediana/p95, memória quando disponível. Separar conversão/assembly, análise estrutural, fatoração e solve. solveLU recebe SparseMatrix e Float64Array; solver.solve modifica RHS, portanto copiar a entrada. Comparar cenário independente e cenário com padrão fixo (analyzePattern uma vez, factorize a cada mudança de valores). Não comparar reutilização com trabalho diferente sem declarar. Não selecionar vencedor antes dos resultados. Verificar que smoke Script Studio executa casos não vazios e que seletor de rótulos SVG encontra elementos reais.
 
-## Depois do piloto
+## Primeira integração MIT depois do piloto
+
+O subconjunto LU/AMD real esparso foi incorporado à biblioteca em
+`assets/js/core/sparse.js`, com fontes e sete JS fixados em
+`assets/vendor/spice-ts/solver/`. [Decisão LIN-001, API e validação](SPARSE-LINEAR.md).
+`sparseSolve` e `createSparseFactorization` preservam os buffers do usuário;
+`msolve`/LU densos continuam com os contratos existentes. O benchmark da API
+pública é um consumidor separado; o registro da linguagem do Studio não mudou.
+O gerador offline agora percorre esses ESM vendor; manifesto regenerado,
+VERSION 1.1.95, sem precache global. Não houve alteração dos hashes do piloto.
+Validação: seis testes próprios, build reproduzido, CSP/subdiretório/offline em
+documento novo e 960 amostras + 160 aquecimentos da API pública em Node/Chromium,
+todos válidos. `npm.cmd test`: 5.424 aprovados, zero falhas, 2 ignorados e 12 TODO
+existentes. Evidência completa e limites em SPARSE-LINEAR.md.
+
+## Fundação linear incorporada depois da álgebra esparsa
+
+[SPICE-LIN-001](LINEAR-SPICE.md): dez fontes MIT novas, onze JS novos, tokenizer
+numérico e MNA/RLC; fontes DC reutilizam extração do modelo nodal existente.
+`parseLinearNetlist`, `assembleLinearNetlist`, `solveLinearDC` e execução pelo
+gerenciador de Workers compartilhado. Capacidade atual: RLCVI numérico e DC,
+mais matriz C, sem simulação transiente. VERSION 1.1.96, manifesto regenerado.
+Parser completo/Circuit são bloqueados pela dependência BSIM4/ECL; classes
+V/I com ruído aguardam auditoria específica dos portes ngspice. Não foram copiadas.
+Três relatórios/seis candidatos por ambiente, 360 amostras + 60 aquecimentos
+Node/Chromium no total, todos válidos, com referências racionais. Worker,
+cancelamento/recuperação e documento novo offline passaram. Fontes históricas
+dos benchmarks foram preservadas em snapshots, sem regenerar hashes anteriores.
+Uma revisão acrescentou validação estrutural de referência DC e laços ideais,
+para não aceitar ilhas flutuantes por arredondamento. G/C continuam disponíveis
+para futura análise dinâmica. Resultados antes/depois e fontes foram preservados.
+`npm.cmd test`: 5.435 aprovados, zero falhas, 2 ignorados e 12 TODO existentes
+(Node 26.13.1 / npm 11.20.0). Build strict e regressão do driver `--sparse`
+passaram; execução remota de CI ainda não realizada.
+
+## Depois da fundação linear
+Próximo passo: auditar modelos não lineares/NR e companion/análises, resolvendo
+as fronteiras legais do parser completo e do ruído antes de ampliá-las.
+Usar os mesmos gates nas frentes abaixo. Não há vencedor global;
+os resultados favorecem especialização por estrutura/tamanho. As auditorias
+descentralizadas ainda não foram iniciadas nesta entrega.
+
 Frentes independentes: licenciamento; álgebra linear; métodos numéricos; parser/MNA/dispositivos SPICE; geometria; roteamento; renderização. Compartilhar contratos e casos, evitar duplicação, comparar precisão e desempenho antes de consolidar. Motor analógico primeiro, importação de modelos via gerenciador compartilhado, sem backend. Multiporta ainda não suportado pelo layout elétrico. Adaptadores SciPy/Octave são iniciais.
 
 ## Visão futura (não implementar agora)

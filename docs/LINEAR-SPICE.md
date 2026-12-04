@@ -1,0 +1,247 @@
+# Fundação linear de netlists — subconjunto MIT
+
+Integração de 04/12/2026, sobre a biblioteca [CSC](SPARSE-LINEAR.md). Não é um
+simulador SPICE completo. O módulo compartilhado em `assets/js/circuits/` aceita
+netlists numéricas R/C/L/V/I, monta G/C/b e resolve o ponto DC. Não depende de
+aplicativo, DOM, editor ou diagramas; o primeiro consumidor é a validação de
+integração. [Plano](ANALOG-SPICE-PLAN.md), [arquitetura](../ARCHITECTURE.md),
+[critérios de auditoria](REUSE-AUDIT.md).
+
+## Auditoria SPICE-LIN-001 e decisão
+
+Mesmo upstream fixado: `spicets/spice-ts`, revisão
+`21159f75ea841530c8cdcaf64e5a98a844d79d47`. Dez fontes adicionais, originais e
+imutáveis, com licença MIT, SHA-256, blob Git e imports por arquivo em
+[FOUNDATION.json](../assets/vendor/spice-ts/solver/FOUNDATION.json). A evidência
+é a licença raiz e manifest do core fixados, ausência de licença alternativa
+nos ancestrais relevantes e de aviso distinto nos arquivos selecionados.
+Os bytes foram verificados contra os blobs da árvore upstream não truncada.
+
+| Fontes upstream | Uso |
+|---|---|
+| `mna/assembler.ts` | Assembly esparso e união estrutural de G/C; sem usar seu solver privado |
+| `devices/resistor.ts` | Estampa resistiva; parâmetros térmicos/instância não são expostos neste adaptador |
+| `devices/capacitor.ts`, `inductor.ts` | Estampas estática/dinâmica de C e L |
+| `parser/tokenizer.ts`, `end-of-line-comment.ts` | Tokenização, continuação, comentários e literais numéricos SPICE |
+| `parser/controlled-source.ts`, `controlled-table.ts`, `spice2poly.ts` | Fechamento obrigatório do tokenizer; fontes controladas não são habilitadas |
+| `parser/micro-sign.ts` | Tradução original de U+00B5 `µ` para `u` |
+
+`devices/device.ts`, já preservado no snapshot anterior, agora também gera JS.
+São onze JS adicionais, mantendo os sete JS e o UPSTREAM.json do solver anterior
+byte a byte. O novo manifest referencia o hash do anterior. Não se reimplementou
+LU/AMD nem se copiou outro solver: a resolução usa `core/sparse.js` já integrado.
+O fechamento não usa pacotes npm em runtime, backend ou arquivos do usuário.
+
+Limites legais/técnicos encontrados, registrados também no lock:
+
+- `parser/index.ts` importa `circuit.ts`, que importa BSIM4/ECL. Esses módulos
+  completos não foram copiados. O adaptador limitado organiza as cartas
+  elegíveis com o tokenizer original; não afirma compatibilidade com o parser
+  completo nem implementa `.model`, subcircuitos ou expressões.
+- As classes upstream de fontes V/I importam `transient-noise.ts`, cujo próprio
+  cabeçalho declara portes de vários arquivos ngspice. A auditoria específica
+  desse porte permanece pendente; a licença MIT raiz, sozinha, não foi usada
+  para declarar esse fechamento elegível. Nada desse módulo foi incorporado.
+- Para fontes DC, as estampas V/I do modelo nodal EEVL foram extraídas para
+  `circuits/dc-sources.js`, consumido pelos dois modelos. Isso evita duplicar
+  a implementação existente ou importar ruído para resolver uma fonte constante.
+- `linear-stamp.ts`/`companion.ts` e os dispositivos não lineares não fazem
+  parte deste fechamento; a integração de transientes/AC/NR continua separada.
+
+Equivalentes internos inspecionados: a análise nodal existente resolve R/V/I com
+arrays densos e contratos próprios, incluindo G/B separados e termos simbólicos;
+os modelos RC/RL/RLC existentes integram plantas predefinidas. Não foram
+substituídos por um segundo aplicativo. A nova capacidade é assembly G/C para
+netlist textual e uma fundação reutilizável; as fontes DC foram compartilhadas
+gradualmente e o solver denso do aplicativo foi preservado. O benchmark abaixo
+também mostra por que não se migrou indiscriminadamente o caso pequeno.
+
+## API, gramática e limites
+
+`parseLinearNetlist(text,{firstLineIsTitle=true})` retorna `{nodes,components}`.
+Nomes de nós são normalizados para minúsculas; IDs de dispositivos conservam
+apresentação e são únicos sem distinguir maiúsculas. Referência é somente `0`;
+`gnd` não é alias neste recorte. Identificadores ASCII têm até 64 caracteres.
+
+Primeira linha é título por padrão, como uma netlist SPICE; para texto que começa
+com dispositivo passe `firstLineIsTitle:false`. Formas aceitas:
+
+```
+Rname positive negative value
+Cname positive negative value
+Lname positive negative value
+Vname positive negative [DC] value
+Iname positive negative [DC] value
+.op
+.end
+```
+
+Literais são os do tokenizer upstream: por exemplo `1k`, `1MEG`, `1m`, `1u`,
+`2µ`, `1e-6`; `M` e `m` significam milli, mega é `MEG`. Sufixos de unidades
+alfabéticas seguem as regras do tokenizer, não uma interpretação localizada.
+Vírgula decimal não é aceita. A letra grega mu U+03BC `μ` é rejeitada neste
+adaptador, evitando que seja confundida com o micro sign U+00B5 `µ`.
+Comentários e continuação `+` reutilizam o tokenizer. Cartas depois de `.end`
+são rejeitadas; comentários continuam permitidos.
+
+R/C/L devem ser positivos finitos (e 1/R finito); fontes podem ter sinal e
+devem ser finitas. Não há clipping, normalização automática ou regularização.
+`LINEAR_NETLIST_LIMITS`: 65.536 caracteres UTF-16, 2.048 linhas, 2.048 caracteres
+por linha, 256 componentes e 128 nós não referência (até 384 incógnitas com
+ramos V/L). Não aceita terminais iguais nem IDs duplicados.
+
+`.include`, `.lib`, `.control`, `.model`, `.subckt`, `.ac`, `.tran`, dispositivos
+não integrados, formas de onda, parâmetros e expressões são rejeitados. A
+triagem das cartas ocorre **antes** das traduções POLY/TABLE do tokenizer.
+Nenhum texto de entrada é executado como JavaScript; não há eval, Function,
+shell, fetch de modelos ou acesso ao disco. O formato não implementa a proposta
+geral de [LANGUAGE.md](LANGUAGE.md).
+
+`assembleLinearNetlist(text,options)` retorna `{nodes,components,branches,G,C,b}`.
+G e C são CSC canônicos e b é Float64Array; todos os buffers retornados são
+próprios do resultado. A equação montada é:
+
+$$C\dot{x}+Gx=b,\qquad x=[v_1,\ldots,v_N,i_{V/L,1},\ldots]^T.$$
+
+Incógnitas de ramo seguem a ordem das fontes V e indutores na entrada. SI:
+Ω, F, H, V, A e W. O capacitor estampa C nos nós; o indutor estampa −L no
+bloco de corrente e sua restrição de tensão em G. A montagem dessa matriz
+dinâmica não constitui integração temporal. Não são aceitas condições iniciais.
+
+`solveLinearDC(text,options)` resolve Gx=b via `sparseSolve`: C é aberto e L
+é curto no ponto DC. Retorna `nodes:[{name,voltage}]`, componentes com
+`voltageDrop/current/power`, `maxKclResidual` em A,
+`maxVoltageConstraintResidual` em V, `powerBalanceError` em W e
+`system:{G,C,b,solution,branchNames}`. Corrente positiva flui do primeiro
+terminal ao segundo; potência positiva é absorvida. O erro de potência é a
+soma assinada das potências de todos os componentes. Não é evidência física
+experimental nem um critério universal de condicionamento.
+
+Erros: `PARSE_ERROR`, `NETLIST_UNSUPPORTED`, `NETLIST_LIMIT`,
+`NONFINITE_SYSTEM`, `NONFINITE_RESULT`; valor inválido de tipo também pode
+gerar TypeError. Erros de parse possuem lineNumber quando aplicável. Sistemas
+singulares propagam `SINGULAR_MATRIX` e a regra de pivô da API CSC (<1e-18).
+O aplicativo nodal anterior preserva seu limiar 1e-12 e `SINGULAR_SYSTEM`.
+Antes do solve DC, cada nó deve alcançar `0` através de R/V/L; I e C não
+fornecem referência de tensão DC. Laços de fontes ideais/indutores também
+geram `SINGULAR_MATRIX`, pois suas correntes não são determinadas unicamente.
+Essa checagem é específica de DC; `assembleLinearNetlist` continua aceitando
+matrizes que possam ser úteis em análise dinâmica futura.
+
+Na primeira revisão, uma ilha R com valores 1/3/7 Ω podia produzir pivô de
+arredondamento acima do piso numérico e ser aceita com tensões zero, apesar de
+flutuante. A checagem estrutural passou a rejeitar esse caso antes do solve.
+O teste reproduz a ilha, C isolado, caminho somente por I e laços ideais.
+As equações G/C, o vendor e o aplicativo anterior não foram alterados por isso.
+
+```js
+import {solveLinearDC} from './assets/js/circuits/linear-netlist.js';
+const result=solveLinearDC(`Divisor
+V1 in 0 DC 10
+R1 in out 1k
+R2 out 0 1k
+.op
+.end`); // in=10 V; out=5 V; I(V1)=-5 mA
+```
+
+`createLinearCircuitExecution({timeoutMs=30000,maxQueue=2})`, em
+`linear-execution.js`, adapta o gerenciador de Workers existente. Use
+`lane.submit({netlist,options},{signal})` e `lane.dispose()`. Worker estático
+de módulo, somente self; não cria código a partir da netlist. Abort termina
+o Worker e não retorna resultado parcial. Filas/prazos/recuperação reutilizam
+[WORKER-EXECUTION.md](WORKER-EXECUTION.md), sem outro gerenciador.
+
+## Build, offline e evidências
+
+`node scripts/vendor-spice-foundation.mjs` usa o mesmo TypeScript 5.9.3 fixado,
+strict/noEmitOnError, ES2022/NodeNext e as declarações de telemetria já auditadas.
+Fontes originais não são adaptadas; `--check` exige igualdade dos JS e dos
+manifests e verifica que o solver anterior não mudou. Dependência de build
+Apache-2.0, somente no desenvolvimento. O navegador consome JS local estático.
+
+VERSION 1.1.96; o módulo compartilhado de fontes entrou no manifesto do
+aplicativo nodal. Os outros módulos em circuits/ são armazenados quando
+visitados, sem precache global e sem criar entrada fictícia no catálogo. Um
+futuro aplicativo deve declarar/importar sua raiz para o preparo offline; o
+gerador já percorre esses ESM vendor. O teste prepara o Studio como documento
+de suporte e visita o fechamento do núcleo, desliga o servidor e importa em
+documento novo, incluindo um Worker novo. Não registra funções na linguagem
+do Studio nem uma interface de netlist no aplicativo nodal.
+
+Verificações: `tests/linear-netlist.test.mjs` e a regressão nodal existente
+cobrem soluções analíticas, todos os presets antigos, RC/RL, sinais de G/C,
+KCL/potência, rejeições, singularidades, limites e propriedade dos buffers.
+A extração mantém inclusive o sinal de zero no RHS do modelo nodal anterior.
+Chromium confirmou CSP/subdiretório, execução em Worker, cancelamento/recuperação,
+erro de domínio, benchmark e importação fria offline, quatro checks aprovados.
+
+Medição final em Node 26.13.1 / V8 14.6.202.34-node.40 e Edge 158.0.4370.61,
+Windows x64, Core Ultra 7 155H: três circuitos com referências racionais
+[já documentadas](validation/nodal-analysis.md). Três relatórios/seis resultados
+de candidatos por ambiente; cinco aquecimentos e 30 amostras por candidato.
+**360 amostras + 60 aquecimentos, todos válidos.**
+
+Critérios prévios: erro absoluto de incógnitas <=1e-9, backward <=1e-12,
+KCL <=1e-10 A, potência <=1e-8 W. Máximos observados nos dois ambientes:
+erro absoluto 1,776357e-15, backward 5,687618e-19, KCL 4,440892e-16 A,
+potência 3,552714e-15 W. O erro backward é da matriz montada nas unidades/escala
+de MNA, sem adimensionalização.
+
+Tempos totais pareados preparação+execução, mediana / p95 em ms:
+
+| Caso / ambiente | Nodal existente | Núcleo de netlist |
+|---|---:|---:|
+| Duas correntes / Node | 0,027850 / 0,048400 | 0,096700 / 0,638400 |
+| Wheatstone / Node | 0,031050 / 0,043300 | 0,095350 / 0,140200 |
+| Supernó / Node | 0,033600 / 0,049400 | 0,094850 / 0,159900 |
+| Duas correntes / Chromium | 0,082500 / 0,175000 | 0,200000 / 0,320000 |
+| Wheatstone / Chromium | 0,070000 / 0,140000 | 0,180000 / 0,290000 |
+| Supernó / Chromium | 0,085000 / 0,110000 | 0,192500 / 0,325000 |
+
+São fluxos completos com trabalho diferente: o novo inclui parsing textual;
+o antigo recebe circuito estruturado. Não é benchmark isolado do solver ou
+escolha universal de implementação. O maior overhead nos circuitos pequenos
+reforça preservar o aplicativo denso enquanto se acrescenta a capacidade nova.
+Sem limiares de tempo em CI; JIT/GC, relógio e máquina afetam resultados.
+Os tempos são das funções numéricas no thread do benchmark; não incluem startup
+ou transporte do Worker, verificados separadamente como funcionalidade.
+
+[Node final](validation/benchmarks/linear-dc-topology-node.json.gz),
+[Chromium/Worker/offline final](validation/benchmarks/linear-dc-topology-browser.json.gz),
+[hashes e fontes finais](validation/benchmarks/linear-dc-topology-evidence.json).
+O [registro inicial](validation/benchmarks/linear-dc-evidence.json), anterior à
+checagem topológica e executado no Edge 158.0.4370.45, continua preservado.
+Nos casos regulares, os máximos de erro permaneceram iguais após a correção;
+não se atribui a diferença de tempos somente a ela, pois são rodadas/ambientes
+distintos. A rejeição dos casos flutuantes é verificada deterministicamente.
+Os [snapshots de fontes](validation/benchmarks/source-snapshots.json) preservam
+os bytes e hashes de todos os estágios, inclusive o driver anterior; desenvolvimento
+do driver não reescreve a evidência histórica. Gzip contém JSON e fontes Base64.
+
+Reprodução sequencial, com o compilador de desenvolvimento instalado conforme
+[SPARSE-LINEAR.md](SPARSE-LINEAR.md):
+
+```powershell
+node scripts/vendor-spice-foundation.mjs --check
+node --test tests/linear-netlist.test.mjs tests/nodal-analysis.test.mjs
+node scripts/benchmarks/run-linear-dc.mjs
+$env:CHROME='C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+node scripts/check-worker-browser.mjs --linear-spice
+npm.cmd test
+```
+
+Verificação local final: `npm.cmd test`, Node 26.13.1 / npm 11.20.0,
+**5.435 aprovados, zero falhas, 2 ignorados e 12 TODO existentes** (5.449 no
+total). A suíte inclui dez testes da fundação, dez regressões nodais e a
+recuperação byte a byte dos snapshots históricos. O build estrito foi
+reproduzido, incluindo a igualdade dos sete JS anteriores; o teste `--sparse`
+também passou como regressão do driver compartilhado.
+
+CI preparada para recompilação e teste Chromium; execução remota não realizada.
+Não foram executados Firefox/Safari, dispositivo físico, ngspice independente,
+modelos de fabricantes, AC ou transientes nesta etapa. A evidência é analítica
+e de regressão do recorte linear. AI Connection: texto de netlist pode constituir
+ferramenta especializada futura; esta etapa compartilha o núcleo e não adiciona
+uma ferramenta ao catálogo nem altera a Skill. Próxima frente: fechamento MIT
+de modelos não lineares, Newton e análises/companion, mantendo os bloqueios
+legais do parser completo e do ruído explícitos.

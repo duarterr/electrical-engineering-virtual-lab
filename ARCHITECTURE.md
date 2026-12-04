@@ -78,6 +78,17 @@ de variáveis a objetos 3D é planejamento, não requisito de todo laboratório.
 
 ## Estrutura e dependências
 
+A álgebra real esparsa em `assets/js/core/sparse.js` oferece CSC e refatoração
+com padrão fixo sobre LU/AMD MIT spice-ts, com fontes preservadas e JS local
+pré-compilado. É especialização independente dos aplicativos; não muda a escolha
+da álgebra densa existente. [Contrato e decisão](docs/SPARSE-LINEAR.md).
+
+A [fundação linear de netlists](docs/LINEAR-SPICE.md) em `assets/js/circuits/`
+reutiliza tokenizer, assembly MNA e dispositivos RLC MIT do spice-ts, as fontes
+DC extraídas do modelo nodal e o solver CSC compartilhado. Monta G/C/b e resolve
+DC numérico; o parser completo, modelos não lineares, AC e transientes não estão
+integrados. A proposta geral de linguagem/modelagem continua separada.
+
 `assets/js/{i18n,common,app,document,lab}.js` cuida do portal. Modelos reutilizáveis
 já estão separados da UI nos aplicativos originais. Consulte as interfaces reais em
 [docs/API.md](docs/API.md) antes de implementar matemática semelhante.

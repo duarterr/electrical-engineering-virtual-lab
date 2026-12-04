@@ -9,6 +9,10 @@ não oferece compatibilidade completa com MATLAB/Octave.
 
 ## Implementações existentes relacionadas
 
+- A [fundação linear externa](LINEAR-SPICE.md) aceita um subconjunto numérico
+  de cartas SPICE R/C/L/V/I e resolve DC com G/C/b. Esse parser limitado não
+  implementa as seções de linguagem/modelagem propostas neste documento.
+
 - O Script Studio experimental analisa scripts com lexer/parser/AST, traduz AST
   validada para JavaScript controlado e executa no Worker; possui Run/Fast Run,
   depuração, Function Registry, figuras e gerenciamento de arquivos. Seus contratos,

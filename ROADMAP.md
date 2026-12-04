@@ -35,6 +35,16 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
    FFT e simulação; comparar precisão e desempenho com NumPy/SciPy e Numba quando
    possível. TypedArrays, reutilização de memória e workers conforme evidência;
    WebAssembly e WebGPU apenas para gargalos demonstrados e precisão adequada.
+   O [piloto real EEVL / spice-ts](docs/validation/spice-lu-benchmark.md) exercitou
+   o runner compartilhado em Node/Chromium, com solução conhecida, fases e
+   dados brutos; não migrou consumidores nem encerrou as auditorias gerais.
+   Na integração posterior, o [solver CSC MIT](docs/SPARSE-LINEAR.md) ganhou
+   API compartilhada explícita e benchmark da interface publicada; parser,
+   dispositivos e análises SPICE continuam pendentes de auditoria/incorporação.
+   Etapa seguinte entregue: [fundação RLCVI/DC](docs/LINEAR-SPICE.md), parser
+   numérico limitado, G/C/b e Worker compartilhado. Parser completo/BSIM4 e
+   fontes com ruído têm bloqueios/pendências explícitos; AC, transientes e
+   dispositivos não lineares continuam planejados.
 5. **Matemática:** ODE45 e ODE23 já existem no core e no runtime do Studio; avaliar detecção/localização de eventos e sistemas híbridos. Avaliar lookup tables, Jacobianas,
    transformações de coordenadas, quatérnions, Clarke/Park/Fortescue, por unidade e
    matrizes esparsas conforme aplicações reais. Documentar convenções e usar referências

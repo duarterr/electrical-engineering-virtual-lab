@@ -1,13 +1,15 @@
 // Development only: real browser regression, static subdirectory/offline and optional measurements.
 import http from 'node:http';
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join, relative, isAbsolute, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml' };
 let offline = false;
+const sparseFixture=process.argv.includes('--sparse');
+const foundationFixture=process.argv.includes('--linear-spice');
 const server = http.createServer(async (request, response) => {
   if (offline) { request.socket.destroy(); return; }
   try {
@@ -15,6 +17,7 @@ const server = http.createServer(async (request, response) => {
     const file = await realpath(resolve(root, '.' + (pathname.endsWith('/') ? pathname + 'index.html' : pathname)));
     const path = relative(root, file);
     if (path.startsWith('..') || isAbsolute(path)) throw Error('outside root');
+    if(sparseFixture||foundationFixture){response.setHeader('Cross-Origin-Opener-Policy','same-origin');response.setHeader('Cross-Origin-Embedder-Policy','require-corp');}
     response.writeHead(200, { 'content-type': (mime[extname(file)] || 'application/octet-stream') + '; charset=utf-8', 'cache-control': 'no-store' }).end(await readFile(file));
   } catch { response.writeHead(404).end(); }
 });
@@ -23,7 +26,9 @@ const port = await listen(server), probe = http.createServer(), debugPort = awai
 await new Promise(resolve => probe.close(resolve));
 const profile = await mkdtemp(join(tmpdir(), 'eevl-worker-check-'));
 const browser = process.env.CHROME || join(process.env['PROGRAMFILES(X86)'] || '', 'Microsoft/Edge/Application/msedge.exe');
-const child = spawn(browser, ['--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions', `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+const extraArgs=sparseFixture||foundationFixture?['--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']:[];
+if(process.env.EEVL_CHROME_NO_SANDBOX==='1')extraArgs.push('--no-sandbox');
+const child = spawn(browser, ['--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions', ...extraArgs, `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
 let launchError; child.on('error', error => { launchError = error; });
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const json = async (path, options) => (await fetch(`http://127.0.0.1:${debugPort}${path}`, options)).json();
@@ -54,12 +59,13 @@ try {
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: "window.__controlledAtStart=!!navigator.serviceWorker.controller;localStorage.setItem('eevl-language','en');window.__csp=[];document.addEventListener('securitypolicyviolation',e=>window.__csp.push(e.effectiveDirective));" });
   const base = `http://127.0.0.1:${port}/subdir`;
   const parforFixture=process.argv.includes('--parfor');
-  await cdp('Page.navigate', { url: `${base}/tests/browser/${parforFixture?'script-parfor':'worker-tasks'}.html` });
-  const checks = await wait(() => ev('window.__workerChecks'), 'Worker fixture');
+  await cdp('Page.bringToFront');
+  await cdp('Page.navigate', { url: `${base}/tests/browser/${foundationFixture?'linear-netlist':sparseFixture?'sparse':parforFixture?'script-parfor':'worker-tasks'}.html` });
+  const checks = await wait(() => ev('window.__workerChecks'), 'Worker fixture',sparseFixture||foundationFixture?120000:30000);
   for (const check of checks) console.log(`${check.passed ? 'PASS' : 'FAIL'}  ${check.name}${check.error ? ': ' + check.error : ''}`);
   if (checks.some(check => !check.passed)) throw Error('Worker fixture failed');
   console.log(`Browser: ${(await json('/json/version')).Browser}`);
-  if (!parforFixture) {
+  if (!parforFixture&&!sparseFixture&&!foundationFixture) {
   if (process.argv.includes('--benchmark')) {
     const result = await ev('window.__workerBenchmark()');
     const path = resolve(root, 'artifacts/worker-benchmark.json');
@@ -121,7 +127,33 @@ try {
     if(!await ev('window.__csp.length===0'))throw Error('Studio parfor CSP');
     console.log('PASS  parfor and child runtime resources work offline in a subdirectory');
   }
-  console.log(`${checks.length + 3} PASS, 0 FAIL`);
+  if(sparseFixture||foundationFixture){
+    const report=await ev(foundationFixture?'window.__linearDCReport':'window.__sparseBenchmark');
+    await ev(`navigator.serviceWorker.register(${JSON.stringify(base+'/service-worker.js')},{scope:${JSON.stringify(base+'/')}}).then(()=>navigator.serviceWorker.ready).then(()=>true)`);
+    await wait(()=>ev('!!navigator.serviceWorker.controller'),'PWA before sparse offline');
+    await ev(`window.__sparsePrepared=false;const channel=new MessageChannel();channel.port1.onmessage=e=>{if(e.data.type==='complete')window.__sparsePrepared=true;else if(e.data.type==='error')window.__sparsePrepared=e.data;};navigator.serviceWorker.controller.postMessage({type:'OFFLINE_PREPARE',id:'script-studio'},[channel.port2]);true`);
+    await wait(()=>ev('window.__sparsePrepared===true'),'prepare actual Studio offline inventory',60000);
+    if(foundationFixture){
+      const vendor=JSON.parse(await readFile(resolve(root,'assets/vendor/spice-ts/solver/UPSTREAM.json'),'utf8'));
+      const foundation=JSON.parse(await readFile(resolve(root,'assets/vendor/spice-ts/solver/FOUNDATION.json'),'utf8'));
+      const paths=['assets/js/circuits/linear-netlist.js','assets/js/circuits/linear-execution.js','assets/js/circuits/linear-worker.js','assets/js/circuits/dc-sources.js',
+        ...[...vendor.emitted,...foundation.emitted].map(f=>'assets/vendor/spice-ts/solver/dist/'+f.path)];
+      await ev(`Promise.all(${JSON.stringify(paths.map(p=>base+'/'+p))}.map(async url=>{const r=await fetch(url);if(!r.ok)throw Error(url);await r.arrayBuffer();})).then(()=>true)`);
+    }
+    offline=true;
+    await cdp('Page.navigate',{url:base+'/experiments/script-studio/'});
+    await wait(()=>ev('document.body.dataset.ready===\'1\''),'fresh offline Studio');
+    const result=foundationFixture?await ev(`(async()=>{const {solveLinearDC}=await import(${JSON.stringify(base+'/assets/js/circuits/linear-netlist.js')});const {createLinearCircuitExecution}=await import(${JSON.stringify(base+'/assets/js/circuits/linear-execution.js')});const netlist='offline\\nV1 a 0 5\\nR1 a 0 1k';const direct=solveLinearDC(netlist);const lane=createLinearCircuitExecution();try{const worker=await lane.submit({netlist});return [direct.nodes[1].voltage,worker.nodes[1].voltage];}finally{lane.dispose();}})()`):
+      await ev(`(async()=>{const {sparseSolve}=await import(${JSON.stringify(base+'/assets/js/core/sparse.js')});return [...sparseSolve({format:'csc',rows:2,cols:2,colPtr:[0,1,2],rowIndex:[0,1],values:[2,4]},[6,8])];})()`);
+    if(JSON.stringify(result)!==(foundationFixture?'[5,5]':'[3,2]'))throw Error('offline solver result');
+    if(!await ev('window.__csp.length===0'))throw Error('sparse CSP violation');
+    const evidence={checks:[...checks,{name:foundationFixture?'fresh document loads numeric netlist, MNA and Worker offline in subdirectory, no CSP violations':'fresh document loads published sparse closure offline in subdirectory, no CSP violations',passed:true}],browser:(await json('/json/version')).Browser,report};
+    const output=foundationFixture?'artifacts/linear-dc':'artifacts/sparse-integration';
+    await mkdir(resolve(root,output),{recursive:true});
+    await writeFile(resolve(root,output,'browser.json'),JSON.stringify(evidence,null,2)+'\n');
+    console.log('PASS  fresh document imported '+(foundationFixture?'linear netlist and Worker':'sparse solver')+' with HTTP server disconnected, CSP intact');
+  }
+  console.log(`${checks.length + (sparseFixture||foundationFixture?1:3)} PASS, 0 FAIL`);
 } catch (error) {
   console.error('FAIL  ' + error.message);
   if (cdp) {

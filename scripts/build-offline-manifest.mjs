@@ -22,8 +22,9 @@ async function build(entry){
  while(queue.length){
   const file=queue.shift(),info=await stat(file).catch(()=>null);if(!info)throw Error(`Missing offline dependency: ${pathOf(file)}`);if(!info.isFile())continue;
   const ext=extname(file).toLowerCase();if(!['.html','.js','.mjs','.css'].includes(ext))continue;
-  // The minified bundle is self-contained; parsing it would find false dependencies.
-  if(pathOf(file).startsWith('assets/vendor/')&&ext!=='.css')continue;
+  // Existing vendor bundles are self-contained; do not parse their internals.
+  // The audited solver is unbundled ESM, so its actual static imports are needed.
+  if(pathOf(file).startsWith('assets/vendor/')&&ext!=='.css'&&!pathOf(file).startsWith('assets/vendor/spice-ts/solver/dist/'))continue;
   const content=await readFile(file,'utf8'), deps=[];
   if(ext==='.html'){
    for(const m of content.matchAll(/<(?:script|iframe|img|source)\b[^>]*?\bsrc=["']([^"']+)["']/gi))deps.push(m[1]);

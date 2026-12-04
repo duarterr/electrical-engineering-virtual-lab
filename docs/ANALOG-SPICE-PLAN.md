@@ -2,6 +2,14 @@
 
 Proposta incremental, não funcionalidade implementada. Primeiro consumidor: simulador didático de eletrônica analógica. Referências normativas: [arquitetura](../ARCHITECTURE.md), [validação](VALIDATION.md), [API](API.md), [diagramas](SCHEMATIC.md) e [linguagem](LANGUAGE.md).
 
+Progresso de infraestrutura em 04/12/2026: piloto real concluído e primeiro
+[subconjunto MIT de álgebra esparsa incorporado](SPARSE-LINEAR.md), com fontes
+preservadas, API compartilhada, benchmark e teste offline. Isso não implementa
+o motor analógico nem encerra as auditorias de parser, dispositivos ou gráficos.
+Uma [fundação RLCVI/DC limitada](LINEAR-SPICE.md) também foi incorporada, com
+G/C/b, tokenizer numérico e Worker. Parser completo/BSIM4 e ruído permanecem
+fora do fechamento elegível; a implementação do simulador completo segue proposta.
+
 ## Ordem de implementação
 
 1. Inventariar o código já integrado pela PR #132 e as fontes candidatas, começando pelo spice-ts no commit 21159f75ea841530c8cdcaf64e5a98a844d79d47 e pelos módulos gráficos tscircuit. Mapear dependências transitivas, licença por arquivo, hashes, contratos, lacunas e equivalentes EEVL. Esgotar alternativas MIT adequadas antes de escrever código equivalente. Não importar GPL, backend ngspice-WASM ou componentes com licenças distintas (por exemplo, BSIM4/ECL) nesta etapa; se uma dependência impedir a extração, documentar e propor alternativa antes de prosseguir.

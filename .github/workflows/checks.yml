@@ -11,6 +11,33 @@ jobs:
         with:
           node-version: '22'
       - run: npm test
+      - name: Verify reproducible MIT sparse solver
+        run: |
+          npm install --prefix artifacts/benchmark-tools --no-audit --no-fund --ignore-scripts --save-exact typescript@5.9.3
+          node scripts/vendor-spice-solver.mjs --check
+          node scripts/vendor-spice-foundation.mjs --check
+      - name: Verify linear netlist foundation in Chromium and offline
+        env:
+          CHROME: /usr/bin/google-chrome
+          EEVL_CHROME_NO_SANDBOX: '1'
+        run: node scripts/check-worker-browser.mjs --linear-spice
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linear-dc-foundation-browser
+          path: artifacts/linear-dc/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify sparse API in Chromium and offline
+        env:
+          CHROME: /usr/bin/google-chrome
+          EEVL_CHROME_NO_SANDBOX: '1'
+        run: node scripts/check-worker-browser.mjs --sparse
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sparse-integration-browser
+          path: artifacts/sparse-integration/
+          if-no-files-found: error
+          retention-days: 14
       - name: Verify precompiled schematic modules
         run: node scripts/vendor-spice-schematic.mjs --check
       - name: Render schematic SVGs in Chromium
