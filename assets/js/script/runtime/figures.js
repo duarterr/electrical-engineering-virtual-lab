@@ -32,7 +32,7 @@ export function variableNotation(name, value, mode=mathNotation){
   if(custom)return custom;
   const parts=name.split('_');
   const greek=new Set(['alpha','beta','gamma','delta','epsilon','theta','lambda','mu','nu','xi','pi','rho','sigma','tau','phi','psi','omega','Gamma','Delta','Theta','Lambda','Xi','Pi','Sigma','Phi','Psi','Omega']);
-  const token=x=>greek.has(x)?'\\'+x:/^[\\p{L}\\p{N}]+$/u.test(x)?x:null;
+  const token=x=>greek.has(x)?'\\'+x:/^[\p{L}\p{N}]+$/u.test(x)?x:null;
   const base=token(parts.shift());if(!base||parts.some(x=>!token(x)))return null;
   const matrix=value&&value.rows>1&&value.cols>1;
   return (matrix?'\\mathbf{'+base+'}':base)+(parts.length?'_{'+parts.map(token).join('\\,')+'}':'');
