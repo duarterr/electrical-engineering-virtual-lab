@@ -39,3 +39,31 @@ Para matemática, registrar erro absoluto/relativo, resíduo e convergência con
 5. Regressão de consumidores, proveniência e publicação estática antes de migrar.
 
 Não criar um segundo núcleo matemático ou gráfico por conveniência. Manter implementações especializadas quando contratos diferirem. Preservar vendor e preferir adaptadores. Nenhum benchmark foi executado nesta entrega documental.
+
+## Primeiro piloto executado
+
+O registro [LIN-PILOT-001](validation/spice-lu-benchmark.md), de 04/12/2026,
+documenta o fechamento de licença/tipos/runtime e a comparação real entre
+EEVL `msolve` e spice-ts `solveLU`, incluindo padrão fixo, fontes fixadas,
+resultados brutos e limitações. Sua conclusão vale para o subconjunto medido;
+as demais frentes permanecem sem auditoria concluída. Não houve migração de
+consumidores ou incorporação de solver ao runtime.
+
+## Decisão LIN-001 depois do piloto
+
+[Especialização esparsa incorporada](SPARSE-LINEAR.md): fontes MIT e JS emitidos
+preservados, API CSC pública em core/sparse.js, regressão própria e medições da
+interface publicada. O fechamento e os algoritmos têm os hashes do piloto.
+Álgebra densa permanece em matrix.js; não se duplicou LU/AMD em código próprio.
+Essa decisão não encerra as frentes LIN/NUM/SPICE nem as auditorias gráficas.
+
+## SPICE-LIN-001: fundação linear
+
+[Fechamento elegível incorporado](LINEAR-SPICE.md): dez fontes MIT adicionais,
+onze JS novos (incluindo device.ts já preservado), MNA/RLC e tokenizer. A triagem
+numérica e a montagem não importam Circuit/BSIM4. Fontes DC foram extraídas do
+modelo nodal existente; o porte de ruído permanece pendente de auditoria e não
+foi copiado. Parser completo é bloqueado pelo vínculo a BSIM4/ECL nesta etapa.
+Regressões analíticas, comparação com o aplicativo existente, Worker/CSP/offline
+e dados brutos separados documentam o recorte. Isso não libera AC/transientes,
+modelos de fabricantes ou as demais frentes de auditoria.

@@ -56,6 +56,7 @@ function prepareRun(mod, mode) {
 }
 
 const filter = process.argv[2];
+if(!CASES.some(c=>!filter||c.name.includes(filter)))throw new Error('Nenhum caso corresponde ao filtro: '+filter);
 console.log(`Node ${process.version}, ${REPS} repetições (mediana)\n`);
 console.log('caso | depuração (ms) | rápido (ms) | ganho');
 console.log('--- | ---: | ---: | ---:');

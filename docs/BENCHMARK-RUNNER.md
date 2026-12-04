@@ -32,3 +32,12 @@ Não execute benchmarks de tempo em paralelo na mesma máquina. Ajuste quantidad
 de amostras e tamanho do trabalho à resolução do relógio. Não use limiares
 absolutos de desempenho em CI compartilhada. O teste unitário usa relógio
 determinístico; não depende de velocidade do hardware.
+
+## Comparação real EEVL / spice-ts
+
+O [piloto de LU](validation/spice-lu-benchmark.md) usa este executor, casos,
+métricas e agregação para comparar `msolve`, `solveLU` upstream e refatoração
+com padrão fixo. Fontes externas ficam somente em artifacts, verificadas por
+hash e compiladas com TypeScript fixado; não entram no runtime dos aplicativos.
+O relatório contém comandos reproduzíveis, elegibilidade do subconjunto,
+diferenças de contrato, medições completas em Node/Chromium e limites da evidência.

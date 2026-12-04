@@ -226,6 +226,18 @@ Resultado `{parameters,samples,tau,step,maxError}`; samples têm time/voltage/ex
 s/V/V. Duração ≤100τ, bounds próprios e integração de primeira ordem. O formato **não
 é o mesmo** de shared/model.js; use adaptador explícito se for compartilhar consumidores.
 
+## Fundação linear de netlists: assets/js/circuits/
+
+`linear-netlist.js` exporta `parseLinearNetlist(text,options)`,
+`assembleLinearNetlist(text,options)`, `solveLinearDC(text,options)` e
+`LINEAR_NETLIST_LIMITS`. Subconjunto numérico R/C/L/V/I, `.op`/`.end`, título
+na primeira linha por padrão (`firstLineIsTitle:false` desativa). Assembly G/C
+CSC, fontes em SI, resultado DC com tensões/correntes/KCL/potência. Não aceita
+modelos, includes, expressões, formas de onda ou análises AC/transientes.
+`linear-execution.js::createLinearCircuitExecution` adapta o gerenciador de
+Workers para `submit({netlist,options},{signal})`. [Contrato completo, limites,
+fontes MIT, bloqueios legais e evidências](LINEAR-SPICE.md).
+
 ## Análise nodal DC: simulators/electrical-circuits/nodal-analysis/model.js
 
 Exporta LIMITS, PRESETS, defaults, `validateCircuit(circuit)`,
@@ -235,6 +247,8 @@ adapta rhs para a forma de coluna de `msolve` em `assets/js/core/matrix.js`, com
 `{absTol: LIMITS.singularPivotTol, relTol: 0}`. `SINGULAR_MATRIX` é convertido no
 erro público `SINGULAR_SYSTEM` com a mensagem de circuito. Outros erros do núcleo
 são propagados, incluindo validações de forma e valores finitos.
+As estampas V/I são compartilhadas com `assets/js/circuits/dc-sources.js`;
+solver, equações e contrato público do aplicativo permanecem os anteriores.
 
 Circuito: `{nodeCount, components}`; componente `{id,type,from,to,value}`, tipos R/I/V,
 nó 0 de referência; demais nós numerados conforme nodeCount. Valores em SI. Resultado:
@@ -453,6 +467,7 @@ TypeError/RangeError. `det` e `cdet` não têm a opção (devolvem 0 só para pi
 |---|---|
 | polynomial.js | ptrim, pmul, padd, pscale, pdeg, plead, pprod, polyFromRoots (só parte real), roots, aberth, matchRoots; ★polyval, polyvalComplex, polyder, polyint, conv, deconv→{q,r} |
 | matrix.js | zeros, eye, ones, diag, reshape (ordem por linhas), mmul, madd, mscale, msolve(A, B, opts), expm (Padé 6), charpoly; ★transpose, trace, det, inv(A, opts), norm1, normInf, isSquare, logm, svd (real, reduzida: `{U,s,Vh}`), svdvals, rank, pinv |
+| sparse.js | `sparseSolve(A,b)` → Float64Array novo; `createSparseFactorization(A)` → `{solve(b), refactor(values), statistics}`. CSC real quadrado canônico `{format:'csc', rows, cols, colPtr, rowIndex, values}`, índices base 0, um RHS; cópias internas preservam entradas. LU/AMD MIT spice-ts fixado, sem despacho automático no msolve. [Contrato, erros, limites, licença e evidências](SPARSE-LINEAR.md). |
 | control.js | tf2ss, c2d (ZOH; A balanceada por similaridade diagonal antes do expm, como balance/ssbal), pade, makeFR, bisect, margins; ★ss2tf, series, parallel, feedback, dcgain, evalTF, d2c (`d2c(sys, 'zoh'\|'tustin')`, `sys` = `{A,B,C,D,dt}` MIMO ou `{num,den,dt}` SISO, `dt > 0`; ZOH usa Γ = ∫e^{Aτ}dτ e funciona com integrador) |
 | discretization.js | `c2dModel(sys,T,method='zoh',Wc?)`, `d2cModel(sys,method='zoh',Wc?)`, `d2dModel(sys,T,method='zoh',Wc?)`: modelos TF `{num,den,dt?}` ou SS `{A,B,C,D,dt?}`; preservam representação, não alteram entradas. Reutilizam control/matrix/models/analysis. Métodos zoh, tustin/bilinear, prewarp (Wc rad/s, 0 < Wc < π/T), matched SISO e Euler direto (didático). `conversionMethod` valida método, período e frequência. Em d2d, prewarp exige frequência abaixo de Nyquist nos dois períodos. Contratos, fórmulas, singularidades, inversa matched não única e referências em [SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md#conversões-de-sistemas-e-saída-em-coeficientesmatrizes). O `c2dm` do registro adapta coeficientes ou matrizes a essa mesma implementação. |
 | numeric.js | logspace (n≥2, como o SISO); ★linspace, trapz, cumtrapz, simpson, quad (Simpson adaptativo em intervalo finito), cumsum, sum, mean, median, std (N−1), quantile/percentile (linear/type 7), ★quantileSorted (método 5 do MATLAB/Octave ou 7), histogram (contagens e bordas), norm, diff, interp1, interp2 (saturação nas bordas) |
