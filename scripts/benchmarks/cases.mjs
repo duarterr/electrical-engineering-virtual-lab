@@ -94,3 +94,18 @@ export function multiportCase({stages=4}={}) {
     {id:'in',net:'signal'+i},{id:'feedback',net:'feedback'},{id:'out',net:'signal'+(i+1)}]}));
   return {id:'multiport-v1',components,nets:[...indexNets(components)],obstacles:[{x:120,y:40,width:60,height:80}],coordinateUnits:'diagram'};
 }
+
+export function diodeCase({resistance=1000,saturation=1e-12,thermal=0.02585,voltage=0.65}={}) {
+  if(![resistance,saturation,thermal,voltage].every(Number.isFinite)||resistance<=0||saturation<=0||thermal<=0||voltage<0)throw new RangeError('Invalid diode case');
+  const current=saturation*Math.expm1(voltage/thermal),source=voltage+resistance*current;
+  if(!Number.isFinite(source))throw new RangeError('Diode overflow');
+  return {id:'diode-dc-v1',resistance,saturation,thermal,source,expected:[voltage],x0:[0],
+    residual:([v])=>[(v-source)/resistance+saturation*Math.expm1(v/thermal)]};
+}
+export function rcCase({resistance=1000,capacitance=1e-6,source=5}={}) {
+  if(![resistance,capacitance,source].every(Number.isFinite)||resistance<=0||capacitance<=0)throw new RangeError('Invalid RC case');
+  const tau=resistance*capacitance;
+  if(!Number.isFinite(tau)||tau<=0)throw new RangeError('Invalid time constant');
+  return {id:'rc-transient-v1',resistance,capacitance,source,tau,tEnd:5*tau,y0:[0],
+    derivative:(_t,[v])=>[(source-v)/tau],exact:t=>[-source*Math.expm1(-t/tau)]};
+}
