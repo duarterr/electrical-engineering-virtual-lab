@@ -251,3 +251,80 @@ legais do parser completo e do ruído explícitos.
 Diodos e Newton-Raphson DC (somente D e `.model D(IS,N)`) estão em
 [NONLINEAR-DC.md](NONLINEAR-DC.md); a API linear acima permanece inalterada e
 continua rejeitando cartões D.
+
+## Análise transiente
+
+Módulo nativo `assets/js/circuits/linear-transient.js`, escrito a partir de métodos de livro-texto
+(Euler implícito, regra trapezoidal, diferenças divididas); nenhum código transiente do upstream é
+usado ([REUSE-AUDIT.md](REUSE-AUDIT.md)). Escopo: **somente R, C, L, V e I lineares**. Não há transiente
+não linear nem diodo em transiente (cartões D são rejeitados), nem AC, `.ic`/`.nodeset`, fontes dependentes,
+acoplamento, expressões ou `.param`.
+
+### Cartões
+
+- `.tran tstep tstop [tstart [tmax]] [UIC]`. A análise sempre parte de t=0; `tstart` só adia a saída
+  (o instante `tstart` é pouso exato). `tmax` (0 = padrão) limita o passo. Exigidos: tstep>0, tstop>0,
+  0<=tstart<tstop, tmax>=0; um único `.tran`.
+- Fontes V/I: `Vnome n+ n- [DC] x`, ou uma forma de onda (com `DC x` opcional, ignorado no transiente):
+  - `PULSE(v1 v2 [td tr tf pw per])`: padrões td=0, tr=tf=tstep, pw=per=tstop (um único pulso); tr ou tf
+    iguais a 0 viram tstep (regra SPICE). Com `per` explícito exige-se per >= tr+pw+tf.
+  - `SIN(vo va [freq td theta phase])`: v = vo para t <= td; depois
+    vo + va e^(-(t-td) theta) sin(2π freq (t-td) + phase·π/180); freq 0/ausente = 1/tstop; fase em graus; theta >= 0.
+  - `PWL(t1 v1 t2 v2 ...)`: tempos estritamente crescentes e >= 0; valor constante antes de t1 e depois do último ponto.
+- `IC=valor` em C (tensão n+ para n-) e L (corrente n+ para n-). Cartões aceitam continuação com `+`.
+- Todo cartão inválido gera erro com `code` e `lineNumber` do cartão original.
+
+### Condição inicial
+
+Sem UIC: ponto de operação DC com C aberto e L em curto (reutiliza `solveLinearDC`; as fontes valem w(0);
+`IC=` é ignorado, como no SPICE). Falha explícita se um nó não tiver caminho DC. Com UIC: cada C vira fonte de
+tensão (IC, padrão 0) e cada L fonte de corrente (IC, padrão 0) para resolver o estado algébrico consistente em t=0
+(tensões dos nós, correntes das fontes V); capacitor em laço com fontes V é singular e é reportado.
+
+### Método
+
+O sistema MNA é G x + C x' = b(t) (G, C e b de `assembleLinearNetlist`; linha do indutor: v - L i' = 0).
+Com passo h:
+
+- Euler implícito (BE): (G + C/h) x₁ = b₁ + (C/h) x₀.
+- Trapezoidal (TR): (G + 2C/h) x₁ = b₁ + b₀ + (2C/h - G) x₀.
+
+O padrão esparso de G + αC é constante: `createSparseFactorization` é criado uma vez e só há `refactor` quando
+α muda (mesmo α, até 1e-10 relativo, reutiliza os fatores; `stats.factorizations`). `method:'trap'` (padrão) usa BE no
+primeiro passo e após cada ponto de quebra e TR nos demais; `'be'` usa BE sempre. Não há amortecimento adicional do
+"ringing" trapezoidal além desse reinício em BE nas descontinuidades; correntes algébricas (por exemplo corrente de
+fonte V ligada só a capacitores) podem oscilar com TR em passos grandes.
+
+### Erro local e controle de passo
+
+Erro local estimado nas tensões dos nós (tolerância vntol) e correntes de indutor (abstol), com diferenças divididas
+DD sobre os pontos aceitos desde o último reinício:
+
+- BE: LTE ≈ h² |DD₂| (3 pontos). TR: LTE ≈ (h³/2) |DD₃| (4 pontos), pois a derivada terceira ≈ 6 DD₃ e LTE = h³ x⁽³⁾/12.
+- Passo de reinício (1º após t=0 ou ponto de quebra): passo duplo BE (um passo h contra dois h/2);
+  LTE ≈ |x_h - x_{h/2}|; em TR adota-se a extrapolação de Richardson 2x_{h/2} - x_h (ordem 2); em BE adota-se x_{h/2}.
+  O 2º passo após o reinício (TR) não tem estimativa e apenas dobra o passo.
+- Aceita se max_j |LTE_j| / (trtol (reltol max(|x_j|,|x_j,anterior|) + tol_j)) <= 1; novo passo
+  h·min(2, 0,9 err^(-1/(p+1))) (p=ordem do método), rejeitado h·max(0,1; 0,9 err^(-1/(p+1))). Histerese: o passo é
+  mantido se o fator estiver em [0,85; 1,3) para reduzir refatorações.
+- Limites: hmax (padrão min(tmax,(tstop-tstart)/50)), passo ≤ 1/(20 freq) para fontes SIN, hmin
+  (padrão 1e-12 tstop; passo menor ⇒ `timestep-too-small`), `maxSteps` (tentativas, inclui rejeições ⇒ `max-steps`).
+- `fixedStep:true` desliga o controle de erro: cada passo vai ao próximo ponto de pouso (≤ tstep).
+
+### Pontos de quebra e saída
+
+Quinas de PULSE (td+k per + {0, tr, tr+pw, tr+pw+tf}), pontos de PWL e td de SIN são pousos exatos (o tempo
+é atribuído, não acumulado) e disparam reinício em BE; ficam em `result.breakpoints`. Além disso, a saída é
+a grade `k·tstep` e `tstart` com pouso exato, sem interpolação: `time[]` contém todos os pontos aceitos com t >= tstart,
+que incluem a grade, os pontos de quebra e os pontos intermediários do controle de passo. Excesso de pontos de quebra
+(maior que `maxSteps`) devolve `max-steps` antes de integrar.
+
+### Validação e limitações
+
+`tests/linear-transient.test.mjs` compara com RC/RL/RLC analíticos (erro máximo ≈ 1,2e-7 no RC com reltol 1e-9),
+ordem de precisão (BE razão 2, TR razão 4 ao dividir h por 2), conservação de energia do LC com TR, RC com SIN
+(regime + transiente), PULSE/PWL, UIC contra DC e `ode45` do núcleo na forma de estado de um RLC. Evidência de tempo em
+[validation/benchmarks/linear-transient-evidence.json](validation/benchmarks/linear-transient-evidence.json)
+(`scripts/benchmarks/run-linear-transient.mjs`, Node, sequencial, mediana de 20). Limitações: sem Worker nem
+interface; sem ngspice como referência externa; sem transiente de diodos; sem passos de ordem variável (Gear);
+amostras da saída não são uniformes; grades muito finas (tstep pequeno) forçam muitos pontos.

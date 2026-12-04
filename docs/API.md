@@ -265,6 +265,29 @@ cartões e limites em [NONLINEAR-DC.md](NONLINEAR-DC.md). Unidades SI; v = V(ano
   `residual`/`maxKclResidual`, `maxVoltageConstraintResidual`, `powerBalanceError`, `history`.
   Falhas estruturais (ilhas flutuantes, laços V/L) lançam os erros de `solveLinearDC`.
 
+## Transiente linear: assets/js/circuits/linear-transient.js
+
+Análise transiente de R, C, L, V e I (sem diodos); método, erro local e limites em
+[LINEAR-SPICE.md](LINEAR-SPICE.md#análise-transiente). Unidades SI; o parser DC
+(`parseLinearNetlist`, `solveLinearDC`) não muda e continua rejeitando `.tran`, `PULSE`, `SIN`, `PWL` e `IC=`.
+
+- `parseTransientNetlist(text,{firstLineIsTitle=true,tran})` aceita o cartão
+  `.tran tstep tstop [tstart [tmax]] [UIC]`, fontes V/I com `[DC] x`, `PULSE(v1 v2 td tr tf pw per)`,
+  `SIN(vo va [freq td theta phase])` ou `PWL(t1 v1 t2 v2 ...)` e `IC=` em C e L. Retorna
+  `{tran,linearText,uicText,sources,ics,firstLineIsTitle}`. Erros com `code`
+  (`PARSE_ERROR`, `NETLIST_UNSUPPORTED`, `NETLIST_LIMIT`, `SINGULAR_MATRIX`) e `lineNumber`.
+  `tran` (objeto) substitui/dispensa o cartão `.tran` em uso programático.
+- `validateTran({tstep,tstop,tstart,tmax,uic})`, `evalWaveform(wave,t)` e
+  `waveformBreakpoints(wave,tstop,limit)` (tempos das descontinuidades de derivada em (0,tstop]).
+- `solveLinearTransient(netlistOuParsed,options)` com padrões `LINEAR_TRANSIENT_DEFAULTS`:
+  `method 'trap'|'be' ('trap'), reltol 1e-3, abstol 1e-12, vntol 1e-6, trtol 7, maxSteps 1e6, fixedStep false`
+  e opcionais `hmin` (1e-12 tstop), `hmax` (min(tmax,(tstop-tstart)/50)), `tran`, `firstLineIsTitle`.
+  Resultado: `converged`, `reason` (`converged|max-steps|timestep-too-small|singular|non-finite`),
+  `method`, `tran`, `initial` (`dc-op|uic`), `time[]`, `nodes` (nomes, sem o terra), `nodeVoltages`
+  e `branchCurrents` (um `Float64Array` por nó/ramo V,L; `'0'` inclui zeros), `x` (último estado),
+  `breakpoints[]`, `stats {accepted,rejected,factorizations,restarts}`. Em falha numérica ou
+  `max-steps` devolve o trecho já calculado com `converged:false`. Opções inválidas lançam `RangeError`/`TypeError`.
+
 ## Análise nodal DC: simulators/electrical-circuits/nodal-analysis/model.js
 
 Exporta LIMITS, PRESETS, defaults, `validateCircuit(circuit)`,
