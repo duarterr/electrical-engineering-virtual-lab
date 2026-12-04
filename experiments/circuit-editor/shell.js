@@ -6,7 +6,7 @@ import {bindSplitter, bindCollapse} from '../../assets/js/ui/panel-layout.js';
 
 export const STORAGE_KEY = 'eevl-circuit-editor-layout';
 export const SPEC = Object.freeze({
-  sizes: {left: {def: 248, min: 150, max: 640}, right: {def: 320, min: 230, max: 720}, netlist: {def: 190, min: 70, max: 900}},
+  sizes: {left: {def: 248, min: 150, max: 640}, right: {def: 320, min: 230, max: 720}, netlist: {def: 300, min: 70, max: 900}},
   panels: ['left', 'netlist', 'op', 'inspector'],
 });
 const SPLITS = {

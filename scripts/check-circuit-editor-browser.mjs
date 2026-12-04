@@ -911,6 +911,214 @@ try {
     assert.ok(!pins.includes(`${R}.b`) && !pins.includes(`${L}.p`), 'connected pins are not drawn ' + JSON.stringify(pins));
     assert.ok(pins.includes(`${R}.a`), 'unconnected pins still are');
   });
+  // ---- editable netlist panel (two-way sync) ----
+  const NL = `${H}.netlist`;
+  const nlText = () => ev(`${NL}.getText()`);
+  const nlFull = () => ev(`${NL}.getFullText()`);
+  const nlLine = async (re) => { const i = (await nlText()).split('\n').findIndex((l) => re.test(l)); assert.ok(i >= 0, `line ${re} in\n` + await nlText()); return i + 1; };
+  const nlSelect = (line, c1, c2) => ev(`${NL}.editor.select(${line},${c1},${c2 ?? c1});true`);
+  /** Replace the first occurrence of `from` on the line matching `re` by typing (real input events into CodeMirror). */
+  const nlReplace = async (re, from, to) => {
+    const line = await nlLine(re), text = (await nlText()).split('\n')[line - 1], c = text.indexOf(from) + 1;
+    assert.ok(c > 0, `"${from}" not in "${text}"`);
+    await nlSelect(line, c, c + from.length);
+    await cdp('Input.insertText', {text: to});
+    return line;
+  };
+  const status = () => ev("document.querySelector('#netlist-status').dataset.state");
+  const statusText = () => ev("document.querySelector('#netlist-status').textContent");
+  const compCount = () => ev(`${H}.doc.state.components.length`);
+  let RA = 'R1', RB = 'R2';   // ids of the example's resistors (counters keep growing across the earlier steps)
+  const rx = (id) => new RegExp('^' + id + ' ');
+  const resetExample = async () => {
+    await ev(`${H}.view.svg.focus();${H}.loadExample();true`);
+    [RA, RB] = (await state()).components.filter((c) => c.type === 'resistor').map((c) => c.id);
+    await wait(async () => (await status()) === 'ok' && (await nlText()).includes(`\n${RB} `), 'text refreshed');
+  };
+  const dragR1 = async (dx, dy) => { const p = await ev(`${H}.doc.getComponent('${RA}').position`); await drag(await client(p.x + 20, p.y + 10), await client(p.x + 20 + dx, p.y + 10 + dy)); };
+
+  await step('netlist panel: titled "Netlist", CodeMirror editor labelled for assistive tech, layout toggle in the header', async () => {
+    assert.equal(await ev("document.querySelector('#netlist-title').textContent"), 'Netlist');
+    assert.equal(await ev(`${NL}.editor.kind`), 'codemirror');
+    assert.match(await ev("document.querySelector('#netlist-editor').shadowRoot.querySelector('.cm-content').getAttribute('aria-label')"), /SPICE netlist editor/);
+    assert.equal(await ev("document.querySelector('#netlist-editor').shadowRoot.querySelector('.cm-content').getAttribute('role')"), 'textbox');
+    assert.equal(await ev("document.querySelector('#panel-netlist .ce-panel-head #netlist-layout')?.checked"), true);
+    assert.match(await ev("document.querySelector('#panel-netlist .ce-panel-head label').textContent"), /Show layout comments/);
+    assert.equal(await ev("document.querySelector('#netlist-errors').getAttribute('role')"), 'list');
+    await resetExample();
+    const t = await nlText();
+    assert.match(t, /^V\d+ N001 0 DC 5$/m); assert.match(t, new RegExp('^\\* @pos ' + RA + ' ', 'm')); assert.match(t, /^\* @wire W\d+ /m);
+  });
+  await step('text -> diagram: edit R1 value in the text; label updates; ONE canvas undo restores, then redo', async () => {
+    await resetExample();
+    const before = await state(), depth = await ev(`${H}.stack.undoDepth`);
+    await nlReplace(rx(RA), '1k', '4.7k');
+    await wait(async () => (await ev(`${H}.doc.getComponent('${RA}').params.value`)) === 4700, 'applied after the debounce');
+    assert.equal(await ev(`${H}.stack.undoDepth`), depth + 1);
+    assert.ok(await ev("[...document.querySelectorAll('.eev-label')].some(e=>/4\\.7k/.test(e.textContent))"), 'schematic label shows 4.7k');
+    assert.deepEqual((await state()).wires, before.wires, 'wires untouched');
+    await ev(`${H}.view.svg.focus();true`);
+    await key('z', 'KeyZ', 90, CTRL);
+    assert.deepEqual(await state(), before);
+    assert.match(await nlText(), new RegExp(`^${RA} N001 N002 1k$`, 'm'), 'global undo refreshes the text');
+    await key('y', 'KeyY', 89, CTRL);
+    assert.equal(await ev(`${H}.doc.getComponent('${RA}').params.value`), 4700);
+    assert.match(await nlText(), new RegExp(`^${RA} N001 N002 4\\.7k$`, 'm'));
+  });
+  await step('text -> diagram: a new card R9 N001 0 2k appears connected (one undo entry)', async () => {
+    await resetExample();
+    const n = await compCount(), depth = await ev(`${H}.stack.undoDepth`);
+    const endLine = await nlLine(/^\.end$/);
+    await nlSelect(endLine, 1);
+    await cdp('Input.insertText', {text: 'R9 N001 0 2k'}); await key('Enter', 'Enter', 13, 0, '\r');
+    await wait(async () => (await state()).components.some((c) => c.id === 'R9'), 'R9 added');
+    assert.equal(await ev(`${H}.stack.undoDepth`), depth + 1);
+    const s = await state();
+    assert.ok(s.wires.some((w) => w.from.componentId === 'R9' || w.to.componentId === 'R9'), 'R9 has a wire');
+    // the regenerated text (focus leaves the editor) has R9 on N001 and ground, with its layout
+    await ev(`${H}.view.svg.focus();true`);
+    await wait(async () => /^\* @pos R9 /m.test(await nlText()), 'canonical text with the layout of R9');
+    assert.match(await nlText(), /^R9 N001 0 2k$/m);
+    await key('z', 'KeyZ', 90, CTRL);
+    assert.equal(await compCount(), n);       // R9 and the ground the text implied (node 0) go in one step
+    assert.doesNotMatch(await nlText(), /R9/);
+  });
+  await step('typo: diagram unchanged, status and list name the error at the right line; clicking the link moves the caret; fixing applies', async () => {
+    await resetExample();
+    const before = await state(), line = await nlReplace(rx(RB), '2k', 'x2');
+    await wait(async () => (await status()) === 'error', 'error shown');
+    assert.deepEqual(await state(), before, 'diagram keeps the last valid circuit');
+    assert.match(await statusText(), /^1 error — the diagram keeps the last valid circuit$/);
+    const li = await ev("[...document.querySelectorAll('#netlist-errors li')].map(l=>({t:l.textContent,line:l.querySelector('a')?.dataset.line}))");
+    assert.equal(li.length, 1); assert.equal(Number(li[0].line), line, JSON.stringify(li));
+    assert.match(li[0].t, /Invalid number: x2/);
+    assert.ok(await ev("!!document.querySelector('#netlist-editor').shadowRoot.querySelector('.cm-lintRange-error, .cm-lint-marker-error')"), 'marker in the editor');
+    // link: moves the caret to the line (mouse) ...
+    await ev(`${NL}.editor.select(1,1);document.querySelector('#netlist-errors a').click();true`);
+    assert.equal(await ev(`(()=>{const v=${NL}.editor.view;return v.state.doc.lineAt(v.state.selection.main.head).number})()`), line);
+    // ... and by keyboard
+    await ev(`${NL}.editor.select(1,1);document.querySelector('#netlist-errors a').focus();true`);
+    await key('Enter', 'Enter', 13, 0, '\r');
+    assert.equal(await ev(`(()=>{const v=${NL}.editor.view;return v.state.doc.lineAt(v.state.selection.main.head).number})()`), line);
+    await nlReplace(rx(RB), 'x2', '3k');
+    await wait(async () => (await ev(`${H}.doc.getComponent('${RB}').params.value`)) === 3000, 'fix applied');
+    assert.equal(await ev("document.querySelector('#netlist-errors').hidden"), true);
+    assert.equal(await ev("document.querySelectorAll('#netlist-errors li').length"), 0);
+  });
+  await step('Ctrl+Enter applies immediately (before the debounce)', async () => {
+    await resetExample();
+    await nlReplace(rx(RA), '1k', '2k');
+    await key('Enter', 'Enter', 13, CTRL);
+    await wait(async () => (await ev(`${H}.doc.getComponent('${RA}').params.value`)) === 2000, 'applied by Ctrl+Enter', 250);
+    assert.equal(await status(), 'applied');
+  });
+  await step('text editor has its own undo; the canvas history is not touched by it', async () => {
+    await resetExample();
+    const depth = await ev(`${H}.stack.undoDepth`);
+    await nlReplace(rx(RA), '1k', 'k1');       // invalid: never applied
+    await ev(`${NL}.editor.focus();true`); await key('z', 'KeyZ', 90, CTRL);
+    assert.match(await nlText(), new RegExp(`^${RA} N001 N002 1k$`, 'm'), 'Ctrl+Z inside the text undid the typing');
+    assert.equal(await ev(`${H}.stack.undoDepth`), depth);
+    await wait(async () => (await status()) === 'ok', 'back in sync');
+  });
+  await step('diagram -> text: dragging a component updates @pos; scroll and caret line are kept', async () => {
+    await resetExample();
+    const pos0 = (await nlText()).match(new RegExp('^\\* @pos ' + RA + ' .*$', 'm'))[0];
+    const line = await nlLine(rx(RB));
+    await ev(`(()=>{const e=${NL}.editor; e.view.scrollDOM.scrollTop=30; e.select(${line},3)})()`);
+    const sc0 = await ev(`${NL}.editor.view.scrollDOM.scrollTop`);
+    assert.ok(sc0 > 0, 'editor is scrollable');
+    await dragR1(40, 20);
+    await wait(async () => !(await nlText()).includes(pos0), '@pos R1 changed in the text');
+    assert.match(await nlText(), new RegExp('^\\* @pos ' + RA + ' ', 'm'));
+    assert.ok(Math.abs((await ev(`${NL}.editor.view.scrollDOM.scrollTop`)) - sc0) <= 1, 'scroll kept');
+    const l1 = await ev(`(()=>{const v=${NL}.editor.view;return v.state.doc.lineAt(v.state.selection.main.head).number})()`);
+    assert.equal(l1, await nlLine(rx(RB)), 'caret stays on the R2 line');
+    assert.equal(await status(), 'ok');
+  });
+  await step('diagram changed with unapplied erroneous text: text is never overwritten; banner offers Reload / Keep editing', async () => {
+    await resetExample();
+    await nlReplace(rx(RB), '2k', 'x2');
+    await wait(async () => (await status()) === 'error', 'error');
+    const typed = await nlText();
+    await dragR1(40, 20);
+    await wait(async () => !(await ev("document.querySelector('#netlist-banner').hidden")), 'banner');
+    assert.equal(await nlText(), typed, 'text untouched');
+    assert.match(await ev("document.querySelector('#netlist-banner').textContent"), /The diagram changed/);
+    assert.deepEqual(await ev("[...document.querySelectorAll('#netlist-banner button')].map(b=>b.textContent)"), ['Reload text', 'Keep editing']);
+    await ev("document.querySelector('#netlist-keep').click();true");
+    assert.equal(await ev("document.querySelector('#netlist-banner').hidden"), true);
+    assert.equal(await nlText(), typed);
+    await dragR1(-40, -20);
+    await wait(async () => !(await ev("document.querySelector('#netlist-banner').hidden")), 'banner again');
+    await ev("document.querySelector('#netlist-reload').click();true");
+    assert.equal(await ev("document.querySelector('#netlist-banner').hidden"), true);
+    assert.doesNotMatch(await nlText(), /x2/);
+    assert.equal(await status(), 'ok');
+    assert.equal(await ev("document.querySelectorAll('#netlist-errors li').length"), 0);
+  });
+  await step('hidden layout comments: toggle hides @ lines, keeps them in the document; an edit and a new card keep wires and positions', async () => {
+    await resetExample();
+    const s0 = await state();
+    await ev("document.querySelector('#netlist-layout').click();true");
+    assert.doesNotMatch(await nlText(), /@/);
+    assert.match(await nlFull(), /^\* @wire W\d+ /m);
+    assert.equal(await ev("localStorage.getItem('eevl-circuit-editor-netlist-layout')"), '0');
+    await nlReplace(rx(RB), '2k', '3k');
+    await wait(async () => (await ev(`${H}.doc.getComponent('${RB}').params.value`)) === 3000, 'applied with comments hidden');
+    let s1 = await state();
+    assert.deepEqual(s1.wires, s0.wires, 'wires preserved');
+    assert.deepEqual(s1.components.map((c) => [c.id, c.position, c.rotation]), s0.components.map((c) => [c.id, c.position, c.rotation]));
+    assert.doesNotMatch(await nlText(), /@/);
+    // a new card while hidden: appears, existing geometry untouched
+    const endLine = await nlLine(/^\.end$/);
+    await nlSelect(endLine, 1);
+    await cdp('Input.insertText', {text: 'R8 N002 0 1k'}); await key('Enter', 'Enter', 13, 0, '\r');
+    await wait(async () => (await state()).components.some((c) => c.id === 'R8'), 'R8 added');
+    const s2 = await state();
+    for (const w of s1.wires) assert.deepEqual(s2.wires.find((x) => x.id === w.id), w, 'wire ' + w.id + ' preserved');
+    assert.ok(s2.wires.some((w) => w.from.componentId === 'R8' || w.to.componentId === 'R8'));
+    // layout shown again: the new component's layout is in the text
+    await ev("document.querySelector('#netlist-layout').click();true");
+    assert.match(await nlText(), /^\* @pos R8 /m);
+    assert.equal(await ev("localStorage.getItem('eevl-circuit-editor-netlist-layout')"), '1');
+    // errors in hidden mode are reported on visible lines
+    await ev("document.querySelector('#netlist-layout').click();true");
+    await nlReplace(/^R8 /, '1k', 'z1');
+    await wait(async () => (await status()) === 'error', 'error in hidden mode');
+    assert.equal(Number(await ev("document.querySelector('#netlist-errors a').dataset.line")), await nlLine(/^R8 /));
+    await nlReplace(/^R8 /, 'z1', '1k');
+    await wait(async () => (await status()) === 'ok' || (await status()) === 'applied', 'fixed');
+    await ev("document.querySelector('#netlist-layout').click();true");
+  });
+  await step('named nodes survive: renaming N002 to out in the text keeps "out" after the diagram regenerates the text', async () => {
+    await resetExample();
+    await nlReplace(rx(RA), 'N002', 'out'); await nlReplace(rx(RB), 'N002', 'out');
+    await wait(async () => (await ev(`${H}.doc.state.components.some(c=>c.type==='netlabel'&&c.params.name==='out')`)), 'label added');
+    assert.equal(await ev(`${H}.doc.state.components.filter(c=>c.type==='netlabel').length`), 1);
+    await dragR1(0, 20);                                    // a diagram change regenerates the text
+    await wait(async () => new RegExp(`^${RA} N001 out 1k$`, 'm').test(await nlText()) && new RegExp(`^${RB} out 0 2k$`, 'm').test(await nlText()), 'out kept in regenerated text');
+    assert.match(await nlText(), /^\* @label LBL\d+ out /m);
+    await ev(`${H}.view.svg.focus();${H}.stack.undo();${H}.stack.undo();true`);
+    await wait(async () => new RegExp(`^${RA} N001 N002 1k$`, 'm').test(await nlText()), 'undo restores automatic names');
+  });
+  await step('keyboard only: Tab reaches the editor; Tab leaves it (no trap); diagnostics links are focusable', async () => {
+    await resetExample();
+    await ev("document.querySelector('#collapse-netlist').focus();true");
+    await key('Tab', 'Tab', 9);
+    assert.equal(await ev("document.activeElement.id"), 'netlist-editor');
+    assert.equal(await ev("document.activeElement.shadowRoot.activeElement.classList.contains('cm-content')"), true);
+    await key('Tab', 'Tab', 9);
+    assert.notEqual(await ev("document.activeElement.id"), 'netlist-editor', 'Tab leaves the editor');
+    await ev(`${NL}.editor.focus();true`);
+    await key('End', 'End', 35, CTRL);
+    await key('ArrowUp', 'ArrowUp', 38);
+    await cdp('Input.insertText', {text: 'zz'});
+    await wait(async () => (await status()) === 'error', 'error from keyboard typing');
+    await ev(`${NL}.editor.focus();true`);
+    await key('z', 'KeyZ', 90, CTRL);
+    await wait(async () => (await status()) === 'ok', 'undo in the text clears the error');
+  });
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
 
   // ---- screenshots ----
@@ -943,6 +1151,22 @@ try {
       await ev(`${H}.view.fit();true`); await sleep(100);
       await shot(arg('screenshot-narrow'));
     }
+  }
+  if (arg('screenshot-netlist')) {      // editable netlist with a named node and one error diagnostic
+    await ev("document.querySelector('#netlist-layout').checked&&document.querySelector('#netlist-layout').click();true");
+    await ev("document.querySelector('#netlist-layout').checked||document.querySelector('#netlist-layout').click();true");
+    await resetExample();
+    await nlReplace(rx(RA), 'N002', 'out'); await nlReplace(rx(RB), 'N002', 'out');
+    await wait(async () => ev(`${H}.doc.state.components.some(c=>c.type==='netlabel')`), 'label');
+    await click({x: 700, y: 60});                       // blur: the text is regenerated with the label and its layout
+    await ev("document.querySelector('#ce-layout').style.setProperty('--ce-h-netlist','470px');true");
+    await ev(`${H}.view.fit();true`);
+    await nlReplace(rx(RB), '2k', '2x2');
+    await wait(async () => (await status()) === 'error', 'error');
+    const el = await nlLine(rx(RB));
+    await ev(`${NL}.editor.view.scrollDOM.scrollTop=0;${NL}.editor.goToLine(${el}, 1);true`);
+    await sleep(250);
+    await shot(arg('screenshot-netlist'));
   }
   failed = results.some(([ok]) => !ok);
   console.log(`Browser: ${(await json('/json/version')).Browser}; ${results.filter(([ok]) => ok).length}/${results.length} passed`);
