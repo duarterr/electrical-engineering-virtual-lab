@@ -1,4 +1,4 @@
-// EEVL circuit editor (experimental page): palette + canvas + inspector + read-only netlist + operating point.
+// EEVL circuit editor (experimental page): palette + canvas + inspector + editable netlist (two-way sync) + operating point.
 // Wires the generic editor (assets/js/editor/) to the analog domain package. No eval, no innerHTML.
 import {createRegistry, createDocument} from '../../assets/js/editor/document.js';
 import {createCommandStack} from '../../assets/js/editor/commands.js';
@@ -8,6 +8,7 @@ import {createEditorView} from '../../assets/js/editor/view/editor-view.js';
 import {strokeIcon} from '../../assets/js/ui/icons.js';
 import {solveNonlinearDC} from '../../assets/js/circuits/nonlinear-dc.js';
 import {initShell} from './shell.js';
+import {initNetlistPanel} from './netlist-panel.js';
 import {netlistNodeNames, displayNodeName} from './op-names.js';
 
 const LANGS = ['pt-BR', 'en', 'es'];
@@ -107,14 +108,16 @@ function syncToolButtons() {
 function syncHistoryButtons() { $('#act-undo').disabled = !stack.canUndo; $('#act-redo').disabled = !stack.canRedo; }
 
 // ---------- netlist + operating point ----------
-let lastNetlist = null;
+let lastNetlist = null, netlistPanel = null;
+// Graph diagnostics (unconnected ports, label problems) and the plain netlist the operating point uses; the text itself is the
+// editable panel (netlist-panel.js).
 function updateNetlist() {
-  const pre = $('#netlist'), diag = $('#netlist-diag');
+  const diag = $('#netlist-diag');
   diag.replaceChildren(); lastNetlist = null;
-  if (!doc.state.components.length) { pre.textContent = tr('netlistEmpty'); return; }
+  if (!doc.state.components.length) return;
   try {
     const {text, diagnostics} = buildNetlist(doc);
-    pre.textContent = text; lastNetlist = text;
+    lastNetlist = text;
     for (const d of diagnostics) {
       if (d.code === 'floating-port') diag.append(el('li', {}, tr('diagFloating', {component: d.component, port: d.port})));
       else if (d.code === 'label-conflict') diag.append(el('li', {'data-code': d.code}, tr('diagLabelConflict', {labels: d.labels.join(', '), used: d.used})));
@@ -123,7 +126,6 @@ function updateNetlist() {
     }
   } catch (e) {
     if (!(e instanceof NetlistError)) throw e;
-    pre.textContent = tr('netlistError', {message: e.message});
   }
 }
 // Results belong to the netlist they were computed from: any edit invalidates them.
@@ -198,11 +200,12 @@ async function boot() {
   const showInspector = insp.show;
   insp.show = (id) => { shell.expand('inspector'); showInspector(id); };
   buildPalette(); syncHistoryButtons(); updateNetlist();
+  netlistPanel = await initNetlistPanel({doc, stack, tr, store});
   $('#palette-search').addEventListener('input', filterPalette);
   stack.subscribe(() => { updateNetlist(); syncHistoryButtons(); clearOperatingPoint(); });
 
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); shell.refreshLabels(); buildPalette(); view.refresh(); updateNetlist();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); shell.refreshLabels(); buildPalette(); view.refresh(); updateNetlist(); netlistPanel.refreshLabels();
   });
   $('#show-visual').addEventListener('change', (e) => { showVisual = e.target.checked; buildPalette(); });
   $('#tool-select').addEventListener('click', () => view.setTool('select'));
@@ -220,7 +223,7 @@ async function boot() {
   $('#run-op').addEventListener('click', runOperatingPoint);
 
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__editorTestHook = {view, shell, doc, stack, registry, getNetlist: () => $('#netlist').textContent, loadExample, runOperatingPoint};
+    window.__editorTestHook = {view, shell, doc, stack, registry, netlist: netlistPanel, getNetlist: () => netlistPanel.getText(), loadExample, runOperatingPoint};
   }
   document.documentElement.dataset.ready = '1';
 }

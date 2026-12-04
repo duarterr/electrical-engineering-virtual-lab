@@ -15,7 +15,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .pl-icon{display:block;width:20px;height:20px;flex:none;pointer-events:none}
 .ce-dock-left{flex:0 0 var(--ce-w-left,248px)}
 .ce-dock-right{flex:0 0 var(--ce-w-right,320px);display:flex;flex-direction:column;min-width:0;min-height:0;overflow:auto}
-.ce-dock-right>#panel-netlist{flex:0 0 var(--ce-h-netlist,190px)}
+.ce-dock-right>#panel-netlist{flex:0 0 var(--ce-h-netlist,300px)}
 .ce-dock-right>#panel-netlist.is-collapsed,.ce-dock-right>#panel-op{flex:0 0 auto}
 .ce-dock-right>#panel-inspector{flex:1 0 auto}
 .ce-split{flex:none;position:relative;z-index:2;touch-action:none;background:transparent}
@@ -57,6 +57,29 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-help{font-size:12px;color:var(--muted)}.ce-help ul{margin:6px 0 0;padding-left:18px}
 .ce-pre{margin:0;padding:10px;background:var(--soft);border-radius:6px;font:12px/1.5 Consolas,monospace;overflow:auto;max-height:none;white-space:pre;color:var(--ink)}
 .ce-diag{margin:6px 0 0;padding-left:18px;font-size:12px;color:var(--muted)}
+/* editable netlist panel */
+.ce-netlist-head{flex-wrap:wrap}
+.ce-netlist-head h2{flex:0 1 auto}
+.ce-head-check{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);flex:1 1 auto;min-width:0;cursor:pointer}
+.ce-head-check input{width:16px;height:16px;margin:0;flex:none}
+.ce-panel.is-collapsed .ce-head-check{display:none}
+.ce-netlist-body{display:flex;flex-direction:column;gap:6px;overflow:auto}
+.ce-netlist-editor{display:flex;flex:1 1 140px;min-height:110px;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--paper)}
+.ce-nl-textarea{flex:1;min-width:0;border:0;resize:none;padding:8px;background:var(--paper);color:var(--ink);font:12px/1.5 Consolas,monospace;white-space:pre}
+.ce-netlist-status{margin:0;flex:none}
+.ce-netlist-status[data-state=error]{color:#ba3535;font-weight:600}
+[data-theme=dark] .ce-netlist-status[data-state=error]{color:#ff9a9a}
+.ce-netlist-status[data-state=pending]{font-style:italic}
+.ce-errors{flex:none;list-style:none;margin:0;padding:0;max-height:96px;overflow:auto;font-size:12px}
+.ce-errors[hidden]{display:none}
+.ce-errors li{padding:3px 6px;border-left:3px solid #ba3535;margin-bottom:3px;background:color-mix(in srgb,#ba3535 8%,transparent)}
+.ce-errors a{color:var(--blue);font-weight:600;text-decoration:underline}
+.ce-errors a:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.ce-banner{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:6px 8px;border:1px solid var(--blue);border-radius:6px;background:var(--blue-soft);font-size:12px}
+.ce-banner[hidden]{display:none}
+.ce-banner-actions{display:flex;gap:6px;flex-wrap:wrap}
+.ce-banner .ce-btn{min-height:32px;padding:4px 10px;font-size:12px}
+
 #op-result{margin-top:8px;font-size:13px}#op-result table{font-size:12px}#op-result .ce-err{color:#ba3535}
 [data-theme=dark] #op-result .ce-err{color:#ff9a9a}
 .ce-foot{padding:10px 16px;font-size:11px;color:var(--muted);border-top:1px solid var(--line);background:var(--paper)}

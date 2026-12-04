@@ -79,7 +79,7 @@ Princípios: comandos são a única via de mutação; o documento é serializáv
 - **Posições** em comentários estruturados, por exemplo `* @pos R1 120 80 r90`. A netlist continua válida para qualquer SPICE e para validação externa com ngspice (executada fora do aplicativo, como referência).
 - **Conflitos:** edição simultânea em texto e desenho é serializada por comandos; ao divergir, vale a última ação confirmada e a anterior fica no undo. Posições de componentes removidos no texto são descartadas; componentes sem `@pos` recebem layout automático.
 - Separar netlist e layout, preservando conectividade nas edições (item 5 do plano analógico).
-- **Estado (modelo pronto, sem UI):** `buildNetlist(doc,{layout:true})`, `analogDomain.parse` e `applyNetlistText` implementam esta política: comentários `@pos/@label/@ground/@display/@params/@junction/@wire`, diagnósticos por linha, texto inválido não altera o documento, diff-apply numa única entrada de undo, reconstrução de conectividade (fios curtos, rótulos de rede acima de 200 px, terras por pino). Contrato e decisões em [API.md](API.md). O painel editável do texto ainda não existe.
+- **Estado (modelo pronto, sem UI):** `buildNetlist(doc,{layout:true})`, `analogDomain.parse` e `applyNetlistText` implementam esta política: comentários `@pos/@label/@ground/@display/@params/@junction/@wire`, diagnósticos por linha, texto inválido não altera o documento, diff-apply numa única entrada de undo, reconstrução de conectividade (fios curtos, rótulos de rede acima de 200 px, terras por pino). Contrato e decisões em [API.md](API.md). O painel editável do texto existe em `experiments/circuit-editor/` (ver [API.md](API.md#painel-de-netlist-editável-experimental-experimentscircuit-editor)): edição com aplicação após pausa, diagnósticos por linha, aviso quando o diagrama muda com texto não aplicado e `keepNodeNames` para `in`/`out`.
 
 ## 5. Reuso
 
@@ -108,7 +108,7 @@ PRs pequenas, sem merge automático, sem anunciar o que não foi validado:
 2. Núcleo do editor e pacote analógico mínimo (R, C, L, V, I, D, terra), sem solver.
    *Em andamento:* modelo de documento e pilha de comandos prontos e testados em `assets/js/editor/` (experimental, sem consumidor; ver [API.md](API.md)). Pacote analógico pronto (`domains/analog.js`).
    *Vista SVG (experimental, pronta):* `assets/js/editor/view/` (seleção, marquee, mover com snap, girar/espelhar/excluir, undo/redo, inserção por paleta, fios porta a porta com roteamento A*, zoom/pan/pinça, menu de contexto, inspetor de parâmetros) e página `experiments/circuit-editor/index.html` (não listada no catálogo; paleta, canvas, inspetor, netlist somente leitura, ponto de operação na thread principal). Contrato e lacunas em [API.md](API.md#vista-svg-do-editor-experimental-assetsjseditorview); teste em navegador real com `scripts/check-circuit-editor-browser.mjs`.
-3. Sincronização netlist↔diagrama com `solveLinearDC` e `solveNonlinearDC`. *Modelo pronto e testado (`domains/analog-sync.js`, `tests/editor-netlist-sync.test.mjs`); falta o painel de texto editável na vista.*
+3. Sincronização netlist↔diagrama com `solveLinearDC` e `solveNonlinearDC`. *Modelo pronto e testado (`domains/analog-sync.js`, `tests/editor-netlist-sync.test.mjs`); painel de texto editável na vista pronto (experimental).*
 4. Inspetor, menu de contexto e undo/redo completos.
 5. Aplicativo experimental (editor, parâmetros, sondas, análises) conforme o item 7 do plano analógico.
 6. Depois: eletrônica de potência, sistemas de potência e blocos.

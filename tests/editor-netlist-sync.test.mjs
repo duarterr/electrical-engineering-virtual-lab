@@ -314,3 +314,67 @@ test('stack.applyState validates, is one history entry and refuses invalid state
   assert.throws(() => cs.applyState(bad), (e) => e.code === 'unsupported-version');
   assert.equal(cs.applyState(doc.state), false);
 });
+
+/* ---------------- keepNodeNames ---------------- */
+const DIVIDER = 'divider\nV1 in 0 DC 5\nR1 in out 1k\nR2 out 0 2k\n.end\n';
+const labelNames = (doc) => doc.state.components.filter((c) => c.type === 'netlabel').map((c) => c.params.name).sort();
+const noLayout = (t) => t.split('\n').filter((l) => !/^\*\s*@/.test(l)).join('\n');
+
+test('keepNodeNames: user node names become net labels and survive regeneration; default drops them', () => {
+  const plain = setup();
+  assert.ok(applyNetlistText(plain.cs, DIVIDER).ok);
+  assert.match(buildNetlist(plain.doc).text, /^V1 N001 0 DC 5$/m);
+  assert.deepEqual(labelNames(plain.doc), []);
+
+  const {doc, cs} = setup();
+  const r = applyNetlistText(cs, DIVIDER, {keepNodeNames: true});
+  assert.ok(r.ok, JSON.stringify(r.diagnostics));
+  assert.deepEqual(labelNames(doc), ['in', 'out']);
+  assert.equal(r.summary.rebuilt.labelsAdded, 2);
+  const t = buildNetlist(doc).text;
+  assert.match(t, /^V1 in 0 DC 5$/m); assert.match(t, /^R1 in out 1k$/m); assert.match(t, /^R2 out 0 2k$/m);
+  // connectivity is the same as without labels and the solver agrees
+  sameNets(t, DIVIDER);
+  assert.ok(Math.abs(solveNonlinearDC(t).nodeVoltages.out - 10 / 3) < 1e-9);
+  // regeneration: with and without layout comments, applying again is a no-op (no duplicated labels)
+  const full = withLayout(doc), before = JSON.stringify(doc.state);
+  for (const text of [full, noLayout(full), t]) {
+    const again = applyNetlistText(cs, text, {keepNodeNames: true});
+    assert.ok(again.ok && !again.changed, JSON.stringify(again.summary));
+    assert.equal(JSON.stringify(doc.state), before);
+  }
+  // round trip of the layout text
+  const copy = setup();
+  assert.ok(applyNetlistText(copy.cs, full).ok);
+  assert.equal(withLayout(copy.doc), full);
+});
+
+test('keepNodeNames: ground, automatic names and wired nodes need no label; labels never short different nodes', () => {
+  const {doc, cs} = setup();
+  const r = applyNetlistText(cs, 'x\nV1 N001 0 DC 1\nR1 n002 N001 1k\nR2 n002 0 1k\nC1 vc 0 1u\nR3 vc N001 10\n.end\n', {keepNodeNames: true});
+  assert.ok(r.ok, JSON.stringify(r.diagnostics));
+  assert.deepEqual(labelNames(doc), ['vc']);
+  assert.ok(!buildNetlist(doc).diagnostics.some((d) => d.code === 'label-conflict'));
+  sameNets(buildNetlist(doc).text, 'x\nV1 a 0 DC 1\nR1 b a 1k\nR2 b 0 1k\nC1 c 0 1u\nR3 c a 10\n.end\n');
+});
+
+test('keepNodeNames: renaming a node in the text renames its label (one undo restores)', () => {
+  const {doc, cs} = setup();
+  applyNetlistText(cs, DIVIDER, {keepNodeNames: true});
+  const next = noLayout(withLayout(doc)).replaceAll('out', 'vout');
+  const r = applyNetlistText(cs, next, {keepNodeNames: true});
+  assert.ok(r.ok && r.changed);
+  assert.deepEqual(labelNames(doc), ['in', 'vout']);
+  assert.match(buildNetlist(doc).text, /^R2 vout 0 2k$/m);
+  assert.equal(doc.state.components.filter((c) => c.type === 'netlabel').length, 2);
+  cs.undo();
+  assert.deepEqual(labelNames(doc), ['in', 'out']);
+});
+
+test('keepNodeNames: labels land on a free lead (never coincide with another port) in a crowded auto layout', () => {
+  const {doc, cs} = setup();
+  applyNetlistText(cs, 'x\nV1 in 0 DC 5\nR1 in a 1\nR2 a b 1\nR3 b out 1\nR4 out 0 1\n.end\n', {keepNodeNames: true});
+  const t = buildNetlist(doc).text;
+  assert.deepEqual(labelNames(doc), ['a', 'b', 'in', 'out']);
+  sameNets(t, 'x\nV1 in 0 DC 5\nR1 in a 1\nR2 a b 1\nR3 b out 1\nR4 out 0 1\n.end\n');
+});

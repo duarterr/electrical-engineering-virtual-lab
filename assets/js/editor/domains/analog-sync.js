@@ -412,6 +412,44 @@ function sameValue(a, b) {
 }
 const jsonSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+/* ---------------- user node names (keepNodeNames) ---------------- */
+
+/** True for node names the user chose: not ground (`0`) and not the automatic pattern N<digits>. */
+export const isUserNodeName = (name) => name !== '0' && !/^n\d+$/i.test(name);
+const isUserNode = isUserNodeName;
+
+/** Ports of a node ordered to carry its label: card ports with no wire attached first (their lead is free). The first clean spot wins. */
+function keepLabel(ports, labelAt) {
+  const cards = ports.filter((p) => p.kind === 'card');
+  const pool = (cards.length ? cards : ports).slice().sort((a, b) => Number(a.wired) - Number(b.wired));
+  try {
+    for (const p of pool) if (labelAt(p, true)) return;
+    if (pool.length) labelAt(pool[0], false);
+  } catch (e) { if (!(e instanceof EditorError)) throw e; /* name not accepted as a label: the node keeps its automatic name */ }
+}
+
+/** Net labels wired into a net whose cards agree on one user node name `g` take that name (spelling of the text). */
+function renameStaleLabels(W, live) {
+  const cl = clusters(W), groupsByRoot = new Map(), labelsByRoot = new Map();
+  for (const p of cl.ports) {
+    const r = W.rec.get(p.c.id), root = cl.find(p.key);
+    if (r.kind === 'card') { const g = groupOf(W, p.c, p.portId); if (g) { if (!groupsByRoot.has(root)) groupsByRoot.set(root, new Set()); groupsByRoot.get(root).add(g); } }
+    else if (r.kind === 'label' && groupOf(W, p.c, p.portId) === null) { if (!labelsByRoot.has(root)) labelsByRoot.set(root, []); labelsByRoot.get(root).push(p.c.id); }
+  }
+  const spell = new Map();
+  for (const r of live) r.nodes.forEach((n, i) => { if (!spell.has(n)) spell.set(n, r.spelling[i]); });
+  const rename = new Map();
+  for (const [root, ids] of labelsByRoot) {
+    const gs = groupsByRoot.get(root);
+    if (gs?.size !== 1) continue;
+    const [g] = gs;
+    if (isUserNodeName(g)) for (const id of ids) rename.set(id, spell.get(g) ?? g);
+  }
+  if (!rename.size) return;
+  W.comps = W.comps.map((c) => rename.has(c.id) ? {...c, params: {...c.params, name: rename.get(c.id)}} : c);
+  for (const n of rename.values()) W.nodeNames.add(n.toLowerCase());
+}
+
 /* ---------------- main entry ---------------- */
 
 /**
@@ -420,10 +458,13 @@ const jsonSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
  *    but must not be applied: applyNetlistText refuses it (invalid text never destroys the diagram).
  *  - state: document state (version 4, domain 'analog'); `fromJSON({format:FORMAT, ...state}, registry)` accepts it.
  *  - diagnostics: [{line, column?, severity:'error'|'warning', code, message}] (line is 1-based; 0 = no line).
+ *  - keepNodeNames (default false): node names chosen by the user (anything but `0` and the automatic pattern N<digits>) are kept in the
+ *    drawing as net labels with that name (one per node, attached at one port of the node, placed by the same lead rules as the
+ *    labels of far clusters); a label already wired into the node's net is renamed to the node name when the text renamed the node.
  *  - summary (with previousDoc): {added, removed, changed, renamed:[[old,new]], rebuilt:{wiresDropped,wiresAdded,labelsAdded,groundsAdded}}.
  * Full contract and policies: docs/API.md and docs/VISUAL-EDITOR.md section 4.
  */
-export function parseNetlistText(text, {previousDoc = null, registry = null} = {}) {
+export function parseNetlistText(text, {previousDoc = null, registry = null, keepNodeNames = false} = {}) {
   const diagnostics = [];
   const D = (line, severity, code, message, column) => diagnostics.push({line, ...(column ? {column} : {}), severity, code, message});
   const finish = (state, summary) => ({ok: !diagnostics.some((d) => d.severity === 'error'), ...(state ? {state} : {}), diagnostics, ...(summary ? {summary} : {})});
@@ -713,14 +754,18 @@ export function parseNetlistText(text, {previousDoc = null, registry = null} = {
   tidy(W, W.junctions.map((j) => j.id));
   void bumpCounters;
 
+  /* ---- keepNodeNames: a label wired into the net of a renamed node follows the new name ---- */
+  if (keepNodeNames) renameStaleLabels(W, live);
+
   /* ---- connect what the text connects but the geometry does not ---- */
   const cl = clusters(W), groups = new Map();
+  const wiredKeys = new Set(W.wires.flatMap((w) => [w.from, w.to]).filter((e) => e.componentId !== undefined).map((e) => `${e.componentId}.${e.portId}`));
   for (const p of cl.ports) {
     const g = groupOf(W, p.c, p.portId);
     if (g === null || g === undefined) continue;
     if (!groups.has(g)) groups.set(g, []);
     const port = portsOf(reg, W.comps.find((c) => c.id === p.c.id)).find((q) => q.id === p.portId);
-    groups.get(g).push({key: p.key, root: cl.find(p.key), c: p.c, portId: p.portId, pos: port.position, dir: port.dir, kind: W.rec.get(p.c.id).kind});
+    groups.get(g).push({key: p.key, wired: wiredKeys.has(p.key), root: cl.find(p.key), c: p.c, portId: p.portId, pos: port.position, dir: port.dir, kind: W.rec.get(p.c.id).kind});
   }
   const spelling = new Map();
   for (const r of live) r.nodes.forEach((n, i) => { if (!spelling.has(n)) spelling.set(n, r.spelling[i]); });
@@ -746,25 +791,39 @@ export function parseNetlistText(text, {previousDoc = null, registry = null} = {
       continue;
     }
     const cls = [...byRoot.values()];
-    if (cls.length < 2) continue;
-    const root = cls.reduce((a, b) => (b.length > a.length ? b : a), cls[0]);
-    const tree = [root], rest = cls.filter((x) => x !== root);
-    let treeLabelled = root.some((p) => p.kind === 'label');
     const labelName = spelling.get(g) ?? g;
-    const labelAt = (pin) => {
-      const dir = pin.dir.x || pin.dir.y ? pin.dir : {x: 1, y: 0};
-      const rot = dir.x > 0 ? 0 : dir.y > 0 ? 90 : dir.x < 0 ? 180 : 270;
-      let spot = null;
-      for (let k = 2; k <= 8 && !spot; k++) {
-        const c0 = {type: 'netlabel', rotation: rot, mirror: false, position: {x: pin.pos.x + dir.x * k * 10, y: pin.pos.y + dir.y * k * 10}};
-        const b = boxOf(reg, c0);
-        if (!W.comps.some((o) => rectOverlap(b, boxOf(reg, o), 0))) spot = {c0};
+    let addedLabel = false;
+    // strict (keepNodeNames): the label's pin may not coincide with another port (coincident ports join nets) and the other leads are
+    // tried when the pin's own lead is crowded; without a clean spot nothing is added and false is returned
+    const labelAt = (pin, strict = false) => {
+      const d0 = pin.dir.x || pin.dir.y ? pin.dir : {x: 1, y: 0};
+      const dirs = strict ? [d0, {x: d0.y, y: d0.x}, {x: -d0.y, y: -d0.x}, {x: -d0.x, y: -d0.y}] : [d0];
+      let found = null;
+      for (const dir of dirs) {
+        const rot = dir.x > 0 ? 0 : dir.y > 0 ? 90 : dir.x < 0 ? 180 : 270;
+        for (let k = 2; k <= 8 && !found; k++) {
+          const c0 = {type: 'netlabel', rotation: rot, mirror: false, position: {x: pin.pos.x + dir.x * k * 10, y: pin.pos.y + dir.y * k * 10}};
+          if (W.comps.some((o) => rectOverlap(boxOf(reg, c0), boxOf(reg, o), 0))) continue;
+          if (strict) {
+            const pp = portsOf(reg, {...c0, id: '_', params: {name: labelName}}).map((q) => q.position);
+            if (W.comps.some((o) => portsOf(reg, o).some((q) => pp.some((r) => samePoint(q.position, r))))) continue;
+          }
+          found = c0;
+        }
+        if (found) break;
       }
-      const c0 = spot?.c0 ?? {position: {x: pin.pos.x + dir.x * 20, y: pin.pos.y + dir.y * 20}, rotation: rot};
+      if (strict && !found) return false;
+      addedLabel = true;
+      const rot0 = d0.x > 0 ? 0 : d0.y > 0 ? 90 : d0.x < 0 ? 180 : 270;
+      const c0 = found ?? {position: {x: pin.pos.x + d0.x * 20, y: pin.pos.y + d0.y * 20}, rotation: rot0};
       const lc0 = addComponent(W, 'netlabel', c0.position, c0.rotation, {name: labelName});
       rebuilt.labelsAdded++;
       addWire(W, {componentId: pin.c.id, portId: pin.portId}, {componentId: lc0.id, portId: 'p'}); rebuilt.wiresAdded++;
+      return true;
     };
+    const root = cls.reduce((a, b) => (b.length > a.length ? b : a), cls[0]);
+    const tree = [root], rest = cls.filter((x) => x !== root);
+    let treeLabelled = root.some((p) => p.kind === 'label');
     while (rest.length) {
       let best = null;
       for (const t of tree.flat()) for (let i = 0; i < rest.length; i++) for (const b of rest[i]) {
@@ -780,6 +839,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null} = {
       }
       tree.push(cluster);
     }
+    if (keepNodeNames && isUserNode(g) && !addedLabel && !ports.some((p) => p.kind === 'label')) keepLabel(ports, labelAt);
   }
 
   /* ---- finish ---- */
@@ -821,10 +881,10 @@ function prevNodeSignatures(previousDoc) {
  * there are no errors, replace the state in ONE undoable history entry (stack.applyState). With errors the document is NOT
  * changed. Returns {ok, changed, diagnostics, summary}.
  */
-export function applyNetlistText(stack, text, {label = 'aplicar netlist'} = {}) {
+export function applyNetlistText(stack, text, {label = 'aplicar netlist', keepNodeNames = false} = {}) {
   const doc = stack.doc, pkg = doc.registry.getPackage(doc.domain);
   if (typeof pkg.parse !== 'function') throw new EditorError('no-parser', `O domínio "${doc.domain}" não implementa parse.`);
-  const r = pkg.parse(text, {previousDoc: doc, registry: doc.registry});
+  const r = pkg.parse(text, {previousDoc: doc, registry: doc.registry, keepNodeNames});
   if (!r.ok || !r.state) return {ok: false, changed: false, diagnostics: r.diagnostics};
   const changed = stack.applyState(r.state, label);
   return {ok: true, changed, diagnostics: r.diagnostics, summary: r.summary};

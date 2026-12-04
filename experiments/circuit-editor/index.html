@@ -59,12 +59,19 @@
   <div class="ce-split ce-split-v" id="split-right" data-split="right" aria-controls="dock-right" data-m-aria="splitRight" data-m-title="splitTip"></div>
   <div class="ce-dock-right" id="dock-right">
     <section class="ce-panel" id="panel-netlist" aria-labelledby="netlist-title">
-      <header class="ce-panel-head">
-        <h2 id="netlist-title" data-m="netlist">Netlist (somente leitura)</h2>
+      <header class="ce-panel-head ce-netlist-head">
+        <h2 id="netlist-title" data-m="netlist">Netlist</h2>
+        <label class="ce-head-check" data-m-title="netlistLayoutTip"><input type="checkbox" id="netlist-layout" checked> <span data-m="netlistLayout">Mostrar comentários de layout</span></label>
         <button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-netlist" data-collapse="netlist" aria-controls="netlist-body"></button>
       </header>
-      <div class="ce-panel-body" id="netlist-body">
-        <pre id="netlist" class="ce-pre" tabindex="0" aria-labelledby="netlist-title"></pre>
+      <div class="ce-panel-body ce-netlist-body" id="netlist-body">
+        <div id="netlist-banner" class="ce-banner" role="alert" hidden>
+          <span data-m="netlistBanner">O diagrama mudou, mas o texto tem edições não aplicadas.</span>
+          <span class="ce-banner-actions"><button type="button" class="ce-btn" id="netlist-reload" data-m="netlistReload">Recarregar texto</button> <button type="button" class="ce-btn" id="netlist-keep" data-m="netlistKeep">Continuar editando</button></span>
+        </div>
+        <div id="netlist-editor" class="ce-netlist-editor"></div>
+        <p id="netlist-status" class="ce-hint ce-netlist-status" role="status" aria-live="polite"></p>
+        <ul id="netlist-errors" class="ce-errors" role="list" data-m-aria="netlistErrorsList" hidden></ul>
         <ul id="netlist-diag" class="ce-diag"></ul>
       </div>
     </section>
