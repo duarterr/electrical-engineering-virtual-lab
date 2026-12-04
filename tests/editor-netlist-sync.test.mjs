@@ -388,7 +388,7 @@ test('op-amp (E) and MOSFET (M + .model NMOS/PMOS) cards: text -> graph -> text 
   assert.equal(errors(r).length, 0, JSON.stringify(r.diagnostics));
   const types = Object.fromEntries(doc.state.components.map((c) => [c.id, c.type]));
   assert.equal(types.M1, 'n_channel_e_mosfet_transistor'); assert.equal(types.M2, 'p_channel_e_mosfet_transistor'); assert.equal(types.E1, 'opamp_no_power');
-  assert.deepEqual(doc.getComponent('M1').params, {w: 20e-6, l: 2e-6, vto: 1, kp: 100e-6, lambda: 0.01});
+  assert.deepEqual(doc.getComponent('M1').params, {w: 20e-6, l: 2e-6, vto: 1, kp: 100e-6, lambda: 0.01, cgs: 0, cgd: 0});
   assert.equal(doc.getComponent('E1').params.gain, 10);
   // graph -> text -> graph again keeps the parameters and the types
   const again = setup();
@@ -416,8 +416,8 @@ test('BJT (Q + .model NPN/PNP) cards: text -> graph -> text round trip, solved, 
   assert.equal(errors(r).length, 0, JSON.stringify(r.diagnostics));
   assert.equal(doc.getComponent('Q1').type, 'npn_bipolar_transistor'); assert.equal(doc.getComponent('Q2').type, 'pnp_bipolar_transistor');
   const close = (p, q) => Object.keys(q).every((k) => Math.abs(p[k] - q[k]) <= 1e-12 * Math.abs(q[k])) && Object.keys(p).length === Object.keys(q).length;
-  assert.ok(close(doc.getComponent('Q1').params, {is: 10e-15, bf: 120, br: 2}), JSON.stringify(doc.getComponent('Q1').params));
-  assert.ok(close(doc.getComponent('Q2').params, {is: 20e-15, bf: 100, br: 1}), JSON.stringify(doc.getComponent('Q2').params)); // SPICE defaults BF=100, BR=1 for omitted parameters
+  assert.ok(close(doc.getComponent('Q1').params, {is: 10e-15, bf: 120, br: 2, cje: 0, vje: 0.75, mje: 0.33, cjc: 0, vjc: 0.75, mjc: 0.33, tf: 0, tr: 0}), JSON.stringify(doc.getComponent('Q1').params));
+  assert.ok(close(doc.getComponent('Q2').params, {is: 20e-15, bf: 100, br: 1, cje: 0, vje: 0.75, mje: 0.33, cjc: 0, vjc: 0.75, mjc: 0.33, tf: 0, tr: 0}), JSON.stringify(doc.getComponent('Q2').params)); // SPICE defaults BF=100, BR=1 for omitted parameters
   const again = setup();
   const r2 = applyNetlistText(again.cs, withLayout(doc));
   assert.equal(errors(r2).length, 0, JSON.stringify(r2.diagnostics));
@@ -430,4 +430,22 @@ test('BJT (Q + .model NPN/PNP) cards: text -> graph -> text round trip, solved, 
   assert.deepEqual(bad('t\nQ1 c b e nope\n.end'), ['unknown-model']);
   assert.deepEqual(bad('t\nQ1 c b e d1\n.model d1 D(IS=1f)\n.end'), ['wrong-model-kind']);
   assert.equal(bad('t\nQ1 c b e qn\n.model qn NPN(VAF=50)\n.end')[0], 'unsupported-model-param');
+});
+
+test('device capacitance model parameters: parsed from .model, emitted only when not default, and the solver accepts them', () => {
+  const {doc, cs} = setup();
+  const text = [
+    'caps', 'V1 in 0 DC 5', 'R1 in a 1k', 'D1 a 0 d1', '.model d1 D(IS=1e-14 N=1 CJO=2p TT=5n)',
+    'R2 in c 10k', 'Q1 d c 0 q1', '.model q1 NPN(IS=1e-14 BF=100 CJE=3p TF=0.4n)', 'R3 in d 1k',
+    'M1 e in 0 0 m1 W=20u L=2u', '.model m1 NMOS(VTO=1 KP=100u CGS=4p CGD=1p)', 'R4 in e 1k', '.end', ''].join('\n');
+  const r = applyNetlistText(cs, text);
+  assert.equal(errors(r).length, 0, JSON.stringify(r.diagnostics));
+  assert.equal(doc.getComponent('D1').params.cjo, 2e-12); assert.equal(doc.getComponent('D1').params.tt, 5e-9);
+  assert.equal(doc.getComponent('Q1').params.cje, 3e-12); assert.equal(doc.getComponent('Q1').params.tf, 0.4e-9);
+  assert.equal(doc.getComponent('M1').params.cgs, 4e-12); assert.equal(doc.getComponent('M1').params.cgd, 1e-12);
+  const out = buildNetlist(doc).text;
+  assert.match(out, /CJO=2p/); assert.match(out, /TT=5n/); assert.match(out, /CJE=3p/); assert.match(out, /TF=400p/); assert.match(out, /CGS=4p/); assert.match(out, /CGD=1p/);
+  assert.doesNotMatch(out, /VJ=|VJE=|CJC=|TR=/, 'default values are not written');
+  const bad = applyNetlistText(setup().cs, 'V1 a 0 DC 1\nD1 a 0 d1\n.model d1 D(CJO=-1p)\n.end\n');
+  assert.ok(errors(bad).length > 0, 'negative CJO is rejected by the parameter range');
 });

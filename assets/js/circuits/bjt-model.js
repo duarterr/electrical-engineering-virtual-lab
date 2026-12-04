@@ -49,3 +49,11 @@ export function bjtEval(vbe,vbc,params){
 
 /** Critical junction voltage (NPN-equivalent) for step limiting, as the diode: Vt ln(Vt / (sqrt(2) Is)). */
 export function bjtVcrit(is,vt=BJT_DEFAULTS.vt){return vt*Math.log(vt/(Math.SQRT2*is));}
+
+/** Transport currents If, Ir and their conductances gf = dIf/dvbe, gr = dIr/dvbc of an NPN-equivalent device (no gmin). */
+export function bjtJunctionCurrents(vbe,vbc,{is,bf,br,vt=BJT_DEFAULTS.vt}){
+  validateBjtParams({type:'npn',is,bf,br,vt});
+  for(const [name,v] of [['vbe',vbe],['vbc',vbc]])if(typeof v!=='number'||!Number.isFinite(v))throw new RangeError(`BJT ${name} must be finite (received ${v})`);
+  const f=expc(vbe/vt),r=expc(vbc/vt);
+  return {If:is*f.em1,Ir:is*r.em1,gf:is*f.e/vt,gr:is*r.e/vt};
+}

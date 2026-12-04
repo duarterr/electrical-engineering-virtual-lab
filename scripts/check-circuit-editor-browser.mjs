@@ -984,27 +984,47 @@ try {
     assert.equal(await compCount(), n);       // R9 and the ground the text implied (node 0) go in one step
     assert.doesNotMatch(await nlText(), /R9/);
   });
-  await step('results: .ac card enables Bode (Worker + Studio figure view: log axes, dB and phase); .tran draws waveforms; an edit clears them', async () => {
+  await step('simulation panel: type list + fields + Play (AC Bode, transient waveforms), fields saved as netlist cards both ways, invalid fields flagged, an edit clears the figure', async () => {
     await resetExample();
-    assert.equal(await ev("document.querySelector('#run-ac').disabled && document.querySelector('#run-tran').disabled"), true, 'no cards: buttons disabled, note shown');
+    const setField = (id, v) => ev(`(()=>{const e=document.querySelector('${id}');e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+    const setType = (t) => setField('#sim-type', t);
+    const vis = (sel) => ev(`!document.querySelector('${sel}').hidden`);
+    assert.equal(await ev("document.querySelector('#sim-type').value"), 'op');
+    assert.equal(await vis('#sim-tran') || await vis('#sim-ac'), false, 'operating point has no extra fields');
+    await setType('tran'); assert.equal(await vis('#sim-tran'), true); assert.equal(await vis('#sim-ac'), false);
+    await setType('ac'); assert.equal(await vis('#sim-ac'), true); assert.equal(await vis('#sim-tran'), false);
     const V = await nlLine(/^V\d+ /); const vline = (await nlText()).split('\n')[V - 1];
     await nlReplace(/^V\d+ /, vline.includes('DC 5') ? 'DC 5' : 'DC', 'DC 5 AC 1 0');
     await wait(async () => (await ev(`${H}.doc.state.components.find(c=>c.type==='vsource').params.mode`)) === 'ac', 'source became AC');
-    const end = await nlLine(/^\.end/); await nlSelect(end, 1, 1); await cdp('Input.insertText', {text: '.ac dec 10 10 100k\n.tran 10u 1m\n'});
-    await wait(() => ev("!document.querySelector('#run-ac').disabled&&!document.querySelector('#run-tran').disabled"), 'cards enable both buttons');
-    await ev("document.querySelector('#run-ac').click();true");
+    // invalid field: flagged, nothing written, nothing runs
+    await setField('#sim-ac-fstart', 'abc');
+    assert.equal(await ev("document.querySelector('#sim-ac-fstart').getAttribute('aria-invalid')"), 'true');
+    assert.equal(await ev("document.querySelector('#sim-ac-fstart-err').hidden"), false);
+    await setField('#sim-ac-fstart', '10'); await setField('#sim-ac-fstop', '100k'); await setField('#sim-ac-points', '10');
+    assert.equal(await ev("document.querySelector('#sim-ac-fstart').hasAttribute('aria-invalid')"), false);
+    await wait(async () => /^\.ac dec 10 10 100k$/m.test(await nlText()), 'the AC fields became the .ac card');
+    await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev("document.querySelector('#an-status').dataset.result!==undefined&&document.querySelector('#an-fig').dataset.drawn==='1'"), 'Bode drawn', 30000);
     const bode = JSON.parse(await ev("document.querySelector('#an-status').dataset.result"));
     assert.equal(bode.kind, 'ac'); assert.ok(bode.points >= 40, JSON.stringify(bode));
     assert.equal(await ev("document.querySelectorAll('#an-fig .js-plotly-plot .scatterlayer .trace').length>=2"), true, 'magnitude and phase traces');
     assert.equal(await ev("document.querySelector('#an-fig .js-plotly-plot').layout.xaxis.type"), 'log');
     if (arg('screenshot-bode')) { const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(arg('screenshot-bode'), Buffer.from(r.data, 'base64')); }
-    await ev("document.querySelector('#run-tran').click();true");
+    await setType('tran');
+    await setField('#sim-tran-tstop', '1m'); await setField('#sim-tran-tstep', '10u');
+    await wait(async () => /^\.tran 10u 1m$/m.test(await nlText()), 'the transient fields became the .tran card');
+    await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev("JSON.parse(document.querySelector('#an-status').dataset.result||'{}').kind==='tran'&&document.querySelector('#an-fig').dataset.drawn==='1'"), 'waveforms drawn', 30000);
     assert.equal(await ev("document.querySelector('#an-fig .js-plotly-plot').layout.xaxis.type"), 'linear');
     if (arg('screenshot-tran')) { const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(arg('screenshot-tran'), Buffer.from(r.data, 'base64')); }
+    // text -> fields: typing a card in the netlist updates the form
+    await nlReplace(/^\.tran /, '10u 1m', '20u 2m');
+    await wait(() => ev("document.querySelector('#sim-tran-tstop').value==='2m'&&document.querySelector('#sim-tran-tstep').value==='20u'"), 'the .tran card typed in the netlist filled the fields');
     await ev(`${H}.stack.setParam('${RA}','value',2200);true`);
     assert.equal(await ev("document.querySelector('#an-fig').hidden&&document.querySelector('#an-status').childElementCount===0"), true, 'edit clears the figure');
+    // the operating point is still the default Play
+    await setType('op'); await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result table')"), 'operating point computed', 30000);
   });
   await step('typo: diagram unchanged, status and list name the error at the right line; clicking the link moves the caret; fixing applies', async () => {
     await resetExample();
