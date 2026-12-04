@@ -1,4 +1,5 @@
 // Link project scripts in the caller scope and external functions before validated translation.
+import { sourcePiece, sliceSourcePiece, joinSourcePieces } from '../../source-map.js';
 import { parse } from '../parser.js';
 import { executableStem, conflictingFile } from './protected-names.js';
 import { makeScriptError } from './support.js';
@@ -11,7 +12,7 @@ function* walk(node) {
   yield node;
   for(const child of children(node))yield* walk(child);
 }
-export function linkExternalFiles(source, files, knownVariables = [], externalFunctionNames = new Set()) {
+export function linkExternalFiles(source, files, knownVariables = [], externalFunctionNames = new Set(), provenance = null) {
   const candidates=new Map(),included=new Map(),active=new Set(),parsedFiles=new Map();
   for(const [filename,text] of Object.entries(files || {})){
     const leaf=filename.split('/').pop(),stem=executableStem(leaf);
@@ -41,12 +42,12 @@ export function linkExternalFiles(source, files, knownVariables = [], externalFu
     if(!parsed.ast.body.length && parsed.ast.functions.length)externalFunctionNames.add(name);
   }
   let expandedBytes=0;
-  function expand(text,known,depth=0,inheritedLocal=new Set(),isScript=false){
+  function expand(text,known,depth=0,inheritedLocal=new Set(),isScript=false,file=''){
     if(depth>32)fail('External script recursion limit');
     expandedBytes+=text.length;
     if(expandedBytes>2_000_000)fail('Linked source exceeds size limit');
     const parsed=parse(text,{knownVariables:[...known]});
-    if(!parsed.ok)return text;
+    if(!parsed.ok)return [sourcePiece(text,file)];
     const ast=parsed.ast,local=new Set([...inheritedLocal,...ast.functions.map(f=>f.name)]),replacements=[];
     if(isScript && [...walk(ast)].some(n=>n.type==='Return'))fail('return in an external script is not supported');
     function include(name,scope){
@@ -55,8 +56,8 @@ export function linkExternalFiles(source, files, knownVariables = [], externalFu
       if(f.ast.body.length||!f.ast.functions.length)return;
       if(f.ast.functions[0].name!==name)fail('Function name must match filename: '+name);
       if(f.ast.functions.length>1)fail('Private helper functions in external files are not supported: '+name);
-      included.set(name,'');
-      included.set(name,expand(f.text,new Set(),depth+1));
+      included.set(name,[]);
+      included.set(name,expand(f.text,new Set(),depth+1,new Set(),false,f.filename));
     }
     function expression(n,scope){
       if(!n||typeof n!=='object')return;
@@ -83,9 +84,9 @@ export function linkExternalFiles(source, files, knownVariables = [], externalFu
             if(f.ast.functions.length)fail('External scripts with local functions are not supported: '+e.name);
             if(active.has(e.name))fail('Recursive external script: '+e.name);
             active.add(e.name);
-            const body=expand(f.text,scope,depth+1,local,true);
+            const body=expand(f.text,scope,depth+1,local,true,f.filename);
             active.delete(e.name);
-            replacements.push([s.loc.start,s.loc.end,'\n'+body+'\n']);
+            replacements.push([s.loc.start,s.loc.end,[sourcePiece('\n',null),...body,sourcePiece('\n',null)]]);
             continue;
           }
         }
@@ -112,8 +113,12 @@ export function linkExternalFiles(source, files, knownVariables = [], externalFu
       for(const b of fn.argumentBlocks||[])expression(b,scope);
       block(fn.body,scope);
     }
-    for(const [a,b,value] of replacements.sort((x,y)=>y[0]-x[0]))text=text.slice(0,a)+value+text.slice(b);
-    return text;
+    const piece=sourcePiece(text,file),pieces=[];let cursor=0;
+    for(const [a,b,value] of replacements.sort((x,y)=>x[0]-y[0])){pieces.push(sliceSourcePiece(piece,cursor,a),...value);cursor=b;}
+    pieces.push(sliceSourcePiece(piece,cursor,text.length));return pieces;
   }
-  return [expand(String(source),new Set(knownVariables)),...included.values()].join('\n');
+  const main=expand(String(source),new Set(knownVariables));
+  const linked=joinSourcePieces([...main,...[...included.values()].flatMap(p=>[sourcePiece('\n',null),...p])]);
+  if(provenance)provenance.lines=linked.lines;
+  return linked.source;
 }

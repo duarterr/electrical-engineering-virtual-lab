@@ -28,3 +28,13 @@ for(const mode of ['debug','fast']){
     assert.equal(t.errors[0].code,'protectedName');
   });
 }
+
+import {mapSourceBreakpoints,sourceLocation} from '../assets/js/source-map.js';
+test('source provenance preserves original lines for nested and repeated scripts',()=>{
+ const t=translate('x=0;\ninc;\ninc;\ny=x;',{externalFiles:{'sub/inc.m':'x=x+1;\nx=x+2;'}});
+ assert.ok(t.ok,JSON.stringify(t.errors));
+ const locations=t.executableLines.map(n=>sourceLocation(t.sourceLines,n));
+ assert.equal(locations.filter(x=>x?.file==='sub/inc.m'&&x.line===1).length,2);
+ assert.ok(locations.some(x=>x?.file===''&&x.line===4));
+ assert.equal(mapSourceBreakpoints(t.sourceLines,t.executableLines,[{file:'sub/inc.m',line:1}]).length,2);
+});

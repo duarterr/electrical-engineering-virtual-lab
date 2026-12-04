@@ -16,6 +16,7 @@
 // `executableLines`: linhas com instrução (modo de depuração; vazio no rápido), para ajustar breakpoints.
 
 import { analyzeParfors } from './parfor.js';
+import { sourceLocation } from '../../source-map.js';
 import { linkExternalFiles } from './external-files.js';
 import { parse } from '../parser.js';
 import { resolve } from './resolve.js';
@@ -67,7 +68,8 @@ export function translate(source, options = {}) {
   const localized = (errors) => (lang && lang !== 'pt-BR'
     ? errors.map((e) => (e && e.code ? { ...e, message: localizeError(e.code, e.params, lang, e.message) } : e))
     : errors);
-  const fail = (errors) => ({ ok: false, code: null, errors: localized(errors), sections: [], functions: [], name });
+  const provenance = {};
+  const fail = (errors) => ({ ok: false, code: null, errors: localized(errors).map(e=>{const loc=sourceLocation(provenance.lines,e.loc?.line);return loc?{...e,loc:{...e.loc,...loc}}:e;}), sections: [], functions: [], name });
 
   if (mode !== 'debug' && mode !== 'fast') return fail([makeCompileError('unsupportedMode', { mode }, null)]);
 
@@ -79,7 +81,7 @@ export function translate(source, options = {}) {
   const externalFunctionNames = new Set();
   try {
     if (options.externalFiles) {
-      try { source = linkExternalFiles(String(source), options.externalFiles, knownVariables, externalFunctionNames); }
+      try { source = linkExternalFiles(String(source), options.externalFiles, knownVariables, externalFunctionNames, provenance); }
       catch (e) { return fail([makeCompileError(e.code || 'internalError', e.params || {detail:String(e)}, null)]); }
     }
     parsed = parse(String(source), { knownVariables });
@@ -115,6 +117,7 @@ export function translate(source, options = {}) {
     code,
     errors: [],
     sections: collectSections(parsed.ast),
+    ...(provenance.lines ? { sourceLines: provenance.lines } : {}),
     executableLines: [...execLines].sort((a, b) => a - b), // modo debug: linhas onde um breakpoint pode parar
     functions: [...info.funcs.keys()],
     async: mode === 'fast' && info.parfors.size > 0,

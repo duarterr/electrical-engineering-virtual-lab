@@ -832,7 +832,7 @@ function startRun(kind, source, mode = 'debug', extra = {}) {
     clearInterval(timer);
     timer = setInterval(renderStatus, 250);
     renderStatus();
-    const launch = (fx) => s.run(source, { format: currentFormat, lang, kind: runKind, mode, ...extra, ...fx });
+    const launch = (fx) => s.run(source, { format: currentFormat, lang, kind: runKind, mode, ...extra, ...fx, sourceBreakpoints:liteUi()?[]:model.tabs.filter(t=>t.id!==runTabId&&t.rt.folderOf===dirHandle&&t.rt.folderName).flatMap(t=>t.breakpoints.map(line=>({file:t.rt.folderName,line}))) });
     // Arquivos da pasta aberta (readmatrix, writematrix...): só quando o texto usa essas funções lê a pasta antes de executar; senão
     // a execução começa no mesmo instante, como antes. `folder` vai sempre (o runtime distingue "sem pasta" de "arquivo ausente").
     runFiles = createFileWriter({ dirHandle, download: downloadText });
@@ -935,15 +935,15 @@ function handleMessage(msg) {
     case 'format':
       if (['short', 'long', 'shortEng', 'longEng'].includes(msg.format)) { currentFormat = msg.format; formatSel.value = msg.format; renderWorkspace(); }
       break;
-    case 'line': if (runKind !== 'command' && runMode !== 'fast') showLine(msg.line); break;
+    case 'line': if (!msg.file && runKind !== 'command' && runMode !== 'fast') showLine(msg.line); break;
     case 'paused': onPaused(msg); break;
     case 'frame': onFrame(msg); break;
     case 'breakpoints': if (cm && Array.isArray(msg.breakpoints)) cm.setBreakpointInfo(msg.breakpoints); break;
     case 'error': {
       const e = msg.error || {};
-            const withLine = runKind !== 'command' && e.line;
+            const withLine = runKind !== 'command' && e.line && !e.file;
       if (withLine) { errorLine = e.line; markLines(); revealLine(e.line); }
-      const shown = errorText(e);
+      const shown = (e.file?`${e.file}:${e.line ?? '?'}: `:'')+errorText(e);
       consoleAppend(withLine ? tr(e.func ? 'errorAtIn' : 'errorAt', { line: e.line, func: e.func, message: shown }) : tr('errorPlain', { message: shown }), 's-err');
       if (runKind !== 'command' && Array.isArray(e.stack) && e.stack.length > 1) consoleAppendStack(e.stack);
       if (running) finishRun({ key: 'stateError', params: {} });
@@ -1045,6 +1045,13 @@ function gotoLine(n) {
   editor.setSelectionRange(off, off);
   revealLine(at + 1);
 }
+async function gotoSourceFile(file,line){
+  const en=projectIndex?.entries.find(e=>e.path===file&&e.kind==='file');
+  if(!en||entryConflict(en))return;
+  await openFolderEntry(en);
+  if(model.active?.rt.folderName!==file)return;
+  showPanel('editor');if(cm)cm.gotoLine(line);else revealLine(line);
+}
 function consoleAppendStack(stack) {
   const stick = consoleEl.scrollHeight - consoleEl.scrollTop - consoleEl.clientHeight < 40;
   if (!endsNewline) appendRaw('\n');
@@ -1054,8 +1061,8 @@ function consoleAppendStack(stack) {
     b.type = 'button';
     b.className = 's-stack-link';
     const label = tr(f.kind === 'script' ? 'stackScript' : 'stackFunc', { name: f.name, line: f.line });
-    b.textContent = label;
-    b.addEventListener('click', () => gotoLine(f.line));
+    b.textContent = f.file?`${f.file}: ${label}`:label;
+    b.addEventListener('click', () => f.file?gotoSourceFile(f.file,f.line):gotoLine(f.line));
     const nl = document.createTextNode('\n');
     consoleEl.append(b, nl);
     chunks.push({ node: b, nl: 0, len: label.length }, { node: nl, nl: 1, len: 1 });
@@ -1091,6 +1098,8 @@ function showFrame(lineOverride) {
   if (!pauseInfo) return;
   const f = pauseInfo.frames.find((x) => x.index === pauseInfo.selected);
   const line = lineOverride ?? (f ? f.line : statusLine);
+  if(f?.file){currentLine=0;markLines();gotoSourceFile(f.file,line);return;}
+  if(runTabId&&runTabId!==model.activeId&&model.get(runTabId))activateTab(runTabId);
   currentLine = Number.isFinite(line) ? line : 0;
   currentIsCaller = pauseInfo.selected > 0;
   statusLine = currentLine;
@@ -1133,7 +1142,7 @@ function renderStack() {
     const on = f.index === pauseInfo.selected;
     b.className = `s-frame${on ? ' is-selected' : ''}`;
     b.setAttribute('aria-current', on ? 'true' : 'false');
-    b.textContent = tr(f.kind === 'script' ? 'stackScript' : 'stackFunc', { name: f.name, line: f.line });
+    b.textContent = (f.file?`${f.file}: `:'')+tr(f.kind === 'script' ? 'stackScript' : 'stackFunc', { name: f.name, line: f.line });
     b.addEventListener('click', () => { if (paused && session) session.selectFrame(f.index); });
     li.appendChild(b);
     list.appendChild(li);

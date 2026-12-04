@@ -96,6 +96,7 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
     const f = {};
     if (opts.files !== undefined || opts.folder !== undefined) f.folder = typeof opts.folder === 'string' ? opts.folder : null;
     if (opts.files !== undefined) f.files = opts.files;
+    if (Array.isArray(opts.sourceBreakpoints)) f.sourceBreakpoints = opts.sourceBreakpoints;
     if (opts.fileProblems !== undefined) f.fileProblems = opts.fileProblems;
     if (opts.virtualFiles !== undefined) { f.virtual = true; f.virtualFiles = opts.virtualFiles; }
     return f;
