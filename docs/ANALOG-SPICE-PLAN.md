@@ -42,3 +42,8 @@ fora do fechamento elegível; a implementação do simulador completo segue prop
 ## Critérios de entrega
 
 PRs pequenas e revisáveis, sem merge automático. Cada etapa informa escopo, licenças, dependências, evidências, limitações e testes não executados. Não anunciar implementação ou validação antes de evidência. A etapa documental não incorpora código nem executa benchmarks.
+
+Progresso em 04/12/2026 (diodo): modelo de diodo nativo e solução DC não linear
+com Newton esparso, limitador de junção, gmin/source stepping e validação
+estrutural, descritos em [NONLINEAR-DC.md](NONLINEAR-DC.md). Sem BJT/MOSFET, AC,
+transiente, Worker ou modelos de fabricantes. Comparação externa com ngspice pendente.

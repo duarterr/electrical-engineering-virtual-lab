@@ -245,3 +245,9 @@ ferramenta especializada futura; esta etapa compartilha o núcleo e não adicion
 uma ferramenta ao catálogo nem altera a Skill. Próxima frente: fechamento MIT
 de modelos não lineares, Newton e análises/companion, mantendo os bloqueios
 legais do parser completo e do ruído explícitos.
+
+## Extensão não linear
+
+Diodos e Newton-Raphson DC (somente D e `.model D(IS,N)`) estão em
+[NONLINEAR-DC.md](NONLINEAR-DC.md); a API linear acima permanece inalterada e
+continua rejeitando cartões D.
