@@ -1,5 +1,5 @@
 // UI only. The consumer connects these controls to its manager and session.
-import { presenterIcon } from './icons.js?v=1.1.100';
+import { presenterIcon } from './icons.js?v=1.1.101';
 import { PRESENTER_HOST_MESSAGES } from './messages.js?v=1.1.86';
 import { validPresenterCommand } from './commands.js?v=1.1.90';
 

@@ -26,7 +26,7 @@ import { allDiagnostics } from './editor-core.js';
 import { needsFiles, prepareRunFiles, createFileWriter, downloadText } from './files-io.js';
 import { listVisibleDirectory, imageMime, downloadFile, renameDirectoryEntry, duplicateDirectoryFile, removeDirectoryEntry, createDirectoryActionIcons, validLeaf, createImageViewer } from '../../assets/js/project-directory.js?v=1.1.78';
 import { saveProject } from '../../assets/js/project-files.js';
-import { createPresenterControls } from './presenter-host.js?v=1.1.100';
+import { createPresenterControls } from './presenter-host.js?v=1.1.101';
 import { createMirrorCapture } from './presenter-mirror.js?v=1.1.90';
 const figures = createFigurePanel(); // painel Figuras (figures.js): recebe as mensagens `fig` do Worker
 document.getElementById('col-right').append(figures.panel); // computador: Figuras na coluna direita, abaixo do Workspace (no celular a coluna é transparente)

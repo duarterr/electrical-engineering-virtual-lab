@@ -1,5 +1,5 @@
 // Development only: real-Chrome smoke test of experiments/circuit-editor/ (CDP, real mouse/keyboard input).
-// Usage: node scripts/check-circuit-editor-browser.mjs [--screenshot=/path/a.png] [--screenshot2=/path/b.png] [--theme=light|dark]
+// Usage: node scripts/check-circuit-editor-browser.mjs [--screenshot=/path/a.png] [--screenshot-narrow=/path/b.png] [--screenshot2=/path/c.png (before the inspector opens)] [--theme=light|dark]
 // Needs Node 22 and Chrome/Chromium (CHROME=/path, default /usr/bin/google-chrome; EEVL_CHROME_NO_SANDBOX=1 when root).
 import http from 'node:http';
 import assert from 'node:assert/strict';
@@ -212,6 +212,148 @@ try {
     assert.equal(await ev("document.querySelectorAll('.eev-menu-item svg.eev-menu-icon').length===document.querySelectorAll('.eev-menu-item').length"), true);
     await key('Escape', 'Escape', 27);
   });
+  // ---- Script Studio style shell: collapsible, resizable panels ----
+  const rect = (sel) => ev(`(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,cx:r.x+r.width/2,cy:r.y+r.height/2}})()`);
+  const attr = (sel, a) => ev(`document.querySelector(${JSON.stringify(sel)}).getAttribute(${JSON.stringify(a)})`);
+  const stored = () => ev("JSON.parse(localStorage.getItem('eevl-circuit-editor-layout')||'null')");
+  const focusEl = (sel) => ev(`document.querySelector(${JSON.stringify(sel)}).focus();true`);
+  const cols = () => ev("getComputedStyle(document.querySelector('#palette')).gridTemplateColumns.split(' ').length");
+  await step('shell: regions, separators with ARIA, collapse buttons with icon + aria-expanded + translated name', async () => {
+    for (const id of ['panel-components', 'panel-netlist', 'panel-op', 'panel-inspector']) assert.ok(await rect('#' + id), id);
+    for (const id of ['split-left', 'split-right', 'split-netlist']) {
+      assert.equal(await attr('#' + id, 'role'), 'separator');
+      assert.equal(await attr('#' + id, 'tabindex'), '0');
+      assert.ok(await attr('#' + id, 'aria-label'));
+      assert.ok(Number(await attr('#' + id, 'aria-valuenow')) >= Number(await attr('#' + id, 'aria-valuemin')));
+      assert.ok(Number(await attr('#' + id, 'aria-valuemax')) >= Number(await attr('#' + id, 'aria-valuenow')));
+    }
+    assert.equal(await attr('#split-left', 'aria-orientation'), 'vertical');
+    assert.equal(await attr('#split-netlist', 'aria-orientation'), 'horizontal');
+    const btns = await ev("[...document.querySelectorAll('.ce-collapse')].map(b=>({e:b.getAttribute('aria-expanded'),svg:!!b.querySelector('svg path[d]'),l:b.getAttribute('aria-label'),c:document.getElementById(b.getAttribute('aria-controls'))!==null}))");
+    assert.equal(btns.length, 4);
+    for (const b of btns) assert.ok(b.e === 'true' && b.svg && /^Collapse /.test(b.l) && b.c, JSON.stringify(b));
+    assert.equal(await attr('#split-left', 'aria-label'), 'Components panel width');
+  });
+  await step('shell: components splitter resized by pointer drag; ARIA value and persistence follow', async () => {
+    const before = (await rect('#panel-components')).w, sp = await rect('#split-left');
+    await drag({x: sp.cx, y: sp.cy}, {x: sp.cx + 90, y: sp.cy});
+    const after = (await rect('#panel-components')).w;
+    assert.ok(Math.abs(after - before - 90) <= 2, `${before} -> ${after}`);
+    assert.equal(Number(await attr('#split-left', 'aria-valuenow')), Math.round(after));
+    assert.equal(Math.round((await stored()).sizes.left), Math.round(after));
+    assert.ok((await rect('#canvas')).w > 300, 'canvas keeps flexing');
+  });
+  await step('shell: palette grid adapts its columns to the panel width', async () => {
+    await focusEl('#split-left'); await key('End', 'End', 35);
+    const wide = await cols(); await key('Home', 'Home', 36);
+    const narrow = await cols();
+    assert.ok(wide > narrow && narrow >= 1, `${narrow} vs ${wide}`);
+    assert.equal(Math.round((await rect('#panel-components')).w), 150, 'Home = minimum width');
+    assert.ok(await ev("document.querySelector('#palette').scrollWidth<=document.querySelector('#palette').clientWidth+1"), 'no horizontal overflow');
+  });
+  await step('shell: keyboard on splitters (arrows, Shift, Home/End); right dock sign is inverted; netlist height', async () => {
+    await focusEl('#split-left'); await key('End', 'End', 35); await key('Home', 'Home', 36);
+    const w0 = (await rect('#panel-components')).w;
+    await key('ArrowRight', 'ArrowRight', 39); assert.equal(Math.round((await rect('#panel-components')).w - w0), 16);
+    await key('ArrowRight', 'ArrowRight', 39, SHIFT); assert.equal(Math.round((await rect('#panel-components')).w - w0), 16 + 64);
+    await key('ArrowLeft', 'ArrowLeft', 37); assert.equal(Math.round((await rect('#panel-components')).w - w0), 64);
+    assert.equal(Number(await attr('#split-left', 'aria-valuenow')), Math.round(w0 + 64));
+    await focusEl('#split-right'); const r0 = (await rect('#dock-right')).w;
+    await key('ArrowLeft', 'ArrowLeft', 37); assert.equal(Math.round((await rect('#dock-right')).w - r0), 16, 'moving the bar left grows the right dock');
+    await focusEl('#split-netlist'); const h0 = (await rect('#panel-netlist')).h;
+    await key('ArrowDown', 'ArrowDown', 40); assert.equal(Math.round((await rect('#panel-netlist')).h - h0), 16);
+    await key('Home', 'Home', 36); assert.equal(Math.round((await rect('#panel-netlist')).h), 70);
+    const st = await stored(); assert.ok(st.sizes.left && st.sizes.right && st.sizes.netlist);
+    await focusEl('#split-left'); await ev("document.querySelector('#split-left').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));true");
+    assert.equal(Math.round((await rect('#panel-components')).w), 248, 'double click restores the default');
+  });
+  await step('shell: collapse and expand Components (rail) and the right panels', async () => {
+    await ev("document.querySelector('#collapse-left').click();true");
+    assert.equal(await attr('#collapse-left', 'aria-expanded'), 'false');
+    assert.match(await attr('#collapse-left', 'aria-label'), /^Expand /);
+    assert.equal(Math.round((await rect('#panel-components')).w), 44);
+    assert.equal(await ev("getComputedStyle(document.querySelector('#palette-body')).display"), 'none');
+    assert.equal(await ev("getComputedStyle(document.querySelector('#split-left')).display"), 'none');
+    assert.equal((await stored()).collapsed.left, true);
+    await ev("document.querySelector('#collapse-left').click();true");
+    assert.equal(Math.round((await rect('#panel-components')).w), 248);
+    for (const n of ['netlist', 'op']) {
+      await ev(`document.querySelector('#collapse-${n}').click();true`);
+      assert.equal(await attr('#collapse-' + n, 'aria-expanded'), 'false');
+      assert.equal(await ev(`getComputedStyle(document.querySelector('#${n}-body')).display`), 'none');
+    }
+    assert.ok((await rect('#panel-netlist')).h < 60);
+    await ev("document.querySelector('#collapse-op').click();document.querySelector('#collapse-netlist').click();true");
+    assert.ok((await rect('#panel-netlist')).h > 60);
+  });
+  await step('shell: palette search filters by name and shows an empty-state message', async () => {
+    await ev("(()=>{const i=document.querySelector('#palette-search');i.value='resis';i.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    assert.deepEqual(await ev("[...document.querySelectorAll('.ce-pal:not([hidden])')].map(b=>b.dataset.type)"), ['resistor']);
+    await ev("(()=>{const i=document.querySelector('#palette-search');i.value='zzzz';i.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    assert.equal(await ev("document.querySelector('#palette-none').hidden"), false);
+    await ev("(()=>{const i=document.querySelector('#palette-search');i.value='';i.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    assert.ok(await ev("document.querySelectorAll('.ce-pal:not([hidden])').length") >= 7);
+    assert.equal(await ev("document.querySelector('#palette-none').hidden"), true);
+  });
+  await step('shell: inspector lives in the right dock; context menu expands and focuses it; closing returns focus to the canvas', async () => {
+    assert.equal(await ev("document.querySelector('.eev-inspector').parentElement.id"), 'inspector-body');
+    assert.equal(await ev("document.querySelector('#inspector-empty').hidden"), false);
+    await ev("document.querySelector('#collapse-inspector').click();true");
+    assert.equal(await ev("getComputedStyle(document.querySelector('#inspector-body')).display"), 'none');
+    const r = await ev(`${H}.doc.getComponent('R1').position`);
+    await click(await client(r.x + 20, r.y + 10), {button: 'right', buttons: 2});
+    await wait(() => ev("!!document.querySelector('.eev-menu')"), 'menu');
+    await ev("document.querySelector('.eev-menu-item[data-action=params]').click();true");
+    await wait(() => ev("!!document.querySelector('.eev-inspector:not([hidden]) input[data-param=value]')"), 'inspector');
+    assert.equal(await attr('#collapse-inspector', 'aria-expanded'), 'true');
+    assert.equal(await ev("document.activeElement.matches('#inspector-body input')"), true, 'parameter field focused');
+    assert.equal(await ev("document.querySelector('#inspector-empty').hidden"), true);
+    const ib = await rect('.eev-inspector'), cv = await rect('#canvas'), dk = await rect('#dock-right');
+    assert.ok(ib.x >= dk.x && ib.x + ib.w <= dk.x + dk.w + 1, 'inside right dock');
+    assert.ok(ib.x >= cv.x + cv.w - 1, 'not floating over the canvas');
+    await ev("document.querySelector('.eev-inspector button[type=button]').click();true");
+    assert.equal(await ev("document.activeElement.classList.contains('eev-svg')"), true);
+    assert.equal(await ev("document.querySelector('#inspector-empty').hidden"), false);
+  });
+  await step('shell: sizes and collapsed state persist across reload', async () => {
+    await focusEl('#split-left'); await key('End', 'End', 35); await key('ArrowLeft', 'ArrowLeft', 37, SHIFT);
+    const w = Math.round((await rect('#panel-components')).w);
+    await focusEl('#split-right'); await key('Home', 'Home', 36);
+    const rw = Math.round((await rect('#dock-right')).w);
+    await ev("document.querySelector('#collapse-op').click();true");
+    await cdp('Page.reload'); await sleep(200);
+    await wait(() => ev("document.documentElement.dataset.ready==='1'"), 'page ready after reload');
+    assert.equal(Math.round((await rect('#panel-components')).w), w);
+    assert.equal(Math.round((await rect('#dock-right')).w), rw);
+    assert.equal(await attr('#collapse-op', 'aria-expanded'), 'false');
+    assert.equal(await attr('#collapse-left', 'aria-expanded'), 'true');
+    assert.equal(Number(await attr('#split-left', 'aria-valuenow')), w);
+    await ev("document.querySelector('#collapse-op').click();true");
+    await ev("document.querySelector('#collapse-left').click();true");
+    await cdp('Page.reload'); await sleep(200);
+    await wait(() => ev("document.documentElement.dataset.ready==='1'"), 'page ready after reload 2');
+    assert.equal(Math.round((await rect('#panel-components')).w), 44, 'collapsed Components rail persists');
+    await ev("document.querySelector('#collapse-left').click();true");
+    // damaged storage falls back to defaults without errors
+    await ev("localStorage.setItem('eevl-circuit-editor-layout','{broken');true");
+    await cdp('Page.reload'); await sleep(200);
+    await wait(() => ev("document.documentElement.dataset.ready==='1'"), 'page ready after bad storage');
+    assert.equal(Math.round((await rect('#panel-components')).w), 248);
+  });
+  await step('shell: narrow width (600px) stacks the panels, hides splitters, no horizontal overflow, panels still collapse', async () => {
+    await cdp('Emulation.setDeviceMetricsOverride', {width: 600, height: 900, deviceScaleFactor: 1, mobile: false});
+    await sleep(150);
+    assert.equal(await ev("getComputedStyle(document.querySelector('#split-left')).display"), 'none');
+    assert.ok(await ev("document.documentElement.scrollWidth<=window.innerWidth+1"), 'no horizontal overflow');
+    const c = await rect('#canvas'), p = await rect('#panel-components'), d = await rect('#dock-right');
+    assert.ok(c.y < p.y && p.y < d.y, 'canvas, components, right panels in this order');
+    assert.ok(c.w > 400 && p.w > 400 && d.w > 400);
+    await ev("document.querySelector('#collapse-left').click();true");
+    assert.ok((await rect('#panel-components')).h < 70 && (await rect('#panel-components')).w > 400, 'collapses to its title bar, not a rail');
+    await ev("document.querySelector('#collapse-left').click();true");
+    await cdp('Emulation.setDeviceMetricsOverride', {width: 1366, height: 900, deviceScaleFactor: 1, mobile: false});
+    await sleep(150);
+  });
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
 
   // ---- screenshots ----
@@ -221,10 +363,16 @@ try {
     await ev("(()=>{const c=document.querySelector('#show-visual');c.checked=false;c.dispatchEvent(new Event('change'));})()");
     await ev(`${H}.loadExample();${H}.view.fit();true`);
     await ev(`${H}.view.selectComponents(['R2']);true`);
-    await shot(arg('screenshot'));
-    await ev(`${H}.view.editParams('R2');document.querySelector('#run-op').click();true`);
-    await sleep(100);
     if (arg('screenshot2')) await shot(arg('screenshot2'));
+    await ev(`${H}.view.editParams('R2');document.querySelector('#run-op').click();true`);
+    await sleep(150);
+    await shot(arg('screenshot'));
+    if (arg('screenshot-narrow')) {
+      await cdp('Emulation.setDeviceMetricsOverride', {width: 480, height: 1100, deviceScaleFactor: 1, mobile: false});
+      await sleep(200);
+      await ev(`${H}.view.fit();true`); await sleep(100);
+      await shot(arg('screenshot-narrow'));
+    }
   }
   failed = results.some(([ok]) => !ok);
   console.log(`Browser: ${(await json('/json/version')).Browser}; ${results.filter(([ok]) => ok).length}/${results.length} passed`);
