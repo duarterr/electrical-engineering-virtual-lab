@@ -68,7 +68,7 @@ export function parseLineSpec(s) {
   return { color, lineStyle: lineStyle ?? (marker ? 'none' : null), marker };
 }
 
-const PROPS = new Map(['linewidth', 'displayname', 'color', 'linestyle', 'marker', 'markersize', 'markerfacecolor', 'markeredgecolor'].map((p) => [p, p]));
+const PROPS = new Map(['linewidth', 'displayname', 'color', 'linestyle', 'marker', 'markersize', 'markerfacecolor', 'markeredgecolor', 'interpreter'].map((p) => [p, p]));
 const isProp = (v) => typeof v === 'string' && PROPS.has(v.toLowerCase());
 const LINE_STYLES = new Set(['-', '--', ':', '-.', 'none']);
 
@@ -80,6 +80,7 @@ function parseProps(rest, fname) {
     if (!isProp(rest[i])) bad(fname, `propriedade ${typeof rest[i] === 'string' ? `'${rest[i]}'` : 'inválida'} não suportada (use LineWidth, DisplayName, Color, LineStyle, Marker, MarkerSize, MarkerFaceColor, MarkerEdgeColor).`);
     const k = rest[i].toLowerCase(); const v = rest[i + 1];
     if (k === 'displayname') { if (typeof v !== 'string') bad(fname, 'DisplayName deve ser um texto.'); o.name = v; }
+    else if (k === 'interpreter') o.nameMode=interpreter(v,fname);
     else if (k === 'linewidth') { o.lineWidth = num(v, fname, 'LineWidth'); if (!(o.lineWidth > 0)) bad(fname, 'LineWidth deve ser positivo.'); }
     else if (k === 'markersize') { o.markerSize = num(v, fname, 'MarkerSize'); if (!(o.markerSize > 0)) bad(fname, 'MarkerSize deve ser positivo.'); }
     else if (k === 'color') o.color = colorValue(v, fname);
@@ -200,11 +201,28 @@ const onoff = (v, fname) => {
   return bad(fname, `use '${fname}("on")' ou '${fname}("off")'.`);
 };
 
-function figureFn(args, nargout) {
-  if (args.length > 1) bad('figure', 'só figure() e figure(n) são suportados.');
-  const n = args.length ? num(args[0], 'figure', 'o número da figura') : undefined;
-  return [F.figure(n)];
+function interpreter(v,name){
+  const mode=text(v,name,'Interpreter').toLowerCase();
+  if(!['auto','latex','none'].includes(mode))bad(name,'Interpreter deve ser auto, latex ou none.');
+  return mode;
 }
+export function labelArgs(args,name,offset=0){
+  const value=text(args[offset],name,'texto');
+  if(args.length===offset+1)return [value,undefined];
+  if(args.length!==offset+3||text(args[offset+1],name,'propriedade').toLowerCase()!=='interpreter')bad(name,'Use a propriedade Interpreter.');
+  return [value,interpreter(args[offset+2],name)];
+}
+function figureFn(args){
+  let i=0,n,style;
+  if(args.length&&typeof args[0]!=='string'){n=num(args[0],'figure','o número da figura');i++;}
+  if(args.length!==i){
+    if(args.length!==i+2||text(args[i],'figure','propriedade').toLowerCase()!=='plotstyle')bad('figure','Use figure(n, "PlotStyle", estilo).');
+    style=text(args[i+1],'figure','PlotStyle');
+  }
+  return [F.figure(n,style)];
+}
+function graphicsSet(a){F.setGraphicsProperty(num(a[0],'set','handle'),text(a[1],'set','propriedade').toLowerCase(),a[2]);return [];}
+function graphicsGet(a){return [F.getGraphicsProperty(num(a[0],'get','handle'),text(a[1],'get','propriedade').toLowerCase())];}
 function closeFn(args) {
   if (args.length === 0) { F.closeFigure(); return []; }
   if (typeof args[0] === 'string') { if (args[0].toLowerCase() !== 'all') bad('close', "use close(), close(n) ou close('all')."); F.closeFigure('all'); return []; }
@@ -275,17 +293,18 @@ function axisFn(args) {
   return [];
 }
 function legendFn(args) {
-  const labels = []; let show; let location;
+  const labels = []; let show; let location; let mode;
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (typeof a !== 'string') bad('legend', 'os argumentos devem ser textos.');
     const s = a.toLowerCase();
     if (s === 'location') { const loc = text(args[i + 1], 'legend', 'Location').toLowerCase().replace(/outside$/, ''); if (!F.LEGEND_LOCATIONS.includes(loc)) bad('legend', `Location '${args[i + 1]}' desconhecida.`); location = loc; i += 1; }
+    else if(s==='interpreter'){mode=interpreter(args[++i],'legend');}
     else if (labels.length === 0 && (s === 'show' || s === 'on')) show = true;
     else if (labels.length === 0 && (s === 'off' || s === 'hide')) show = false;
     else labels.push(a);
   }
-  F.setLegend({ labels: labels.length ? labels : undefined, show, location });
+  F.setLegend({ labels: labels.length ? labels : undefined, show, location, mode });
   return [];
 }
 
@@ -394,8 +413,7 @@ function scatterFn(args) {
   return [];
 }
 function textFn(args) {
-  if (args.length !== 3) bad('text', 'use text(x, y, "texto").');
-  F.addText(num(args[0], 'text', 'x'), num(args[1], 'text', 'y'), text(args[2], 'text', 'o texto'));
+  F.addText(num(args[0], 'text', 'x'), num(args[1], 'text', 'y'), ...labelArgs(args,'text',2));
   return [];
 }
 
@@ -405,7 +423,7 @@ function exportGraphicsFn(args) {
   const filename = text(args[1], name, 'filename');
   if (!Number.isInteger(id) || id < 1 || !isValidOutputPath(filename) || !/\.(svg|png)$/i.test(filename)) bad(name, 'Informe o número da figura e um caminho relativo SVG ou PNG.');
   const format = filename.slice(-3).toLowerCase();
-  let resolution = 150, background = '#ffffff';
+  let resolution = F.defaultExportResolution(id), background = '#ffffff';
   if ((args.length - 2) % 2) bad(name, 'As opções devem ser pares nome-valor.');
   const seen = new Set();
   for (let i = 2; i < args.length; i += 2) {
@@ -426,8 +444,11 @@ function exportGraphicsFn(args) {
 // ---- tabela ------------------------------------------------------------------------------------------------
 
 const G = (name, fn, o) => add({ name, fn, ...o });
-G('figure', figureFn, { minIn: 0, maxIn: 1, maxOut: 1, retKind: 'double', retClass: 'alwaysReal', doc: 'Cria uma figura (figure) ou torna a figura n a atual (figure(n)); devolve o número.', example: 'figure(2)' });
+G('figure', figureFn, { minIn: 0, maxIn: 3, maxOut: 1, retKind: 'double', retClass: 'alwaysReal', doc: 'Cria uma figura (figure) ou torna a figura n a atual (figure(n)); devolve o número.', example: 'figure(2)' });
 G('gcf', () => [F.gcf()], { minIn: 0, maxIn: 0, maxOut: 1, retKind: 'double', retClass: 'alwaysReal', doc: 'Número da figura atual (cria uma se não houver).', example: 'n = gcf()' });
+G('groot', () => [0], {minIn:0,maxIn:0,maxOut:1,retKind:'double',doc:"Referência à raiz gráfica (0).",example:"groot"});
+G('set', graphicsSet, {minIn:3,maxIn:3,doc:"Define PlotStyle de uma figura ou DefaultFigurePlotStyle da raiz gráfica.",example:"set(groot, 'DefaultFigurePlotStyle', 'ieee-single')"});
+G('get', graphicsGet, {minIn:2,maxIn:2,maxOut:1,retKind:'char',doc:"Consulta PlotStyle de uma figura ou DefaultFigurePlotStyle da raiz gráfica.",example:"get(gcf, 'PlotStyle')"});
 G('exportgraphics', exportGraphicsFn, { minIn: 2, maxIn: 6, doc: 'Exporta a figura para SVG ou PNG na pasta de trabalho ou por download.', example: 'exportgraphics(gcf, "figura.svg")' });
 G('clf', () => { F.clf(); return []; }, { minIn: 0, maxIn: 0, doc: 'Limpa a figura atual (todos os eixos).', example: 'clf()' });
 G('cla', () => { F.cla(); return []; }, { minIn: 0, maxIn: 0, doc: 'Limpa os eixos atuais.', example: 'cla()' });
@@ -443,16 +464,16 @@ G('stairs', stairsFn, { minIn: 1, maxIn: Infinity, doc: 'Gráfico em degraus (o 
 G('bar', barFn, { minIn: 1, maxIn: Infinity, doc: 'Gráfico de barras: bar(y), bar(x, y), bar(x, y, largura), "stacked"; matriz vira uma série por coluna.', example: 'bar([3 1 4 1 5])' });
 G('scatter', scatterFn, { minIn: 2, maxIn: Infinity, doc: 'Dispersão: scatter(x, y), com tamanho s (área), cor c (texto, [r g b], vetor de valores por ponto ou matriz n×3 de RGB) e "filled".', example: 'scatter([1 2 3], [2 1 3], 50, "r", "filled")' });
 G('area', areaFn, { minIn: 1, maxIn: Infinity, doc: 'Curva com a área até o eixo x preenchida: area(y), area(x, y).', example: 'area(0:4, [1 3 2 4 1])' });
-G('title', (a) => { F.setTitle(text(a[0], 'title', 'o título')); return []; }, { minIn: 1, maxIn: 1, doc: 'Título dos eixos atuais.', example: 'title("Resposta")' });
-G('xlabel', (a) => { F.setXLabel(text(a[0], 'xlabel', 'o rótulo')); return []; }, { minIn: 1, maxIn: 1, doc: 'Rótulo do eixo x.', example: 'xlabel("t (s)")' });
-G('ylabel', (a) => { F.setYLabel(text(a[0], 'ylabel', 'o rótulo')); return []; }, { minIn: 1, maxIn: 1, doc: 'Rótulo do eixo y.', example: 'ylabel("v (V)")' });
-G('sgtitle', (a) => { F.setSgtitle(text(a[0], 'sgtitle', 'o título')); return []; }, { minIn: 1, maxIn: 1, doc: 'Título geral da figura (sobre os subplots).', example: 'sgtitle("Análise")' });
+G('title', (a) => { F.setTitle(...labelArgs(a,'title')); return []; }, { minIn: 1, maxIn: 3, doc: 'Título dos eixos atuais.', example: 'title("Resposta")' });
+G('xlabel', (a) => { F.setXLabel(...labelArgs(a,'xlabel')); return []; }, { minIn: 1, maxIn: 3, doc: 'Rótulo do eixo x.', example: 'xlabel("t (s)")' });
+G('ylabel', (a) => { F.setYLabel(...labelArgs(a,'ylabel')); return []; }, { minIn: 1, maxIn: 3, doc: 'Rótulo do eixo y.', example: 'ylabel("v (V)")' });
+G('sgtitle', (a) => { F.setSgtitle(...labelArgs(a,'sgtitle')); return []; }, { minIn: 1, maxIn: 3, doc: 'Título geral da figura (sobre os subplots).', example: 'sgtitle("Análise")' });
 G('legend', legendFn, { minIn: 0, maxIn: Infinity, doc: 'Legenda: legend("a", "b"), legend("show"), legend("off"), com "Location", "northwest".', example: 'legend("show")' });
 G('grid', gridFn, { minIn: 0, maxIn: 1, doc: 'Grade dos eixos: grid("on"), grid("off"), grid("minor"); sem argumento alterna.', example: 'grid("on")' });
 G('axis', axisFn, { minIn: 1, maxIn: 1, doc: 'Limites e escala: axis([xmin xmax ymin ymax]), axis("equal"), axis("tight"), axis("auto").', example: 'axis([0 5 -1 1])' });
 G('xlim', limitFn('x'), { minIn: 1, maxIn: 1, doc: 'Limites do eixo x: xlim([min max]) ou xlim("auto").', example: 'xlim([0 5])' });
 G('ylim', limitFn('y'), { minIn: 1, maxIn: 1, doc: 'Limites do eixo y: ylim([min max]) ou ylim("auto").', example: 'ylim([-1 1])' });
-G('text', textFn, { minIn: 3, maxIn: 3, doc: 'Texto nas coordenadas dos dados: text(x, y, "texto").', example: 'text(1, 2, "pico")' });
+G('text', textFn, { minIn: 3, maxIn: 5, doc: 'Texto nas coordenadas dos dados: text(x, y, "texto").', example: 'text(1, 2, "pico")' });
 G('drawnow', () => [], { minIn: 0, maxIn: 0, doc: 'Sem efeito (os gráficos são enviados à página em lotes); existe por compatibilidade.', example: 'drawnow()' });
 
 // Utilitários compartilhados com fn-graphics-more.js (histogram, errorbar, polarplot, fill, contour, yyaxis).

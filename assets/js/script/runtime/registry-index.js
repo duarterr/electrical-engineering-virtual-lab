@@ -278,6 +278,9 @@ export const REGISTRY_INDEX = Object.freeze({
     "fminbnd",
     "figure",
     "gcf",
+    "groot",
+    "set",
+    "get",
     "exportgraphics",
     "clf",
     "cla",
@@ -2805,7 +2808,7 @@ export const REGISTRY_INDEX = Object.freeze({
       "doc": "Cria uma figura (figure) ou torna a figura n a atual (figure(n)); devolve o número.",
       "example": "figure(2)",
       "minIn": 0,
-      "maxIn": 1,
+      "maxIn": 3,
       "maxOut": 1
     },
     "gcf": {
@@ -2815,6 +2818,33 @@ export const REGISTRY_INDEX = Object.freeze({
       "example": "n = gcf()",
       "minIn": 0,
       "maxIn": 0,
+      "maxOut": 1
+    },
+    "groot": {
+      "name": "groot",
+      "aliases": [],
+      "doc": "Referência à raiz gráfica (0).",
+      "example": "groot",
+      "minIn": 0,
+      "maxIn": 0,
+      "maxOut": 1
+    },
+    "set": {
+      "name": "set",
+      "aliases": [],
+      "doc": "Define PlotStyle de uma figura ou DefaultFigurePlotStyle da raiz gráfica.",
+      "example": "set(groot, 'DefaultFigurePlotStyle', 'ieee-single')",
+      "minIn": 3,
+      "maxIn": 3,
+      "maxOut": 0
+    },
+    "get": {
+      "name": "get",
+      "aliases": [],
+      "doc": "Consulta PlotStyle de uma figura ou DefaultFigurePlotStyle da raiz gráfica.",
+      "example": "get(gcf, 'PlotStyle')",
+      "minIn": 2,
+      "maxIn": 2,
       "maxOut": 1
     },
     "exportgraphics": {
@@ -2958,7 +2988,7 @@ export const REGISTRY_INDEX = Object.freeze({
       "doc": "Título dos eixos atuais.",
       "example": "title(\"Resposta\")",
       "minIn": 1,
-      "maxIn": 1,
+      "maxIn": 3,
       "maxOut": 0
     },
     "xlabel": {
@@ -2967,7 +2997,7 @@ export const REGISTRY_INDEX = Object.freeze({
       "doc": "Rótulo do eixo x.",
       "example": "xlabel(\"t (s)\")",
       "minIn": 1,
-      "maxIn": 1,
+      "maxIn": 3,
       "maxOut": 0
     },
     "ylabel": {
@@ -2976,7 +3006,7 @@ export const REGISTRY_INDEX = Object.freeze({
       "doc": "Rótulo do eixo y.",
       "example": "ylabel(\"v (V)\")",
       "minIn": 1,
-      "maxIn": 1,
+      "maxIn": 3,
       "maxOut": 0
     },
     "sgtitle": {
@@ -2985,7 +3015,7 @@ export const REGISTRY_INDEX = Object.freeze({
       "doc": "Título geral da figura (sobre os subplots).",
       "example": "sgtitle(\"Análise\")",
       "minIn": 1,
-      "maxIn": 1,
+      "maxIn": 3,
       "maxOut": 0
     },
     "legend": {
@@ -3039,7 +3069,7 @@ export const REGISTRY_INDEX = Object.freeze({
       "doc": "Texto nas coordenadas dos dados: text(x, y, \"texto\").",
       "example": "text(1, 2, \"pico\")",
       "minIn": 3,
-      "maxIn": 3,
+      "maxIn": 5,
       "maxOut": 0
     },
     "drawnow": {
@@ -3174,7 +3204,7 @@ export const REGISTRY_INDEX = Object.freeze({
       "doc": "Rótulo do eixo z (eixos 3-D).",
       "example": "zlabel(\"z (m)\")",
       "minIn": 1,
-      "maxIn": 1,
+      "maxIn": 3,
       "maxOut": 0
     },
     "zlim": {

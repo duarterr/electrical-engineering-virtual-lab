@@ -40,4 +40,12 @@ await test('Scientific figure composition with mixed math and shapes',async()=>{
  const png=await exportScientificFigure(svg,{style,frame,annotations,format:'png'});
  const b=new DataView(await png.arrayBuffer());assert(b.getUint32(16)===1980&&b.getUint32(20)===1500,'IEEE pixel dimensions');
 });
+await test('Existing SVG text slots render mixed math and export outlines',async()=>{
+ const {figureText}=await import('../../assets/js/graphics/figure-text.js');
+ const {outlineFigureSvg}=await import('../../assets/js/graphics/figure-math-dom.js');
+ const label=figureText('Voltage $v_o$ (V)');
+ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="300" height="120"><text x="150" y="50" text-anchor="middle" font-size="16" fill="#000000">'+label+'</text></svg>';
+ const out=await outlineFigureSvg(svg),parsed=new DOMParser().parseFromString(out,'image/svg+xml');
+ assert(!parsed.querySelector('parsererror,foreignObject,text'),'not outlined');assert(parsed.querySelector('path[d]'),'missing math path');
+});
 window.__workerChecks=checks;

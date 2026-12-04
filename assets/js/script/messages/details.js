@@ -6,6 +6,11 @@
 
 /** [pt-BR, en, es] */
 export const DETAILS = [
+ ["PlotStyle deve ser um texto.","PlotStyle must be text.","PlotStyle debe ser un texto."],
+ ["Figura ou propriedade desconhecida.","Unknown figure or property.","Figura o propiedad desconocida."],
+ ["Interpreter deve ser auto, latex ou none.","Interpreter must be auto, latex or none.","Interpreter debe ser auto, latex o none."],
+ ["Use a propriedade Interpreter.","Use the Interpreter property.","Utilice la propiedad Interpreter."],
+ ["Use figure(n, \"PlotStyle\", estilo).","Use figure(n, \"PlotStyle\", style).","Utilice figure(n, \"PlotStyle\", estilo)."],
  ["A figura não existe.","Figure does not exist.","La figura no existe."],
  ["Limite de exportações excedido.","Export limit exceeded.","Límite de exportaciones superado."],
  ["Informe o número da figura e um caminho relativo SVG ou PNG.","Expected figure number and relative SVG or PNG filename.","Indique el número de figura y una ruta relativa SVG o PNG."],
@@ -179,7 +184,6 @@ export const DETAILS = [
   ["especificação de linha '{1}' inválida (exemplos: '-r', 'o--', 'k*').","invalid line specification '{1}' (examples: '-r', 'o--', 'k*').","especificación de línea '{1}' no válida (ejemplos: '-r', 'o--', 'k*')."],
   ["faltam os dados.","the data are missing.","faltan los datos."],
   ["use '{1}(\"on\")' ou '{2}(\"off\")'.","use '{1}(\"on\")' or '{2}(\"off\")'.","use '{1}(\"on\")' o '{2}(\"off\")'."],
-  ["só figure() e figure(n) são suportados.","only figure() and figure(n) are supported.","solo se admiten figure() y figure(n)."],
   ["use close(), close(n) ou close('all').","use close(), close(n) or close('all').","use close(), close(n) o close('all')."],
   ["a forma de um argumento é subplot(mnp) com três dígitos, como subplot(211).","the one-argument form is subplot(mnp) with three digits, as in subplot(211).","la forma de un argumento es subplot(mnp) con tres dígitos, como subplot(211)."],
   ["use subplot(m, n, p) ou subplot(mnp).","use subplot(m, n, p) or subplot(mnp).","use subplot(m, n, p) o subplot(mnp)."],
@@ -194,7 +198,6 @@ export const DETAILS = [
   ["use bar(y), bar(x, y) ou bar(x, y, largura).","use bar(y), bar(x, y) or bar(x, y, width).","use bar(y), bar(x, y) o bar(x, y, ancho)."],
   ["use scatter(x, y[, s[, c]]).","use scatter(x, y[, s[, c]]).","use scatter(x, y[, s[, c]])."],
   ["o vetor de tamanhos deve ter um elemento por ponto.","the size vector must have one element per point.","el vector de tamaños debe tener un elemento por punto."],
-  ["use text(x, y, \"texto\").","use text(x, y, \"text\").","use text(x, y, \"texto\")."],
   ["{1} deve ser uma função (por exemplo @(x) x.^2 ou @sin).","{1} must be a function (for example @(x) x.^2 or @sin).","{1} debe ser una función (por ejemplo @(x) x.^2 o @sin)."],
   ["a função não devolveu valor.","the function did not return a value.","la función no devolvió ningún valor."],
   ["as opções devem vir em pares nome/valor.","the options must come in name/value pairs.","las opciones deben venir en pares nombre/valor."],

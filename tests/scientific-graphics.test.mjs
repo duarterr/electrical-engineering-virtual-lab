@@ -30,3 +30,11 @@ test('styles compose in order, independent copies and real physical dimensions',
 test('editor transactions preserve data anchors, cancel and undo/redo',()=>{
  const e=createFigureEditor([{id:'a',type:'text',text:'x',space:'data',points:[{x:10,y:0}]}]);e.select('a');e.begin(frame);e.transform({dx:150,dy:0,scale:2,rotation:30});e.finish();assert.equal(e.get()[0].points[0].x,100);assert.equal(e.get()[0].fontSize,32);e.undo();assert.equal(e.get()[0].points[0].x,10);e.redo();assert.equal(e.get()[0].rotation,30);e.begin(frame);e.transform({dx:-100});e.finish(false);assert.equal(e.get()[0].points[0].x,100);assert.throws(()=>e.add({id:'a',type:'text',text:'dup',points:[{x:0,y:0}]}));
 });
+
+test('figure text transport distinguishes mixed, literal and explicit math',async()=>{
+ const {figureText,decodeFigureText}=await import('../assets/js/graphics/figure-text.js');
+ assert.equal(figureText('plain'),'plain');
+ assert.deepEqual(decodeFigureText(figureText('x $v_o$ (V)')),{mode:'mixed',value:'x $v_o$ (V)'});
+ assert.deepEqual(decodeFigureText(figureText('$5','none')),{mode:'plain',value:'$5'});
+ assert.deepEqual(decodeFigureText(figureText('x_1','latex')),{mode:'latex',value:'x_1'});
+});

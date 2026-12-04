@@ -1,3 +1,4 @@
+import {exportFigureSize} from './figure-style-adapter.js';
 import { svgToPng } from '../../assets/js/graphics/image-export.js';
 // Script Studio · painel Figuras (fase 7). Recebe as mensagens `fig` do Worker e desenha com Plotly (assets/vendor, só traços SVG).
 // Isolado de app.js: monta o próprio painel e a aba de navegação, traduz-se por figures-locales.json e segue lang/tema do <html>.
@@ -484,7 +485,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
 // Same renderer used by the Studio panel and the AI Connection browser adapter.
 export async function renderFigureSnapshot(request,ctx) {
     const {spec,format,resolution,background} = request;
-    const w=640,h=480;
+    const size=exportFigureSize(spec,640,480,resolution),w=Math.round(size.width),h=Math.round(size.height);
     const div=el('div','s-fig-plot');
     Object.assign(div.style,{position:'fixed',left:'-10000px',top:'0',width:w+'px',height:h+'px',display:'block'});
     document.body.appendChild(div);
@@ -494,7 +495,7 @@ export async function renderFigureSnapshot(request,ctx) {
       await f.draw();
       const svg=await f.svgData(w,h,background);
       if(format==='svg') return new Blob([svg],{type:'image/svg+xml'});
-      return await svgToPng(svg,{width:w,height:h,dpi:resolution});
+      return await svgToPng(svg,{width:size.width,height:size.height,dpi:resolution});
     } finally {const P=window.Plotly;try{if(P){for(const cell of f.cells||[])if(cell.plotDiv)P.purge(cell.plotDiv);P.purge(div);}}finally{f.dispose();div.remove();}}
   }
 export async function renderExportRequest(request,{lang='en'}={}) {

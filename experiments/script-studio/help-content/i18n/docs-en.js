@@ -279,6 +279,9 @@ export const DOCS = {
  "fminbnd": "[x, fval, exitflag] = fminbnd(f, x1, x2): local minimum of f(x) on the interval [x1, x2] (Brent: golden section and parabola). f is never evaluated at the endpoints. Option pairs: \"TolX\" (1e-4), \"MaxIter\", \"MaxFunEvals\".",
  "figure": "Creates a figure (figure) or makes figure n the current one (figure(n)); returns the number.",
  "gcf": "Number of the current figure (creates one if there is none).",
+ "groot": "Graphic root reference (0).",
+ "set": "Sets a figure PlotStyle or the graphic root DefaultFigurePlotStyle.",
+ "get": "Reads a figure PlotStyle or the graphic root DefaultFigurePlotStyle.",
  "exportgraphics": "Exports the figure to SVG or PNG in the working folder or by download.",
  "clf": "Clears the current figure (all axes).",
  "cla": "Clears the current axes.",
@@ -1465,6 +1468,9 @@ export const FORMS = {
  "gcf": [
   "number of the current figure (creates one if there is none)"
  ],
+ "groot": ["graphic root reference"],
+ "set": ["default style for new figures","style of an existing figure"],
+ "get": ["reads the default style","reads the current figure style"],
  "exportgraphics": ["exports the current figure as SVG","exports PNG at 300 DPI"],
  "clf": [
   "clears the current figure"
