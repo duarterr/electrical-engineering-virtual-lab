@@ -29,6 +29,19 @@ independente para todos os algoritmos usados na sua construção.
 
 Execute node --test tests/benchmark-cases.test.mjs. Cada auditoria deve declarar
 tolerâncias antes de medir e usar o executor comum para registrar resultados.
-Pendentes: condicionamento controlado por valores singulares, representação
-esparsa nativa, casos multiporta/obstáculos, curvas e rótulos, referências
-independentes adicionais e agregação de relatórios de múltiplas auditorias.
+
+## Extensões
+
+conditionedCase prescreve valores singulares via rotações ortogonais; em
+condicionamentos extremos há erro de arredondamento. sparseCase gera CSC
+tridiagonal diretamente, sem densificação. mnaCase usa escada resistiva e
+fonte ideal com solução analítica, incluindo corrente da fonte.
+multiportCase fornece grafo de sinais e obstáculo para futuros adaptadores,
+não é suportado pelo layout elétrico atual. routeQuality conta encontros
+perpendiculares (incluindo ramificações), cruzamentos de obstáculos e
+sobreposições de caixas de rótulos fornecidas pelo adaptador.
+aggregateReports e collectionMarkdown agrupam resultados sem misturar
+tempos de ambientes distintos. Não produzem ranking automático.
+Ainda pendentes: adaptadores específicos das referências SciPy/Octave,
+casos SPICE não lineares e dinâmicos, extração de caixas de rótulos no DOM
+e validação de diagramas multiporta com um roteador compatível.
