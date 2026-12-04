@@ -62,6 +62,12 @@ escopo e limitações em [SCRIPT-STUDIO-STATUS.md](docs/SCRIPT-STUDIO-STATUS.md)
 navegadores podem ampliar a cobertura; não são pré-requisito retroativo para
 encerrar este plano. A classificação experimental do Studio permanece.
 
+## Primeiro simulador analógico (planejado)
+
+Priorizar o [plano de incorporação MIT e SPICE](docs/ANALOG-SPICE-PLAN.md),
+com auditoria e benchmarks comparativos matemáticos e gráficos, reutilização gráfica e importação de modelos por pasta.
+Esta frente não implica motor universal nem funcionalidade já disponível.
+
 ## Dependências e riscos
 
 - IndexedDB e permissões podem ser negados ou apagados pelo navegador; usar recuperação
