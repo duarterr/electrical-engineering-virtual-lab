@@ -44,17 +44,19 @@ function fmt(numbers, v, unit) {
  * in ONE undoable transaction. onRename(from, to) is called right before a rename and onRename(null) when it is over, so the
  * host can keep its selection on the renamed component.
  */
-export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, onMessage = () => {}, onRename = () => {}}) {
+export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, onMessage = () => {}, onRename = () => {}, onLabelName = () => {}}) {
   const t = (k, p) => i18n.t(k, p);
   const root = h('section', {class: 'eev-inspector', 'aria-label': t('inspector.title'), hidden: true});
   container.append(root);
-  let current = null, fields = new Map(), nameField = null, showName = null, showValue = null, applying = false;
+  let current = null, fields = new Map(), nameField = null, showName = null, showValue = null, applying = false, rendered = null;
 
+  const signature = (c) => JSON.stringify([c.id, c.params, displayOf(c)]);
   function render() {
     root.replaceChildren();
     fields = new Map(); nameField = null; showName = null; showValue = null;
     const comp = current && doc.getComponent(current);
-    if (!comp) { root.hidden = true; current = null; return; }
+    if (!comp) { root.hidden = true; current = null; rendered = null; return; }
+    rendered = {id: comp.id, sig: signature(comp), disp: displayOf(comp)};
     root.hidden = false;
     const d = registry.getType(comp.type);
     const form = h('form', {class: 'eev-inspector-form', novalidate: true});
@@ -94,7 +96,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       const err = h('div', {class: 'eev-field-error', id: errId, role: 'alert'});
       const row = h('div', {class: 'eev-field'}, label, input, err);
       form.append(row);
-      fields.set(name, {s, input, err, row, original: value, active: true});
+      fields.set(name, {s, input, err, row, original: value, active: true, shown: s.type === 'boolean' ? input.checked : input.value});
       input.addEventListener('input', () => validateOne(name));
       if (name === d.netLabel?.param) label.textContent = t('inspector.name');
       if (s.type === 'enum' || s.type === 'boolean') input.addEventListener('change', updateVisibility);
@@ -194,6 +196,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       throw e;
     }
     onRename(null); applying = false;
+    if (d.netLabel) { const nm = doc.getComponent(current)?.params[d.netLabel.param]; if (typeof nm === 'string' && nm) onLabelName(nm); }
     render();
     root.querySelector('button[type=submit]')?.focus();
     onMessage(t('inspector.applied', {id: d.netLabel ? (doc.getComponent(current)?.params[d.netLabel.param] ?? current) : current}));
@@ -203,7 +206,38 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
   function hide() { current = null; render(); }
   function focus() { const f = root.querySelector('input[type=text],select'); f?.focus(); f?.select?.(); }
   return {show, hide, focus, apply: applyAll, destroy() { root.remove(); }, get componentId() { return current; }, get applying() { return applying; }, get element() { return root; },
-    /** Re-render with fresh values (call on document changes while visible). */
-    refresh() { if (applying) return; if (current && !root.contains(document.activeElement)) render(); else if (current && !doc.getComponent(current)) hide(); }};
+    /**
+     * Call on every document change (undo / redo included). When the inspected component changed (id, parameters or display
+     * flags) the form is rebuilt with fresh values even if focus is inside it; the focused field (and caret) is restored, and
+     * unapplied edits in fields whose underlying value did not change are kept. Changes that do not affect the component
+     * leave the form untouched.
+     */
+    refresh() {
+      if (applying || !current) return;
+      const comp = doc.getComponent(current);
+      if (!comp) { hide(); return; }
+      if (rendered && signature(comp) === rendered.sig) return;
+      const ae = document.activeElement, inside = root.contains(ae) ? ae : null;
+      const focusKey = inside ? (inside.dataset.param ? 'param:' + inside.dataset.param : inside.dataset.field ? 'field:' + inside.dataset.field : null) : null;
+      const caret = inside && typeof inside.selectionStart === 'number' ? [inside.selectionStart, inside.selectionEnd] : null;
+      const kept = [];   // unapplied edits whose underlying value did not change
+      const prev = rendered ?? {id: comp.id, disp: displayOf(comp)};
+      for (const [name, f] of fields) {
+        const typed = rawOf(f);
+        if (f.active && typed !== f.shown && f.original === comp.params[name]) kept.push(['param:' + name, typed]);
+      }
+      if (nameField && nameField.input.value !== prev.id && comp.id === prev.id) kept.push(['field:designator', nameField.input.value]);
+      const nd = displayOf(comp);
+      if (showName && showName.checked !== prev.disp.name && nd.name === prev.disp.name) kept.push(['field:show-name', showName.checked]);
+      if (showValue && showValue.checked !== prev.disp.value && nd.value === prev.disp.value) kept.push(['field:show-value', showValue.checked]);
+      render();
+      const find = (key) => root.querySelector(key.startsWith('param:') ? `[data-param="${key.slice(6)}"]` : `[data-field="${key.slice(6)}"]`);
+      for (const [key, v] of kept) { const el = find(key); if (!el) continue; if (el.type === 'checkbox') el.checked = v === true; else el.value = v; }
+      updateVisibility();
+      if (focusKey) {
+        const el = find(focusKey);
+        if (el) { el.focus({preventScroll: true}); if (caret && typeof el.setSelectionRange === 'function' && el.type === 'text') { try { el.setSelectionRange(caret[0], caret[1]); } catch { /* not selectable */ } } }
+      }
+    }};
 }
 export {checkParamValue};

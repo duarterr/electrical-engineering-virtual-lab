@@ -156,10 +156,10 @@ const SIMULATABLE=[
     parameterSchema:{is:num({unit:'A',min:1e-30,max:1e-3,default:DIODE_DEFAULTS.Is}),n:num({unit:'',min:0.1,max:10,default:DIODE_DEFAULTS.n})},
     solver:sim(['dc'])}),
   // Rotulo de rede: uma porta, sem cartao SPICE. Rotulos de mesmo nome (sem distinguir maiusculas, como os nos do solver)
-  // formam uma unica rede, mesmo sem fio entre eles. Nome '0' = terra. Pino em (0,0); o corpo (bandeira) fica a direita.
+  // formam uma unica rede, mesmo sem fio entre eles. Nome '0' = terra. Pino em (0,0); terminal de 10 px (uma grade) ate a bandeira, que fica a direita (corpo a partir de x=10).
   descriptor({id:'netlabel',nameKey:'editor.analog.netlabel',name:'Net label',netlist:{kind:'label',prefix:null,letter:null},
     ports:[port('p','p','l',0,0)],center:{x:0,y:0},
-    symbol:{renderer:'spice-ts',symbol:'netlabel',width:60,height:20,shift:{x:0,y:0},extend:[],body:{x1:10,y1:-8,x2:60,y2:8}},
+    symbol:{renderer:'spice-ts',symbol:'netlabel',width:60,height:20,shift:{x:0,y:0},extend:[[0,0,10,0]],body:{x1:10,y1:-8,x2:60,y2:8}},
     parameterSchema:{name:{type:'string',default:'NET',pattern:NODE_NAME_PATTERN}},solver:sim(['dc','ac','tran'])})
 ];
 
@@ -169,6 +169,8 @@ const LEGACY_GEOMETRY=Object.freeze({2:Object.freeze({
   vsource:{shift:{x:0,y:10},ports:{plus:{x:20,y:0},minus:{x:20,y:40}}},
   isource:{shift:{x:0,y:10},ports:{plus:{x:20,y:40},minus:{x:20,y:0}}},
   ground:{shift:{x:0,y:10},ports:{gnd:{x:10,y:0}}}
+}),3:Object.freeze({
+  netlabel:{shift:{x:10,y:0},ports:{p:{x:0,y:0}}}
 })});
 
 // Pinos de generated/*.json (refblocks; y PARA CIMA, unidades tscircuit, 2 casas). Conferidos por teste contra os arquivos.

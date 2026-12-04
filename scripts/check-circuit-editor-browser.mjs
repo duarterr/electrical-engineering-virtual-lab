@@ -695,16 +695,17 @@ try {
     await click(await palBtn('netlabel')); await focusSvg();
     const at = await client(280, 70); await mouse('mouseMoved', at, {buttons: 0}); await click(at);
     await wait(() => ev("!!document.querySelector('.eev-inspector:not([hidden]) input[data-param=name]')"), 'label inspector');
-    assert.equal(await ev("document.activeElement.matches('.eev-inspector input[data-param=name]')"), true, 'Name field has focus');
-    assert.equal(await ev("(()=>{const i=document.activeElement;return i.selectionStart===0&&i.selectionEnd===i.value.length})()"), true, 'name text preselected');
-    assert.equal(await ev(`${H}.view.getTool()`), 'select');
+    assert.equal(await ev("document.activeElement.matches('.eev-inspector input')"), false, 'sticky label placement does not steal focus');
+    assert.equal(await ev(`${H}.view.getTool()`), 'insert', 'label insertion is sticky');
+    assert.equal(await ev("document.querySelector('.eev-inspector input[data-param=name]').value"), 'N1', 'first label gets a free default name');
+    await key('Escape', 'Escape', 27); assert.equal(await ev(`${H}.view.getTool()`), 'select');
     assert.equal(await ev("document.querySelector('.eev-inspector .eev-inspector-title').textContent.includes('LBL')"), false, 'internal id never shown');
     assert.ok(await ev("document.querySelectorAll('.eev-inspector [data-field=designator]').length") === 0, 'a label has no designator field');
     const lid = (await state()).components.find((c) => c.type === 'netlabel').id;
     assert.match(await ev("document.querySelector('#netlist-diag').textContent"), /without a wire/i, 'floating label diagnostic');
     await setField('.eev-inspector input[data-param=name]', 'a b'); await submit();
     assert.match(await ev("document.querySelector('.eev-inspector .eev-field-error').textContent"), /Invalid label name/);
-    assert.equal((await comp(lid)).params.name, 'NET');
+    assert.equal((await comp(lid)).params.name, 'N1');
     await setField('.eev-inspector input[data-param=name]', 'OUT'); const d0 = await depth(); await submit();
     assert.equal((await comp(lid)).params.name, 'OUT'); assert.equal(await depth(), d0 + 1);
     { const lt = await labelTexts(); assert.ok(lt.includes(`${R1} 1kΩ`) && !lt.some((x) => /LBL/.test(x)), 'no text for the net label id: ' + lt.join('|')); }
@@ -807,6 +808,108 @@ try {
     const pp = pv.split(' ').map((q) => { const [x, y] = q.split(',').map(Number); return {x, y}; });
     assert.deepEqual(firstDir(pp), {x: 1, y: 0}, 'preview leaves R1.b to the right ' + pv);
     await key('Escape', 'Escape', 27); await selectTool();
+  });
+  await step('auto-route to an offset ground has at most one bend (and still leaves along the pin axis)', async () => {
+    await resetFresh();
+    await ev(`${H}.stack.addComponent({type:'vsource',position:{x:100,y:100}});${H}.stack.addComponent({type:'ground',position:{x:60,y:220}});${H}.stack.addComponent({type:'diode',position:{x:200,y:100},rotation:90});${H}.stack.addComponent({type:'ground',position:{x:240,y:230}});true`);
+    assert.ok(await ev(`${H}.view.connect({componentId:'V1',portId:'minus'},{componentId:'GND1',portId:'gnd'})`));
+    assert.ok(await ev(`${H}.view.connect({componentId:'D1',portId:'cathode'},{componentId:'GND2',portId:'gnd'})`));
+    for (const w of (await state()).wires) {
+      const pts = await wpts(w.id), bends = pts.length - 2;
+      assert.ok(ortho(pts) && bends <= 1, `${w.id}: ${bends} bends ${JSON.stringify(pts)}`);
+    }
+  });
+  await step('sticky net label placement: two labels with the same name join the nets; focus stays on the canvas', async () => {
+    await resetFresh();
+    const R = await addC({type: 'resistor', position: {x: 100, y: 100}}), R2b = await addC({type: 'resistor', position: {x: 100, y: 200}});
+    await click(await palBtn('netlabel')); await focusSvg();
+    const a = await client(220, 110); await mouse('mouseMoved', a, {buttons: 0}); await click(a);
+    const b = await client(220, 210); await mouse('mouseMoved', b, {buttons: 0}); await click(b);
+    assert.equal(await ev(`${H}.view.getTool()`), 'insert');
+    const labels = (await state()).components.filter((c) => c.type === 'netlabel');
+    assert.equal(labels.length, 2); assert.equal(labels[0].params.name, labels[1].params.name, 'second label repeats the name');
+    assert.equal(await ev("document.activeElement.matches('.eev-inspector input')"), false);
+    await key('Escape', 'Escape', 27);
+    assert.ok(await conn(PP(R, 'b'), PP(labels[0].id, 'p'))); assert.ok(await conn(PP(R2b, 'a'), PP(labels[1].id, 'p')));
+    const n = await netlist();
+    assert.match(n, new RegExp(`^${R} \\S+ ${labels[0].params.name.toLowerCase()} 1k$`, 'im'), n);
+    assert.equal(await ev(`${H}.doc.nets().filter(n=>n.ports.some(p=>p.componentId==='${R}'&&p.portId==='b')&&n.ports.some(p=>p.componentId==='${R2b}'&&p.portId==='a')).length`), 1, 'the two resistor pins share one net');
+  });
+  await step('undo while focus is inside the inspector refreshes its checkbox and value, keeping the focused field', async () => {
+    await resetFresh();
+    const R = await addC({type: 'resistor', position: {x: 100, y: 100}});
+    await ev(`${H}.view.selectComponents(['${R}']);${H}.view.editParams('${R}');true`);
+    await setField('.eev-inspector input[data-param=value]', '2k'); await setCheck('.eev-inspector [data-field=show-value]', false); await submit();
+    assert.equal((await comp(R)).params.value, 2000);
+    await ev("document.querySelector('.eev-inspector [data-field=show-value]').focus();true");
+    await ev(`${H}.view.undo();true`);
+    assert.equal(await ev("document.querySelector('.eev-inspector [data-field=show-value]').checked"), true, 'checkbox follows the undo');
+    assert.equal(await ev("document.querySelector('.eev-inspector input[data-param=value]').value"), '1k', 'value follows the undo');
+    assert.equal(await ev("document.activeElement?.dataset?.field"), 'show-value', 'focus restored to the same field');
+    await ev("document.querySelector('.eev-inspector input[data-param=value]').focus();true");
+    await setField('.eev-inspector input[data-param=value]', '3k');
+    await ev(`${H}.stack.setDisplay('${R}',{name:false});true`);
+    assert.equal(await ev("document.querySelector('.eev-inspector [data-field=show-name]').checked"), false, 'other field refreshed');
+    assert.equal(await ev("document.querySelector('.eev-inspector input[data-param=value]').value"), '3k', 'unapplied edit in an unchanged field is kept');
+    assert.equal(await ev("document.activeElement?.dataset?.param"), 'value');
+  });
+  await step('select tool: clicking a pin starts click-click wiring; press-drag from a pin traces; free wire end starts a wire; Esc cancels', async () => {
+    await resetFresh();
+    await ev(`${H}.stack.addComponent({type:'resistor',position:{x:100,y:100}});${H}.stack.addComponent({type:'resistor',position:{x:240,y:100}});${H}.stack.addComponent({type:'resistor',position:{x:240,y:220}});true`);
+    await selectTool();
+    await click(await cl(await portW('R1', 'b')));
+    assert.equal(await ev(`${H}.view.isWiring()`), true, 'click on a pin starts wiring in the select tool');
+    await mouse('mouseMoved', await cl(await portW('R2', 'a')), {buttons: 0});
+    assert.ok(await ev("!!document.querySelector('.eev-wire-preview')"), 'rubber band');
+    await click(await cl(await portW('R2', 'a')));
+    assert.equal(await ev(`${H}.view.isWiring()`), false); assert.equal((await state()).wires.length, 1);
+    assert.equal(await ev(`${H}.view.getTool()`), 'select');
+    await click(await cl(await portW('R1', 'a'))); await key('Escape', 'Escape', 27);
+    assert.equal(await ev(`${H}.view.isWiring()`), false); assert.equal((await state()).wires.length, 1);
+    await drag(await cl(await portW('R2', 'b')), await cl(await portW('R3', 'a')));
+    assert.equal((await state()).wires.length, 2, 'press-drag from a pin makes a wire');
+    // free wire end: wire from R3.b to a free point, then press that end
+    const e0 = await portW('R3', 'b');
+    await ev(`${H}.stack.addWire({from:{componentId:'R3',portId:'b'},to:{point:{x:${e0.x + 40},y:${e0.y}}},vertices:[]});true`);
+    await click(await client(e0.x + 40, e0.y));
+    assert.equal(await ev(`${H}.view.isWiring()`), true, 'free wire end starts a wire');
+    await key('Escape', 'Escape', 27);
+    // body drag still moves
+    const p0 = (await comp('R1')).position;
+    await drag(await client(p0.x + 30, p0.y + 10), await client(p0.x + 30, p0.y + 50));
+    assert.notDeepEqual((await comp('R1')).position, p0, 'grabbing the body still moves the component');
+  });
+  await step('freehand trace starting at a pin leaves along the pin axis (and ends entering along it)', async () => {
+    await resetFresh();
+    await ev(`${H}.stack.addComponent({type:'vsource',position:{x:100,y:100}});${H}.stack.addComponent({type:'ground',position:{x:60,y:240}});true`);
+    await selectTool();
+    const a = await portW('V1', 'minus'), b = await portW('GND1', 'gnd');
+    const pa = await cl(a), pb = await cl(b);
+    // start sideways (diagonal-ish) so a plain trace would leave horizontally
+    await mouse('mouseMoved', pa, {buttons: 0}); await mouse('mousePressed', pa);
+    const via = [{x: pa.x - 25, y: pa.y + 4}, {x: pa.x - 40, y: pa.y + 40}, {x: pb.x - 5, y: pb.y - 25}, pb];
+    for (const q of via) await mouse('mouseMoved', q, {buttons: 1});
+    await mouse('mouseReleased', pb);
+    const w = (await state()).wires; assert.equal(w.length, 1, 'trace made a wire');
+    const pts = await wpts(w[0].id); assert.ok(ortho(pts));
+    const dirs = await ev(`[${H}.doc.ports('V1').find(p=>p.id==='minus').dir,${H}.doc.ports('GND1').find(p=>p.id==='gnd').dir]`);
+    const fd = {x: Math.sign(pts[1].x - pts[0].x), y: Math.sign(pts[1].y - pts[0].y)};
+    assert.deepEqual(fd, dirs[0], 'leaves V1.minus along its axis ' + JSON.stringify(pts)); assert.ok(Math.abs(pts[1].x - pts[0].x) + Math.abs(pts[1].y - pts[0].y) >= 10);
+  });
+  await step('net label pin lead; a label pin on R1.b joins one node without a wire and hides both pin circles', async () => {
+    await resetFresh();
+    const R = await addC({type: 'resistor', position: {x: 100, y: 100}});
+    const rb = await portW(R, 'b');
+    const L = await addC({type: 'netlabel', position: {x: rb.x, y: rb.y}, params: {name: 'OUT'}});
+    assert.deepEqual(await portW(L, 'p'), rb);
+    const lp = await ev(`${H}.view.svg.querySelector('.eev-comp[data-type=netlabel] path')?.getAttribute('d')`);
+    assert.match(lp, /^M0 0H10$/, 'lead line from the pin to the flag: ' + lp);
+    assert.match(await netlist(), new RegExp(`^${R} \\S+ OUT 1k$`, 'm'));
+    assert.equal(await ev("document.querySelector('#netlist-diag')?.textContent.includes('without a wire')"), false);
+    await ev(`${H}.view.setSelection([]);true`);
+    const pins = await ev(`[...${H}.view.svg.querySelectorAll('.eev-port')].map(e=>e.dataset.port)`);
+    assert.ok(!pins.includes(`${R}.b`) && !pins.includes(`${L}.p`), 'connected pins are not drawn ' + JSON.stringify(pins));
+    assert.ok(pins.includes(`${R}.a`), 'unconnected pins still are');
   });
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
 
