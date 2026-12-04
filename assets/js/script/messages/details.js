@@ -6,6 +6,11 @@
 
 /** [pt-BR, en, es] */
 export const DETAILS = [
+ ["PlotStyle deve ser um texto.","PlotStyle must be text.","PlotStyle debe ser un texto."],
+ ["Figura ou propriedade desconhecida.","Unknown figure or property.","Figura o propiedad desconocida."],
+ ["Interpreter deve ser auto, latex ou none.","Interpreter must be auto, latex or none.","Interpreter debe ser auto, latex o none."],
+ ["Use a propriedade Interpreter.","Use the Interpreter property.","Utilice la propiedad Interpreter."],
+ ["Use figure(n, \"PlotStyle\", estilo).","Use figure(n, \"PlotStyle\", style).","Utilice figure(n, \"PlotStyle\", estilo)."],
  ["A figura não existe.","Figure does not exist.","La figura no existe."],
  ["Limite de exportações excedido.","Export limit exceeded.","Límite de exportaciones superado."],
  ["Informe o número da figura e um caminho relativo SVG ou PNG.","Expected figure number and relative SVG or PNG filename.","Indique el número de figura y una ruta relativa SVG o PNG."],
