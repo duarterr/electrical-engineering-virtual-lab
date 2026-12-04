@@ -173,9 +173,9 @@ for (const n of DANGEROUS) {
 
 test('funções do usuário com nomes de internos do gerador não colidem com o módulo', async () => {
   const r = await attempt(
-    'a = main(1);\nb = rt(2);\nc = env(3);\nd = io(4);\ne2 = args(5);\nf = nargout(6);\ng = ln(7);\nh = t1(8);\n'
+    'a = main(1);\nb = rt(2);\nc = env(3);\nd = io(4);\ne2 = args(5);\nf = narginLocal(6);\ng = ln(7);\nh = t1(8);\n'
     + 'function y = main(x)\n  y = x + 1;\nend\nfunction y = rt(x)\n  y = x + 2;\nend\nfunction y = env(x)\n  y = x + 3;\nend\n'
-    + 'function y = io(x)\n  y = x + 4;\nend\nfunction y = args(x)\n  y = x + 5;\nend\nfunction y = nargout(x)\n  y = x + 6;\nend\n'
+    + 'function y = io(x)\n  y = x + 4;\nend\nfunction y = args(x)\n  y = x + 5;\nend\nfunction y = narginLocal(x)\n  y = x + 6;\nend\n'
     + 'function y = ln(x)\n  y = x + 7;\nend\nfunction y = t1(x)\n  y = x + 8;\nend\n');
   assert.equal(r.error, null, r.error && r.error.message);
   assert.deepEqual([r.env.a, r.env.b, r.env.c, r.env.d, r.env.e2, r.env.f, r.env.g, r.env.h], [2, 4, 6, 8, 10, 12, 14, 16]);

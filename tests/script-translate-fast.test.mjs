@@ -213,7 +213,7 @@ test('fast: function values have call and callSync', async () => {
 
 // ---- security validator on fast output -----------------------------------------------------------------------------
 test('fast: hostile identifiers survive translation and validation', async () => {
-  const names = ['constructor', '__proto__', 'fetch', 'self', 'globalThis', 'eval', 'prototype', 'toString', 'hasOwnProperty', 'valueOf', 'window', 'Object', 'Function', 'process', 'undefined', 'e', 'ln', 'args', 'nargout', 'rt', 'env', 'io', 'main', 'yield', 'finally', 'await'];
+  const names = ['constructor', '__proto__', 'fetch', 'self', 'globalThis', 'eval', 'prototype', 'toString', 'hasOwnProperty', 'valueOf', 'window', 'Object', 'Function', 'process', 'undefined', 'e', 'ln', 'args', 'rt', 'env', 'io', 'main', 'yield', 'finally', 'await'];
   const src = `${names.map((n, i) => `${n} = ${i};`).join('\n')}\nr = hostile(1);\nfunction r = hostile(x)\n  constructor = x; __proto__ = 2; eval = 3; env = 4; rt = 5; io = 6;\n  r = constructor + eval + env + rt + io;\nend\n`;
   const t = translate(src, { mode: 'fast', validate: true });
   assert.ok(t.ok, JSON.stringify(t.errors));

@@ -92,3 +92,7 @@ for(const mode of ['debug','fast'])test(mode+' protects all predefined constants
  assert.ok(translate('i=2;j=3;disp(i+j);',{mode}).ok);
  assert.ok(translate('2+3;disp(ans);',{mode}).ok);
 });
+
+for(const mode of ['debug','fast'])test(mode+' rejects functions named after protected implicit arguments',()=>{
+ for(const name of ['nargin','nargout','ans'])assert.equal(translate('function y='+name+'(x)\ny=x;\nend',{mode}).ok,false);
+});
