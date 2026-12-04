@@ -25,4 +25,19 @@ await test('Position, rotate, and compose independent annotations',async()=>{
 await test('Invalid LaTeX rejected and no CSP violations',async()=>{
  let rejected=false;try{await renderLatexSvg('\\notARealCommand');}catch{rejected=true;}assert(rejected,'invalid expression accepted');assert(!window.__csp?.length,'CSP violation '+window.__csp);
 });
+await test('Scientific figure composition with mixed math and shapes',async()=>{
+ const {resolveFigureStyle,figureSize}=await import('../../assets/js/graphics/figure-styles.js');
+ const {exportScientificFigure}=await import('../../assets/js/graphics/scientific-export.js');
+ const style=resolveFigureStyle('ieee'),size=figureSize(style);
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ const frame={figure:{x:0,y:0,width:size.width,height:size.height}};
+ const annotations=[{id:'label',type:'text',text:'Voltage $v_o$ (V)',points:[{x:.1,y:.7}]},{id:'arrow',type:'arrow',points:[{x:.2,y:.5},{x:.5,y:.2}]}];
+ const out=await exportScientificFigure(svg,{style,frame,annotations});
+ const text=await out.text(),parsed=new DOMParser().parseFromString(text,'image/svg+xml');
+ assert(!parsed.querySelector('parsererror,foreignObject,image'),'not portable');
+ assert(parsed.querySelectorAll('[data-annotation-id]').length===2,'annotations missing');
+ assert(parsed.documentElement.getAttribute('width')===style.widthMm+'mm','physical width');
+ const png=await exportScientificFigure(svg,{style,frame,annotations,format:'png'});
+ const b=new DataView(await png.arrayBuffer());assert(b.getUint32(16)===1980&&b.getUint32(20)===1500,'IEEE pixel dimensions');
+});
 window.__workerChecks=checks;
