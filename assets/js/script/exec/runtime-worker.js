@@ -160,6 +160,8 @@ let breakpoints = []; // linhas pedidas pela página; valem para a próxima exec
 let lastExecLines = null; // linhas executáveis da última tradução (resposta a `breakpoints` com a sessão ociosa)
 
 function restore(snapshot, figures) {
+  rt.restoreNotation?.(snapshot?.notation);
+  send({ type: 'notation', notation: rt.notationState?.() });
   if (figures && typeof rt.restoreFigures === 'function') rt.restoreFigures(figures.list, figures.current);
   session.env = Object.assign(Object.create(null), (snapshot && snapshot.env) || {});
   session.decls = Object.assign(Object.create(null), (snapshot && snapshot.decls) || {});
