@@ -225,9 +225,11 @@ export function validateParams(typeId,params={}){
     const raw=input[k];
     if(raw===undefined||raw===''||raw===null){if(!s.optional)errors.push({param:k,code:'missing'});continue;}
     if(s.type==='pairs'){
-      if(!Array.isArray(raw)||raw.length<s.minLength){errors.push({param:k,code:'invalid'});continue;}
+      let list=raw;
+      if(typeof raw==='string'){const t=raw.trim().split(/[\s,;]+/);list=t.length%2===0?Array.from({length:t.length/2},(_,i)=>[t[2*i],t[2*i+1]]):null;}
+      if(!Array.isArray(list)||list.length<s.minLength){errors.push({param:k,code:'invalid'});continue;}
       try{
-        const pts=raw.map(p=>{if(!Array.isArray(p)||p.length!==2)throw new Error('pair');return [parseSpiceNumber(p[0]),parseSpiceNumber(p[1])];});
+        const pts=list.map(p=>{if(!Array.isArray(p)||p.length!==2)throw new Error('pair');return [parseSpiceNumber(p[0]),parseSpiceNumber(p[1])];});
         if(pts[0][0]<0||pts.some((p,i)=>i&&!(p[0]>pts[i-1][0])))errors.push({param:k,code:'order'});else values[k]=pts;
       }catch{errors.push({param:k,code:'invalid'});}
       continue;
@@ -290,7 +292,7 @@ export function connectionRules(a,b){
  * Componentes visual-only geram diagnostico `unsupported-component` e sao omitidos. Portas soltas viram nos
  * unicos `nc_<componente>_<porta>` com diagnostico. Retorna {text,diagnostics:[{code,component?,port?}]}.
  */
-export function buildNetlist(doc,{title='EEVL analog netlist'}={}){
+function buildLegacyNetlist(doc,title){
   const diagnostics=[],parent=new Map();
   const find=k=>{let r=k;while(parent.get(r)!==r)r=parent.get(r);while(parent.get(k)!==r){const n=parent.get(k);parent.set(k,r);k=n;}return r;};
   const key=(c,p)=>c+'\u0000'+p;
@@ -332,6 +334,79 @@ export function buildNetlist(doc,{title='EEVL analog netlist'}={}){
   return {text:[...lines,...extra,'.end',''].join('\n'),diagnostics};
 }
 
+/** Erro explicito do netlist de documento: `code` estavel e `component` (id) quando aplicavel. */
+export class NetlistError extends Error{
+  constructor(code,message,component){super(message);this.name='NetlistError';this.code=code;if(component!==undefined)this.component=component;}
+}
+const isDocument=doc=>typeof doc?.nets==='function'&&doc.state&&Array.isArray(doc.state.components);
+/**
+ * Netlist de um documento real do editor (createDocument de editor/document.js): componentes em doc.state.components,
+ * redes derivadas por doc.nets(). Portas de simbolos de terra -> no "0". Demais redes: N001, N002... na ordem da
+ * primeira aparicao (ordem dos componentes emitidos, depois ordem das portas do tipo); depende so do estado, entao
+ * e identico apos ida e volta em JSON. Portas sem fio: no unico `nc_<componente>_<porta>` com diagnostico.
+ * Lanca NetlistError (code unsupported-component | unknown-type | invalid-component) citando o componente.
+ */
+function buildDocumentNetlist(doc,title){
+  const diagnostics=[],comps=doc.state.components,nets=doc.nets();
+  const netIndex=new Map();                                     // "comp\0porta" -> rede
+  for(const n of nets)for(const p of n.ports)netIndex.set(p.componentId+'\u0000'+p.portId,n);
+  const isGroundType=t=>BY_ID.get(t)?.netlist?.kind==='ground';
+  const groundNets=new Set();
+  for(const c of comps)if(isGroundType(c.type))for(const p of BY_ID.get(c.type).ports){const n=netIndex.get(c.id+'\u0000'+p.id);if(n)groundNets.add(n);}
+  const label=new Map();let auto=0;
+  const lines=[title.replace(/[\r\n]+/g,' ')],extra=[];
+  for(const c of comps){
+    const d=BY_ID.get(c.type);
+    if(!d)throw new NetlistError('unknown-type',`Componente ${c.id}: tipo "${c.type}" nao pertence ao dominio analogico.`,c.id);
+    if(!d.simulatable)throw new NetlistError('unsupported-component',`Componente ${c.id} (${c.type}) e apenas visual e nao tem modelo no solver; remova-o antes de gerar o netlist.`,c.id);
+    if(d.netlist.kind==='ground')continue;
+    const nodes=d.ports.map(p=>{
+      const n=netIndex.get(c.id+'\u0000'+p.id);
+      if(!n){diagnostics.push({code:'floating-port',component:c.id,port:p.id});return `nc_${c.id}_${p.id}`.replace(/[^A-Za-z0-9_.$:-]/g,'_');}
+      if(groundNets.has(n))return '0';
+      if(!label.has(n))label.set(n,'N'+String(++auto).padStart(3,'0'));
+      return label.get(n);
+    });
+    try{const [card,...more]=netlistLines(c.type,c.id,nodes,c.params);lines.push(card);extra.push(...more);}
+    catch(e){throw new NetlistError('invalid-component',`Componente ${c.id} (${c.type}): ${e.message}`,c.id);}
+  }
+  return {text:[...lines,...extra,'.end',''].join('\n'),diagnostics};
+}
+/**
+ * Netlist SPICE. Aceita (a) documento real do editor (ver buildDocumentNetlist; lanca para componentes visual-only) ou
+ * (b) grafo simples {components:[{id,type,params}],connections:[{id,ends:[{component,port}],name?}]} (modo tolerante:
+ * visual-only viram diagnostico `unsupported-component` e sao omitidos). Retorna {text,diagnostics}.
+ */
+export function buildNetlist(doc,{title='EEVL analog netlist'}={}){
+  return isDocument(doc)?buildDocumentNetlist(doc,title):buildLegacyNetlist(doc,title);
+}
+
+/* ---------------- contrato DomainPackage de editor/document.js (types) ---------------- */
+// document.js e o contrato canonico: types:{tipo:{prefix,label,ports,params}} com params number|integer|string|boolean|enum,
+// default obrigatorio. Mapeamentos: enum.values->options; parametro opcional (ic) -> string, '' = ausente; pairs (PWL) -> texto
+// "t1 v1 t2 v2"; os campos modes/optional/pairs ficam no parameterSchema nativo (usado por validateParams/netlistLines).
+const ID_PREFIX={ground:'GND'};
+const VISUAL_PREFIX='X';
+const fmtPairs=pts=>pts.flatMap(p=>p.map(f)).join(' ');
+function contractParam(spec){
+  if(spec.type==='enum')return {type:'enum',options:[...spec.values],default:spec.default};
+  if(spec.type==='pairs')return {type:'string',default:fmtPairs(spec.default)};
+  if(spec.optional&&spec.default===undefined)return {type:'string',default:''};
+  const out={type:'number',default:spec.default};
+  for(const k of ['unit','min','max'])if(spec[k]!==undefined)out[k]=spec[k];
+  return out;
+}
+function contractType(d){
+  const out={
+    prefix:d.simulatable?(d.netlist.prefix??ID_PREFIX[d.id]??d.id.toUpperCase()):VISUAL_PREFIX,
+    label:d.name,
+    ports:d.ports.map(p=>({id:p.id,kind:p.kind,domain:p.domain,offset:{...p.offset},...(p.side?{side:p.side}:{}),...(p.label?{label:p.label}:{})})),
+    params:Object.fromEntries(Object.entries(d.parameterSchema).map(([k,s])=>[k,contractParam(s)]))
+  };
+  if(!d.simulatable){out.status=d.status;out.hiddenByDefault=d.hiddenByDefault===true;}
+  return out;
+}
+
 /** Pacote no formato DomainPackage (docs/VISUAL-EDITOR.md, secao 3). `parse` (texto -> grafo) ainda nao existe. */
 export const analogDomain=Object.freeze({
   id:ANALOG_DOMAIN_ID,
@@ -339,5 +414,6 @@ export const analogDomain=Object.freeze({
   parameterSchema:Object.freeze(Object.fromEntries(ANALOG_DESCRIPTORS.map(d=>[d.id,d.parameterSchema]))),
   connectionRules,
   serialize:doc=>buildNetlist(doc).text,
-  descriptors:ANALOG_DESCRIPTORS
+  descriptors:ANALOG_DESCRIPTORS,
+  types:Object.freeze(Object.fromEntries(ANALOG_DESCRIPTORS.map(d=>[d.id,contractType(d)])))
 });

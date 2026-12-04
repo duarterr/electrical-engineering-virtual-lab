@@ -108,7 +108,7 @@ export function resolveParams(descriptor, params = {}) {
 
 /**
  * Validate and normalize a type descriptor.
- * {prefix, label?, interface?, ports:[{id,kind,domain,label?,side?,offset?}], params?:{name:{type,unit?,default,min?,max?,options?}}}
+ * {prefix, label?, interface?, status?, hiddenByDefault?, ports:[{id,kind,domain,label?,side?,offset?}], params?:{name:{type,unit?,default,min?,max?,options?}}}
  */
 export function validateTypeDescriptor(type, domainId, d) {
   const where = `tipo ${type}`;
@@ -135,8 +135,11 @@ export function validateTypeDescriptor(type, domainId, d) {
   for (const [n, s] of Object.entries(d.params ?? {})) params[n] = Object.freeze(normalizeParamSchema(n, s, where));
   if (d.label !== undefined && typeof d.label !== 'string') fail('invalid-descriptor', `${where}: label deve ser texto.`);
   if (d.interface !== undefined && typeof d.interface !== 'boolean') fail('invalid-descriptor', `${where}: interface deve ser booleano.`);
+  if (d.status !== undefined && (typeof d.status !== 'string' || !d.status)) fail('invalid-descriptor', `${where}: status deve ser texto não vazio.`);
+  if (d.hiddenByDefault !== undefined && typeof d.hiddenByDefault !== 'boolean') fail('invalid-descriptor', `${where}: hiddenByDefault deve ser booleano.`);
   return Object.freeze({
     type, domainId, prefix: d.prefix, label: d.label ?? type, interface: d.interface === true,
+    status: d.status ?? 'ready', hiddenByDefault: d.hiddenByDefault === true,
     ports: Object.freeze(ports), params: Object.freeze(params)
   });
 }
@@ -185,7 +188,8 @@ export function createRegistry(packages = []) {
     },
     hasPackage: (id) => pkgs.has(id),
     packageIds: () => [...pkgs.keys()],
-    typeNames: () => [...types.keys()]
+    /** Nomes de tipo; tipos marcados hiddenByDefault (ex.: somente visuais) só com includeHidden. */
+    typeNames: ({includeHidden = true} = {}) => [...types].filter(([, d]) => includeHidden || !d.hiddenByDefault).map(([t]) => t)
   };
   for (const p of packages) registry.register(p);
   return registry;
