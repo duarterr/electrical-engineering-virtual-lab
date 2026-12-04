@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createDocument, fromJSON, validateState, EditorError} from '../assets/js/editor/document.js';
 import {createCommandStack} from '../assets/js/editor/commands.js';
 import {simplifyPath, followEnds, isOrthogonalPath} from '../assets/js/editor/wire-geometry.js';
-import {orthogonalizeTrace, routeOrthogonal} from '../assets/js/editor/view/wire-route.js';
+import {orthogonalizeTrace, orthogonalizeTraceWithLeads, routeOrthogonal} from '../assets/js/editor/view/wire-route.js';
 import {mulberry32} from '../assets/js/core/random.js';
 import {makeRegistry} from './editor-fixture.mjs';
 
@@ -219,18 +219,18 @@ test('JSON: v2 round trip and v1 migration makes diagonal wires orthogonal', () 
   res(st, 2, 0); res(st, 62, 40);
   st.addWire({from: ep('R1', 'b'), to: ep('R2', 'a'), vertices: [{x: 20, y: 0}]});
   const json = JSON.stringify(doc);
-  assert.equal(JSON.parse(json).version, 3);
+  assert.equal(JSON.parse(json).version, 4);
   assert.deepEqual(fromJSON(json, doc.registry).state, doc.state);
   const v1 = JSON.parse(json); v1.version = 1;
   v1.wires[0].vertices = [];                            // v1 allowed a diagonal hop (the view re-routed it)
   const m = fromJSON(v1, doc.registry);
-  assert.equal(m.state.version, 3);
+  assert.equal(m.state.version, 4);
   assert.ok(isOrthogonalPath(m.wirePoints('W1')));
   assert.deepEqual(m.wirePoints('W1'), [{x: 4, y: 0}, {x: 60, y: 0}, {x: 60, y: 40}]);
   // v2 files with diagonal wires are refused
   const bad = JSON.parse(json); bad.wires[0].vertices = [{x: 30, y: 5}];
   assert.equal(code(() => fromJSON(bad, doc.registry)), 'wire-not-orthogonal');
-  assert.equal(code(() => fromJSON({...JSON.parse(json), version: 4}, doc.registry)), 'unsupported-version');
+  assert.equal(code(() => fromJSON({...JSON.parse(json), version: 5}, doc.registry)), 'unsupported-version');
 });
 
 const bends = (p) => p.length - 2;
@@ -314,4 +314,54 @@ test('routeOrthogonal: lead-axis preference (startDir/endDir) leaves and enters 
   // lead option
   const far = routeOrthogonal(L(0, 0), L(100, 60), {startDir: L(0, 1), lead: 20});
   assert.ok(len(far.points, 0) >= 20);
+});
+
+const nBends = (pts) => simplifyPath(pts).length - 2;
+const dirAt = (pts, i) => ({x: Math.sign(pts[i + 1].x - pts[i].x), y: Math.sign(pts[i + 1].y - pts[i].y)});
+test('routeOrthogonal: facing pins (source minus pin to an offset ground) use a single L, not a Z', () => {
+  const L = (x, y) => ({x, y}), down = L(0, 1), up = L(0, -1);
+  // V1 minus (dir down) -> GND1 pin below and to the left (dir up); diode cathode (dir down) -> GND2 below and to the right
+  for (const [a, b] of [[L(100, 40), L(70, 130)], [L(100, 40), L(130, 120)], [L(0, 0), L(-20, 50)], [L(0, 0), L(20, 20)]]) {
+    const r = routeOrthogonal(a, b, {startDir: down, endDir: up});
+    assert.ok(isOrthogonalPath(r.points) && r.routed);
+    assert.deepEqual(r.points[0], a); assert.deepEqual(r.points.at(-1), b);
+    assert.ok(nBends(r.points) <= 1, `bends ${nBends(r.points)} ${JSON.stringify(r.points)}`);
+    assert.deepEqual(dirAt(r.points, 0), down, 'still leaves along the pin axis');
+    assert.ok(Math.abs(r.points[1].y - r.points[0].y) >= 10, 'at least one grid before turning');
+  }
+  // offset smaller than the lead: still a single L, never a jog
+  const small = routeOrthogonal(L(0, 0), L(10, 60), {startDir: down, endDir: up});
+  assert.ok(nBends(small.points) <= 1, JSON.stringify(small.points));
+  // too close to leave a full lead before the turn: still a valid path (falls back to a route with the lead where possible)
+  const close = routeOrthogonal(L(0, 0), L(20, 10), {startDir: down, endDir: up});
+  assert.ok(isOrthogonalPath(close.points));
+  // an obstacle on the L forces more bends, but the departure still follows the pin axis
+  const blocked = routeOrthogonal(L(0, 0), L(-30, 90), {startDir: down, endDir: up, obstacles: [{x: -40, y: 80, width: 20, height: 5}]});
+  assert.ok(isOrthogonalPath(blocked.points)); assert.deepEqual(dirAt(blocked.points, 0), down);
+  // non-facing perpendicular pins keep both lead rules (see the lead-axis test)
+  const perp = routeOrthogonal(L(0, 0), L(100, 40), {startDir: up, endDir: L(-1, 0)});
+  assert.deepEqual(dirAt(perp.points, perp.points.length - 2), {x: 1, y: 0});
+});
+
+test('orthogonalizeTraceWithLeads: first / last segment follow the pin axis, no extra bend when already aligned', () => {
+  const L = (x, y) => ({x, y}), down = L(0, 1), up = L(0, -1);
+  const S = L(100, 50), E = L(60, 150);
+  // trace that heads sideways first: the stub is inserted (one grid down) and the wire still ends at the pins
+  const side = orthogonalizeTraceWithLeads([L(100, 50), L(90, 50), L(80, 50), L(70, 50), L(60, 50), L(60, 100), L(60, 140), L(60, 150)], {grid: 10, start: S, end: E, startDir: down, endDir: up});
+  assert.ok(isOrthogonalPath(side)); assert.deepEqual(side[0], S); assert.deepEqual(side.at(-1), E);
+  assert.deepEqual(dirAt(side, 0), down); assert.ok(side[1].y - side[0].y >= 10);
+  assert.deepEqual(dirAt(side, side.length - 2), up.y === -1 ? down : up, 'arrives moving down into a pin that faces up');
+  assert.ok(side.at(-1).y - side.at(-2).y >= 10);
+  // trace that already leaves downward and arrives downward: no bend added compared with the plain trace
+  const E2 = L(0, 150), tr = [L(100, 50), L(100, 70), L(100, 100), ...[90, 80, 70, 60, 50, 40, 30, 20, 10, 0].map((x) => L(x, 100)), L(0, 120), L(0, 140), L(0, 150)];
+  const plain = orthogonalizeTrace(tr, {grid: 10, start: S, end: E2});
+  const led = orthogonalizeTraceWithLeads(tr, {grid: 10, start: S, end: E2, startDir: down, endDir: up});
+  assert.deepEqual(led, plain); assert.equal(nBends(led), 2);
+  // straight trace between aligned facing pins stays a straight segment
+  assert.deepEqual(orthogonalizeTraceWithLeads([L(0, 0), L(0, 30)], {grid: 10, start: L(0, 0), end: L(0, 60), startDir: down, endDir: up}), [L(0, 0), L(0, 60)]);
+  // no directions -> identical to orthogonalizeTrace
+  assert.deepEqual(orthogonalizeTraceWithLeads(tr, {grid: 10, start: S, end: E2}), plain);
+  // free end (no endDir): only the departure is constrained
+  const half = orthogonalizeTraceWithLeads([L(100, 50), L(120, 50), L(140, 50), L(140, 80)], {grid: 10, start: S, end: L(140, 80), startDir: down});
+  assert.deepEqual(dirAt(half, 0), down); assert.deepEqual(half.at(-1), L(140, 80));
 });

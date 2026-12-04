@@ -96,6 +96,24 @@ export function orthogonalizeTrace(points, {grid = 10, start, end, bendPenalty =
   out.push(E);
   return simplifyPath(out);
 }
+/**
+ * orthogonalizeTraceWithLeads(points, {grid, start, end, startDir, endDir, lead=grid, bendPenalty}) -> polyline | null.
+ * Like orthogonalizeTrace, but when the ends are ports (unit axis directions = port.dir) the first / last segment leaves /
+ * enters along the pin axis, at least `lead` long. The trace is straightened between the two stub points, so a trace that
+ * already heads along the axis gets no extra bend (the stub merges into its first run). Samples inside the stub zone are
+ * ignored. Returns null if the result would fold back on itself (callers fall back to the plain trace or the router).
+ */
+export function orthogonalizeTraceWithLeads(points, {grid = 10, start, end, startDir = null, endDir = null, lead = grid, bendPenalty = 2} = {}) {
+  const sd = axisDir(startDir), ed = axisDir(endDir);
+  if (!sd && !ed) return orthogonalizeTrace(points, {grid, start, end, bendPenalty});
+  const S = {x: start.x, y: start.y}, E = {x: end.x, y: end.y};
+  const S1 = sd ? {x: S.x + sd.x * lead, y: S.y + sd.y * lead} : S, E1 = ed ? {x: E.x + ed.x * lead, y: E.y + ed.y * lead} : E;
+  const inZone = (p, o, d) => d && (p.x - o.x) * d.x + (p.y - o.y) * d.y < lead && Math.abs((p.x - o.x) * d.y) + Math.abs((p.y - o.y) * d.x) < lead;
+  const kept = (points ?? []).filter((p) => !inZone(p, S, sd) && !inZone(p, E, ed));
+  const tr = orthogonalizeTrace(kept, {grid, start: S1, end: E1, bendPenalty});
+  const out = simplifyPath([...(sd ? [S] : []), ...tr, ...(ed ? [E] : [])]);
+  return folds(out) ? null : out;
+}
 function aligned2(S, E) {
   if (S.x === E.x || S.y === E.y) return [S, E];
   return [S, {x: E.x, y: S.y}, E];
@@ -133,9 +151,24 @@ export function routeOrthogonal(start, end, {obstacles = [], preferFirst = 'h', 
   // `lead` of straight wire before the first turn. When no lead-respecting route exists the unconstrained route is returned.
   const sd = axisDir(startDir), ed = axisDir(endDir);
   if (sd || ed) {
-    const stubS = sd ? {x: S0.x + sd.x * lead, y: S0.y + sd.y * lead} : S0, stubE = ed ? {x: E0.x + ed.x * lead, y: E0.y + ed.y * lead} : E0;
-    const inner = routeCore(stubS, stubE, {obstacles, preferFirst, existingWires, grid, clearance, maxNodes, wrap: {S0, E0, sd, ed}});
-    if (inner) return {points: inner, routed: true};
+    const common = {obstacles, preferFirst, existingWires, grid, clearance, maxNodes};
+    // Facing pins (ed = -sd, e.g. a source pin above a ground pin): the plain L already leaves along sd, and forcing the
+    // arrival along ed would only add a Z jog, so for them just the departure is constrained (fewer bends first).
+    const facing = !!(sd && ed && sd.x === -ed.x && sd.y === -ed.y);
+    if (!facing) {
+      const stubS = sd ? {x: S0.x + sd.x * lead, y: S0.y + sd.y * lead} : S0, stubE = ed ? {x: E0.x + ed.x * lead, y: E0.y + ed.y * lead} : E0;
+      const inner = routeCore(stubS, stubE, {...common, wrap: {S0, E0, sd, ed}});
+      if (inner) return {points: inner, routed: true};
+    }
+    if (sd) {
+      const first = routeCore(S0, E0, {...common, first: {dir: sd, min: lead}});
+      if (first) return first;
+    }
+    if (facing) {
+      const stubS = {x: S0.x + sd.x * lead, y: S0.y + sd.y * lead}, stubE = {x: E0.x + ed.x * lead, y: E0.y + ed.y * lead};
+      const inner = routeCore(stubS, stubE, {...common, wrap: {S0, E0, sd, ed}});
+      if (inner) return {points: inner, routed: true};
+    }
   }
   return routeCore(S0, E0, {obstacles, preferFirst, existingWires, grid, clearance, maxNodes});
 }
@@ -156,7 +189,7 @@ function folds(pts) {
   }
   return false;
 }
-function routeCore(start, end, {obstacles = [], preferFirst = 'h', existingWires = [], grid = 10, clearance = 10, maxNodes = 20000, wrap = null} = {}) {
+function routeCore(start, end, {obstacles = [], preferFirst = 'h', existingWires = [], grid = 10, clearance = 10, maxNodes = 20000, wrap = null, first = null} = {}) {
   const S = {x: start.x, y: start.y}, E = {x: end.x, y: end.y};
   // With `wrap` the candidates are the middle of [S0, S, ..., E, E0]; the lead stubs take part in the obstacle/fold checks.
   const full = (c) => (wrap ? [wrap.S0, ...c, wrap.E0] : c);
@@ -169,6 +202,7 @@ function routeCore(start, end, {obstacles = [], preferFirst = 'h', existingWires
   for (let x = Math.ceil(x0 / grid) * grid; x <= x1; x += grid) xs.add(x);
   for (let y = Math.ceil(y0 / grid) * grid; y <= y1; y += grid) ys.add(y);
   for (const r of rects) { for (const dx of [-clearance, clearance]) { xs.add(r.x + dx); xs.add(r.x + r.width + dx); } for (const dy of [-clearance, clearance]) { ys.add(r.y + dy); ys.add(r.y + r.height + dy); } }
+  if (first) { for (const d of [-first.min, first.min]) { xs.add(S.x + d); xs.add(E.x + d); ys.add(S.y + d); ys.add(E.y + d); } }
   if (xs.size * ys.size > maxNodes * 2) { xs.clear(); xs.add(S.x); xs.add(E.x); ys.clear(); ys.add(S.y); ys.add(E.y); }
   const cands = S.x === E.x || S.y === E.y ? [[S, E]] : [];
   cands.push([S, {x: E.x, y: S.y}, E], [S, {x: S.x, y: E.y}, E]);
@@ -178,6 +212,7 @@ function routeCore(start, end, {obstacles = [], preferFirst = 'h', existingWires
   for (const c of cands) {
     if (wrap && folds(full(c))) continue;
     const pts = simplifyPath(full(c));
+    if (first && !(pts.length > 1 && dirOfSeg(pts[0], pts[1]).x === first.dir.x && dirOfSeg(pts[0], pts[1]).y === first.dir.y && Math.abs(pts[1].x - pts[0].x) + Math.abs(pts[1].y - pts[0].y) >= first.min)) continue;
     let ok = true, len = 0, ov = 0;
     for (let i = 1; i < pts.length && ok; i++) {
       const a = pts[i - 1], b = pts[i];
@@ -191,6 +226,7 @@ function routeCore(start, end, {obstacles = [], preferFirst = 'h', existingWires
     if (score < bestScore) { bestScore = score; best = pts; }
   }
   if (best) return wrap ? best : {points: best, routed: true};
+  if (first) return null;
   try {
     const segs = routePair(S, E, rects, [], [], {clearance, maxNodes});
     if (segs && segs.length) {

@@ -76,10 +76,10 @@ test('diode circuit built through commands, undo/redo, solved against Lambert-W'
 
 test('RC low-pass with AC source is -3.0103 dB at 1/(2*pi*R*C)', () => {
   const {doc, cs} = setup();
-  cs.addComponent({type: 'vsource', params: {mode: 'ac', dc: 0, acMag: 1}});
-  cs.addComponent({type: 'resistor', params: {value: 1000}});
-  cs.addComponent({type: 'capacitor', params: {value: 1e-6}});
-  cs.addComponent({type: 'ground'});
+  cs.addComponent({type: 'vsource', position: {x: 0, y: 0}, params: {mode: 'ac', dc: 0, acMag: 1}});
+  cs.addComponent({type: 'resistor', position: {x: 100, y: 0}, params: {value: 1000}});
+  cs.addComponent({type: 'capacitor', position: {x: 200, y: 0}, params: {value: 1e-6}});
+  cs.addComponent({type: 'ground', position: {x: 300, y: 0}});
   cs.addWire({from: P('V1', 'plus'), to: P('R1', 'a')});
   cs.addWire({from: P('R1', 'b'), to: P('C1', 'a')});
   cs.addWire({from: P('C1', 'b'), to: P('GND1', 'gnd')});

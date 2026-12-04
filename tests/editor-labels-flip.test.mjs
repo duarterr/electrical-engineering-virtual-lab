@@ -242,7 +242,7 @@ test('v2 documents migrate: bodies stay, pins move outward, wires stay attached,
       {id: 'W3', from: {componentId: 'V1', portId: 'minus'}, to: {componentId: 'GND1', portId: 'gnd'}, vertices: [{x: 20, y: 100}]}]};
   const registry = createRegistry([analogDomain]);
   const doc = fromJSON(JSON.stringify(v2), registry);
-  assert.equal(doc.state.version, 3);
+  assert.equal(doc.state.version, 4);
   // body of R1 stayed (local x 14 -> 90 + 24 = 114 == 100 + 14 before); pin a moved outward from x=100 to x=90
   assert.deepEqual(doc.getComponent('R1').position, {x: 90, y: 0});
   assert.deepEqual(portMap(doc, 'R1').a, {x: 90, y: 10}); assert.deepEqual(portMap(doc, 'R1').b, {x: 150, y: 10});
@@ -269,6 +269,55 @@ test('v2 documents migrate: bodies stay, pins move outward, wires stay attached,
   // v1 documents chain through both migrations
   const v1 = JSON.parse(JSON.stringify(v2)); v1.version = 1; v1.wires[0].vertices = [];
   const d1 = fromJSON(v1, registry);
-  assert.equal(d1.state.version, 3);
+  assert.equal(d1.state.version, 4);
   assert.deepEqual(d1.wirePoints('W1')[0], {x: 20, y: -10});
+});
+
+test('net label lead: pin 10 px (one grid) from the flag; v3 documents migrate keeping body, attachment and netlist', () => {
+  const {doc, cs} = setup();
+  const id = cs.addComponent({type: 'netlabel', position: {x: 100, y: 50}, params: {name: 'OUT'}});
+  const d = analogDomain.descriptors.find((x) => x.id === 'netlabel');
+  assert.deepEqual(d.ports[0].offset, {x: 0, y: 0}); assert.equal(d.symbol.body.x1, 10); assert.deepEqual(d.symbol.extend, [[0, 0, 10, 0]]);
+  assert.deepEqual(portMap(doc, id).p, {x: 100, y: 50});
+  const comp = (cid, type, x, y, rotation, params) => ({id: cid, type, domainId: 'analog', position: {x, y}, rotation, mirror: false, params});
+  const v3 = {format: 'eevl-editor-document', version: 3, domain: 'analog', meta: {}, junctions: [], counters: {component: {R: 1, LBL: 2, GND: 1}, wire: 2, junction: 0},
+    components: [comp('R1', 'resistor', 0, 0, 0, {value: 1000}), comp('LBL1', 'netlabel', 120, 10, 0, {name: 'OUT'}), comp('LBL2', 'netlabel', 120, 60, 90, {name: 'OUT'}), comp('GND1', 'ground', 0, 100, 0, {})],
+    wires: [{id: 'W1', from: P('R1', 'b'), to: P('LBL1', 'p'), vertices: []}, {id: 'W2', from: P('R1', 'a'), to: P('GND1', 'gnd'), vertices: []}]};
+  const registry = createRegistry([analogDomain]);
+  const m = fromJSON(JSON.stringify(v3), registry);
+  assert.equal(m.state.version, 4);
+  assert.deepEqual(m.getComponent('LBL1').position, {x: 110, y: 10});           // body stays at x = 120 (local 10 + 110 = 120 before: 0 + 120)
+  assert.deepEqual(portMap(m, 'LBL1').p, {x: 110, y: 10});
+  assert.deepEqual(m.getComponent('LBL2').position, {x: 120, y: 50});           // rotated 90: lead axis is y
+  const pts = m.wirePoints('W1');
+  assert.deepEqual(pts[0], portMap(m, 'R1').b); assert.deepEqual(pts.at(-1), {x: 110, y: 10});
+  assert.ok(pts.every((p, i) => !i || p.x === pts[i - 1].x || p.y === pts[i - 1].y));
+  assert.equal(m.nets().find((n) => n.ports.some((q) => q.componentId === 'LBL1')).ports.length, 3);
+  assert.match(buildNetlist(m).text, /^R1 .* OUT 1k$/m);
+});
+
+test('coincident ports connect without a wire (same domain, electrical); a wire end on a pin connects; dots need >= 3 connections', () => {
+  const {doc, cs} = setup();
+  cs.addComponent({type: 'resistor', position: {x: 0, y: 0}});                 // R1.b at (70,10)... use the real pin positions
+  const rb = portMap(doc, 'R1').b;
+  const lbl = cs.addComponent({type: 'netlabel', position: {x: rb.x, y: rb.y}, params: {name: 'OUT'}});
+  assert.deepEqual(portMap(doc, lbl).p, rb);
+  assert.ok(doc.isPortConnected('R1', 'b') && doc.isPortConnected(lbl, 'p'));
+  assert.ok(doc.connectedPorts().has('R1.b') && doc.connectedPorts().has(lbl + '.p'));
+  assert.ok(!doc.isPortConnected('R1', 'a'));
+  const n = doc.netOf('R1', 'b'); assert.ok(n && n.ports.length === 2 && n.wires.length === 0);
+  assert.equal(doc.netOf('R1', 'a'), null);
+  assert.deepEqual(doc.connectionDots(), [], 'two connections only: no dot');
+  assert.match(buildNetlist(doc).text, /^R1 \S+ OUT 1k$/m);
+  assert.ok(!buildNetlist(doc).diagnostics?.some((x) => x.code === 'floating-label'));
+  // add a wire from R1.b to ground: three connections meet -> a dot, nets unchanged
+  cs.addComponent({type: 'ground', position: {x: 200, y: 100}});
+  cs.addWire({from: P('R1', 'b'), to: P('GND1', 'gnd')});
+  assert.deepEqual(doc.connectionDots().map((d) => [d.kind, d.id, d.degree]), [['port', 'R1.b', 2]]);
+  assert.equal(doc.nets().length, 1); assert.equal(doc.nets()[0].ports.length, 3);
+  // a wire whose free end lands exactly on a pin is connected to it (no component endpoint on that side)
+  const ra = portMap(doc, 'R1').a;
+  cs.addWire({from: {point: {x: ra.x, y: ra.y - 40}}, to: {point: {x: ra.x, y: ra.y}}, vertices: []});
+  assert.ok(doc.isPortConnected('R1', 'a'));
+  assert.equal(doc.netOf('R1', 'a').wires.length, 1);
 });
