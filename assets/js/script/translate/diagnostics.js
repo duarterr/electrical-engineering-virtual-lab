@@ -23,7 +23,7 @@ import { resolve } from './resolve.js';
 import { lookup } from '../runtime/registry.js';
 
 /** Severidades, da mais grave à menos grave (a ordem usada pelos contadores do painel). */
-export const SEVERITIES = Object.freeze(['warning', 'info']);
+export const SEVERITIES = Object.freeze(['error', 'warning', 'info']);
 /** Nomes que, ao receberem uma atribuição, são só dica (variáveis de índice comuns que também são a unidade imaginária). */
 const INFO_SHADOW = new Set(['i', 'j']);
 
@@ -76,7 +76,7 @@ function collectCounters(body) {
 }
 
 function analyzeScope(body, ctx, scope) {
-  const { info, out } = ctx;
+  const { info, out, projectScripts, projectFunctions } = ctx;
   const defs = new Map(); // nome -> [{start, kind}] (kind: 'full' | 'scalar' | 'empty' | 'index')
   const assigned = new Map(); // nome -> {loc, display, nonUnused}
   const reads = new Set();
@@ -99,7 +99,7 @@ function analyzeScope(body, ctx, scope) {
     else { a.display = a.display || display; a.nonUnused = a.nonUnused || nonUnused; }
   };
   const shadow = (name, loc, inForHeader) => {
-    if (shadowed.has(name) || !(lookup(name) || name === 'π') || info.funcs.has(name)) return;
+    if (shadowed.has(name) || !INFO_SHADOW.has(name)) return;
     const isIJ = INFO_SHADOW.has(name);
     if (inForHeader && isIJ) return;
     shadowed.add(name);
@@ -114,14 +114,14 @@ function analyzeScope(body, ctx, scope) {
         case 'Ident': {
           const k = info.ident.get(n);
           if (k === 'var') reads.add(n.name);
-          else if (k === 'undefined' && !undef.has(n.name)) {
+          else if (k === 'undefined' && !projectFunctions.has(n.name) && !undef.has(n.name)) {
             undef.add(n.name);
             out.push(diag('warning', 'undefinedBeforeUse', n.loc, { name: n.name }));
           }
           return;
         }
         case 'FuncHandle':
-          if (info.handle.get(n) === 'undefined' && !undef.has(n.name)) {
+          if (info.handle.get(n) === 'undefined' && !projectFunctions.has(n.name) && !undef.has(n.name)) {
             undef.add(n.name);
             out.push(diag('warning', 'undefinedBeforeUse', n.loc, { name: n.name }));
           }
@@ -214,6 +214,7 @@ function analyzeScope(body, ctx, scope) {
           markAssigned('ans', call.loc, true, true);
           return;
         }
+        if(s.expression.type==='Ident' && projectScripts.has(s.expression.name) && info.ident.get(s.expression)==='undefined') return;
         read(s.expression);
         if (!(s.expression.type === 'Ident' && info.ident.get(s.expression) === 'var')) markAssigned('ans', s.expression.loc, true, true);
         return;
@@ -270,14 +271,14 @@ function analyzeScope(body, ctx, scope) {
 }
 
 /** Diagnósticos estáticos de `source`; ver o cabeçalho do arquivo. `knownVariables`: nomes já existentes no workspace. */
-export function analyze(source, { knownVariables = [] } = {}) {
+export function analyze(source, { knownVariables = [], projectScripts = [], projectFunctions = [] } = {}) {
   let parsed;
   try { parsed = parse(String(source), { knownVariables }); } catch { return []; }
   if (!parsed.ok || parsed.errors.length) return [];
   let resolved;
-  try { resolved = resolve(parsed.ast, { knownVariables }); } catch { return []; }
-  const out = [];
-  const ctx = { info: resolved.info, out };
+  try { resolved = resolve(parsed.ast, { knownVariables, externalFunctionNames:new Set(projectFunctions) }); } catch { return []; }
+  const out = resolved.errors.filter(e=>e.code==='protectedName'&&e.loc).map(e=>diag('error',e.code,e.loc,e.params));
+  const ctx = { info: resolved.info, out, projectScripts:new Set(projectScripts), projectFunctions:new Set(projectFunctions) };
   try {
     analyzeScope(parsed.ast.body, ctx, { params: [], outputs: [], known: knownVariables });
     for (const fn of parsed.ast.functions || []) {

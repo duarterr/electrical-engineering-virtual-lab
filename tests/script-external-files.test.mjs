@@ -82,3 +82,13 @@ for(const mode of ['debug','fast']){
   assert.equal(result.error,null,JSON.stringify(result.error));assert.equal(result.env.y,6);
  });
 }
+
+for(const mode of ['debug','fast'])test(mode+' protects all predefined constants except i and j',()=>{
+ for(const name of ['pi','π','eps','Inf','NaN','inf','nan','true','false','ans','nargin','nargout']){
+  for(const source of [name+'=2;', 'function y=f('+name+')\ny=2;\nend', 'for '+name+'=1:2\nend']){
+   const t=translate(source,{mode});assert.equal(t.ok,false,source);
+  }
+ }
+ assert.ok(translate('i=2;j=3;disp(i+j);',{mode}).ok);
+ assert.ok(translate('2+3;disp(ans);',{mode}).ok);
+});

@@ -76,16 +76,16 @@ export function lintDiagnostics(source, limit = 50, lang = 'pt-BR') {
  * (o editor os informa; `undefinedBeforeUse` não acusa um nome que já existe nele). `showInfo: false` omite as dicas.
  * Script com erro de sintaxe não tem diagnósticos estáticos (os erros já aparecem).
  */
-export function staticDiagnostics(source, { lang = 'pt-BR', knownVariables = [], showInfo = true, limit = 50 } = {}) {
+export function staticDiagnostics(source, { lang = 'pt-BR', knownVariables = [], projectScripts = [], projectFunctions = [], showInfo = true, limit = 50 } = {}) {
   if (!source.trim()) return [];
   const n = source.length;
   const out = [];
-  for (const d of analyze(source, { knownVariables })) {
+  for (const d of analyze(source, { knownVariables, projectScripts, projectFunctions })) {
     if (d.severity === 'info' && !showInfo) continue;
     if (out.length >= limit) break;
     const from = Math.min(d.start, n);
     const to = Math.min(Math.max(d.end, from + 1), n);
-    out.push({ from, to, line: d.line, col: d.col, severity: d.severity, code: d.code, message: localizeDiagnostic(d.code, d.params, lang) });
+    out.push({ from, to, line: d.line, col: d.col, severity: d.severity, code: d.code, message: d.severity==='error'?localizeError(d.code,d.params,lang):localizeDiagnostic(d.code, d.params, lang) });
   }
   return out;
 }

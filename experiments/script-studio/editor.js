@@ -494,6 +494,7 @@ export function createEditor(o) {
     const diags = allDiagnostics(view.state.doc.toString(), {
       lang: ctx.lang,
       knownVariables: o.getWorkspace().map((v) => v.name),
+      ...(o.getProjectSymbols?.() || {}),
       showInfo: o.getShowInfo ? o.getShowInfo() : true,
     });
     const errors = diags.filter((d) => d.severity === 'error').length;
