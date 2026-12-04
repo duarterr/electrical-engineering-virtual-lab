@@ -18,7 +18,7 @@ try{
  const fragments=examples.map(([id,cs,routing])=>'<section id="'+id+'">'+renderElectricalSvg(layoutElectrical(cs,{routing}))+'</section>');
  const file=join(temp,'test.html'),png=join(temp,'schematics.png');
  await writeFile(file,'<!doctype html><meta charset="utf-8"><style>body{background:white;color:black}section{display:inline-block;width:30%;vertical-align:top}svg{width:100%;height:300px}</style>'+fragments.join('')+
- '<script>const ss=[...document.querySelectorAll("svg")];const ok=ss.length===3&&ss.every(s=>s.getBBox().width>0&&s.getBBox().height>0&&s.querySelector("path")&&s.getBoundingClientRect().width>0);document.body.dataset.result=ok?"ok":"fail";</script>');
+ '<script>const clearLabels=s=>{const labels=[...s.querySelectorAll("text[data-label-kind]")].map(t=>t.getBBox());const overlaps=(a,b)=>a.x<b.x+b.width&&b.x<a.x+a.width&&a.y<b.y+b.height&&b.y<a.y+a.height;const v=s.viewBox.baseVal;return labels.every((a,i)=>a.x>=v.x&&a.y>=v.y&&a.x+a.width<=v.x+v.width&&a.y+a.height<=v.y+v.height&&labels.slice(i+1).every(b=>!overlaps(a,b)));};const ss=[...document.querySelectorAll("svg")];const ok=ss.length===3&&ss.every(s=>s.getBBox().width>0&&s.getBBox().height>0&&s.querySelector("path")&&s.getBoundingClientRect().width>0&&clearLabels(s));document.body.dataset.result=ok?"ok":"fail";</script>');
  const chrome=process.env.CHROME||'google-chrome';
  const args=['--headless','--disable-gpu','--disable-dev-shm-usage','--no-first-run','--user-data-dir='+join(temp,'profile')];
  if(process.env.EEVL_CHROME_NO_SANDBOX==='1')args.push('--no-sandbox');
