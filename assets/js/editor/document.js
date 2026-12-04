@@ -1,0 +1,502 @@
+// Domain-agnostic document model of the generic visual editor (experimental, no app consumer yet).
+// Pure logic, no DOM. See docs/VISUAL-EDITOR.md (sections 2.1, 3, 6) and docs/API.md.
+import {indexNets} from '../schematic/connectivity.js';
+
+export const FORMAT = 'eevl-editor-document';
+export const FORMAT_VERSION = 1;
+export const PORT_KINDS = Object.freeze(['electrical', 'signal-in', 'signal-out']);
+export const ROTATIONS = Object.freeze([0, 90, 180, 270]);
+export const PARAM_TYPES = Object.freeze(['number', 'integer', 'string', 'boolean', 'enum']);
+
+/** Explicit error with a stable machine-readable `code`. */
+export class EditorError extends Error {
+  constructor(code, message, details) {
+    super(message);
+    this.name = 'EditorError';
+    this.code = code;
+    if (details !== undefined) this.details = details;
+  }
+}
+const fail = (code, message, details) => { throw new EditorError(code, message, details); };
+
+const NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;            // params, ports, prefixes
+const TYPE_RE = /^[A-Za-z][A-Za-z0-9_.-]*$/;          // type names and domain ids
+const ID_RE = /^[A-Za-z][A-Za-z0-9_]*$/;              // component ids
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isInt = Number.isSafeInteger;
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
+export function deepFreeze(v) {
+  if (v && typeof v === 'object' && !Object.isFrozen(v)) {
+    Object.freeze(v);
+    for (const k of Object.keys(v)) deepFreeze(v[k]);
+  }
+  return v;
+}
+export function clone(v) { return v === undefined ? v : JSON.parse(JSON.stringify(v)); }
+
+/** Validate a point on the integer grid; returns a clean copy. */
+export function checkPoint(p, what = 'ponto') {
+  if (!isObj(p) || !isInt(p.x) || !isInt(p.y)) fail('invalid-point', `${what} deve ter coordenadas inteiras x e y (grade).`, p);
+  return {x: p.x, y: p.y};
+}
+
+// ---------- parameter schema ----------
+
+function normalizeParamSchema(name, s, where) {
+  if (!NAME_RE.test(name)) fail('invalid-descriptor', `${where}: nome de parâmetro inválido "${name}".`);
+  if (!isObj(s)) fail('invalid-descriptor', `${where}.${name}: esquema deve ser objeto.`);
+  if (!PARAM_TYPES.includes(s.type)) fail('invalid-descriptor', `${where}.${name}: tipo "${s.type}" inválido (${PARAM_TYPES.join('|')}).`);
+  const out = {type: s.type};
+  if (s.unit !== undefined) {
+    if (typeof s.unit !== 'string') fail('invalid-descriptor', `${where}.${name}: unit deve ser texto.`);
+    out.unit = s.unit;
+  }
+  if (s.type === 'number' || s.type === 'integer') {
+    for (const k of ['min', 'max']) {
+      if (s[k] !== undefined) {
+        if (typeof s[k] !== 'number' || !Number.isFinite(s[k])) fail('invalid-descriptor', `${where}.${name}: ${k} deve ser finito.`);
+        out[k] = s[k];
+      }
+    }
+    if (out.min !== undefined && out.max !== undefined && out.min > out.max) fail('invalid-descriptor', `${where}.${name}: min > max.`);
+  }
+  if (s.type === 'enum') {
+    if (!Array.isArray(s.options) || !s.options.length || !s.options.every((o) => typeof o === 'string') || new Set(s.options).size !== s.options.length) {
+      fail('invalid-descriptor', `${where}.${name}: enum exige options (textos únicos, não vazio).`);
+    }
+    out.options = [...s.options];
+  }
+  if (s.default === undefined) fail('invalid-descriptor', `${where}.${name}: default obrigatório.`);
+  out.default = s.default;
+  checkParamValue(out, name, s.default, 'invalid-descriptor');
+  return out;
+}
+
+/** Validate a value against a normalized param schema entry. Throws EditorError. */
+export function checkParamValue(schema, name, value, code = 'invalid-param') {
+  const bad = (m) => fail(code, `Parâmetro "${name}": ${m}`, {name, value});
+  switch (schema.type) {
+    case 'number':
+    case 'integer':
+      if (typeof value !== 'number' || !Number.isFinite(value)) bad('esperado número finito.');
+      if (schema.type === 'integer' && !Number.isInteger(value)) bad('esperado inteiro.');
+      if (schema.min !== undefined && value < schema.min) bad(`${value} < mínimo ${schema.min}.`);
+      if (schema.max !== undefined && value > schema.max) bad(`${value} > máximo ${schema.max}.`);
+      break;
+    case 'string': if (typeof value !== 'string') bad('esperado texto.'); break;
+    case 'boolean': if (typeof value !== 'boolean') bad('esperado booleano.'); break;
+    case 'enum': if (!schema.options.includes(value)) bad(`valor fora de [${schema.options.join(', ')}].`); break;
+  }
+  return value;
+}
+
+/** Fill defaults and validate a params object against a descriptor. Unknown names are rejected. */
+export function resolveParams(descriptor, params = {}) {
+  if (!isObj(params)) fail('invalid-param', 'params deve ser objeto.');
+  for (const k of Object.keys(params)) {
+    if (!own(descriptor.params, k)) fail('invalid-param', `Parâmetro desconhecido "${k}" para o tipo ${descriptor.type}.`, {name: k});
+  }
+  const out = {};
+  for (const [name, schema] of Object.entries(descriptor.params)) {
+    out[name] = own(params, name) ? checkParamValue(schema, name, params[name]) : schema.default;
+  }
+  return out;
+}
+
+// ---------- type descriptors and domain packages (registry contract) ----------
+
+/**
+ * Validate and normalize a type descriptor.
+ * {prefix, label?, interface?, status?, hiddenByDefault?, ports:[{id,kind,domain,label?,side?,offset?}], params?:{name:{type,unit?,default,min?,max?,options?}}}
+ */
+export function validateTypeDescriptor(type, domainId, d) {
+  const where = `tipo ${type}`;
+  if (!TYPE_RE.test(type)) fail('invalid-descriptor', `Nome de tipo inválido "${type}".`);
+  if (!isObj(d)) fail('invalid-descriptor', `${where}: descritor deve ser objeto.`);
+  if (typeof d.prefix !== 'string' || !/^[A-Za-z][A-Za-z0-9]*$/.test(d.prefix)) fail('invalid-descriptor', `${where}: prefix de id obrigatório (letras/dígitos, sem "_").`);
+  if (!Array.isArray(d.ports)) fail('invalid-descriptor', `${where}: ports deve ser array.`);
+  const seen = new Set();
+  const ports = d.ports.map((p) => {
+    if (!isObj(p) || typeof p.id !== 'string' || !NAME_RE.test(p.id)) fail('invalid-descriptor', `${where}: id de porta inválido.`);
+    if (seen.has(p.id)) fail('invalid-descriptor', `${where}: porta duplicada "${p.id}".`);
+    seen.add(p.id);
+    if (!PORT_KINDS.includes(p.kind)) fail('invalid-descriptor', `${where}.${p.id}: kind deve ser ${PORT_KINDS.join('|')}.`);
+    if (typeof p.domain !== 'string' || !TYPE_RE.test(p.domain)) fail('invalid-descriptor', `${where}.${p.id}: domain (texto) obrigatório.`);
+    if (p.side !== undefined && !['l', 'r', 't', 'b'].includes(p.side)) fail('invalid-descriptor', `${where}.${p.id}: side deve ser l|r|t|b.`);
+    if (p.label !== undefined && typeof p.label !== 'string') fail('invalid-descriptor', `${where}.${p.id}: label deve ser texto.`);
+    const out = {id: p.id, kind: p.kind, domain: p.domain, offset: checkPoint(p.offset ?? {x: 0, y: 0}, `${where}.${p.id}.offset`)};
+    if (p.side !== undefined) out.side = p.side;
+    if (p.label !== undefined) out.label = p.label;
+    return Object.freeze(out);
+  });
+  const params = {};
+  if (d.params !== undefined && !isObj(d.params)) fail('invalid-descriptor', `${where}: params deve ser objeto.`);
+  for (const [n, s] of Object.entries(d.params ?? {})) params[n] = Object.freeze(normalizeParamSchema(n, s, where));
+  if (d.label !== undefined && typeof d.label !== 'string') fail('invalid-descriptor', `${where}: label deve ser texto.`);
+  if (d.interface !== undefined && typeof d.interface !== 'boolean') fail('invalid-descriptor', `${where}: interface deve ser booleano.`);
+  if (d.status !== undefined && (typeof d.status !== 'string' || !d.status)) fail('invalid-descriptor', `${where}: status deve ser texto não vazio.`);
+  if (d.hiddenByDefault !== undefined && typeof d.hiddenByDefault !== 'boolean') fail('invalid-descriptor', `${where}: hiddenByDefault deve ser booleano.`);
+  return Object.freeze({
+    type, domainId, prefix: d.prefix, label: d.label ?? type, interface: d.interface === true,
+    status: d.status ?? 'ready', hiddenByDefault: d.hiddenByDefault === true,
+    ports: Object.freeze(ports), params: Object.freeze(params)
+  });
+}
+
+/**
+ * Validate a DomainPackage: {id, types:{[type]:descriptor}, connectionRules?:(a,b)=>{ok,reason?},
+ * serialize?:fn, parse?:fn}. Optional functions are only checked to be functions (not called here).
+ */
+export function validateDomainPackage(pkg) {
+  if (!isObj(pkg)) fail('invalid-package', 'Pacote de domínio deve ser objeto.');
+  if (typeof pkg.id !== 'string' || !TYPE_RE.test(pkg.id)) fail('invalid-package', 'Pacote: id obrigatório.');
+  if (!isObj(pkg.types) || !Object.keys(pkg.types).length) fail('invalid-package', `Pacote ${pkg.id}: types deve ser objeto não vazio.`);
+  for (const k of ['connectionRules', 'serialize', 'parse']) {
+    if (pkg[k] !== undefined && typeof pkg[k] !== 'function') fail('invalid-package', `Pacote ${pkg.id}: ${k} deve ser função.`);
+  }
+  const types = {};
+  for (const [name, d] of Object.entries(pkg.types)) {
+    const nd = validateTypeDescriptor(name, pkg.id, d);
+    types[name] = nd;
+  }
+  return {id: pkg.id, types, connectionRules: pkg.connectionRules, serialize: pkg.serialize, parse: pkg.parse};
+}
+
+/** Registry of domain packages; type names are unique across the registry. */
+export function createRegistry(packages = []) {
+  const pkgs = new Map(), types = new Map();
+  const registry = {
+    register(pkg) {
+      const v = validateDomainPackage(pkg);
+      if (pkgs.has(v.id)) fail('duplicate-package', `Pacote "${v.id}" já registrado.`);
+      for (const t of Object.keys(v.types)) if (types.has(t)) fail('duplicate-type', `Tipo "${t}" já registrado por "${types.get(t).domainId}".`);
+      pkgs.set(v.id, v);
+      for (const [t, d] of Object.entries(v.types)) types.set(t, d);
+      return registry;
+    },
+    hasType: (t) => types.has(t),
+    getType(t) {
+      const d = types.get(t);
+      if (!d) fail('unknown-type', `Tipo desconhecido "${t}".`, {type: t});
+      return d;
+    },
+    getPackage(id) {
+      const p = pkgs.get(id);
+      if (!p) fail('unknown-domain', `Domínio desconhecido "${id}".`, {domain: id});
+      return p;
+    },
+    hasPackage: (id) => pkgs.has(id),
+    packageIds: () => [...pkgs.keys()],
+    /** Nomes de tipo; tipos marcados hiddenByDefault (ex.: somente visuais) só com includeHidden. */
+    typeNames: ({includeHidden = true} = {}) => [...types].filter(([, d]) => includeHidden || !d.hiddenByDefault).map(([t]) => t)
+  };
+  for (const p of packages) registry.register(p);
+  return registry;
+}
+
+// ---------- geometry of ports ----------
+
+/** Offset of a port in document coordinates: mirror (x -> -x), then rotate clockwise (y down), then translate. */
+export function transformPoint(offset, rotation, mirror, position) {
+  let {x, y} = offset;
+  if (mirror) x = -x;
+  let rx, ry;
+  switch (rotation) {
+    case 0: rx = x; ry = y; break;
+    case 90: rx = -y; ry = x; break;
+    case 180: rx = -x; ry = -y; break;
+    case 270: rx = y; ry = -x; break;
+    default: fail('invalid-rotation', `Rotação ${rotation} inválida (0, 90, 180, 270).`);
+  }
+  return {x: position.x + rx + 0, y: position.y + ry + 0}; // +0 normalizes -0
+}
+
+// ---------- port compatibility ----------
+
+/**
+ * Pure two-port rule (docs/VISUAL-EDITOR.md §6). Returns {ok:true} or {ok:false, code, reason}.
+ * electrical<->electrical only within the same domain; signal-out<->signal-in (either argument order);
+ * everything else is refused. Signal domains may differ (signals cross domain boundaries).
+ */
+export function checkPortCompatibility(a, b) {
+  const no = (code, reason) => ({ok: false, code, reason});
+  if (a.kind === 'electrical' && b.kind === 'electrical') {
+    return a.domain === b.domain ? {ok: true}
+      : no('domain-mismatch', `Portas elétricas de domínios diferentes (${a.domain} ≠ ${b.domain}); use um componente de interface.`);
+  }
+  if (a.kind === 'electrical' || b.kind === 'electrical') {
+    return no('kind-mismatch', `Porta elétrica não conecta a sinal (${a.kind} ↔ ${b.kind}); use um componente de interface (sensor, fonte controlada, modulador).`);
+  }
+  if (a.kind === b.kind) {
+    return no('signal-direction', a.kind === 'signal-out' ? 'Duas saídas de sinal não podem ser ligadas.' : 'Duas entradas de sinal não podem ser ligadas diretamente; ligue-as a uma saída.');
+  }
+  return {ok: true};
+}
+
+/** Net-level rule applied to all ports of a (merged) net. */
+export function checkNetPorts(ports) {
+  const kinds = new Set(ports.map((p) => p.kind === 'electrical' ? 'electrical' : 'signal'));
+  if (kinds.size > 1) return {ok: false, code: 'kind-mismatch', reason: 'A rede mistura portas elétricas e de sinal.'};
+  if (kinds.has('electrical')) {
+    const doms = new Set(ports.map((p) => p.domain));
+    if (doms.size > 1) return {ok: false, code: 'domain-mismatch', reason: `A rede mistura domínios elétricos (${[...doms].join(', ')}).`};
+  } else if (ports.filter((p) => p.kind === 'signal-out').length > 1) {
+    return {ok: false, code: 'multiple-drivers', reason: 'Uma rede de sinal admite um único driver (signal-out); fan-out é permitido.'};
+  }
+  return {ok: true};
+}
+
+// ---------- state: ids, validation ----------
+
+export function emptyState(domain = null, meta = {}) {
+  return deepFreeze({
+    version: FORMAT_VERSION, domain, components: [], junctions: [], wires: [], meta: clone(meta),
+    counters: {component: {}, wire: 0, junction: 0}
+  });
+}
+
+/** Next free id with deterministic counter. Returns {id, n}. */
+export function nextId(state, kind, prefix) {
+  const taken = kind === 'component' ? new Set(state.components.map((c) => c.id))
+    : kind === 'wire' ? new Set(state.wires.map((w) => w.id)) : new Set(state.junctions.map((j) => j.id));
+  let n = kind === 'component' ? (state.counters.component[prefix] ?? 0) : state.counters[kind];
+  do n++; while (taken.has(prefix + n));
+  return {id: prefix + n, n};
+}
+export const WIRE_PREFIX = 'W', JUNCTION_PREFIX = 'J';
+
+export function checkComponentId(id) {
+  if (typeof id !== 'string' || !ID_RE.test(id)) fail('invalid-id', `Id inválido "${id}" (letra seguida de letras, dígitos ou "_").`, {id});
+  if (id.includes('__')) fail('invalid-id', `Id "${id}" usa "__", reservado para nomes internos.`, {id});
+  return id;
+}
+
+export function portsOf(registry, component) {
+  const d = registry.getType(component.type);
+  return d.ports.map((p) => ({...p, componentId: component.id,
+    position: transformPoint(p.offset, component.rotation, component.mirror, component.position)}));
+}
+
+/** Normalize and validate a wire endpoint against a state. */
+export function normalizeEndpoint(state, registry, e) {
+  if (!isObj(e)) fail('invalid-endpoint', 'Endpoint deve ser objeto.', e);
+  if ('componentId' in e || 'portId' in e) {
+    const c = state.components.find((x) => x.id === e.componentId);
+    if (!c) fail('unknown-component', `Componente "${e.componentId}" inexistente.`, e);
+    if (!registry.getType(c.type).ports.some((p) => p.id === e.portId)) fail('unknown-port', `Porta "${e.portId}" inexistente em ${c.id} (${c.type}).`, e);
+    return {componentId: e.componentId, portId: e.portId};
+  }
+  if ('junctionId' in e) {
+    if (!state.junctions.some((j) => j.id === e.junctionId)) fail('unknown-junction', `Junção "${e.junctionId}" inexistente.`, e);
+    return {junctionId: e.junctionId};
+  }
+  if ('point' in e) return {point: checkPoint(e.point, 'endpoint.point')};
+  return fail('invalid-endpoint', 'Endpoint deve ser {componentId,portId}, {junctionId} ou {point:{x,y}}.', e);
+}
+const epKey = (e) => e.componentId !== undefined ? `p:${e.componentId}.${e.portId}` : e.junctionId !== undefined ? `j:${e.junctionId}` : null;
+
+/**
+ * Derive nets: union-find over ports, junctions and wires (free-point ends join only their wire).
+ * Reuses schematic/connectivity.js `indexNets` to group port refs per net.
+ * Returns [{id:'N1', ports:[{componentId,portId}], wires:[id], junctions:[id], kind, domain}];
+ * single unconnected ports (no wire) are omitted. Order is deterministic (component/port order, then wires).
+ */
+export function computeNets(state, registry) {
+  const parent = new Map();
+  const find = (k) => { let r = k; while (parent.get(r) !== r) r = parent.get(r); while (parent.get(k) !== r) { const n = parent.get(k); parent.set(k, r); k = n; } return r; };
+  const add = (k) => { if (!parent.has(k)) parent.set(k, k); };
+  const union = (a, b) => { add(a); add(b); const ra = find(a), rb = find(b); if (ra !== rb) parent.set(rb, ra); };
+  const comps = state.components.map((c) => ({c, ports: portsOf(registry, c)}));
+  for (const {c, ports} of comps) for (const p of ports) add(`p:${c.id}.${p.id}`);
+  for (const j of state.junctions) add(`j:${j.id}`);
+  for (const w of state.wires) {
+    add(`w:${w.id}`);
+    for (const e of [w.from, w.to]) { const k = epKey(e); if (k) union(`w:${w.id}`, k); }
+  }
+  const portIndex = indexNets(comps.map(({c, ports}) => ({id: c.id, ports: ports.map((p) => ({id: p.id, net: find(`p:${c.id}.${p.id}`)}))})));
+  const byRoot = new Map();
+  const get = (root) => { if (!byRoot.has(root)) byRoot.set(root, {ports: [], wires: [], junctions: []}); return byRoot.get(root); };
+  for (const [root, refs] of portIndex) get(root).ports.push(...refs);
+  for (const w of state.wires) get(find(`w:${w.id}`)).wires.push(w.id);
+  for (const j of state.junctions) get(find(`j:${j.id}`)).junctions.push(j.id);
+  const desc = new Map(comps.map(({c, ports}) => [c.id, new Map(ports.map((p) => [p.id, p]))]));
+  const nets = [];
+  for (const n of byRoot.values()) {
+    if (!n.wires.length) continue;
+    const pd = n.ports.map((r) => desc.get(r.componentId).get(r.portId));
+    const kinds = new Set(pd.map((p) => p.kind === 'electrical' ? 'electrical' : 'signal'));
+    nets.push({id: `N${nets.length + 1}`, ports: n.ports, wires: n.wires, junctions: n.junctions,
+      kind: kinds.size === 0 ? null : kinds.size > 1 ? 'mixed' : [...kinds][0],
+      domain: kinds.size === 1 && kinds.has('electrical') ? pd[0].domain : null});
+  }
+  nets._portDescriptors = desc;
+  return nets;
+}
+
+/** Full structural + semantic validation of a state. Throws EditorError; returns the state. */
+export function validateState(state, registry) {
+  if (!isObj(state)) fail('invalid-document', 'Documento deve ser objeto.');
+  if (state.version !== FORMAT_VERSION) fail('unsupported-version', `Versão ${state.version} não suportada (esperado ${FORMAT_VERSION}).`);
+  if (state.domain !== null && (typeof state.domain !== 'string' || !TYPE_RE.test(state.domain))) fail('invalid-document', 'domain deve ser texto ou null.');
+  for (const k of ['components', 'junctions', 'wires']) if (!Array.isArray(state[k])) fail('invalid-document', `${k} deve ser array.`);
+  if (!isObj(state.meta)) fail('invalid-document', 'meta deve ser objeto.');
+  const ct = state.counters;
+  if (!isObj(ct) || !isObj(ct.component) || !isInt(ct.wire) || ct.wire < 0 || !isInt(ct.junction) || ct.junction < 0) fail('invalid-document', 'counters inválido.');
+  for (const [k, v] of Object.entries(ct.component)) if (!/^[A-Za-z][A-Za-z0-9]*$/.test(k) || !isInt(v) || v < 0) fail('invalid-document', `counters.component.${k} inválido.`);
+  const ids = new Set();
+  for (const c of state.components) {
+    if (!isObj(c)) fail('invalid-component', 'Componente deve ser objeto.');
+    checkComponentId(c.id);
+    if (ids.has(c.id)) fail('duplicate-id', `Id de componente duplicado "${c.id}".`, {id: c.id});
+    ids.add(c.id);
+    const d = registry.getType(c.type);
+    if (c.domainId !== d.domainId) fail('invalid-component', `${c.id}: domainId "${c.domainId}" ≠ domínio do tipo "${d.domainId}".`);
+    if (state.domain !== null && d.domainId !== state.domain && !d.interface) fail('domain-mismatch', `${c.id}: tipo do domínio "${d.domainId}" em documento "${state.domain}".`);
+    checkPoint(c.position, `${c.id}.position`);
+    if (!ROTATIONS.includes(c.rotation)) fail('invalid-rotation', `${c.id}: rotação inválida.`);
+    if (typeof c.mirror !== 'boolean') fail('invalid-component', `${c.id}: mirror deve ser booleano.`);
+    if (!isObj(c.params)) fail('invalid-param', `${c.id}: params deve ser objeto.`);
+    const full = resolveParams(d, c.params);
+    for (const k of Object.keys(full)) if (!own(c.params, k)) fail('invalid-param', `${c.id}: parâmetro "${k}" ausente.`);
+  }
+  const jids = new Set();
+  for (const j of state.junctions) {
+    if (!isObj(j) || typeof j.id !== 'string' || jids.has(j.id)) fail('invalid-junction', 'Junção inválida ou id duplicado.', j);
+    jids.add(j.id);
+    checkPoint(j.position, `${j.id}.position`);
+  }
+  const wids = new Set();
+  const pairs = new Set();
+  for (const w of state.wires) {
+    if (!isObj(w) || typeof w.id !== 'string' || wids.has(w.id)) fail('invalid-wire', 'Fio inválido ou id duplicado.', w);
+    wids.add(w.id);
+    const from = normalizeEndpoint(state, registry, w.from), to = normalizeEndpoint(state, registry, w.to);
+    if (!Array.isArray(w.vertices)) fail('invalid-wire', `${w.id}: vertices deve ser array.`);
+    w.vertices.forEach((v, i) => checkPoint(v, `${w.id}.vertices[${i}]`));
+    const ka = epKey(from), kb = epKey(to);
+    if (ka && ka === kb) fail('invalid-wire', `${w.id}: extremidades idênticas.`);
+    if (ka && kb) {
+      const pk = [ka, kb].sort().join('|');
+      if (pairs.has(pk)) fail('duplicate-wire', `${w.id}: fio duplicado entre ${ka} e ${kb}.`);
+      pairs.add(pk);
+    }
+  }
+  const nets = computeNets(state, registry);
+  for (const n of nets) {
+    const r = checkNetPorts(n.ports.map((p) => nets._portDescriptors.get(p.componentId).get(p.portId)));
+    if (!r.ok) fail(r.code, `Rede ${n.id}: ${r.reason}`, {net: n.id});
+  }
+  return state;
+}
+
+/**
+ * Check whether `a` and `b` (endpoints) may be wired, in `state`. Returns {ok:true} or {ok:false, code, reason}.
+ * Applies core rules, the net-level rule on the merged net, and the optional package `connectionRules`.
+ */
+export function checkConnection(state, registry, a, b) {
+  try {
+    const from = normalizeEndpoint(state, registry, a), to = normalizeEndpoint(state, registry, b);
+    const ka = epKey(from), kb = epKey(to);
+    if (ka && ka === kb) return {ok: false, code: 'same-endpoint', reason: 'As duas extremidades são o mesmo ponto de conexão.'};
+    if (ka && kb) {
+      const pk = [ka, kb].sort().join('|');
+      for (const w of state.wires) {
+        const x = epKey(w.from), y = epKey(w.to);
+        if (x && y && [x, y].sort().join('|') === pk) return {ok: false, code: 'duplicate-wire', reason: 'Já existe fio entre estes dois pontos.'};
+      }
+    }
+    const pd = (e) => { const c = state.components.find((x) => x.id === e.componentId); return {c, p: registry.getType(c.type).ports.find((q) => q.id === e.portId)}; };
+    if (from.componentId !== undefined && to.componentId !== undefined) {
+      const A = pd(from), B = pd(to);
+      const r = checkPortCompatibility(A.p, B.p);
+      if (!r.ok) return r;
+      for (const dom of new Set([A.c, B.c].map((c) => registry.getType(c.type).domainId))) {
+        const rule = registry.getPackage(dom).connectionRules;
+        if (rule) { const rr = rule(A.p, B.p); if (!rr || rr.ok !== true) return {ok: false, code: 'domain-rule', reason: rr?.reason ?? `Recusado pelas regras do domínio ${dom}.`}; }
+      }
+    }
+    const cand = {...state, wires: [...state.wires, {id: '__candidate', from, to, vertices: []}]};
+    const nets = computeNets(cand, registry);
+    const n = nets.find((x) => x.wires.includes('__candidate'));
+    const r = checkNetPorts(n.ports.map((p) => nets._portDescriptors.get(p.componentId).get(p.portId)));
+    return r.ok ? {ok: true} : r;
+  } catch (e) {
+    if (e instanceof EditorError) return {ok: false, code: e.code, reason: e.message};
+    throw e;
+  }
+}
+
+// ---------- document object ----------
+
+/**
+ * createDocument({domain?, registry, meta?}) -> document handle holding one immutable (deep-frozen) state.
+ * Only commands.js (via replaceState) should change the state; views read `state`, `nets()`, `portsOf()`.
+ */
+export function createDocument({domain = null, registry, meta = {}, state} = {}) {
+  if (!registry || typeof registry.getType !== 'function') fail('invalid-registry', 'createDocument exige um registry (createRegistry).');
+  if (domain !== null && !registry.hasPackage(domain)) fail('unknown-domain', `Domínio desconhecido "${domain}".`);
+  let current = state ? deepFreeze(validateState(state, registry)) : emptyState(domain, meta);
+  const netCache = new WeakMap();
+  const doc = {
+    registry,
+    get domain() { return current.domain; },
+    get state() { return current; },
+    /** Replace the state (used by commands). Validates unless `{validate:false}`. */
+    replaceState(next, {validate = true} = {}) {
+      if (validate) validateState(next, registry);
+      current = deepFreeze(next);
+      return current;
+    },
+    getComponent: (id) => current.components.find((c) => c.id === id) ?? null,
+    /** Ports of a component with absolute positions (derived from the type descriptor). */
+    ports(componentId) {
+      const c = doc.getComponent(componentId);
+      if (!c) fail('unknown-component', `Componente "${componentId}" inexistente.`);
+      return portsOf(registry, c);
+    },
+    nets() {
+      let n = netCache.get(current);
+      if (!n) { n = computeNets(current, registry); netCache.set(current, n); }
+      return n;
+    },
+    netOf(componentId, portId) {
+      return doc.nets().find((n) => n.ports.some((p) => p.componentId === componentId && p.portId === portId)) ?? null;
+    },
+    checkConnection: (a, b) => checkConnection(current, registry, a, b),
+    toJSON() { return {format: FORMAT, ...clone(current)}; }
+  };
+  return doc;
+}
+
+/** Parse (string or object), validate and build a document. Throws EditorError with explicit reasons. */
+export function fromJSON(input, registry) {
+  let data = input;
+  if (typeof input === 'string') {
+    try { data = JSON.parse(input); } catch (e) { fail('invalid-json', `JSON inválido: ${e.message}`); }
+  }
+  if (!isObj(data)) fail('invalid-document', 'Documento deve ser objeto.');
+  if (data.format !== FORMAT) fail('invalid-document', `format deve ser "${FORMAT}".`);
+  if (data.version === undefined) fail('missing-version', 'Campo version ausente.');
+  if (!registry || typeof registry.getType !== 'function') fail('invalid-registry', 'registry obrigatório.');
+  const {format, ...rest} = data;
+  const state = {version: rest.version, domain: rest.domain ?? null, components: rest.components, junctions: rest.junctions ?? [],
+    wires: rest.wires, meta: rest.meta ?? {}, counters: rest.counters ?? {component: {}, wire: 0, junction: 0}};
+  if (state.version !== FORMAT_VERSION) fail('unsupported-version', `Versão ${state.version} não suportada (esperado ${FORMAT_VERSION}).`);
+  if (state.domain !== null && !registry.hasPackage(state.domain)) fail('unknown-domain', `Domínio desconhecido "${state.domain}".`);
+  validateState(clone(state), registry);
+  // counters must not collide with existing ids
+  const s = clone(state);
+  for (const c of s.components) {
+    const d = registry.getType(c.type);
+    const m = new RegExp(`^${d.prefix}(\\d+)$`).exec(c.id);
+    if (m) s.counters.component[d.prefix] = Math.max(s.counters.component[d.prefix] ?? 0, Number(m[1]));
+  }
+  for (const [k, pre] of [['wire', WIRE_PREFIX], ['junction', JUNCTION_PREFIX]]) {
+    for (const x of s[k === 'wire' ? 'wires' : 'junctions']) {
+      const m = new RegExp(`^${pre}(\\d+)$`).exec(x.id);
+      if (m) s.counters[k] = Math.max(s.counters[k], Number(m[1]));
+    }
+  }
+  return createDocument({registry, state: s});
+}
