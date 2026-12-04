@@ -59,7 +59,7 @@ def('construction', 'size', [
 ]);
 def('construction', 'numel', [['n = numel(A)', 'número de elementos (linhas × colunas)']]);
 def('construction', 'length', [['n = length(x)', 'maior dimensão (0 se o valor é vazio)']]);
-def('construction', 'isempty', [['tf = isempty(A)', 'verdadeiro se o valor não tem elementos']]);
+def('construction', 'isempty', [['flag = isempty(A)', 'verdadeiro se o valor não tem elementos']]);
 def('construction', 'linspace', [
   ['v = linspace(a, b)', '100 pontos igualmente espaçados de a até b'],
   ['v = linspace(a, b, n)', 'n pontos igualmente espaçados de a até b'],
@@ -139,11 +139,11 @@ def('constants', 'NaN', [
   ['y = nan', 'nome alternativo, em minúsculas'],
 ]);
 def('constants', 'true', [
-  ['tf = true', 'lógico verdadeiro'],
+  ['flag = true', 'lógico verdadeiro'],
   ['A = true(m, n)', 'matriz lógica m×n de verdadeiros'],
 ]);
 def('constants', 'false', [
-  ['tf = false', 'lógico falso'],
+  ['flag = false', 'lógico falso'],
   ['A = false(m, n)', 'matriz lógica m×n de falsos'],
 ]);
 def('constants', 'i', [['y = 3 + 4*i', 'unidade imaginária 0+1i']]);
@@ -444,41 +444,41 @@ def('logic', 'find', [
   ['[r, c, v] = find(X)', 'linha, coluna e valor dos elementos não nulos'],
 ]);
 def('logic', 'any', [
-  ['tf = any(X)', 'verdadeiro se algum elemento é não nulo (por coluna)'],
-  ['tf = any(X, dim)', 'ao longo da dimensão dim'],
+  ['flag = any(X)', 'verdadeiro se algum elemento é não nulo (por coluna)'],
+  ['flag = any(X, dim)', 'ao longo da dimensão dim'],
 ]);
 def('logic', 'all', [
-  ['tf = all(X)', 'verdadeiro se todos os elementos são não nulos (por coluna)'],
-  ['tf = all(X, dim)', 'ao longo da dimensão dim'],
+  ['flag = all(X)', 'verdadeiro se todos os elementos são não nulos (por coluna)'],
+  ['flag = all(X, dim)', 'ao longo da dimensão dim'],
 ]);
 one('logic', 'nnz', 'c = nnz(X)', 'número de elementos não nulos');
-one('logic', 'isscalar', 'tf = isscalar(x)', 'verdadeiro se o valor tem exatamente um elemento (1×1)');
-one('logic', 'isvector', 'tf = isvector(x)', 'verdadeiro para vetores linha 1×N ou coluna N×1');
-one('logic', 'isrow', 'tf = isrow(x)', 'verdadeiro para vetor linha (1×N)');
-one('logic', 'iscolumn', 'tf = iscolumn(x)', 'verdadeiro para vetor coluna (N×1)');
-one('logic', 'ismatrix', 'tf = ismatrix(A)', 'verdadeiro para qualquer valor 2-D (todos, nesta versão)');
-one('logic', 'islogical', 'tf = islogical(x)', 'verdadeiro se o valor é lógico');
-one('logic', 'ischar', "tf = ischar('abc')", 'verdadeiro se o valor é texto (char)');
-one('logic', 'isnumeric', 'tf = isnumeric(x)', 'verdadeiro se o valor é numérico (double); lógico e texto não são');
-one('logic', 'isfloat', 'tf = isfloat(x)', 'verdadeiro se o valor é de ponto flutuante (double)');
-one('logic', 'isreal', 'tf = isreal(x)', 'verdadeiro se o valor não é guardado como complexo');
-one('logic', 'logical', 'tf = logical(x)', 'converte números em lógicos: diferente de zero vira verdadeiro; NaN é erro');
+one('logic', 'isscalar', 'flag = isscalar(x)', 'verdadeiro se o valor tem exatamente um elemento (1×1)');
+one('logic', 'isvector', 'flag = isvector(x)', 'verdadeiro para vetores linha 1×N ou coluna N×1');
+one('logic', 'isrow', 'flag = isrow(x)', 'verdadeiro para vetor linha (1×N)');
+one('logic', 'iscolumn', 'flag = iscolumn(x)', 'verdadeiro para vetor coluna (N×1)');
+one('logic', 'ismatrix', 'flag = ismatrix(A)', 'verdadeiro para qualquer valor 2-D (todos, nesta versão)');
+one('logic', 'islogical', 'flag = islogical(x)', 'verdadeiro se o valor é lógico');
+one('logic', 'ischar', "flag = ischar('abc')", 'verdadeiro se o valor é texto (char)');
+one('logic', 'isnumeric', 'flag = isnumeric(x)', 'verdadeiro se o valor é numérico (double); lógico e texto não são');
+one('logic', 'isfloat', 'flag = isfloat(x)', 'verdadeiro se o valor é de ponto flutuante (double)');
+one('logic', 'isreal', 'flag = isreal(x)', 'verdadeiro se o valor não é guardado como complexo');
+one('logic', 'logical', 'flag = logical(x)', 'converte números em lógicos: diferente de zero vira verdadeiro; NaN é erro');
 def('logic', 'complex', [
   ['c = complex(a, b)', 'monta a + bi a partir das partes real e imaginária'],
   ['c = complex(x)', 'torna complexo (parte imaginária zero) um valor real'],
 ]);
-one('logic', 'isnan', 'tf = isnan(x)', 'verdadeiro onde há NaN, elemento a elemento');
-one('logic', 'isinf', 'tf = isinf(x)', 'verdadeiro onde há Inf ou -Inf, elemento a elemento');
-one('logic', 'isfinite', 'tf = isfinite(x)', 'verdadeiro onde o valor é finito (NaN e Inf dão falso)');
+one('logic', 'isnan', 'flag = isnan(x)', 'verdadeiro onde há NaN, elemento a elemento');
+one('logic', 'isinf', 'flag = isinf(x)', 'verdadeiro onde há Inf ou -Inf, elemento a elemento');
+one('logic', 'isfinite', 'flag = isfinite(x)', 'verdadeiro onde o valor é finito (NaN e Inf dão falso)');
 def('logic', 'isequal', [
-  ['tf = isequal(A, B)', 'verdadeiro se os dois têm o mesmo tamanho e valores iguais'],
-  ['tf = isequal(A, B, A)', 'aceita três ou mais argumentos'],
+  ['flag = isequal(A, B)', 'verdadeiro se os dois têm o mesmo tamanho e valores iguais'],
+  ['flag = isequal(A, B, A)', 'aceita três ou mais argumentos'],
 ]);
 def('logic', 'ismember', [
-  ['tf = ismember(x, S)', 'verdadeiro onde o elemento de x está em S'],
-  ['[tf, loc] = ismember(x, S)', 'também dá o menor índice em S (0 se ausente)'],
+  ['flag = ismember(x, S)', 'verdadeiro onde o elemento de x está em S'],
+  ['[flag, loc] = ismember(x, S)', 'também dá o menor índice em S (0 se ausente)'],
 ]);
-one('logic', 'xor', 'tf = xor(A, B)', 'OU exclusivo elemento a elemento, com broadcasting');
+one('logic', 'xor', 'flag = xor(A, B)', 'OU exclusivo elemento a elemento, com broadcasting');
 one('logic', 'class', 'c = class(x)', 'classe do valor, como texto: "double", "logical", "char", "function_handle" ou "tf"/"zpk"/"ss"');
 
 // ---- álgebra linear -----------------------------------------------------------------------------
@@ -561,7 +561,7 @@ def('polynomials', 'conv', [
   ["c = conv(p, q, 'same')", "parte central, do tamanho do primeiro argumento ('full' é o padrão)"],
   ["c = conv(p, q, 'valid')", 'só as amostras calculadas sem preenchimento com zeros'],
 ]);
-one('polynomials', 'deconv', '[quo, rem] = deconv(p, q)', 'divisão de polinômios: p = conv(q, quo) + rem');
+one('polynomials', 'deconv', '[quo, remainder] = deconv(p, q)', 'divisão de polinômios: p = conv(q, quo) + remainder');
 one('polynomials', 'residue', '[r, pol, k] = residue(num, den)', 'frações parciais de num(s)/den(s): resíduos, polos e termo direto');
 
 // ---- sinais, transformadas e dados --------------------------------------------------------------
@@ -743,10 +743,10 @@ one('control', 'pole', 'p = pole(G)', 'polos do sistema, em coluna complexa');
 one('control', 'zero', 'zr = zero(G)', 'zeros do sistema SISO, em coluna complexa (vazia sem zeros)');
 one('control', 'damp', '[wn, zeta, pl] = damp(G)', 'frequência natural (rad/s), amortecimento e polos');
 one('control', 'dcgain', 'k = dcgain(G)', 'ganho em regime: G(0) (contínuo) ou G(1) (discreto)');
-one('control', 'isstable', 'tf = isstable(G)', 'verdadeiro se todos os polos estão no semiplano esquerdo (contínuo) ou no círculo unitário (discreto)');
+one('control', 'isstable', 'flag = isstable(G)', 'verdadeiro se todos os polos estão no semiplano esquerdo (contínuo) ou no círculo unitário (discreto)');
 one('control', 'order', 'n = order(G)', 'ordem do sistema (grau do denominador, polos ou estados)');
-one('control', 'isct', 'tf = isct(G)', 'verdadeiro se o sistema é de tempo contínuo');
-one('control', 'isdt', 'tf = isdt(Gd)', 'verdadeiro se o sistema é de tempo discreto');
+one('control', 'isct', 'flag = isct(G)', 'verdadeiro se o sistema é de tempo contínuo');
+one('control', 'isdt', 'flag = isdt(Gd)', 'verdadeiro se o sistema é de tempo discreto');
 one('control', 'evalfr', 'v = evalfr(G, 1j)', 'valor de G no ponto s (ou z, em discreto)');
 one('control', 'freqresp', 'H = freqresp(G, w)', 'resposta em frequência nas frequências w (rad/s); coluna complexa');
 def('control', 'bode', [
@@ -904,10 +904,10 @@ def('text', 'mat2str', [
   ['s = mat2str(A)', 'texto que reproduz a matriz em sintaxe MATLAB'],
   ['s = mat2str(A, 4)', 'com 4 dígitos (padrão 15)'],
 ]);
-one('text', 'strcmp', "tf = strcmp('abc', 'abc')", 'verdadeiro se os dois textos são iguais (diferencia maiúsculas)');
-one('text', 'strcmpi', "tf = strcmpi('ABC', 'abc')", 'como strcmp, ignorando maiúsculas e minúsculas');
-one('text', 'strncmp', "tf = strncmp('abcd', 'abxx', 2)", 'compara só os n primeiros caracteres');
-one('text', 'strncmpi', "tf = strncmpi('ABcd', 'abXX', 2)", 'como strncmp, ignorando maiúsculas e minúsculas');
+one('text', 'strcmp', "flag = strcmp('abc', 'abc')", 'verdadeiro se os dois textos são iguais (diferencia maiúsculas)');
+one('text', 'strcmpi', "flag = strcmpi('ABC', 'abc')", 'como strcmp, ignorando maiúsculas e minúsculas');
+one('text', 'strncmp', "flag = strncmp('abcd', 'abxx', 2)", 'compara só os n primeiros caracteres');
+one('text', 'strncmpi', "flag = strncmpi('ABcd', 'abXX', 2)", 'como strncmp, ignorando maiúsculas e minúsculas');
 def('text', 'strcat', [
   ["s = strcat('V', 'out', '_1')", 'concatena textos (remove o espaço em branco final de cada argumento)'],
 ]);

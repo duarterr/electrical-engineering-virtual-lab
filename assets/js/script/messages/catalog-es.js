@@ -131,6 +131,7 @@ const support = {
   breakOutsideLoop: (p) => `'${p.word}' solo se puede usar dentro de un bucle for o while.`,
   endInFunctionCall: (p) => `'end' solo vale dentro del índice de una variable; aquí ${q(p.name)} es una función.`,
   endOutsideIndex: () => "'end' solo puede aparecer dentro de un índice, por ejemplo A(end).",
+  protectedName: (p) => `El nombre '${p.name}' pertenece a una función existente. Elija otro nombre.`,
   duplicateFunction: (p) => `La función local ${q(p.name)} está definida más de una vez (la primera en la línea ${p.line}).`,
   duplicateParam: (p) => `El nombre ${q(p.name)} aparece más de una vez en los parámetros de la función ${q(p.func)}.`,
   varargUnsupported: (p) => `${q(p.name)} (varargin/varargout) no es compatible en esta versión; declare los parámetros explícitamente.`,

@@ -12,6 +12,7 @@ import { createFigurePanel } from './figures.js?v=1.1.90';
 import { initLayout } from './layout.js?v=1.1.60';
 import { initPanelControls, renderPanelToggle } from './panel-controls.js?v=1.1.60';
 import { FONT_SIZES, FONT_KEY, parseFont } from './layout-core.js';
+import { conflictingFile, executableStem, protectedFunctionName } from '../../assets/js/script/translate/protected-names.js';
 import { createTabs, validateName, uniqueName, extensionOf, decodeFileBytes, FilesError, LIMITS, DEFAULT_EXTENSION } from './files-core.js';
 import { createFilesStore } from './files-store.js';
 import { showUndo } from './undo-toast.js';
@@ -24,7 +25,7 @@ import { createFolderStore } from './folder-store.js';
 import { menuPlan, valueLiteral, validateVarName, plotKind, cmdDisplay, cmdClear, cmdClearAll, cmdPlot, cmdRename } from './ws-core.js';
 import { allDiagnostics } from './editor-core.js';
 import { needsFiles, prepareRunFiles, createFileWriter, downloadText } from './files-io.js';
-import { listVisibleDirectory, imageMime, downloadFile, renameDirectoryEntry, duplicateDirectoryFile, removeDirectoryEntry, createDirectoryActionIcons, validLeaf, createImageViewer } from '../../assets/js/project-directory.js?v=1.1.78';
+import { indexProjectDirectory, projectNameConflict, listVisibleDirectory, imageMime, downloadFile, renameDirectoryEntry, duplicateDirectoryFile, removeDirectoryEntry, createDirectoryActionIcons, validLeaf, createImageViewer } from '../../assets/js/project-directory.js?v=1.1.78';
 import { saveProject } from '../../assets/js/project-files.js';
 import { createPresenterControls } from './presenter-host.js?v=1.1.100';
 import { createMirrorCapture } from './presenter-mirror.js?v=1.1.90';
@@ -269,6 +270,10 @@ document.addEventListener('click', (e) => {
 let lineCount = 0;
 let currentLine = 0;
 let errorLine = 0;
+let currentSourceFile = '';
+let errorSourceFile = '';
+let sourceNavigation = 0;
+const sourceTabMatches = (file,tab) => !!tab && (file ? tab.rt.folderOf===dirHandle && tab.rt.folderName===file : tab.id===runTabId);
 let currentIsCaller = false; // a linha atual é a da chamada (quadro escolhido que não é o mais interno)
 function rebuildGutter() {
   const n = editor.value.split('\n').length;
@@ -285,12 +290,13 @@ function rebuildGutter() {
   markLines();
 }
 function markLines() {
-  if (running && runTabId !== model.activeId) return; // as marcas pertencem ao arquivo em execução
-  if (cm) { cm.setMarks(currentLine, errorLine, currentIsCaller); return; }
+  const curLine=sourceTabMatches(currentSourceFile,model.active)?currentLine:0;
+  const errLine=sourceTabMatches(errorSourceFile,model.active)?errorLine:0;
+  if (cm) { cm.setMarks(curLine, errLine, currentIsCaller); return; }
   for (const el of gutter.querySelectorAll('.cur, .err')) el.classList.remove('cur', 'err');
-  const cur = gutter.children[currentLine - 1];
+  const cur = gutter.children[curLine - 1];
   if (cur) cur.classList.add('cur');
-  const err = gutter.children[errorLine - 1];
+  const err = gutter.children[errLine - 1];
   if (err) err.classList.add('err');
 }
 function syncScroll() { gutter.scrollTop = editor.scrollTop; }
@@ -799,6 +805,7 @@ figures.setRuntime({
 function startRun(kind, source, mode = 'debug', extra = {}) {
   if (running) return;
   syncActive();
+  if (kind !== 'command' && tabConflict(model.active)) { say(conflictKey(tabConflict(model.active)), {name:model.active.name}, true); return; }
   if (source === undefined) source = edGet();
   runTabId = model.activeId; // Run executa só o arquivo da aba ativa (docs/SCRIPT-EXECUTION.md, "Arquivos e abas")
   syncBreakpointsToHost();
@@ -806,6 +813,8 @@ function startRun(kind, source, mode = 'debug', extra = {}) {
   runMode = mode;
   errorLine = 0;
   currentLine = 0;
+  currentSourceFile=errorSourceFile='';
+  sourceNavigation++;
   currentIsCaller = false;
   statusLine = 0;
   paused = false;
@@ -830,12 +839,12 @@ function startRun(kind, source, mode = 'debug', extra = {}) {
     clearInterval(timer);
     timer = setInterval(renderStatus, 250);
     renderStatus();
-    const launch = (fx) => s.run(source, { format: currentFormat, lang, kind: runKind, mode, ...extra, ...fx });
+    const launch = (fx) => s.run(source, { format: currentFormat, lang, kind: runKind, mode, ...extra, ...fx, sourceBreakpoints:liteUi()?[]:model.tabs.filter(t=>t.id!==runTabId&&t.rt.folderOf===dirHandle&&t.rt.folderName).flatMap(t=>t.breakpoints.map(line=>({file:t.rt.folderName,line}))) });
     // Arquivos da pasta aberta (readmatrix, writematrix...): só quando o texto usa essas funções lê a pasta antes de executar; senão
     // a execução começa no mesmo instante, como antes. `folder` vai sempre (o runtime distingue "sem pasta" de "arquivo ausente").
     runFiles = createFileWriter({ dirHandle, download: downloadText });
     exportQueue = Promise.resolve();
-    if (!needsFiles(source)) launch(dirHandle ? { folder: dirHandle.name } : {});
+    if (!dirHandle && !needsFiles(source)) launch(dirHandle ? { folder: dirHandle.name } : {});
     else {
       const token = ++prepSeq;
       prepareRunFiles({ source, dirHandle, knownVariables: [...wsVars.keys()] }).then((fx) => {
@@ -844,7 +853,7 @@ function startRun(kind, source, mode = 'debug', extra = {}) {
         launch({ folder: fx.folder, files: fx.files, ...(fx.fileProblems ? { fileProblems: fx.fileProblems } : {}) });
       }).catch((err) => {
         if (token !== prepSeq || !running) return;
-        launch({ folder: dirHandle ? dirHandle.name : null, files: {} });
+        finishRun({key:'stateError',params:{}});
         consoleAppend(String(err && err.message ? err.message : err), 's-err');
       });
     }
@@ -873,6 +882,7 @@ function finishFiles() {
 }
 function finishRun(next) {
   const secs = ((performance.now() - t0) / 1000).toFixed(1);
+  sourceNavigation++;
   running = false;
   longRun = false;
   paused = false;
@@ -896,17 +906,20 @@ function finishRun(next) {
 }
 let pendingLine = 0;
 let lineFrame = 0;
-function showLine(n) {
+let pendingSourceFile='';
+function showLine(n,file='') {
   pendingLine = n;
+  pendingSourceFile=file;
   if (lineFrame) return;
   lineFrame = requestAnimationFrame(() => {
     lineFrame = 0;
     if (!running || paused || runKind === 'command' || runMode === 'fast') return;
     currentLine = pendingLine;
+    currentSourceFile=pendingSourceFile;
     currentIsCaller = false;
     statusLine = pendingLine;
     markLines();
-    revealLine(currentLine);
+    if(sourceTabMatches(currentSourceFile,model.active))revealLine(currentLine);
     $('st-line').textContent = tr('statusLine', { line: statusLine });
   });
 }
@@ -933,18 +946,25 @@ function handleMessage(msg) {
     case 'format':
       if (['short', 'long', 'shortEng', 'longEng'].includes(msg.format)) { currentFormat = msg.format; formatSel.value = msg.format; renderWorkspace(); }
       break;
-    case 'line': if (runKind !== 'command' && runMode !== 'fast') showLine(msg.line); break;
+    case 'line': if (runKind !== 'command' && runMode !== 'fast') showLine(msg.line,msg.file||''); break;
     case 'paused': onPaused(msg); break;
     case 'frame': onFrame(msg); break;
-    case 'breakpoints': if (cm && Array.isArray(msg.breakpoints)) cm.setBreakpointInfo(msg.breakpoints); break;
+    case 'breakpoints': {
+      if(cm&&Array.isArray(msg.sourceBreakpoints)){
+        const file=model.activeId===runTabId?'':model.active?.rt.folderName;
+        cm.setBreakpointInfo(msg.sourceBreakpoints.filter(b=>b.file===file).map(({file,...b})=>b));
+      }else if(cm&&Array.isArray(msg.breakpoints))cm.setBreakpointInfo(msg.breakpoints);
+      break;
+    }
     case 'error': {
       const e = msg.error || {};
-            const withLine = runKind !== 'command' && e.line;
-      if (withLine) { errorLine = e.line; markLines(); revealLine(e.line); }
-      const shown = errorText(e);
+            const withLine = runKind !== 'command' && e.line && !e.file;
+      if (withLine || e.file&&e.line) { errorLine = e.line; errorSourceFile=e.file||''; markLines(); if(sourceTabMatches(errorSourceFile,model.active))revealLine(e.line); }
+      const shown = (e.file?`${e.file}:${e.line ?? '?'}: `:'')+errorText(e);
       consoleAppend(withLine ? tr(e.func ? 'errorAtIn' : 'errorAt', { line: e.line, func: e.func, message: shown }) : tr('errorPlain', { message: shown }), 's-err');
       if (runKind !== 'command' && Array.isArray(e.stack) && e.stack.length > 1) consoleAppendStack(e.stack);
       if (running) finishRun({ key: 'stateError', params: {} });
+      if(e.file&&e.line)gotoSourceFile(e.file,e.line);
       break;
     }
     case 'files-out': if (runFiles) runFiles.add(msg.files); break; // arquivos escritos pelo script (writematrix...): gravados no fim
@@ -985,6 +1005,7 @@ function runSelection() {
 let refocus = null;
 function debugAction(kind) {
   if (!paused || !session) return;
+  sourceNavigation++;
   const a = document.activeElement;
   refocus = Object.keys(dbgButtons).find((k) => dbgButtons[k] === a) || null;
   paused = false;
@@ -1043,6 +1064,14 @@ function gotoLine(n) {
   editor.setSelectionRange(off, off);
   revealLine(at + 1);
 }
+async function gotoSourceFile(file,line,token=++sourceNavigation){
+  const en=projectIndex?.entries.find(e=>e.path===file&&e.kind==='file');
+  if(!en||entryConflict(en))return;
+  await openFolderEntry(en,()=>token===sourceNavigation);
+  if(token!==sourceNavigation||model.active?.rt.folderName!==file)return;
+  markLines();
+  showPanel('editor');if(cm)cm.gotoLine(line);else revealLine(line);
+}
 function consoleAppendStack(stack) {
   const stick = consoleEl.scrollHeight - consoleEl.scrollTop - consoleEl.clientHeight < 40;
   if (!endsNewline) appendRaw('\n');
@@ -1052,8 +1081,8 @@ function consoleAppendStack(stack) {
     b.type = 'button';
     b.className = 's-stack-link';
     const label = tr(f.kind === 'script' ? 'stackScript' : 'stackFunc', { name: f.name, line: f.line });
-    b.textContent = label;
-    b.addEventListener('click', () => gotoLine(f.line));
+    b.textContent = f.file?`${f.file}: ${label}`:label;
+    b.addEventListener('click', () => f.file?gotoSourceFile(f.file,f.line):gotoLine(f.line));
     const nl = document.createTextNode('\n');
     consoleEl.append(b, nl);
     chunks.push({ node: b, nl: 0, len: label.length }, { node: nl, nl: 1, len: 1 });
@@ -1089,16 +1118,19 @@ function showFrame(lineOverride) {
   if (!pauseInfo) return;
   const f = pauseInfo.frames.find((x) => x.index === pauseInfo.selected);
   const line = lineOverride ?? (f ? f.line : statusLine);
-  currentLine = Number.isFinite(line) ? line : 0;
-  currentIsCaller = pauseInfo.selected > 0;
-  statusLine = currentLine;
+  const token=++sourceNavigation;
+  currentSourceFile=f?.file||'';
+  currentLine=Number.isFinite(line)?line:0;
+  currentIsCaller=pauseInfo.selected>0;
+  statusLine=currentLine;
+  if(currentSourceFile)gotoSourceFile(currentSourceFile,currentLine,token);
+  else if(runTabId&&runTabId!==model.activeId&&model.get(runTabId))activateTab(runTabId);
   markLines();
-  if (currentLine) revealLine(currentLine);
+  if(currentLine&&sourceTabMatches(currentSourceFile,model.active))revealLine(currentLine);
   renderStatus();
 }
 function onPaused(msg) {
   if (liteUi()) { session?.cont(); return; } // pausa tardia (ex.: rotação durante a execução): sem controles no celular, segue adiante
-  if (runTabId && runTabId !== model.activeId && model.get(runTabId)) activateTab(runTabId);
   paused = true;
   pauseInfo = { frames: msg.frames || [], selected: msg.selected || 0, vars: msg.vars || [] };
   statusLine = msg.line;
@@ -1131,7 +1163,7 @@ function renderStack() {
     const on = f.index === pauseInfo.selected;
     b.className = `s-frame${on ? ' is-selected' : ''}`;
     b.setAttribute('aria-current', on ? 'true' : 'false');
-    b.textContent = tr(f.kind === 'script' ? 'stackScript' : 'stackFunc', { name: f.name, line: f.line });
+    b.textContent = (f.file?`${f.file}: `:'')+tr(f.kind === 'script' ? 'stackScript' : 'stackFunc', { name: f.name, line: f.line });
     b.addEventListener('click', () => { if (paused && session) session.selectFrame(f.index); });
     li.appendChild(b);
     list.appendChild(li);
@@ -1173,19 +1205,21 @@ function renderBreakpointList() {
 function onBreakpoints(list) {
   bpList = list.slice().sort((a, b) => a.line - b.line);
   persistSoon();
-  if (running && model.activeId !== runTabId) { renderBreakpointList(); return; } // a execução usa os breakpoints do arquivo em execução
+  if(model.active)model.active.breakpoints=bpList.map(i=>i.line);
   pushBreakpoints(true);
   renderBreakpointList();
 }
 // No celular o host recebe sempre o conjunto vazio (os breakpoints da aba ficam guardados e voltam a valer no desktop).
-function hostBreakpointLines() { return liteUi() ? [] : [...new Set(bpList.map((i) => i.line))]; }
+function hostBreakpointLines() { const tab=running?model.get(runTabId):model.active;return liteUi()?[]:[...new Set(tab?.breakpoints||[])]; }
+function projectBreakpointLines(){return liteUi()?[]:model.tabs.filter(t=>t.id!==runTabId&&t.rt.folderOf===dirHandle&&t.rt.folderName).flatMap(t=>t.breakpoints.map(line=>({file:t.rt.folderName,line})));}
 function pushBreakpoints(announce) {
   const lines = hostBreakpointLines();
-  const key = lines.join(',');
-  if (key === sentBpKey) return;
-  const was = new Set(sentBpKey ? sentBpKey.split(',').map(Number) : []);
-  sentBpKey = key;
-  try { ensureSession().setBreakpoints(lines); } catch { /* sem host */ }
+  const external=running?projectBreakpointLines():[];
+  const key=JSON.stringify([lines,external]);
+  if(key===sentBpKey)return;
+  const was=new Set(sentBpKey?JSON.parse(sentBpKey)[0]:[]);
+  sentBpKey=key;
+  try { ensureSession().setBreakpoints(lines,external); } catch { /* sem host */ }
   if (!announce || liteUi()) return;
   const added = lines.filter((l) => !was.has(l));
   const removed = [...was].filter((l) => !lines.includes(l));
@@ -1202,7 +1236,7 @@ function applyLiteUi() {
     setDebugPanel(false);
     if (layout.dataset.panel === 'debug') showPanel('editor');
   } else if (debugPinned || paused) setDebugPanel(true);
-  if (!(running && model.activeId !== runTabId)) pushBreakpoints(false);
+  pushBreakpoints(false);
   if (lite && paused && session) debugAction('cont'); // estava pausado ao encolher: sem controles, continua
 }
 narrowMq.addEventListener('change', applyLiteUi);
@@ -1809,6 +1843,11 @@ const folderDb = () => {
   return folderStore || null;
 };
 let dirEntries = [];
+let projectIndex = null;
+const indexPolicy = {symbolOf:executableStem,isReserved:protectedFunctionName};
+const conflictKey = conflict => conflict?.kind === 'duplicate' ? 'fileRename_duplicateSource' : 'fileRename_protected';
+const entryConflict = en => projectIndex?.conflicts.get(en.path || en.name) || (conflictingFile(en.name)?{kind:'reserved'}:null);
+const tabConflict = tab => tab && (conflictingFile(tab.name)?{kind:'reserved'}:tab.rt.folderOf===dirHandle?projectIndex?.conflicts.get(tab.rt.folderName):null);
 let treeEntries = [];
 const expandedPaths = new Set();
 let directoryRevision = 0;
@@ -1827,7 +1866,7 @@ function renderFolderToggle() {
 // (.s-fact: lápis, copiar, lixeira ou ×), que aparece somente na linha sob o mouse. As ações ficam com
 // tabindex=-1 (não multiplicam as paradas de Tab: o teclado usa Shift+F10/tecla Menu no item, que abre o mesmo menu de contexto).
 function folderActions(actions) { return createDirectoryActionIcons(actions,{translate:tr,useSprite:true}); }
-function folderItem(name, { tab, mod, current, onClick, actions }) {
+function folderItem(name, { tab, mod, current, onClick, actions, conflict = null }) {
   const li = document.createElement('li');
   li.className = 's-frow eevl-directory-row';
   const b = document.createElement('button');
@@ -1842,7 +1881,13 @@ function folderItem(name, { tab, mod, current, onClick, actions }) {
   n.textContent = name;
   b.append(n);
   if (mod) { const m = document.createElement('i'); m.className = 's-fitem-mod'; m.setAttribute('aria-hidden', 'true'); m.textContent = '●'; b.append(m); }
-  b.addEventListener('click', onClick);
+  if (conflict) {
+    b.classList.add('s-fitem-conflict');
+    b.dataset.tip = tr(conflictKey(conflict), {name});
+    b.title = b.dataset.tip;
+    b.setAttribute('aria-disabled','true');
+    b.addEventListener('click', () => say(conflictKey(conflict), {name}, true));
+  } else b.addEventListener('click', onClick);
   li.append(b);
   if (actions && actions.length) li.append(folderActions(actions));
   return li;
@@ -1882,7 +1927,7 @@ function renderFolder() {
       return li;
     }
     const tab = folderTab(en.name);
-    return folderItem(en.name, { tab: null, mod: !!tab && model.isModified(tab.id), current: !!tab && tab.id === model.activeId, onClick: () => openFolderEntry(en), actions: [
+    return folderItem(en.name, { conflict:entryConflict(en), tab: null, mod: !!tab && model.isModified(tab.id), current: !!tab && tab.id === model.activeId, onClick: () => openFolderEntry(en), actions: [
       { icon: 'i-rename', label: 'folderActRename', tip: 'folderActRenameTip', name: en.name, onClick: () => folderRename(en) },
       { icon: 'i-copy', label: 'folderActDuplicate', tip: 'folderActDuplicateTip', name: en.name, onClick: () => folderDuplicate(en) },
       { icon: 'i-trash', label: 'folderActDelete', tip: 'folderActDeleteTip', name: en.name, danger: true, onClick: () => folderDelete(en) },
@@ -1894,18 +1939,19 @@ function renderFolder() {
 // Generic tree entries use full relative paths; the script editor retains its root-file tab contract.
 function renderTreeEntry(en) {
   const directory=en.kind==='directory', image=!!imageMime(en.name);
-  const open=()=>directory?toggleDirectory(en):image?previewImage(en):undefined;
+  const open=()=>directory?toggleDirectory(en):image?previewImage(en):extensionOf(en.name)?openFolderEntry(en):undefined;
   const actions=[
     {icon:'i-rename',label:'folderActRename',tip:'folderActRenameTip',name:en.name,onClick:()=>renameTreeEntry(en)},
     ...(!directory?[{icon:'i-copy',label:'folderActDuplicate',tip:'folderActDuplicateTip',name:en.name,onClick:()=>duplicateTreeEntry(en)}]:[]),
     {icon:'i-trash',label:'folderActDelete',tip:'folderActDeleteTip',name:en.name,danger:true,onClick:()=>deleteTreeEntry(en)}
   ];
-  const li=folderItem(en.name,{onClick:open,actions});
+  const tab=directory?null:folderTab(en.path);
+  const li=folderItem(en.name,{onClick:open,actions,mod:!!tab&&model.isModified(tab.id),current:!!tab&&tab.id===model.activeId,conflict:directory?null:entryConflict(en)});
   const b=li.querySelector('button');b.dataset.path=en.path;delete b.dataset.name;
   b.style.paddingLeft=(10+en.depth*14)+'px';
   const marker=document.createElement('span');marker.setAttribute('aria-hidden','true');marker.textContent=directory?(expandedPaths.has(en.path)?'▾ 📁':'▸ 📁'):image?'▧':'·';b.prepend(marker);
   if(directory)b.setAttribute('aria-expanded',String(expandedPaths.has(en.path)));
-  b.title=en.path;
+  if(!b.dataset.tip)b.title=en.path;
   return li;
 }
 function toggleDirectory(en){if(expandedPaths.has(en.path))expandedPaths.delete(en.path);else expandedPaths.add(en.path);listFolder();}
@@ -1918,6 +1964,7 @@ async function renameTreeEntry(en){
   const raw=window.prompt(tr('folderRenamePrompt'),en.name);if(raw===null)return;
   const ext=imageMime(en.name)?en.name.slice(en.name.lastIndexOf('.')):'';
   const name=ext&&!raw.toLowerCase().endsWith(ext.toLowerCase())?raw+ext:raw;
+  if(en.kind !== 'directory'){const conflict=projectNameConflict(projectIndex,name,{...indexPolicy,exceptPath:en.path});if(conflict){say(conflictKey(conflict),{name},true);return;}}
   if(!validLeaf(name)){say('folderRenameErr',{name:en.name},true);return;}
   try{await renameDirectoryEntry(en,name);if(en.kind==='directory'){const next=en.path.slice(0,en.path.length-en.name.length)+name;for(const path of [...expandedPaths])if(path===en.path||path.startsWith(en.path+'/')){expandedPaths.delete(path);expandedPaths.add(next+path.slice(en.path.length));}}await listFolder();say('folderRenamed',{name:en.name,to:name});}catch{say(en.kind==='directory'?'directoryRenameErr':'folderRenameErr',{name:en.name},true);}
 }
@@ -1931,7 +1978,7 @@ bindContextMenu($('folder-disk'),'button.s-fitem[data-path]',t=>{
   const en=treeEntries.find(e=>e.path===t.dataset.path);if(!en)return null;
   if(en.kind==='directory')return {title:en.path,returnFocus:t,items:[{id:'toggle',label:tr(expandedPaths.has(en.path)?'directoryCollapse':'directoryExpand'),onSelect:()=>toggleDirectory(en)},{id:'rename',label:tr('folderMenuRename'),onSelect:()=>renameTreeEntry(en)},{id:'delete',label:tr('folderMenuDelete'),danger:true,onSelect:()=>deleteTreeEntry(en)}]};
   return {title:en.path,returnFocus:t,items:[
-    ...(imageMime(en.name)?[{id:'preview',label:tr('fileOpen'),onSelect:()=>previewImage(en)}]:[]),
+    ...(imageMime(en.name)?[{id:'preview',label:tr('fileOpen'),onSelect:()=>previewImage(en)}]:extensionOf(en.name)&&!entryConflict(en)?[{id:'open',label:tr('fileOpen'),onSelect:()=>openFolderEntry(en)}]:[]),
     {id:'download',label:tr('directoryDownload'),onSelect:()=>downloadEntry(en)},
     {id:'duplicate',label:tr('folderMenuDuplicate'),onSelect:()=>duplicateTreeEntry(en)},
     {id:'rename',label:tr('folderMenuRename'),onSelect:()=>renameTreeEntry(en)},
@@ -1943,13 +1990,14 @@ async function listFolder() {
   if(!root)return;
   dirErr='';listing=true;lastList=Date.now();
   try{
-    const entries=await listVisibleDirectory(root,new Set(expandedPaths),lang);
+    const [entries,index]=await Promise.all([listVisibleDirectory(root,new Set(expandedPaths),lang),indexProjectDirectory(root,indexPolicy)]);
     if(revision!==directoryRevision||root!==dirHandle)return;
+    projectIndex=index;
     treeEntries=entries;
     dirEntries=entries.filter(e=>e.depth===0&&e.kind==='file').map(e=>({...e,openable:!!extensionOf(e.name)}));
     // The root editor entries use the existing editor actions.
     treeEntries=treeEntries.map(e=>e.depth===0&&e.kind==='file'?dirEntries.find(x=>x.name===e.name):e);
-  }catch{if(revision!==directoryRevision||root!==dirHandle)return;treeEntries=[];dirEntries=[];dirErr='folderReadErr';}
+  }catch{if(revision!==directoryRevision||root!==dirHandle)return;treeEntries=[];dirEntries=[];projectIndex=null;dirErr='folderReadErr';}
   listing=false;renderFolder();
 }
 // Adota `h` como pasta aberta: lista, guarda o handle (substitui o anterior), expande a coluna e religa abas. `key` é a mensagem.
@@ -1973,7 +2021,7 @@ async function openHandle(h, key) {
 // Esquece a pasta guardada (some do IndexedDB) e volta ao "Abrir pasta", com a mensagem.
 function forgetFolder(key, name) {
   dirHandle = null;
-  directoryRevision++;listing=false;expandedPaths.clear();treeEntries=[];
+  directoryRevision++;listing=false;expandedPaths.clear();treeEntries=[];projectIndex=null;
   dirEntries = [];
   savedDir = null;
   dirErr = key;
@@ -2037,14 +2085,16 @@ async function relinkTabs() {
   }
   return n;
 }
-async function openFolderEntry(en) {
-  const open = folderTab(en.name);
+async function openFolderEntry(en,isCurrent=()=>true) {
+  const conflict=entryConflict(en);if(conflict){say(conflictKey(conflict),{name:en.name},true);return;}
+  const open = folderTab(en.path || en.name);
   if (open) { activateTab(open.id, true); return; }
   try {
     const file = await en.handle.getFile();
-    await readFiles([{ file, handle: en.handle }]);
+    if(!isCurrent())return;
+    await readFiles([{ file, handle: en.handle }],isCurrent);
     const tab = model.active;
-    if (tab && tab.rt.handle === en.handle) { tab.rt.folderOf = dirHandle; tab.rt.folderName = en.name; renderFolder(); }
+    if (tab && tab.rt.handle === en.handle) { tab.rt.folderOf = dirHandle; tab.rt.folderName = en.path || en.name; renderFolder(); }
   } catch { say('fileOpenErr_read', { name: en.name }, true); }
 }
 $('folder-pick').addEventListener('click', () => (savedDir && !dirHandle ? reopenFolder() : pickFolder()));
@@ -2057,7 +2107,7 @@ async function linkSavedToFolder(tab, handle) {
   if (!dirHandle || !handle || typeof dirHandle.resolve !== 'function') return;
   let path = null;
   try { path = await dirHandle.resolve(handle); } catch { /* sem resolve: a lista só muda ao atualizar */ }
-  const name = folderNameOf(path);
+  const name = Array.isArray(path)&&path.length?path.join('/'):null;
   if (name === null) {
     if (tab.rt.folderOf === dirHandle) { tab.rt.folderOf = null; tab.rt.folderName = null; } // gravou em outro lugar: a aba deixa a pasta
     if (path) await listFolder();
@@ -2081,6 +2131,8 @@ async function folderRename(en) {
   if (raw === null) return;
   const r = validateTarget(raw, en.name, dirEntries.map((e) => e.name));
   if (!r.ok) { if (r.error !== 'same') say(r.error === 'exists' ? 'folderRename_exists' : `fileRename_${r.error}`, { name: r.name || raw }, true); return; }
+  const conflict=projectNameConflict(projectIndex,r.name,{...indexPolicy,exceptPath:en.path||en.name});
+  if(conflict){say(conflictKey(conflict),{name:r.name},true);return;}
   const linked = model.tabs.filter((t) => t.rt.handle && t.rt.folderOf === dirHandle && t.rt.folderName === en.name);
   const how = renameStrategy(en.handle, en.name, r.name);
   let handle = en.handle;
@@ -2148,7 +2200,7 @@ bindContextMenu($('folder-disk'), 'button.s-fitem[data-name]', (t) => {
   const en = dirEntries.find((e) => e.name === t.dataset.name);
   if (!en || !en.openable) return null; // arquivos que o Studio não abre: sem menu
   return { title: en.name, returnFocus: t, items: [
-    { id: 'open', label: tr('fileOpen'), onSelect: () => openFolderEntry(en) },
+    ...(!entryConflict(en) ? [{ id: 'open', label: tr('fileOpen'), onSelect: () => openFolderEntry(en) }] : [{id:'download',label:tr('directoryDownload'),onSelect:()=>downloadEntry(en)}]),
     { id: 'rename', label: tr('folderMenuRename'), onSelect: () => folderRename(en) },
     { id: 'duplicate', label: tr('folderMenuDuplicate'), onSelect: () => folderDuplicate(en) },
     { separator: true },
@@ -2279,12 +2331,14 @@ async function saveFile(as) {
     say('fileSaveError', { name: tab.name }, true);
   } finally { pickerOpen--; }
 }
-async function readFiles(items) {
+async function readFiles(items,isCurrent=()=>true) {
   syncActive();
   let opened = 0;
   for (const { file, handle } of items) {
     try {
+      if (conflictingFile(handle?.name || file.name)) { say('fileRename_protected',{name:handle?.name || file.name},true); continue; }
       const dec = decodeFileBytes(await file.arrayBuffer());
+      if(!isCurrent())return;
       if (!dec.ok) { say(`fileOpenErr_${dec.error}`, { name: file.name }, true); continue; }
       const tab = model.open(handle?.name || file.name, dec.text);
       if (handle) tab.rt.handle = handle;

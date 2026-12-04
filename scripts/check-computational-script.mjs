@@ -24,3 +24,11 @@ const fig=run("t=linspace(0,10,100); plot(t,sin(t)); title('Headless sine'); xla
 assert.equal(fig.ok,true,JSON.stringify(fig));const svg=(await decodeVirtualFiles(fig.result.fileBundle)).readText('figures/sine.svg');
 assert.match(svg,/<svg /);assert.match(svg,/Headless sine/);assert.match(svg,/<path d="M/);assert.match(svg,/t \(s\)/);
 assert.equal(run("plot([1 2],[3 4]); exportgraphics(gcf,'a.png');").ok,false);
+
+const project=createVirtualFiles();
+project.write('lib/setup.m','x=3;\nreturn;\nx=99;');
+project.write('lib/twice.m','function y=twice(x)\ny=helper(x);\nend\nfunction y=helper(x)\ny=2*x;\nend');
+const linked=run('setup; disp(twice(x));',await encodeVirtualFiles(project));
+assert.equal(linked.ok,true,JSON.stringify(linked));assert.equal(Number(linked.result.console.trim()),6);
+project.write('other/twice.evls','function y=twice(x)\ny=x;\nend');
+assert.equal(run('disp(twice(2));',await encodeVirtualFiles(project)).ok,false);

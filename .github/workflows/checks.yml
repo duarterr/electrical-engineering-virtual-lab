@@ -11,6 +11,19 @@ jobs:
         with:
           node-version: '22'
       - run: npm test
+      - name: Verify Script Studio execution and external-file debugging in Chromium
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: node scripts/check-script-studio-browser.mjs --only-execution
+      - name: Verify recursive project interface in Chromium
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: node scripts/check-script-studio-browser.mjs --only-project
+      - name: Verify Script Studio parallel external functions in Chromium
+        env:
+          CHROME: /usr/bin/google-chrome
+          EEVL_CHROME_NO_SANDBOX: '1'
+        run: node scripts/check-worker-browser.mjs --parfor
       - name: Verify reproducible MIT sparse solver
         run: |
           npm install --prefix artifacts/benchmark-tools --no-audit --no-fund --ignore-scripts --save-exact typescript@5.9.3

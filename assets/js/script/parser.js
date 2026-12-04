@@ -401,7 +401,10 @@ class Parser {
       const r = this.parseBlock(BLOCK_END);
       if (!r.stop) this.missingEnd('function', start, nameTok.value);
       else { this.next(); this.eatTerminator(); }
-      return this.mk('Function', { name: nameTok.value, outputs, params, argumentBlocks, body: r.body }, start.start);
+      const fn = this.mk('Function', { name: nameTok.value, outputs, params, argumentBlocks, body: r.body }, start.start);
+      // Source-only metadata for the linker; preserve the serialized AST contract.
+      Object.defineProperty(fn, 'nameLoc', { value: this.locate(nameTok.start, nameTok.end), enumerable: false });
+      return fn;
     } finally {
       this.funcDepth--;
       this.vars = outerVars;

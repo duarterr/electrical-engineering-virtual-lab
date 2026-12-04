@@ -159,10 +159,10 @@ test('corpus de scripts dos testes e da ajuda: só os avisos undefinedBeforeUse/
   for (const [k, ids] of Object.entries(EXPECTED)) for (const id of ids) assert.ok(seen.has(`${k}|${id}`), `esperado e ausente: ${k} ${id}`);
 });
 
-test('corpus: avisos shadowsFunction esperados (i/j são info; área do tutorial é função do registro)', () => {
+test('corpus: nenhum aviso de sobrescrita de função (i/j são info)', () => {
   const got = [];
   for (const [name, src] of realistic) for (const d of analyze(src)) if (d.code === 'shadowsFunction' && d.severity === 'warning') got.push(`${name} ${d.params.name}`);
-  assert.deepEqual(got.sort(), ['help:tut-functions-1 area']);
+  assert.deepEqual(got.sort(), []);
 });
 
 test('corpus: a análise nunca lança, nem nos fragmentos do corpus do parser', () => {

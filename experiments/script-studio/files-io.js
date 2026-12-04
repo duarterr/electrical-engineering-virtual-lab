@@ -1,7 +1,8 @@
 // Arquivos da pasta do computador para o script (Script Studio): leitura antes da execução e gravação depois. Módulo ESM sem
 // dependência de DOM (o File System Access entra por `dirHandle`; o download por uma função injetada), testado em Node com pastas
 // simuladas (tests/script-files-host.test.mjs). Contrato com o runtime: docs/SCRIPT-EXECUTION.md, "Arquivos da pasta".
-import { writeDirectoryFile, downloadFile } from '../../assets/js/project-directory.js';
+import { executableStem, protectedFunctionName } from '../../assets/js/script/translate/protected-names.js';
+import { writeDirectoryFile, downloadFile, indexProjectDirectory } from '../../assets/js/project-directory.js';
 import { scanFileNames, mayUseFiles } from '../../assets/js/script/translate/files.js';
 import { isValidOutputPath } from '../../assets/js/script/runtime/io.js';
 import { FILE_LIMITS, isValidFileName, utf8Length } from '../../assets/js/script/exec/files-session.js';
@@ -28,7 +29,7 @@ const stripBom = (t) => (t.charCodeAt(0) === 0xFEFF ? t.slice(1) : t);
  */
 export async function prepareRunFiles({ source, dirHandle, knownVariables = [] }) {
   const out = { folder: dirHandle ? dirHandle.name : null, files: {}, fileProblems: undefined, all: false, sentCount: 0, sentBytes: 0 };
-  if (!dirHandle || !mayUseFiles(source)) return out;
+  if (!dirHandle) return out;
   const scan = scanFileNames(source, { knownVariables });
   const problems = {};
   const put = (name, text) => { out.files[name] = text; out.sentCount++; out.sentBytes += text.length; };
@@ -62,6 +63,22 @@ export async function prepareRunFiles({ source, dirHandle, knownVariables = [] }
       if (size > FILE_LIMITS.maxFileBytes) { problems[name] = { code: 'fileTooLarge', params: { mb: MB(size), limit: LIMIT_MB } }; continue; }
       if (size > budget) { problems[name] = { code: 'fileNotSent', params: { limit: LIMIT_MB } }; continue; }
       budget -= await readFile(name, h);
+    }
+  }
+  const index = await indexProjectDirectory(dirHandle,{symbolOf:executableStem,isReserved:protectedFunctionName});
+  let codeBudget = FILE_LIMITS.maxTotalBytes - out.sentBytes;
+  for (const group of index.bySymbol.values()) {
+    for (const entry of group) {
+      const name=entry.path;
+      if (index.conflicts.get(name)?.kind==='reserved') continue;
+      // Preserve duplicate names even when a file cannot be read: the linker must reject ambiguity.
+      if(group.length>1){out.files[name]='';continue;}
+      if(Object.hasOwn(out.files,name))continue;
+      try {
+        const f=await entry.handle.getFile();
+        if(f.size>codeBudget||f.size>FILE_LIMITS.maxFileBytes)continue;
+        codeBudget-=await readFile(name,entry.handle);
+      } catch { problems[name]={code:'fileReadError',params:{}}; }
     }
   }
   if (Object.keys(problems).length) out.fileProblems = problems;

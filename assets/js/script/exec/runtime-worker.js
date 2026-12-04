@@ -8,6 +8,7 @@
 //   4. a cada `run`: traduz o texto (com `knownVariables`), carrega o módulo emitido por Blob URL
 //      `import()` (único caminho de código dinâmico permitido) e entrega o gerador ao Conductor.
 
+import { sourceLocation, mapSourceBreakpoints, resolveSourceBreakpoints } from '../../source-map.js';
 import { prepareParfor, mergeParfor, parforError, PARFOR_LIMITS } from './parfor-data.js';
 import { executeParforTask } from './parfor-task.js';
 import * as runtime from '../runtime/runtime.js';
@@ -16,6 +17,9 @@ import * as support from '../translate/support.js';
 import { Conductor, makeSender, wsEntry } from './conductor.js';
 import { prepareRun, resolveBreakpoints } from './debug.js';
 import { localizeError } from '../messages/index.js';
+
+import { virtualSourceFiles } from './virtual-file-adapter.js';
+function externalSources(m){return m.virtual===true?virtualSourceFiles(m.virtualFiles):m.files;}
 
 const rt = Object.freeze({ ...runtime, ...support });
 
@@ -137,6 +141,18 @@ const session = {
   lang: 'pt-BR',
 };
 let conductor = null;
+let activeSourceLines=null, activeExecutableLines=null, activeSourceBreakpoints=[];
+function sourcePost(raw,lines){
+  const mapped=x=>{const loc=sourceLocation(lines,x?.line);return loc?{...x,...loc}:x;};
+  return msg=>{
+    if(msg.type==='line'||msg.type==='paused'||msg.type==='frame')msg={...mapped(msg),...(msg.frames?{frames:msg.frames.map(mapped)}:{})};
+    if(msg.type==='error')msg={...msg,error:{...mapped(msg.error),...(msg.error.stack?{stack:msg.error.stack.map(mapped)}:{})}};
+    if(lines&&msg.type==='breakpoints'){
+      msg={...msg,sourceBreakpoints:resolveSourceBreakpoints(lines,activeExecutableLines,[...breakpoints,...activeSourceBreakpoints]).map(({generated,...item})=>item)};
+    }
+    raw(msg);
+  };
+}
 // Pausa pedida enquanto o Run ainda traduz/carrega (sem condutor): aplicada na primeira instrução.
 let pendingPause = false;
 let busy = false;
@@ -164,14 +180,14 @@ function normalizeTranslation(res) {
   if (errors) return { errors };
   const code = res.code ?? res.js ?? res.text ?? res.source ?? res.module;
   if (typeof code !== 'string') return { errors: [{ code: 'internalError', params: { detail: 'tradutor não devolveu código' } }] };
-  return { code, executableLines: res.executableLines || null };
+  return { code, executableLines: res.executableLines || null, sourceLines:res.sourceLines || null };
 }
 
 function errorMessageFrom(e, line = null) {
   const lang = session.lang;
   const known = e && typeof e.code === 'string';
   const ln = Number.isFinite(e && e.line) ? e.line : e && e.loc && Number.isFinite(e.loc.line) ? e.loc.line : line;
-  if (known) return { code: e.code, params: e.params || {}, message: localizeError(e.code, e.params, lang, String(e.message ?? '')), line: ln, func: e.func ?? null };
+  if (known) return { code: e.code, params: e.params || {}, message: localizeError(e.code, e.params, lang, String(e.message ?? '')), line: ln, ...(e.loc?.file!==undefined?{file:e.loc.file}:{}), func: e.func ?? null };
   const detail = e && e.message !== undefined ? String(e.message) : String(e);
   return { code: 'internalError', params: { detail }, message: localizeError('internalError', { detail }, lang, `Erro interno: ${detail}`), line: ln, func: null };
 }
@@ -208,7 +224,7 @@ async function doRun(m) {
     }
     try {
       if (typeof translate !== 'function') throw new Error('translate.js não exporta translate()');
-      tr = normalizeTranslation(translate(source, { validate: true, mode: 'debug', knownVariables: [...new Set([...Object.keys(session.env), ...Object.keys(session.decls)])], lang: session.lang }));
+      tr = normalizeTranslation(translate(source, { validate: true, mode: 'debug', knownVariables: [...new Set([...Object.keys(session.env), ...Object.keys(session.decls)])], lang: session.lang, externalFiles: externalSources(m) }));
     } catch (e) {
       reportFailure([e], t0);
       return;
@@ -228,7 +244,7 @@ async function doRun(m) {
     if (typeof mod.main !== 'function') { reportFailure([new Error('módulo gerado sem main()')], t0); return; }
 
     conductor = new Conductor({
-      post: rawPost,
+      post: sourcePost(rawPost,tr.sourceLines),
       counter,
       env: session.env,
       decls: session.decls,
@@ -241,7 +257,9 @@ async function doRun(m) {
     });
     if (Array.isArray(m.breakpoints)) breakpoints = m.breakpoints;
     lastExecLines = tr.executableLines;
-    conductor.requested = [...breakpoints];
+    activeSourceLines=tr.sourceLines;activeExecutableLines=tr.executableLines;
+    activeSourceBreakpoints=Array.isArray(m.sourceBreakpoints)?m.sourceBreakpoints:[];
+    conductor.requested = mapSourceBreakpoints(activeSourceLines,activeExecutableLines,[...breakpoints,...activeSourceBreakpoints]);
     let gen;
     try { gen = mod.main(rt, session.env, conductor.io); } catch (e) { reportFailure([e], t0); return; }
     const pauseAtStart = pendingPause;
@@ -272,7 +290,7 @@ async function doRunFast(m) {
     let tr;
     try {
       if (typeof translate !== 'function') throw new Error('translate.js não exporta translate()');
-      tr = normalizeTranslation(translate(String(m.source ?? ''), { validate: true, mode: 'fast', knownVariables: [], lang: session.lang }));
+      tr = normalizeTranslation(translate(String(m.source ?? ''), { validate: true, mode: 'fast', knownVariables: [], lang: session.lang, externalFiles: externalSources(m) }));
     } catch (e) {
       reportFailure([e], t0);
       return;
@@ -290,7 +308,7 @@ async function doRunFast(m) {
     }
     if (typeof mod.main !== 'function') { reportFailure([new Error('módulo gerado sem main()')], t0); return; }
     conductor = new Conductor({
-      post: rawPost,
+      post: sourcePost(rawPost,tr.sourceLines),
       counter,
       env: session.env,
       decls: session.decls,
@@ -321,7 +339,8 @@ self.onmessage = (ev) => {
     case 'selectFrame': if (conductor) conductor.selectFrame(m.index); break;
     case 'breakpoints':
       breakpoints = Array.isArray(m.lines) ? m.lines : [];
-      if (conductor) conductor.setBreakpoints(breakpoints);
+      if(Array.isArray(m.sourceBreakpoints))activeSourceBreakpoints=m.sourceBreakpoints;
+      if (conductor) conductor.setBreakpoints(mapSourceBreakpoints(activeSourceLines,activeExecutableLines,[...breakpoints,...activeSourceBreakpoints]));
       else send({ type: 'breakpoints', breakpoints: resolveBreakpoints(lastExecLines, breakpoints) });
       break;
     case 'setFormat':

@@ -3,6 +3,8 @@
 // o que a página anexa em runtime (EditorState, handle de arquivo) fica em `tab.rt` e nunca é serializado.
 // Formato da sessão e decisões: docs/SCRIPT-EXECUTION.md ("Arquivos e abas").
 
+import { conflictingFile } from '../../assets/js/script/translate/protected-names.js';
+
 export const APPLICATION = 'script-studio';
 export const SESSION_SCHEMA = 1;
 /** Extensões do Studio: `.evls` (script), `.evlm` (modelo), `.m` (MATLAB/Octave) e `.txt`. */
@@ -82,6 +84,7 @@ export function createTabs(state = {}) {
       if (text.length > LIMITS.maxChars) throw new FilesError('size', { name });
       const v = validateName(name);
       if (!v.ok) throw new FilesError('badName', { reason: v.error });
+      if (conflictingFile(withExtension(v.name))) throw new FilesError('badName', {reason:'protected'});
       const tab = { id: nextId++, name: uniqueName(withExtension(v.name), names()), text, savedText: saved ? text : null, breakpoints: cleanLines(breakpoints), cursor, rt: {} };
       tabs.push(tab);
       active = tab.id;
@@ -134,6 +137,7 @@ export function createTabs(state = {}) {
       const v = validateName(raw);
       if (!v.ok) return v;
       const name = withExtension(v.name);
+      if (conflictingFile(name)) return {ok:false,error:'protected',name};
       if (names(id).some((n) => n.toLowerCase() === name.toLowerCase())) return { ok: false, error: 'duplicate', name };
       tab.name = name;
       return { ok: true, name };

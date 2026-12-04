@@ -195,3 +195,15 @@ for(const mode of ['debug','fast'])test(`parfor ${mode}: batch trajectories with
   assert.ok(Number.isFinite(J.re[k-1]));
  }
 });
+
+for(const mode of ['debug','fast'])test('parfor '+mode+': external transitive private helper functions',async()=>{
+ const externalFiles={'lib/simulate.m':'function y=simulate(x)\ny=helper(x);\nend\nfunction y=helper(x)\ny=x^2+1;\nend'};
+ const source='y=zeros(1,4); parfor i=1:4; y(i)=simulate(i); end';
+ const p=await runScript(source,{mode,parfor,externalFiles}),s=await runScript(source.replace('parfor','for'),{mode,externalFiles});
+ assert.equal(p.ok,true,JSON.stringify(p.error));assert.equal(s.ok,true,JSON.stringify(s.error));assert.deepEqual([...p.env.y.re],[2,5,10,17]);assert.deepEqual(p.env.y.re,s.env.y.re);
+});
+test('parallel child plans reject linked script control-flow markers explicitly',()=>{
+ const source='y=zeros(1,2); parfor i=1:2; y(i)=simulate(i); end';
+ const externalFiles={'simulate.m':'function y=simulate(x)\nsetup;\ny=x;\nend','setup.m':'x=x+1;\nreturn;'};
+ assert.equal(translate(source,{externalFiles}).errors[0].code,'parforUnsupported');
+});

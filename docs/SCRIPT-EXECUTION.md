@@ -494,3 +494,15 @@ quantidade opcional por laço (forma nomeada EEVL ou posicional MATLAB), para it
 independentes, saídas vetoriais prealocadas e confirmação atômica. Run e Fast Run
 aceitam o subconjunto; Stop termina também os auxiliares. Pausa/passos não entram
 nas iterações. Funções com efeitos colaterais e reduções ainda são rejeitadas.
+
+### Nomes protegidos e arquivos externos
+
+A pasta aberta é a raiz de busca recursiva de arquivos executáveis (.m, .evls, .evlm). Nomes duplicados na árvore e nomes de funções nativas são conflitos; a interface destaca esses arquivos em amarelo, explica o motivo e bloqueia abertura e execução. Renomear, baixar e excluir continuam disponíveis. Dados não são restringidos. A indexação compartilhada project-directory.js recebe a política de nomes da linguagem. Limites: 10000 entradas e 32 níveis; uma árvore incompleta não é utilizada para resolução.
+
+Scripts são chamados por nome sem extensão na Command Window ou em outros scripts e funções, no workspace do chamador. A função principal deve ter o nome do arquivo; auxiliares são privadas e podem ter nomes iguais em arquivos diferentes. Return em scripts chamados sai da invocação atual. Arquivos são relidos a cada execução. Run e Fast Run usam o mesmo vinculador validado. Nomes de funções existentes não podem ser atribuídos a variáveis, com exceções de constantes convencionais como i e j.
+
+O módulo compartilhado source-map.js relaciona linhas vinculadas a arquivos originais, inclusive breakpoints e erros. Funções externas numéricas e auxiliares transitivas podem ser usadas em parfor dentro das restrições de SCRIPT-PARFOR.md; scripts vinculados com controle de fluxo interno nas funções paralelas são rejeitados antes do lançamento dos Workers. A depuração não entra nas iterações paralelas. AI Connection usa os arquivos de código UTF-8 do bundle virtual tanto no navegador quanto no adaptador Node.
+
+Limites atuais: arquivos de dados físicos ainda são lidos da raiz; arquivos virtuais aceitam caminhos relativos. O passo de depuração usa a pilha de funções existente; scripts vinculados não criam um novo workspace. A validação interativa do editor de múltiplos arquivos ainda deve ser concluída.
+
+A verificação de CI executa também o fixture de execução real em Chromium (`--only-execution`) e os Workers paralelos (`--parfor`), incluindo funções externas, erros com arquivo e linha, passos de depuração e breakpoints alterados durante a pausa. A suíte de interface completa continua disponível pelo verificador de navegador.
