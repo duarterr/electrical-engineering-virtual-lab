@@ -80,7 +80,7 @@ function buildPalette() {
       b.append(svg);
     } catch { /* no preview */ }
     b.append(el('span', {}, typeLabel(name)));
-    b.addEventListener('click', (e) => { activeType = name; view.setTool('insert', {type: name, keep: e.shiftKey}); markPalette(); view.svg.focus({preventScroll: true}); });
+    b.addEventListener('click', (e) => { activeType = name; view.setTool('insert', {type: name}); markPalette(); view.svg.focus({preventScroll: true}); });
     box.append(b);
   }
   filterPalette();
