@@ -8,6 +8,7 @@ import {createEditorView} from '../../assets/js/editor/view/editor-view.js';
 import {strokeIcon} from '../../assets/js/ui/icons.js';
 import {solveNonlinearDC} from '../../assets/js/circuits/nonlinear-dc.js';
 import {initShell} from './shell.js';
+import {netlistNodeNames, displayNodeName} from './op-names.js';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const $ = (sel) => document.querySelector(sel);
@@ -79,7 +80,7 @@ function buildPalette() {
       b.append(svg);
     } catch { /* no preview */ }
     b.append(el('span', {}, typeLabel(name)));
-    b.addEventListener('click', (e) => { activeType = name; view.setTool('insert', {type: name, keep: e.shiftKey}); markPalette(); });
+    b.addEventListener('click', (e) => { activeType = name; view.setTool('insert', {type: name, keep: e.shiftKey}); markPalette(); view.svg.focus({preventScroll: true}); });
     box.append(b);
   }
   filterPalette();
@@ -137,8 +138,9 @@ function runOperatingPoint() {
     const table = el('table'), head = el('tr');
     head.append(el('th', {}, tr('opNode')), el('th', {}, tr('opVoltage')));
     table.append(head);
+    const names = netlistNodeNames(lastNetlist);
     for (const [node, v] of Object.entries(r.nodeVoltages)) {
-      const tr = el('tr'); tr.append(el('td', {}, node), el('td', {}, formatSpiceNumber(v))); table.append(tr);
+      const tr = el('tr'); tr.append(el('td', {}, displayNodeName(names, node)), el('td', {}, formatSpiceNumber(v))); table.append(tr);
     }
     out.append(table);
     for (const d of r.diodes) out.append(el('p', {}, tr('opDiode', {name: d.name, v: formatSpiceNumber(d.v), i: formatSpiceNumber(d.i)})));

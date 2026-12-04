@@ -84,6 +84,8 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .eev-svg{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;color:var(--ink);cursor:default;background:var(--paper)}
 .eev-svg:focus-visible{outline:3px solid var(--blue);outline-offset:-3px}
 .eev-svg[data-tool=wire]{cursor:crosshair}.eev-svg[data-tool=insert]{cursor:copy}.eev-svg.eev-space,.eev-svg.eev-panning{cursor:grab}.eev-svg.eev-over-port{cursor:crosshair}
+.eev-svg[data-hover=seg-h]{cursor:ns-resize}.eev-svg[data-hover=seg-v]{cursor:ew-resize}.eev-svg[data-hover=move]{cursor:move}
+.eev-snap{fill:none;stroke:var(--blue);stroke-width:1.6}.eev-wire-start{fill:var(--blue)}
 .eev-svg *{pointer-events:none}
 .eev-grid-dot{fill:var(--muted);opacity:.45}
 .eev-comp,.eev-wire{color:var(--ink)}

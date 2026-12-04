@@ -169,3 +169,10 @@ export function routeOrthogonal(start, end, {obstacles = [], preferFirst = 'h', 
   const L = preferFirst === 'v' ? [S, {x: S.x, y: E.y}, E] : [S, {x: E.x, y: S.y}, E];
   return {points: simplifyPath(L), routed: false};
 }
+
+/** True when any segment of the polyline crosses an obstacle interior or runs along its edge (rects {x,y,width,height}). */
+export function pathBlocked(points, obstacles) {
+  const rects = obstacles.map(asRect);
+  for (let i = 1; i < points.length; i++) if (rects.some((r) => blockedBy(points[i - 1], points[i], r))) return true;
+  return false;
+}
