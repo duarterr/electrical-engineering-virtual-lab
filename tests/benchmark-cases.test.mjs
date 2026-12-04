@@ -1,0 +1,29 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {linearCase,nonlinearCase,decayCase,diagramCase} from '../scripts/benchmarks/cases.mjs';
+import {linearMetrics,diagramMetrics,matrixError} from '../scripts/benchmarks/metrics.mjs';
+import {msolve} from '../assets/js/core/matrix.js';
+import {csolve} from '../assets/js/core/cmatrix.js';
+test('seeded real and complex systems with multiple RHS',()=>{
+  for(const complex of [false,true]){
+    const options={n:8,rhs:3,seed:42,density:.4,scaleRatio:100,complex};
+    const f=linearCase(options);assert.deepEqual(f,linearCase(options));
+    const x=(complex?csolve:msolve)(f.A,f.B);
+    const m=linearMetrics(f,x);assert.ok(m.absolute<1e-10);assert.ok(m.backwardError<1e-12);
+  }
+});
+test('analytic cases and zero-reference error',()=>{
+  const f=nonlinearCase();assert.ok(f.residual(f.expected).every(x=>Math.abs(x)<1e-14));
+  const d=decayCase();assert.deepEqual(d.exact(0),d.y0);
+  assert.equal(matrixError([[1]],[[0]]).relative,null);
+  assert.throws(()=>linearCase({n:0}));
+});
+test('diagram generator and independent connectivity metrics',()=>{
+  assert.deepEqual(diagramCase({kind:'mesh'}),diagramCase({kind:'mesh'}));
+  const input=[{id:'a',ports:[{id:'p',net:'n'}]},{id:'b',ports:[{id:'p',net:'n'}]}];
+  const components=[{id:'a',x:0,y:0,width:1,height:1,pins:[{id:'p',net:'n',x:1,y:0}]},{id:'b',x:3,y:0,width:1,height:1,pins:[{id:'p',net:'n',x:3,y:0}]}];
+  const layout={components,wires:[{net:'n',segments:[{x1:1,y1:0,x2:3,y2:0}]}]};
+  assert.equal(diagramMetrics(input,layout).topologyValid,true);
+  assert.equal(diagramMetrics(input,layout).length,2);
+  assert.equal(diagramMetrics(input,{components,wires:[]}).disconnectedNets,1);
+});
