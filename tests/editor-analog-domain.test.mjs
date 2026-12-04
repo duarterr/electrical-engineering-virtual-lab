@@ -32,22 +32,28 @@ test('descriptor shape and unique ids', () => {
     assert.ok(Object.isFrozen(d)&&Object.isFrozen(d.ports));
     assert.ok(d.id in A.analogDomain.symbols&&d.id in A.analogDomain.parameterSchema);
   }
-  assert.equal(D.length,7+18);
-  assert.deepEqual(D.filter(d=>d.simulatable).map(d=>d.id),['ground','resistor','capacitor','inductor','vsource','isource','diode']);
+  assert.equal(D.length,8+18);
+  assert.deepEqual(D.filter(d=>d.simulatable).map(d=>d.id),['ground','resistor','capacitor','inductor','vsource','isource','diode','netlabel']);
 });
 
 test('ports follow SPICE order and match the vendored spice-ts symbol pins', () => {
   const order={resistor:['a','b'],capacitor:['a','b'],inductor:['a','b'],vsource:['plus','minus'],isource:['plus','minus'],diode:['anode','cathode'],ground:['gnd']};
   for(const [id,ids] of Object.entries(order))assert.deepEqual(A.getDescriptor(id).ports.map(p=>p.id),ids);
-  for(const d of A.simulatableTypes()){
+  for(const d of A.simulatableTypes().filter(t=>t.netlist.kind!=='label')){
     const s=d.id==='ground'?groundSymbol():getSymbol(d.symbol.type,'',d.symbol.horizontal);
-    assert.equal(s.width,d.symbol.width); assert.equal(s.height,d.symbol.height);
-    const pins=s.pins.map(p=>`${p.dx},${p.dy}`).sort(), mine=d.ports.map(p=>`${p.offset.x},${p.offset.y}`).sort();
-    assert.deepEqual(mine,pins,d.id);
+    // the body is shifted inside the symbol; each pin is either the natural spice-ts pin (shifted) or the far end of a lead extension
+    const sh=d.symbol.shift,nat=new Set(s.pins.map(p=>`${p.dx+sh.x},${p.dy+sh.y}`));
+    assert.ok(s.width+sh.x<=d.symbol.width&&s.height+sh.y<=d.symbol.height,d.id);
+    for(const p of d.ports){
+      const k=`${p.offset.x},${p.offset.y}`;
+      const ext=d.symbol.extend.find(([x1,y1,x2,y2])=>(`${x1},${y1}`===k&&nat.has(`${x2},${y2}`))||(`${x2},${y2}`===k&&nat.has(`${x1},${y1}`)));
+      assert.ok(nat.has(k)||ext,`${d.id}.${p.id} ${k}`);
+    }
+    assert.equal(d.ports.length,s.pins.length);
   }
   // V: + no pino 0 (topo). I: seta aponta ao pino 0 e a corrente SPICE vai de n+ para n-, entao n+ no pino 1.
   const v=A.getDescriptor('vsource'),i=A.getDescriptor('isource');
-  assert.equal(v.ports[0].offset.y,0); assert.equal(i.ports[0].offset.y,40);
+  assert.equal(v.ports[0].offset.y,0); assert.equal(i.ports[0].offset.y,v.ports[1].offset.y);
   assert.equal(GRID,A.SYMBOL_GRID);
 });
 
@@ -67,9 +73,9 @@ test('pin positions stay on the grid for every rotation and mirror', () => {
 
 test('rotation is clockwise on screen; mirror flips x before rotating; composition laws', () => {
   const r=A.getDescriptor('resistor'),at=(rot,mirror=false)=>A.placedPorts(r,{pos:{x:0,y:0},rot,mirror}).b;
-  assert.deepEqual(at(0),{x:40,y:0}); assert.deepEqual(at(90),{x:0,y:40});
-  assert.deepEqual(at(180),{x:-40,y:0}); assert.deepEqual(at(270),{x:0,y:-40});
-  assert.deepEqual(at(0,true),{x:-40,y:0}); assert.deepEqual(at(90,true),{x:0,y:-40});
+  assert.deepEqual(at(0),{x:60,y:0}); assert.deepEqual(at(90),{x:0,y:60});
+  assert.deepEqual(at(180),{x:-60,y:0}); assert.deepEqual(at(270),{x:0,y:-60});
+  assert.deepEqual(at(0,true),{x:-60,y:0}); assert.deepEqual(at(90,true),{x:0,y:-60});
   assert.throws(()=>at(45),RangeError);
   // quatro rotacoes de 90 voltam; matriz concorda com placePoint
   const v=A.getDescriptor('vsource');

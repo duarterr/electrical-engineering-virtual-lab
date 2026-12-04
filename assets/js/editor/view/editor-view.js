@@ -3,10 +3,10 @@
 // createElementNS / createElement. Rendering is FULL and synchronous on every stack event (simple and always consistent;
 // cost is linear in components+wires, fine for hundreds). Stored wires are authoritative (the model keeps them
 // orthogonal with rubber-band edits); the view never re-routes at render time. See docs/API.md.
-import {EditorError} from '../document.js';
+import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf} from '../document.js';
 import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld, worldToClient, zoomAt, panBy, fitBox, unionBox,
   rectFromPoints, transformBBox, placementMatrix, nearestPort, marqueeSelect} from './geometry.js';
-import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize, ghostPosition} from './interaction.js';
+import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize} from './interaction.js';
 import {simplifyPath, locateOnPath} from '../wire-geometry.js';
 import {keyToAction, NUDGE} from './keymap.js';
 import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js';
@@ -15,7 +15,7 @@ import {createInspector} from './inspector.js';
 import {strokeIcon} from '../../ui/icons.js';
 
 // Context-menu item id -> shared stroke icon name (assets/js/ui/icons.js).
-const MENU_ICONS = {rotate: 'rotate', mirror: 'mirror', delete: 'clear', 'delete-wire': 'clear', 'delete-segment': 'clear', params: 'pen', undo: 'undo', redo: 'redo', fit: 'fit'};
+const MENU_ICONS = {rotate: 'rotate-arrows', mirror: 'mirror', 'flip-vertical': 'flip-vertical', delete: 'clear', 'delete-wire': 'clear', 'delete-segment': 'clear', params: 'pen', undo: 'undo', redo: 'redo', fit: 'fit'};
 
 const NS = 'http://www.w3.org/2000/svg';
 let uid = 0;
@@ -57,7 +57,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   svg.firstChild.textContent = t('aria.canvas');
   const status = H('div', {class: 'eev-status', id: `eev-status-${id}`, role: 'status', 'aria-live': 'polite'});
   container.append(svg, status);
-  const inspector = createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, onMessage: (m, kind) => say(m, kind)});
+  const inspector = createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, onMessage: (m, kind) => say(m, kind), onRename: (from, to) => { renameFollow = from === null ? null : {from, to}; }});
 
   // ---------- state ----------
   let vb = {...DEFAULT_VIEWBOX}, tool = 'select', insertType = null, insertKeep = false;
@@ -65,7 +65,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   let scene = {ports: [], components: [], wires: [], junctions: []};
   let gesture = null, menu = null, spaceHeld = false, hoverPort = null, hoverComp = null, hoverTarget = null, lastWorld = null, destroyed = false;
   let ghostRot = 0, ghostMirror = false, wiring = null, lastFinish = null, menuSeg = null, lastClientPos = {x: 0, y: 0};
-  let lastPointerType = 'mouse';
+  let lastPointerType = 'mouse', renameFollow = null;   // renameFollow: the inspector is renaming {from,to}: the selection follows
   const pointers = new Map();
   const rectOf = () => { const r = svg.getBoundingClientRect(); return {left: r.left, top: r.top, width: r.width || 1, height: r.height || 1}; };
   const toWorld = (e) => clientToWorld(vb, rectOf(), e.clientX, e.clientY);
@@ -96,7 +96,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       const out = symbolRenderer(c);
       const bbox = transformBBox(out.bbox, c.rotation, c.mirror, c.position);
       comps.push({c, out, bbox});
-      for (const p of doc.ports(c.id)) { ports.push({componentId: c.id, portId: p.id, x: p.position.x, y: p.position.y}); portPos.set(c.id + '.' + p.id, p.position); }
+      for (const p of doc.ports(c.id)) { ports.push({componentId: c.id, portId: p.id, x: p.position.x, y: p.position.y, dir: p.dir}); portPos.set(c.id + '.' + p.id, p.position); }
     }
     const wires = [];
     for (const w of state.wires) { const pts = doc.wirePoints(w.id); if (pts) wires.push({id: w.id, points: pts, from: w.from, to: w.to}); }
@@ -119,7 +119,10 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     }
     // labels: pick the side with the fewest overlaps with wires, pins, other bodies and earlier labels
     for (const {c, out, bbox} of comps) {
-      const text = out.valueText ? `${c.id} ${out.valueText}` : c.id;
+      // name / value text follow the component's display flags; renderers can opt out entirely (net label flags draw their own name)
+      const disp = displayOf(c);
+      const text = out.hideLabel ? '' : [disp.name ? c.id : '', disp.value ? out.valueText : ''].filter(Boolean).join(' ');
+      if (!text) continue;
       const others = comps.filter((o) => o.c !== c).map((o) => ({x: o.bbox.x, y: o.bbox.y, w: o.bbox.w, h: o.bbox.h}));
       const pick = chooseLabelPlacement(bbox, labelSize(text), {...obstacles, rects: [...others, ...obstacles.rects]});
       obstacles.rects.push({...pick.box, label: true});
@@ -166,19 +169,22 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     return rects;
   }
   const dirOf = (a, b) => (a.y === b.y ? 'h' : 'v');
+  const portDir = (s) => (s?.kind === 'port' ? scene.ports.find((p) => p.componentId === s.componentId && p.portId === s.portId)?.dir ?? null : null);
   function routePath(w, end) {
     const base = [w.startPos, ...w.fixed], from = base[base.length - 1];
     let preferFirst = 'h';
     if (base.length > 1) preferFirst = dirOf(base[base.length - 2], from) === 'h' ? 'v' : 'h';
     else if (w.start.kind === 'wire') { const pts = scene.wires.find((x) => x.id === w.start.wireId)?.points; if (pts) preferFirst = dirOf(pts[w.start.segment], pts[w.start.segment + 1]) === 'h' ? 'v' : 'h'; }
-    const r = routeOrthogonal(from, end, {obstacles: routeObstacles(w.start, w.target), preferFirst, existingWires: scene.wires.map((x) => x.points), grid});
+    // Leave the first pin along its lead axis (only for the first leg) and enter the target pin along its own.
+    const r = routeOrthogonal(from, end, {obstacles: routeObstacles(w.start, w.target), preferFirst, existingWires: scene.wires.map((x) => x.points), grid,
+      startDir: base.length === 1 ? portDir(w.start) : null, endDir: portDir(w.target)});
     return simplifyPath([...base, ...r.points.slice(1)]);
   }
   function tracePath(w, end) {
     const tr = orthogonalizeTrace(w.trace, {grid, start: w.startPos, end});
     const obs = routeObstacles(w.start, w.target);
     if (!pathBlocked(tr, obs)) return tr;
-    return simplifyPath([...[w.startPos], ...routeOrthogonal(w.startPos, end, {obstacles: obs, existingWires: scene.wires.map((x) => x.points), grid}).points.slice(1)]);
+    return simplifyPath([...[w.startPos], ...routeOrthogonal(w.startPos, end, {obstacles: obs, existingWires: scene.wires.map((x) => x.points), grid, startDir: portDir(w.start), endDir: portDir(w.target)}).points.slice(1)]);
   }
   const wiringPath = (w, end) => (w.tracing ? tracePath(w, end) : routePath(w, end));
   function startWiring(spec, {fromSelect = false, tracing = false, time = 0, client = null} = {}) {
@@ -269,7 +275,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       const w = lastWorld ?? {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2};
       try {
         const out = symbolRenderer(ghostComponent({x: 0, y: 0}));
-        const pos = ghostPosition(out.bbox, ghostRot, ghostMirror, w, grid);
+        const pos = ghostPos(w);
         gOverlay.append(S('g', {class: 'eev-ghost', 'data-rotation': ghostRot, 'data-mirror': ghostMirror, transform: `matrix(${placementMatrix(ghostRot, ghostMirror, pos).join(' ')})`}, out.node));
       } catch { /* renderer refused the ghost: no preview */ }
     }
@@ -279,9 +285,16 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     for (const [n, s] of Object.entries(d.params)) params[n] = s.default;
     return {id: '__ghost', type: insertType, domainId: d.domainId, position: pos, rotation: ghostRot, mirror: ghostMirror, params};
   }
-  function ghostPos(w) { return ghostPosition(symbolRenderer(ghostComponent({x: 0, y: 0})).bbox, ghostRot, ghostMirror, w, grid); }
-  function rotateGhost() { ghostRot = (ghostRot + 90) % 360; renderOverlay(); say(t('status.ghostRotated', {deg: ghostRot})); }
-  function mirrorGhost() { ghostMirror = !ghostMirror; renderOverlay(); }
+  // The ghost (and the placement) keeps the type's pivot (the symbol centre on the grid) under the snapped cursor, so
+  // rotating / flipping it never makes it jump: position = positionForPivot(pivot at the cursor, rotation, mirror).
+  function ghostPos(w) { return positionForPivot(registry.getType(insertType), snapPoint(w, grid), ghostRot, ghostMirror); }
+  function ghostOp(op) {
+    const r = placementAfter(registry.getType(insertType), {position: {x: 0, y: 0}, rotation: ghostRot, mirror: ghostMirror}, op);
+    ghostRot = r.rotation; ghostMirror = r.mirror; renderOverlay();
+  }
+  function rotateGhost() { ghostOp({rotate: 90}); say(t('status.ghostRotated', {deg: ghostRot})); }
+  function mirrorGhost() { ghostOp('mirror'); }
+  function flipGhost() { ghostOp('flipV'); }
 
   // ---------- selection ----------
   function setSelectionKeys(keys, {silent = false} = {}) {
@@ -299,6 +312,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   const selectedComponents = () => [...selection].filter((k) => k[0] === 'c').map((k) => k.slice(2));
   const selectedWires = () => [...selection].filter((k) => k[0] === 'w').map((k) => k.slice(2));
   function syncInspector() {
+    if (inspector.applying) return;
     const comps = selectedComponents();
     if (inspector.componentId && !(comps.length === 1 && selection.size === 1 && comps[0] === inspector.componentId)) inspector.hide();
   }
@@ -316,6 +330,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   }
   function doRotate() { const ids = selectedComponents(); if (ids.length) attempt(() => stack.rotate(ids, 90)); }
   function doMirror() { const ids = selectedComponents(); if (ids.length) attempt(() => stack.mirror(ids)); }
+  function doFlipVertical() { const ids = selectedComponents(); if (ids.length) attempt(() => stack.flipVertical(ids)); }
   function doDelete() {
     const cs = selectedComponents(), ws = selectedWires();
     if (!cs.length && !ws.length) return;
@@ -341,18 +356,20 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const cid = attempt(() => stack.addComponent({type: insertType, position: pos, rotation: ghostRot, mirror: ghostMirror}));
     if (cid === undefined) return;
     say(t('status.inserted', {id: cid}));
+    // A net label is useless until it has a name: stop inserting and open the inspector with the Name field focused.
+    if (registry.getType(insertType).netLabel) { tool = 'select'; insertType = null; ghostRot = 0; ghostMirror = false; svg.dispatchEvent(new CustomEvent('eev-tool', {detail: tool})); setSelectionKeys([keyC(cid)], {silent: true}); render(); inspector.show(cid); inspector.focus(); return; }
     if (!insertKeep && !keepNow) { tool = 'select'; insertType = null; ghostRot = 0; ghostMirror = false; svg.dispatchEvent(new CustomEvent('eev-tool', {detail: tool})); }
     setSelectionKeys([keyC(cid)], {silent: true}); render();
   }
   function connect(from, to) {
     const r = doc.checkConnection(from, to);
     if (!r.ok) { say(refusal(r.code, r.reason), 'error'); return false; }
-    const find = (e) => doc.ports(e.componentId).find((p) => p.id === e.portId).position;
-    const a = find(from), b = find(to);
+    const find = (e) => doc.ports(e.componentId).find((p) => p.id === e.portId);
+    const pa = find(from), pb = find(to), a = pa.position, b = pb.position;
     const rects = [];
     for (const c of doc.state.components) { const o = symbolRenderer(c); const bb = transformBBox(o.bbox, c.rotation, c.mirror, c.position); rects.push(obstacle(bb)); }
     const existing = doc.state.wires.map((w) => doc.wirePoints(w.id)).filter(Boolean);
-    const {points} = routeOrthogonal(a, b, {obstacles: rects, existingWires: existing, grid});
+    const {points} = routeOrthogonal(a, b, {obstacles: rects, existingWires: existing, grid, startDir: pa.dir, endDir: pb.dir});
     const wid = attempt(() => stack.addWire({from, to, vertices: points.slice(1, -1)}));
     if (wid !== undefined) { say(t('status.wired', {from: `${from.componentId}.${from.portId}`, to: `${to.componentId}.${to.portId}`})); return true; }
     return false;
@@ -370,6 +387,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     switch (idv) {
       case 'rotate': doRotate(); break;
       case 'mirror': doMirror(); break;
+      case 'flip-vertical': doFlipVertical(); break;
       case 'delete': case 'delete-wire': doDelete(); break;
       case 'delete-segment': doDeleteSegment(); break;
       case 'params': { const c = selectedComponents()[0]; if (c) editParams(c); break; }
@@ -717,6 +735,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       case 'delete': if (wiring) wiringBackspace(); else doDelete(); break;
       case 'rotate': if (tool === 'insert') rotateGhost(); else doRotate(); break;
       case 'mirror': if (tool === 'insert') mirrorGhost(); else doMirror(); break;
+      case 'flip-vertical': if (tool === 'insert') flipGhost(); else doFlipVertical(); break;
       case 'wire-finish': if (wiring) finishWiring(wiring.target ?? freeSpec(wiring.cursor)); break;
       case 'fit': fit(); break;
       case 'zoom-in': zoomCentered(1.25); break;
@@ -759,6 +778,11 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   on(container, 'eev-inspector-close', () => svg.focus({preventScroll: true}));
   // Every event (including those inside a transaction: commit() emits none) re-renders; selection is pruned first.
   const unsub = stack.subscribe(() => {
+    if (renameFollow) {   // selection follows a rename (and its rollback) done by the inspector
+      const {from, to} = renameFollow;
+      if (selection.has(keyC(from)) && doc.getComponent(to) && !doc.getComponent(from)) selection = new Set([...selection].map((k) => (k === keyC(from) ? keyC(to) : k)));
+      else if (selection.has(keyC(to)) && doc.getComponent(from) && !doc.getComponent(to)) selection = new Set([...selection].map((k) => (k === keyC(to) ? keyC(from) : k)));
+    }
     setSelectionKeys([...selection], {silent: true});
     inspector.refresh();
   });
@@ -777,9 +801,14 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     getViewBox: () => ({...vb}), setViewBox(v) { vb = {...v}; applyViewBox(); },
     fit, zoomBy: (f) => zoomCentered(f), zoomAt: (f, x, y) => zoomView(f, {x, y}),
     editParams, openContextMenu, closeMenu,
-    rotate: () => (tool === 'insert' ? rotateGhost() : doRotate()), mirror: () => (tool === 'insert' ? mirrorGhost() : doMirror()), remove: doDelete,
+    rotate: () => (tool === 'insert' ? rotateGhost() : doRotate()), mirror: () => (tool === 'insert' ? mirrorGhost() : doMirror()),
+    flipVertical: () => (tool === 'insert' ? flipGhost() : doFlipVertical()), remove: doDelete,
     /** Diagnostics: placement ghost state and whether a wire is being drawn. */
-    getGhost: () => ({type: insertType, rotation: ghostRot, mirror: ghostMirror}), isWiring: () => !!wiring, undo: doUndo, redo: doRedo,
+    getGhost: () => {
+      if (!insertType) return {type: null, rotation: ghostRot, mirror: ghostMirror};
+      const d = registry.getType(insertType), position = ghostPos(lastWorld ?? {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2});
+      return {type: insertType, rotation: ghostRot, mirror: ghostMirror, position, pivot: transformPoint(pivotOf(d), ghostRot, ghostMirror, position)};
+    }, isWiring: () => !!wiring, undo: doUndo, redo: doRedo,
     /** Wire two ports like the wire tool does (route + validate + addWire). Returns true on success. */
     connect, refresh: render,
     /** Test/diagnostic helpers (no mutation). */

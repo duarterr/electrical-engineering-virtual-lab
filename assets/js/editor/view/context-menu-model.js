@@ -14,6 +14,7 @@ export function buildContextMenu(target, state = {}) {
   } else if (n > 0) {
     items.push({id: 'rotate', labelKey: 'menu.rotate', shortcut: 'R', enabled: comps > 0});
     items.push({id: 'mirror', labelKey: 'menu.mirror', shortcut: 'M', enabled: comps > 0});
+    items.push({id: 'flip-vertical', labelKey: 'menu.flipVertical', shortcut: 'Shift+M', enabled: comps > 0});
     items.push({id: 'delete', labelKey: 'menu.delete', shortcut: 'Del', enabled: true});
     if (target.kind === 'component' && comps === 1 && (target.wires ?? 0) === 0) {
       items.push({id: 'params', labelKey: 'menu.params', enabled: !!target.hasParams, separatorBefore: true});

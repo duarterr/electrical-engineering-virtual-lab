@@ -127,8 +127,39 @@ const overlapLen = (a, b, c, d) => {                       // collinear overlap 
  * used (clearance = margin around bodies); `routed` is false when everything fails and the plain L is returned.
  * Obstacles are expected to exclude the pins of the two ends (inset the boxes like the view does).
  */
-export function routeOrthogonal(start, end, {obstacles = [], preferFirst = 'h', existingWires = [], grid = 10, clearance = 10, maxNodes = 20000} = {}) {
+export function routeOrthogonal(start, end, {obstacles = [], preferFirst = 'h', existingWires = [], grid = 10, clearance = 10, maxNodes = 20000, startDir = null, endDir = null, lead = grid} = {}) {
+  const S0 = {x: start.x, y: start.y}, E0 = {x: end.x, y: end.y};
+  // Lead-axis preference: leave S0 along startDir and arrive at E0 along endDir (unit axis vectors = port.dir), with at least
+  // `lead` of straight wire before the first turn. When no lead-respecting route exists the unconstrained route is returned.
+  const sd = axisDir(startDir), ed = axisDir(endDir);
+  if (sd || ed) {
+    const stubS = sd ? {x: S0.x + sd.x * lead, y: S0.y + sd.y * lead} : S0, stubE = ed ? {x: E0.x + ed.x * lead, y: E0.y + ed.y * lead} : E0;
+    const inner = routeCore(stubS, stubE, {obstacles, preferFirst, existingWires, grid, clearance, maxNodes, wrap: {S0, E0, sd, ed}});
+    if (inner) return {points: inner, routed: true};
+  }
+  return routeCore(S0, E0, {obstacles, preferFirst, existingWires, grid, clearance, maxNodes});
+}
+/** Unit axis vector {x,y} or null (zero / diagonal / missing). */
+function axisDir(d) {
+  if (!d || !Number.isFinite(d.x) || !Number.isFinite(d.y)) return null;
+  if (d.x !== 0 && d.y === 0) return {x: Math.sign(d.x), y: 0};
+  if (d.y !== 0 && d.x === 0) return {x: 0, y: Math.sign(d.y)};
+  return null;
+}
+const dirOfSeg = (a, b) => ({x: Math.sign(b.x - a.x), y: Math.sign(b.y - a.y)});
+/** True when the polyline folds back on itself (two consecutive collinear segments in opposite directions). */
+function folds(pts) {
+  const q = pts.filter((p, i) => i === 0 || !eq(p, pts[i - 1]));
+  for (let i = 2; i < q.length; i++) {
+    const a = dirOfSeg(q[i - 2], q[i - 1]), b = dirOfSeg(q[i - 1], q[i]);
+    if (a.x * b.x + a.y * b.y < 0) return true;
+  }
+  return false;
+}
+function routeCore(start, end, {obstacles = [], preferFirst = 'h', existingWires = [], grid = 10, clearance = 10, maxNodes = 20000, wrap = null} = {}) {
   const S = {x: start.x, y: start.y}, E = {x: end.x, y: end.y};
+  // With `wrap` the candidates are the middle of [S0, S, ..., E, E0]; the lead stubs take part in the obstacle/fold checks.
+  const full = (c) => (wrap ? [wrap.S0, ...c, wrap.E0] : c);
   const rects = obstacles.map(asRect);
   const wireSegs = [];
   for (const w of existingWires) { const pts = Array.isArray(w) ? w : w.points; for (let i = 1; i < pts.length; i++) wireSegs.push([pts[i - 1], pts[i]]); }
@@ -145,7 +176,8 @@ export function routeOrthogonal(start, end, {obstacles = [], preferFirst = 'h', 
   for (const y of ys) cands.push([S, {x: S.x, y}, {x: E.x, y}, E]);
   let best = null, bestScore = Infinity;
   for (const c of cands) {
-    const pts = simplifyPath(c);
+    if (wrap && folds(full(c))) continue;
+    const pts = simplifyPath(full(c));
     let ok = true, len = 0, ov = 0;
     for (let i = 1; i < pts.length && ok; i++) {
       const a = pts[i - 1], b = pts[i];
@@ -158,14 +190,17 @@ export function routeOrthogonal(start, end, {obstacles = [], preferFirst = 'h', 
     const score = (pts.length - 2) * 100 + len + 60 * ov + ((firstH ? 'h' : 'v') === preferFirst || pts.length < 3 ? 0 : 3);
     if (score < bestScore) { bestScore = score; best = pts; }
   }
-  if (best) return {points: best, routed: true};
+  if (best) return wrap ? best : {points: best, routed: true};
   try {
     const segs = routePair(S, E, rects, [], [], {clearance, maxNodes});
     if (segs && segs.length) {
-      const pts = simplifyPath([{x: segs[0].x1, y: segs[0].y1}, ...segs.map((q) => ({x: q.x2, y: q.y2}))]);
-      if (pts.every((p) => Number.isSafeInteger(p.x) && Number.isSafeInteger(p.y))) return {points: pts, routed: true};
+      const raw = [{x: segs[0].x1, y: segs[0].y1}, ...segs.map((q) => ({x: q.x2, y: q.y2}))];
+      if (wrap && folds(full(raw))) return null;
+      const pts = simplifyPath(full(raw));
+      if (pts.every((p) => Number.isSafeInteger(p.x) && Number.isSafeInteger(p.y))) return wrap ? pts : {points: pts, routed: true};
     }
   } catch { /* fall through */ }
+  if (wrap) return null;
   const L = preferFirst === 'v' ? [S, {x: S.x, y: E.y}, E] : [S, {x: E.x, y: S.y}, E];
   return {points: simplifyPath(L), routed: false};
 }

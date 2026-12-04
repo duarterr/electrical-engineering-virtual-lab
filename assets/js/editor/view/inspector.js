@@ -1,7 +1,7 @@
 // Parameter inspector generated from a type's parameter schema (domain-agnostic).
 // number/integer fields parse through `numbers.parse` (domain formatter, e.g. SPICE suffixes) when provided;
 // enum -> <select>; boolean -> checkbox; string -> text. Apply commits all changed fields in ONE undoable transaction.
-import {EditorError, checkParamValue} from '../document.js';
+import {EditorError, checkParamValue, checkLabelName, displayOf} from '../document.js';
 
 const h = (tag, props = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -37,24 +37,39 @@ function fmt(numbers, v, unit) {
 }
 
 /**
- * createInspector(container, {doc, stack, registry, i18n, numbers?, paramActive?, onMessage?})
- * -> {show(componentId), hide(), focus(), destroy(), get componentId}
+ * createInspector(container, {doc, stack, registry, i18n, numbers?, paramActive?, onMessage?, onRename?})
+ * -> {show(componentId), hide(), focus(), destroy(), get componentId, get applying}
+ * Fields: Name (the component id, applied with renameComponent; net labels have no id field: their `name` parameter IS the
+ * label text and is listed first), the type's parameters and "Show name" / "Show value" (setDisplay). Apply commits everything
+ * in ONE undoable transaction. onRename(from, to) is called right before a rename and onRename(null) when it is over, so the
+ * host can keep its selection on the renamed component.
  */
-export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, onMessage = () => {}}) {
+export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, onMessage = () => {}, onRename = () => {}}) {
   const t = (k, p) => i18n.t(k, p);
   const root = h('section', {class: 'eev-inspector', 'aria-label': t('inspector.title'), hidden: true});
   container.append(root);
-  let current = null, fields = new Map();
+  let current = null, fields = new Map(), nameField = null, showName = null, showValue = null, applying = false;
 
   function render() {
     root.replaceChildren();
-    fields = new Map();
+    fields = new Map(); nameField = null; showName = null; showValue = null;
     const comp = current && doc.getComponent(current);
     if (!comp) { root.hidden = true; current = null; return; }
     root.hidden = false;
     const d = registry.getType(comp.type);
     const form = h('form', {class: 'eev-inspector-form', novalidate: true});
-    form.append(h('h2', {class: 'eev-inspector-title', text: `${comp.id} · ${d.label}`}));
+    const typeLabel = t('type.' + comp.type) === 'type.' + comp.type ? d.label : t('type.' + comp.type);
+    // A net label's id (LBLn) is internal bookkeeping: it is never shown, the label text is its name.
+    form.append(h('h2', {class: 'eev-inspector-title', text: d.netLabel ? typeLabel : `${comp.id} · ${typeLabel}`}));
+    if (!d.netLabel) {
+      const nid = `eev-name-${comp.id}`, errId = nid + '-err';
+      const input = h('input', {id: nid, type: 'text', autocomplete: 'off', spellcheck: 'false', value: comp.id, 'aria-describedby': errId});
+      input.dataset.field = 'designator';
+      const err = h('div', {class: 'eev-field-error', id: errId, role: 'alert'});
+      form.append(h('div', {class: 'eev-field'}, h('label', {for: nid, text: t('inspector.name')}), input, err));
+      nameField = {input, err};
+      input.addEventListener('input', () => { err.textContent = ''; input.setAttribute('aria-invalid', 'false'); });
+    }
     // Every field is built; visibility follows the CURRENT (unapplied) selector values, so
     // switching e.g. a source mode immediately shows that mode's fields.
     const names = Object.keys(d.params);
@@ -81,7 +96,18 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       form.append(row);
       fields.set(name, {s, input, err, row, original: value, active: true});
       input.addEventListener('input', () => validateOne(name));
+      if (name === d.netLabel?.param) label.textContent = t('inspector.name');
       if (s.type === 'enum' || s.type === 'boolean') input.addEventListener('change', updateVisibility);
+    }
+    if (!d.netLabel) {
+      const disp = displayOf(comp), mk = (key, field, on) => {
+        const cid = `eev-show-${field}-${comp.id}`, input = h('input', {id: cid, type: 'checkbox', checked: on});
+        input.dataset.field = field;
+        return {input, row: h('div', {class: 'eev-field eev-check'}, input, h('label', {for: cid, text: t(key)}))};
+      };
+      const a = mk('inspector.showName', 'show-name', disp.name), b = mk('inspector.showValue', 'show-value', disp.value);
+      showName = a.input; showValue = b.input;
+      form.append(a.row, b.row);
     }
     const apply = h('button', {type: 'submit', class: 'eev-btn eev-primary', text: t('inspector.apply')});
     const close = h('button', {type: 'button', class: 'eev-btn', text: t('inspector.close')});
@@ -114,35 +140,70 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     f.input.setAttribute('aria-invalid', r.ok ? 'false' : 'true');
     return r;
   }
+  function fieldError(f, text) { f.err.textContent = text; f.input.setAttribute('aria-invalid', text ? 'true' : 'false'); }
+  /** Translated, explicit message for a refused rename / name; falls back to the model's own text. */
+  function refusal(e, comp, d, name) {
+    const key = 'inspector.err.' + e.code;
+    const typeLabel = t('type.' + comp.type) === 'type.' + comp.type ? d.label : t('type.' + comp.type);
+    const text = t(key, {name: e.details?.name ?? e.details?.id ?? name ?? '', type: typeLabel, existing: e.details?.existing ?? ''});
+    return text === key ? e.message : text;
+  }
   function applyAll() {
     const comp = doc.getComponent(current);
     if (!comp) return false;
+    const d = registry.getType(comp.type);
     const changes = [];
     let bad = null;
     for (const [name, f] of fields) {
       if (!f.active) continue;
       const r = validateOne(name);
-      if (!r.ok) { bad ??= name; continue; }
+      if (r.ok && d.netLabel?.param === name) {
+        try { checkLabelName(d, r.value); } catch (e) { if (!(e instanceof EditorError)) throw e; fieldError(f, refusal(e, comp, d, r.value)); bad ??= f; continue; }
+      }
+      if (!r.ok) { bad ??= f; continue; }
       if (r.value !== comp.params[name]) changes.push([name, r.value]);
     }
-    if (bad) { fields.get(bad).input.focus(); onMessage(t('inspector.fix'), 'error'); return false; }
-    if (!changes.length) { onMessage(t('inspector.nochange')); return true; }
+    let newId = null;
+    if (nameField) {
+      const v = nameField.input.value.trim();
+      if (!v) { fieldError(nameField, t('inspector.required')); bad ??= nameField; } else { fieldError(nameField, ''); if (v !== comp.id) newId = v; }
+    }
+    const disp = displayOf(comp), flags = {};
+    if (showName && showName.checked !== disp.name) flags.name = showName.checked;
+    if (showValue && showValue.checked !== disp.value) flags.value = showValue.checked;
+    if (bad) { bad.input.focus(); onMessage(t('inspector.fix'), 'error'); return false; }
+    if (!changes.length && newId === null && !Object.keys(flags).length) { onMessage(t('inspector.nochange')); return true; }
+    const was = comp.id;
+    applying = true;
     try {
-      stack.transaction(t('inspector.undoLabel', {id: comp.id}), (s) => { for (const [n, v] of changes) s.setParam(comp.id, n, v); });
+      stack.transaction(t('inspector.undoLabel', {id: d.netLabel ? (comp.params[d.netLabel.param] ?? was) : was}), (s) => {
+        let id = was;
+        if (newId !== null) { onRename(was, newId); current = newId; s.renameComponent(was, newId); id = newId; }
+        for (const [n, v] of changes) s.setParam(id, n, v);
+        if (Object.keys(flags).length) s.setDisplay(id, flags);
+      });
     } catch (e) {
-      if (e instanceof EditorError) { onMessage(e.message, 'error'); return false; }
+      current = was; onRename(null); applying = false;
+      if (e instanceof EditorError) {
+        const f = e.code === 'invalid-label-name' ? fields.get(d.netLabel?.param) : ['invalid-designator', 'duplicate-id', 'invalid-id'].includes(e.code) ? nameField : null;
+        const msg = refusal(e, comp, d, e.code === 'invalid-label-name' ? changes.find(([n]) => n === d.netLabel?.param)?.[1] : newId);
+        if (f) { fieldError(f, msg); f.input.focus(); }
+        onMessage(msg, 'error');
+        return false;
+      }
       throw e;
     }
+    onRename(null); applying = false;
     render();
     root.querySelector('button[type=submit]')?.focus();
-    onMessage(t('inspector.applied', {id: comp.id}));
+    onMessage(t('inspector.applied', {id: d.netLabel ? (doc.getComponent(current)?.params[d.netLabel.param] ?? current) : current}));
     return true;
   }
   function show(id) { current = id; render(); }
   function hide() { current = null; render(); }
-  function focus() { root.querySelector('input,select')?.focus(); }
-  return {show, hide, focus, apply: applyAll, destroy() { root.remove(); }, get componentId() { return current; }, get element() { return root; },
+  function focus() { const f = root.querySelector('input[type=text],select'); f?.focus(); f?.select?.(); }
+  return {show, hide, focus, apply: applyAll, destroy() { root.remove(); }, get componentId() { return current; }, get applying() { return applying; }, get element() { return root; },
     /** Re-render with fresh values (call on document changes while visible). */
-    refresh() { if (current && !root.contains(document.activeElement)) render(); else if (current && !doc.getComponent(current)) hide(); }};
+    refresh() { if (applying) return; if (current && !root.contains(document.activeElement)) render(); else if (current && !doc.getComponent(current)) hide(); }};
 }
 export {checkParamValue};

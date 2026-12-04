@@ -25,6 +25,10 @@ export const ICON_PATHS = {
   redo: 'M16 7h4V3M20 7c-4-5-14-3-15 3-1 6 6 10 11 7',
   rotate: 'M20 12a8 8 0 1 1-2.3-5.7M18 2.5v4.2h-4.2',
   mirror: 'M12 3v3M12 10v4M12 18v3M9 7 4 17h5ZM15 7l5 10h-5Z',
+  // Two arrows chasing each other on a complete circle (clearly different from the single-hook undo/redo arrows).
+  'rotate-arrows': 'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0ZM10.5 1.5 13.5 4l-3 2.5M13.5 17.5 10.5 20l3 2.5',
+  // Same axis-and-triangles drawing as `mirror`, turned 90 degrees (flip top-bottom).
+  'flip-vertical': 'M3 12h3M10 12h4M18 12h3M17 9 7 4v5ZM17 15 7 20v-5Z',
   'zoom-out': 'M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15ZM16 16l5 5M7.5 10.5h6',
   'zoom-in': 'M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15ZM16 16l5 5M7.5 10.5h6M10.5 7.5v6',
   fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',

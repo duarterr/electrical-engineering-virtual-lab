@@ -115,7 +115,12 @@ function updateNetlist() {
   try {
     const {text, diagnostics} = buildNetlist(doc);
     pre.textContent = text; lastNetlist = text;
-    for (const d of diagnostics) if (d.code === 'floating-port') diag.append(el('li', {}, tr('diagFloating', {component: d.component, port: d.port})));
+    for (const d of diagnostics) {
+      if (d.code === 'floating-port') diag.append(el('li', {}, tr('diagFloating', {component: d.component, port: d.port})));
+      else if (d.code === 'label-conflict') diag.append(el('li', {'data-code': d.code}, tr('diagLabelConflict', {labels: d.labels.join(', '), used: d.used})));
+      else if (d.code === 'label-looks-like-ground') diag.append(el('li', {'data-code': d.code}, tr('diagLabelGround')));
+      else if (d.code === 'floating-label') diag.append(el('li', {'data-code': d.code}, tr('diagLabelFloating', {component: d.component})));
+    }
   } catch (e) {
     if (!(e instanceof NetlistError)) throw e;
     pre.textContent = tr('netlistError', {message: e.message});
@@ -206,6 +211,7 @@ async function boot() {
   $('#act-redo').addEventListener('click', () => view.redo());
   $('#act-rotate').addEventListener('click', () => view.rotate());
   $('#act-mirror').addEventListener('click', () => view.mirror());
+  $('#act-flip-v').addEventListener('click', () => view.flipVertical());
   $('#act-delete').addEventListener('click', () => view.remove());
   $('#act-zoom-in').addEventListener('click', () => view.zoomBy(1.25));
   $('#act-zoom-out').addEventListener('click', () => view.zoomBy(1 / 1.25));

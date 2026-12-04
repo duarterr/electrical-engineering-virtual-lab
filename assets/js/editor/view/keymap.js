@@ -27,7 +27,7 @@ export function keyToAction(ev, {tool = 'select'} = {}) {
     case ']': return 'select-next';
     default: break;
   }
-  if (ev.shiftKey) return null;
+  if (ev.shiftKey) return k.length === 1 && k.toLowerCase() === 'm' ? 'flip-vertical' : null;   // M = mirror left-right, Shift+M = flip top-bottom
   switch (k.length === 1 ? k.toLowerCase() : k) {
     case 'r': return 'rotate';
     case 'm': return 'mirror';

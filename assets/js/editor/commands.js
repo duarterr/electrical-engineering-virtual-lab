@@ -2,7 +2,7 @@
 // Every mutation goes through a command: a pure reducer (state) -> {state, result}. History keeps
 // immutable before/after snapshots (structurally shared), so undo restores the exact previous state.
 import {EditorError, ROTATIONS, checkComponentId, checkConnection, checkParamValue, checkPoint, nextId,
-  normalizeEndpoint, resolveParams, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState} from './document.js';
+  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState} from './document.js';
 import {followEnds, locateOnPath, moveSegment, moveVertex, orthogonalizePath, samePoint, simplifyPath} from './wire-geometry.js';
 
 export const DEFAULT_LIMIT = 500;
@@ -273,21 +273,55 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         return {state: followWires(s, mapComponents(s, set, (c) => ({...c, position: {x: c.position.x + dx, y: c.position.y + dy}})), {components: set}), result: true};
       }, (() => { try { return 'move:' + [...idList(doc.state, ids)].sort().join(','); } catch { return null; } })());
     },
-    /** rotate(ids, degrees=90): adds a multiple of 90 (clockwise) to each component about its own origin. */
+    /**
+     * rotate(ids, degrees=90): adds a multiple of 90 (clockwise) to each component about ITS PIVOT (the type's centre,
+     * `descriptor.pivot`): the pivot keeps its world position, so `position` is adjusted. Pins stay on the grid when the
+     * pivot is a grid multiple. Wires follow rubber-band style.
+     */
     rotate(ids, degrees = 90) {
       return run('girar', (s) => {
         if (!isInt(degrees) || degrees % 90 !== 0) fail('invalid-rotation', `Ângulo ${degrees} deve ser múltiplo de 90.`);
         const set = idList(s, ids);
-        const delta = ((degrees % 360) + 360) % 360;
-        if (delta === 0) return {state: s, result: false};
-        return {state: followWires(s, mapComponents(s, set, (c) => ({...c, rotation: (c.rotation + delta) % 360})), {components: set}), result: true};
+        if (((degrees % 360) + 360) % 360 === 0) return {state: s, result: false};
+        return {state: followWires(s, mapComponents(s, set, (c) => ({...c, ...placementAfter(registry.getType(c.type), c, {rotate: degrees})})), {components: set}), result: true};
       });
     },
-    /** mirror(ids): toggles the horizontal mirror (x -> -x, applied before rotation). */
+    /** mirror(ids): flips left-right ON SCREEN about the pivot (stored as mirror toggle + rotation -> -rotation). One history entry. */
     mirror(ids) {
       return run('espelhar', (s) => {
         const set = idList(s, ids);
-        return {state: followWires(s, mapComponents(s, set, (c) => ({...c, mirror: !c.mirror})), {components: set}), result: true};
+        return {state: followWires(s, mapComponents(s, set, (c) => ({...c, ...placementAfter(registry.getType(c.type), c, 'mirror')})), {components: set}), result: true};
+      });
+    },
+    /**
+     * flipVertical(ids): flips top-bottom ON SCREEN about the pivot. Stored without a new format field as
+     * mirror toggle + rotation -> 180 - rotation (exactly R180 after the x-reflection). One history entry.
+     */
+    flipVertical(ids) {
+      return run('espelhar na vertical', (s) => {
+        const set = idList(s, ids);
+        return {state: followWires(s, mapComponents(s, set, (c) => ({...c, ...placementAfter(registry.getType(c.type), c, 'flipV')})), {components: set}), result: true};
+      });
+    },
+    /**
+     * setDisplay(id | ids, {name?, value?}): show/hide the component's name and value labels (both default to true).
+     * The field is stored only when something is hidden, so default components keep the old JSON shape. Undoable.
+     */
+    setDisplay(ids, flags) {
+      return run('exibir/ocultar rótulos', (s) => {
+        const set = idList(s, ids);
+        checkDisplay(flags, 'setDisplay');
+        if (!Object.keys(flags).length) return {state: s, result: false};
+        let changed = false;
+        const next = mapComponents(s, set, (c) => {
+          const cur = {name: c.display?.name !== false, value: c.display?.value !== false};
+          const merged = {...cur, ...flags};
+          if (merged.name === cur.name && merged.value === cur.value) return c;
+          changed = true;
+          const {display, ...rest} = c;
+          return merged.name && merged.value ? rest : {...rest, display: merged};
+        });
+        return {state: changed ? next : s, result: changed};
       });
     },
     /** setParam(id, name, value) validated against the type's schema (type, min/max, enum). */
@@ -298,17 +332,29 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         const d = registry.getType(c.type);
         if (!Object.prototype.hasOwnProperty.call(d.params, name)) fail('invalid-param', `Parâmetro desconhecido "${name}" para ${c.type}.`, {name});
         checkParamValue(d.params[name], name, value);
+        if (d.netLabel?.param === name) checkLabelName(d, value);
         if (c.params[name] === value) return {state: s, result: false};
         return {state: mapComponents(s, new Set([id]), (x) => ({...x, params: {...x.params, [name]: value}})), result: true};
       });
     },
-    /** renameComponent(id, newId): unique, valid ids; wire endpoints follow. */
+    /**
+     * renameComponent(id, newId): wire endpoints follow. Error codes: unknown-component, invalid-id (syntax),
+     * duplicate-id (case-insensitive: SPICE names are), invalid-designator (the domain's `validateComponentName`
+     * refuses it, e.g. analog cards must start with the type's SPICE letter). Same name -> no-op. Undoable.
+     */
     renameComponent(id, newId) {
       return run('renomear', (s) => {
-        if (!s.components.some((c) => c.id === id)) fail('unknown-component', `Componente "${id}" inexistente.`, {id});
+        const c0 = s.components.find((c) => c.id === id);
+        if (!c0) fail('unknown-component', `Componente "${id}" inexistente.`, {id});
         checkComponentId(newId);
         if (newId === id) return {state: s, result: false};
-        if (s.components.some((c) => c.id === newId)) fail('duplicate-id', `Id "${newId}" já existe.`, {id: newId});
+        const clash = s.components.find((c) => c.id !== id && c.id.toLowerCase() === newId.toLowerCase());
+        if (clash) fail('duplicate-id', `Id "${newId}" já existe${clash.id === newId ? '' : ` (como "${clash.id}", maiúsculas/minúsculas não distinguem)`}.`, {id: newId, existing: clash.id});
+        const d = registry.getType(c0.type), pkg = registry.getPackage(d.domainId);
+        if (pkg.validateComponentName) {
+          const r = pkg.validateComponentName(c0.type, newId);
+          if (!r || r.ok !== true) fail('invalid-designator', r?.reason ?? `Nome "${newId}" não é válido para ${c0.type}.`, {id: newId, type: c0.type});
+        }
         const ep = (e) => e.componentId === id ? {...e, componentId: newId} : e;
         return {state: {...s, components: s.components.map((c) => c.id === id ? {...c, id: newId} : c),
           wires: s.wires.map((w) => (w.from.componentId === id || w.to.componentId === id) ? {...w, from: ep(w.from), to: ep(w.to)} : w)}, result: newId};

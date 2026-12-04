@@ -1,12 +1,16 @@
 // Domain-agnostic document model of the generic visual editor (experimental, no app consumer yet).
 // Pure logic, no DOM. See docs/VISUAL-EDITOR.md (sections 2.1, 3, 6) and docs/API.md.
 import {indexNets} from '../schematic/connectivity.js';
-import {isOrthogonalPath, orthogonalizePath} from './wire-geometry.js';
+import {followEnds, isOrthogonalPath, orthogonalizePath} from './wire-geometry.js';
 
 export const FORMAT = 'eevl-editor-document';
-export const FORMAT_VERSION = 2;
-/** Older versions accepted by fromJSON and migrated on load (v1 -> v2: wires made orthogonal). */
-export const MIGRATABLE_VERSIONS = Object.freeze([1]);
+export const FORMAT_VERSION = 3;
+/**
+ * Older versions accepted by fromJSON and migrated on load: v1 -> v2 wires made orthogonal; v2 -> v3 symbol geometry
+ * changed (longer leads: the package's `legacy` table gives the old pins, components are shifted so bodies stay put and
+ * wires attached to them follow rubber-band style). v3 also allows the optional component `display` flags.
+ */
+export const MIGRATABLE_VERSIONS = Object.freeze([1, 2]);
 export const PORT_KINDS = Object.freeze(['electrical', 'signal-in', 'signal-out']);
 export const ROTATIONS = Object.freeze([0, 90, 180, 270]);
 export const PARAM_TYPES = Object.freeze(['number', 'integer', 'string', 'boolean', 'enum']);
@@ -37,6 +41,16 @@ export function deepFreeze(v) {
   return v;
 }
 export function clone(v) { return v === undefined ? v : JSON.parse(JSON.stringify(v)); }
+
+/** Per-component label visibility {name?:boolean, value?:boolean}; missing keys mean true. Throws 'invalid-display'. */
+export function checkDisplay(display, what = 'componente') {
+  if (!isObj(display) || Object.keys(display).some((k) => k !== 'name' && k !== 'value') || Object.values(display).some((v) => typeof v !== 'boolean')) {
+    fail('invalid-display', `${what}: display deve ser {name?: boolean, value?: boolean}.`, {display});
+  }
+  return display;
+}
+/** Effective display flags of a component ({name, value}, both default true). */
+export const displayOf = (c) => ({name: c.display?.name !== false, value: c.display?.value !== false});
 
 /** Validate a point on the integer grid; returns a clean copy. */
 export function checkPoint(p, what = 'ponto') {
@@ -104,8 +118,25 @@ export function resolveParams(descriptor, params = {}) {
   for (const [name, schema] of Object.entries(descriptor.params)) {
     out[name] = own(params, name) ? checkParamValue(schema, name, params[name]) : schema.default;
   }
+  if (descriptor.netLabel) checkLabelName(descriptor, out[descriptor.netLabel.param]);
   return out;
 }
+
+/**
+ * Net label names (descriptor.netLabel = {param, caseSensitive, pattern}): non-empty text without any whitespace
+ * (so " " and "a b" are refused; no silent trimming) and, when the descriptor gives a `pattern`, matching it.
+ * Throws EditorError('invalid-label-name').
+ */
+export function checkLabelName(descriptor, value) {
+  const nl = descriptor.netLabel;
+  const bad = (m) => fail('invalid-label-name', `Nome de rótulo inválido ${JSON.stringify(value)}: ${m}`, {name: value});
+  if (typeof value !== 'string' || !value.length) bad('vazio.');
+  if (/\s/.test(value)) bad('não pode conter espaços.');
+  if (nl?.pattern && !new RegExp(nl.pattern).test(value)) bad('caracteres/tamanho fora do permitido para o domínio.');
+  return value;
+}
+/** Key under which labels with the same name merge: exact text, or lower-cased when the type is case-insensitive. */
+export const labelKey = (descriptor, value) => descriptor.netLabel.caseSensitive ? value : value.toLowerCase();
 
 // ---------- type descriptors and domain packages (registry contract) ----------
 
@@ -140,10 +171,21 @@ export function validateTypeDescriptor(type, domainId, d) {
   if (d.interface !== undefined && typeof d.interface !== 'boolean') fail('invalid-descriptor', `${where}: interface deve ser booleano.`);
   if (d.status !== undefined && (typeof d.status !== 'string' || !d.status)) fail('invalid-descriptor', `${where}: status deve ser texto não vazio.`);
   if (d.hiddenByDefault !== undefined && typeof d.hiddenByDefault !== 'boolean') fail('invalid-descriptor', `${where}: hiddenByDefault deve ser booleano.`);
+  const pivot = Object.freeze(checkPoint(d.pivot ?? {x: 0, y: 0}, `${where}.pivot`));
+  let netLabel;
+  if (d.netLabel !== undefined) {
+    const nl = d.netLabel;
+    if (!isObj(nl) || typeof nl.param !== 'string' || params[nl.param]?.type !== 'string') fail('invalid-descriptor', `${where}: netLabel.param deve nomear um parâmetro de texto.`);
+    if (ports.length !== 1) fail('invalid-descriptor', `${where}: tipo com netLabel deve ter exatamente 1 porta.`);
+    if (nl.caseSensitive !== undefined && typeof nl.caseSensitive !== 'boolean') fail('invalid-descriptor', `${where}: netLabel.caseSensitive deve ser booleano.`);
+    if (nl.pattern !== undefined) { try { new RegExp(nl.pattern); } catch { fail('invalid-descriptor', `${where}: netLabel.pattern inválido.`); } }
+    netLabel = Object.freeze({param: nl.param, caseSensitive: nl.caseSensitive !== false, pattern: nl.pattern ?? null});
+    try { checkLabelName({netLabel}, params[nl.param].default); } catch { fail('invalid-descriptor', `${where}: default do parâmetro "${nl.param}" não é um nome de rótulo válido.`); }
+  }
   return Object.freeze({
     type, domainId, prefix: d.prefix, label: d.label ?? type, interface: d.interface === true,
     status: d.status ?? 'ready', hiddenByDefault: d.hiddenByDefault === true,
-    ports: Object.freeze(ports), params: Object.freeze(params)
+    ports: Object.freeze(ports), params: Object.freeze(params), pivot, ...(netLabel ? {netLabel} : {})
   });
 }
 
@@ -155,15 +197,17 @@ export function validateDomainPackage(pkg) {
   if (!isObj(pkg)) fail('invalid-package', 'Pacote de domínio deve ser objeto.');
   if (typeof pkg.id !== 'string' || !TYPE_RE.test(pkg.id)) fail('invalid-package', 'Pacote: id obrigatório.');
   if (!isObj(pkg.types) || !Object.keys(pkg.types).length) fail('invalid-package', `Pacote ${pkg.id}: types deve ser objeto não vazio.`);
-  for (const k of ['connectionRules', 'serialize', 'parse']) {
+  for (const k of ['connectionRules', 'serialize', 'parse', 'validateComponentName']) {
     if (pkg[k] !== undefined && typeof pkg[k] !== 'function') fail('invalid-package', `Pacote ${pkg.id}: ${k} deve ser função.`);
   }
+  if (pkg.legacy !== undefined && !isObj(pkg.legacy)) fail('invalid-package', `Pacote ${pkg.id}: legacy deve ser objeto.`);
   const types = {};
   for (const [name, d] of Object.entries(pkg.types)) {
     const nd = validateTypeDescriptor(name, pkg.id, d);
     types[name] = nd;
   }
-  return {id: pkg.id, types, connectionRules: pkg.connectionRules, serialize: pkg.serialize, parse: pkg.parse};
+  return {id: pkg.id, types, connectionRules: pkg.connectionRules, serialize: pkg.serialize, parse: pkg.parse,
+    validateComponentName: pkg.validateComponentName, legacy: pkg.legacy};
 }
 
 /** Registry of domain packages; type names are unique across the registry. */
@@ -275,10 +319,57 @@ export function checkComponentId(id) {
   return id;
 }
 
+const SIDE_DIR = {l: {x: -1, y: 0}, r: {x: 1, y: 0}, t: {x: 0, y: -1}, b: {x: 0, y: 1}};
+/** Local outward direction (unit vector) of a port: from its `side`, else from the pivot towards the pin (dominant axis). */
+export function localPortDir(descriptor, port) {
+  if (port.side) return SIDE_DIR[port.side];
+  const dx = port.offset.x - descriptor.pivot.x, dy = port.offset.y - descriptor.pivot.y;
+  if (dx === 0 && dy === 0) return {x: 0, y: 0};
+  return Math.abs(dx) >= Math.abs(dy) ? {x: Math.sign(dx), y: 0} : {x: 0, y: Math.sign(dy)};
+}
+/** Linear part of the placement transform (mirror, then clockwise rotation) applied to a vector. */
+export const transformVector = (v, rotation, mirror) => transformPoint(v, rotation, mirror, {x: 0, y: 0});
+
 export function portsOf(registry, component) {
   const d = registry.getType(component.type);
   return d.ports.map((p) => ({...p, componentId: component.id,
-    position: transformPoint(p.offset, component.rotation, component.mirror, component.position)}));
+    position: transformPoint(p.offset, component.rotation, component.mirror, component.position),
+    dir: transformVector(localPortDir(d, p), component.rotation, component.mirror)}));
+}
+
+/** Local pivot (centre of rotation/flip) of a type descriptor. */
+export const pivotOf = (descriptor) => descriptor.pivot ?? {x: 0, y: 0};
+/**
+ * Centre of the bounding box of a descriptor's ports rounded to multiples of `grid` (helper for packages that do not
+ * declare an explicit `pivot`). Rounding is half-up, so the result is deterministic.
+ */
+export function centerOfPorts(ports, grid = 1) {
+  const xs = ports.map((p) => p.offset.x), ys = ports.map((p) => p.offset.y);
+  const r = (a) => Math.floor(((Math.min(...a) + Math.max(...a)) / 2) / grid + 0.5) * grid;
+  return {x: r(xs) + 0, y: r(ys) + 0};
+}
+/** Position (origin) that puts the descriptor's pivot at the world point `center` for the given rotation/mirror. */
+export function positionForPivot(descriptor, center, rotation = 0, mirror = false) {
+  const v = transformPoint(pivotOf(descriptor), rotation, mirror, {x: 0, y: 0});
+  return {x: center.x - v.x + 0, y: center.y - v.y + 0};
+}
+/**
+ * Placement after an operation about the pivot: the world position of the pivot stays fixed. `op` is
+ * {rotate: degrees (multiple of 90, clockwise)} | 'mirror' (flip left-right on screen) | 'flipV' (flip top-bottom on screen).
+ * Flips act in the SCREEN frame. Transform = rotation after mirror, so with M = x-reflection: M.R(t) = R(-t).M gives
+ * mirror -> rotation' = -rotation, mirror' = !mirror; flipV = R(180).M -> rotation' = 180 - rotation, mirror' = !mirror
+ * (no extra format field). Returns {position, rotation, mirror}.
+ */
+export function placementAfter(descriptor, placement, op) {
+  const {position, rotation, mirror} = placement;
+  let r, m = mirror;
+  if (op === 'mirror') { r = (360 - rotation) % 360; m = !mirror; }
+  else if (op === 'flipV') { r = ((180 - rotation) % 360 + 360) % 360; m = !mirror; }
+  else if (op && Number.isSafeInteger(op.rotate) && op.rotate % 90 === 0) r = (((rotation + op.rotate) % 360) + 360) % 360;
+  else return fail('invalid-rotation', 'Operação inválida (rotate múltiplo de 90, "mirror" ou "flipV").');
+  const c = pivotOf(descriptor);
+  const a = transformPoint(c, rotation, mirror, position), b = transformPoint(c, r, m, {x: 0, y: 0});
+  return {position: {x: a.x - b.x + 0, y: a.y - b.y + 0}, rotation: r, mirror: m};
 }
 
 /** Normalize and validate a wire endpoint against a state. */
@@ -334,6 +425,15 @@ export function computeNets(state, registry) {
     add(`w:${w.id}`);
     for (const e of [w.from, w.to]) { const k = epKey(e); if (k) union(`w:${w.id}`, k); }
   }
+  // net labels: same-named label components (same domain) share one net, even across disconnected islands
+  for (const {c} of comps) {
+    const d = registry.getType(c.type);
+    if (!d.netLabel) continue;
+    const name = c.params[d.netLabel.param];
+    if (typeof name !== 'string' || !name) continue;
+    const lk = `L:${d.domainId}:${labelKey(d, name)}`;
+    union(lk, `p:${c.id}.${d.ports[0].id}`);
+  }
   const portIndex = indexNets(comps.map(({c, ports}) => ({id: c.id, ports: ports.map((p) => ({id: p.id, net: find(`p:${c.id}.${p.id}`)}))})));
   const byRoot = new Map();
   const get = (root) => { if (!byRoot.has(root)) byRoot.set(root, {ports: [], wires: [], junctions: []}); return byRoot.get(root); };
@@ -342,11 +442,13 @@ export function computeNets(state, registry) {
   for (const j of state.junctions) get(find(`j:${j.id}`)).junctions.push(j.id);
   const desc = new Map(comps.map(({c, ports}) => [c.id, new Map(ports.map((p) => [p.id, p]))]));
   const nets = [];
+  const labelComps = new Map(state.components.filter((c) => registry.getType(c.type).netLabel).map((c) => [c.id, c.params[registry.getType(c.type).netLabel.param]]));
   for (const n of byRoot.values()) {
     if (!n.wires.length) continue;
     const pd = n.ports.map((r) => desc.get(r.componentId).get(r.portId));
     const kinds = new Set(pd.map((p) => p.kind === 'electrical' ? 'electrical' : 'signal'));
-    nets.push({id: `N${nets.length + 1}`, ports: n.ports, wires: n.wires, junctions: n.junctions,
+    const labels = n.ports.filter((r) => labelComps.has(r.componentId)).map((r) => ({componentId: r.componentId, name: labelComps.get(r.componentId)}));
+    nets.push({id: `N${nets.length + 1}`, ports: n.ports, wires: n.wires, junctions: n.junctions, labels,
       kind: kinds.size === 0 ? null : kinds.size > 1 ? 'mixed' : [...kinds][0],
       domain: kinds.size === 1 && kinds.has('electrical') ? pd[0].domain : null});
   }
@@ -377,6 +479,7 @@ export function validateState(state, registry) {
     if (!ROTATIONS.includes(c.rotation)) fail('invalid-rotation', `${c.id}: rotação inválida.`);
     if (typeof c.mirror !== 'boolean') fail('invalid-component', `${c.id}: mirror deve ser booleano.`);
     if (!isObj(c.params)) fail('invalid-param', `${c.id}: params deve ser objeto.`);
+    if (own(c, 'display')) checkDisplay(c.display, c.id);
     const full = resolveParams(d, c.params);
     for (const k of Object.keys(full)) if (!own(c.params, k)) fail('invalid-param', `${c.id}: parâmetro "${k}" ausente.`);
   }
@@ -529,23 +632,63 @@ export function createDocument({domain = null, registry, meta = {}, state} = {})
   return doc;
 }
 
+const LEGACY_GEOMETRY_VERSION = 2;   // key of package.legacy: geometry used by formats <= 2
+/** Registry view whose port offsets are the legacy (format <= 2) ones where a package declares them. */
+function legacyRegistry(registry) {
+  const view = (d) => {
+    const lg = registry.hasPackage(d.domainId) ? registry.getPackage(d.domainId).legacy?.[LEGACY_GEOMETRY_VERSION]?.[d.type] : undefined;
+    if (!lg) return d;
+    return {...d, ports: d.ports.map((p) => lg.ports?.[p.id] ? {...p, offset: lg.ports[p.id]} : p)};
+  };
+  return {hasType: (t) => registry.hasType(t), getType: (t) => view(registry.getType(t)), hasPackage: (i) => registry.hasPackage(i), getPackage: (i) => registry.getPackage(i)};
+}
+const wireStillAnchored = (pts) => pts.every((p) => p && Number.isSafeInteger(p.x) && Number.isSafeInteger(p.y));
+
 /**
  * v1 -> v2: v1 stored wire vertices as a routing hint and the view re-routed non-orthogonal paths when drawing.
  * v2 stores the authoritative orthogonal polyline, so each non-orthogonal wire gets one elbow per diagonal pair
  * (orthogonalizePath, horizontal first) and collinear/zero-length points are removed. Unresolvable wires are left
  * untouched so validation reports the original error.
+ * v2 -> v3: symbol geometry changed. For every component whose type has a `package.legacy[2][type]` entry
+ * ({shift:{x,y}, ports:{id:{x,y}}}), the local origin moves by `shift` (position -= transform(shift)), so the BODY stays
+ * where it was and only the pins move outward; wires follow with followEnds (rubber-band, one elbow per end).
+ * Connectivity (wire endpoints are ids) and the netlist are unchanged.
  */
 export function migrateToCurrent(data, registry) {
   if (!isObj(data) || !Array.isArray(data.wires) || !Array.isArray(data.components)) return data;
+  const old = legacyRegistry(registry);
   const probe = {components: data.components, junctions: Array.isArray(data.junctions) ? data.junctions : []};
-  const wires = data.wires.map((w) => {
+  let wires = data.wires;
+  if (data.version === 1) {
+    wires = wires.map((w) => {
+      try {
+        const pts = [endpointPosition(probe, old, w.from), ...w.vertices, endpointPosition(probe, old, w.to)];
+        if (!wireStillAnchored(pts)) return w;
+        return {...w, vertices: orthogonalizePath(pts, 'h').slice(1, -1)};
+      } catch { return w; }
+    });
+  }
+  let components = data.components;
+  try {
+    components = data.components.map((c) => {
+      const lg = registry.hasType(c.type) && registry.hasPackage(registry.getType(c.type).domainId)
+        ? registry.getPackage(registry.getType(c.type).domainId).legacy?.[LEGACY_GEOMETRY_VERSION]?.[c.type] : undefined;
+      if (!lg?.shift || !isObj(c.position) || ![0, 90, 180, 270].includes(c.rotation)) return c;
+      const v = transformPoint(lg.shift, c.rotation, c.mirror === true, {x: 0, y: 0});
+      return {...c, position: {x: c.position.x - v.x + 0, y: c.position.y - v.y + 0}};
+    });
+  } catch { components = data.components; }
+  const next = {components, junctions: probe.junctions};
+  wires = wires.map((w) => {
     try {
-      const pts = [endpointPosition(probe, registry, w.from), ...w.vertices, endpointPosition(probe, registry, w.to)];
-      if (pts.some((p) => !p || !Number.isSafeInteger(p.x) || !Number.isSafeInteger(p.y))) return w;
-      return {...w, vertices: orthogonalizePath(pts, 'h').slice(1, -1)};
+      const oldPts = [endpointPosition(probe, old, w.from), ...w.vertices, endpointPosition(probe, old, w.to)];
+      const a = endpointPosition(next, registry, w.from), b = endpointPosition(next, registry, w.to);
+      if (!wireStillAnchored([...oldPts, a, b])) return w;
+      const pts = orthogonalizePath(followEnds(oldPts, a, b));
+      return {...w, vertices: pts.slice(1, -1)};
     } catch { return w; }
   });
-  return {...data, version: FORMAT_VERSION, wires};
+  return {...data, version: FORMAT_VERSION, components, wires};
 }
 
 /** Parse (string or object), validate and build a document. Throws EditorError with explicit reasons. */

@@ -54,6 +54,6 @@ test('presenterIcon keeps its API and attributes (24x24, focusable=false)', () =
   }
 });
 test('editor icons exist, are static path strings and unknown names throw', () => {
-  for (const name of ['wire', 'redo', 'rotate', 'mirror', 'zoom-in', 'zoom-out', 'fit', 'example', 'operating-point']) assert.match(ICON_PATHS[name], /^[MmLlHhVvCcAaZz0-9 .,-]+$/, name);
+  for (const name of ['wire', 'redo', 'rotate', 'rotate-arrows', 'mirror', 'flip-vertical', 'zoom-in', 'zoom-out', 'fit', 'example', 'operating-point']) assert.match(ICON_PATHS[name], /^[MmLlHhVvCcAaZz0-9 .,-]+$/, name);
   assert.throws(() => strokeIcon('nope', {document: fakeDocument}), RangeError);
 });

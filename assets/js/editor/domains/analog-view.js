@@ -4,6 +4,7 @@
 // schematic/render.js. tscircuit SVG files are only referenced as <image href> resources, never inlined.
 import {getSymbol, groundSymbol} from '../../../vendor/spice-ts/schematic/symbols.js';
 import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js';
+import {transformVector} from '../document.js';
 import {getDescriptor, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX} from './analog.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -63,10 +64,42 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
     g.appendChild(r);
     return {node: g, bbox: {x: -w / 2, y: -h / 2, w, h}, valueText: ''};
   }
+  if (d.netlist?.kind === 'label') return netLabelSymbol(g, component, doc);
   const s = symbolFor(d, component);
-  appendSymbolElements(g, s.elements, doc);
-  return {node: g, bbox: {x: 0, y: 0, w: s.width, h: s.height}, valueText: valueText(component)};
+  // Terminals longer than the spice-ts natural ones: the body is shifted inside the symbol and the extra lead lines are
+  // drawn here (descriptor.symbol.shift / extend), so the pins sit on the editor grid with a visible lead.
+  const sh = d.symbol.shift ?? {x: 0, y: 0};
+  const body = (sh.x || sh.y) ? doc.createElementNS(NS, 'g') : g;
+  if (body !== g) { body.setAttribute('transform', `translate(${sh.x} ${sh.y})`); g.appendChild(body); }
+  appendSymbolElements(body, s.elements, doc);
+  appendSymbolElements(g, (d.symbol.extend ?? []).map(([x1, y1, x2, y2]) => ({tag: 'line', attrs: {x1, y1, x2, y2}})), doc);
+  return {node: g, bbox: {x: 0, y: 0, w: d.symbol.width, h: d.symbol.height}, valueText: valueText(component)};
 }
+/**
+ * Net label (PSIM / KiCad global-label style): an elongated pentagon, pin at the middle of the FLAT short side (local
+ * (0,0), outward direction -x), the far end chamfered at 45 degrees into a blunt point; the name is drawn inside, centred.
+ * Height 20 (two grid steps), width grows with the name (minimum 30). The outline rotates with the component but the text
+ * is counter-rotated so it always reads left-to-right (horizontal box) or bottom-to-top (vertical box), never mirrored.
+ */
+function netLabelSymbol(g, component, doc) {
+  const name = String(component.params.name ?? ''), h = 20, c = 6, w = Math.max(30, Math.ceil((7 * name.length + 18) / 10) * 10);
+  const mk = (tag, attrs) => { const n = doc.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); return n; };
+  g.appendChild(mk('path', {d: `M0 ${-h / 2}H${w - c}L${w} ${-h / 2 + c}V${h / 2 - c}L${w - c} ${h / 2}H0Z`, fill: 'none'}));
+  const u = transformVector({x: 1, y: 0}, component.rotation ?? 0, !!component.mirror), v = transformVector({x: 0, y: 1}, component.rotation ?? 0, !!component.mirror);
+  const det = u.x * v.y - v.x * u.y, vertical = Math.abs(u.y) > Math.abs(u.x);
+  // local matrix T = M^-1 . W, W = identity (horizontal box) or a quarter turn counter-clockwise (vertical box)
+  const W = vertical ? [0, -1, 1, 0] : [1, 0, 0, 1];                       // [a b c d] of x' = a x + c y, y' = b x + d y
+  const inv = [v.y / det, -u.y / det, -v.x / det, u.x / det];              // M^-1 as [a b c d]
+  const mul = (A, B) => [A[0] * B[0] + A[2] * B[1], A[1] * B[0] + A[3] * B[1], A[0] * B[2] + A[2] * B[3], A[1] * B[2] + A[3] * B[3]];
+  const T = mul(inv, W).map((n) => (Object.is(n, -0) ? 0 : Math.round(n * 1e6) / 1e6));
+  const cx = (w - c / 2) / 2, cy = 0;
+  const text = mk('text', {x: 0, y: 0, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 11, 'font-weight': 600, fill: 'currentColor', stroke: 'none',
+    transform: `translate(${cx} ${cy}) matrix(${T.join(' ')} 0 0)`});
+  text.textContent = name;
+  g.appendChild(text);
+  return {node: g, bbox: {x: 0, y: -h / 2, w, h}, valueText: '', hideLabel: true};   // the internal id (LBLn) is never drawn
+}
+
 /** Parameters of other source modes are hidden (analog parameterSchema.modes). */
 export function analogParamActive(component, name) {
   const spec = getDescriptor(component.type)?.parameterSchema?.[name];
