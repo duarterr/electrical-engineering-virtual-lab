@@ -48,3 +48,7 @@ Progresso em 04/12/2026 (diodo): modelo de diodo nativo e solução DC não line
 com Newton esparso, limitador de junção, gmin/source stepping e validação
 estrutural, descritos em [NONLINEAR-DC.md](NONLINEAR-DC.md). Sem BJT/MOSFET, AC,
 transiente, Worker ou modelos de fabricantes. Comparação externa com ngspice pendente.
+
+Progresso em 04/12/2026 (transiente linear): análise transiente nativa de R, C, L, V e I (`.tran`, PULSE/SIN/PWL,
+IC/UIC, Euler implícito/trapezoidal, erro local e pontos de quebra), em [LINEAR-SPICE.md](LINEAR-SPICE.md#análise-transiente).
+Sem diodo em transiente, AC, Worker ou interface.
