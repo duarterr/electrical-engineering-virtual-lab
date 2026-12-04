@@ -50,3 +50,29 @@ export function diagramCase({sections=3,kind='ladder',seed=1}={}) {
   }
   return {id:'diagram-v1',kind,sections,seed,components,nets:[...indexNets(components)]};
 }
+
+// Orthogonal factors from seeded plane rotations; singular values prescribed.
+export function conditionedCase({n=8,condition=100,seed=1}={}) {
+  if(!Number.isInteger(n)||n<2||n>128||!Number.isFinite(condition)||condition<1||condition>1e12)throw new RangeError('Invalid condition case');
+  const {uniform}=createRandom(seed);
+  const orthogonal=()=>{const Q=eye(n);for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){
+    const t=2*Math.PI*uniform(),c=Math.cos(t),s=Math.sin(t);
+    for(let k=0;k<n;k++){const a=Q[k][i],b=Q[k][j];Q[k][i]=c*a-s*b;Q[k][j]=s*a+c*b;}
+  }return Q;};
+  const U=orthogonal(),V=orthogonal(),singularValues=Array.from({length:n},(_,i)=>condition**(-i/(n-1)));
+  const A=mmul(U.map(row=>row.map((v,i)=>v*singularValues[i])),V[0].map((_,i)=>V.map(row=>row[i])));
+  const expected=Array.from({length:n},()=>[2*uniform()-1]);
+  return {id:'conditioned-v1',n,seed,condition,singularValues,A,B:mmul(A,expected),expected,complex:false};
+}
+// Native CSC tridiagonal system; no dense intermediate.
+export function sparseCase({n=100,seed=1}={}) {
+  if(!Number.isInteger(n)||n<2||n>100000)throw new RangeError('Invalid sparse dimension');
+  const {uniform}=createRandom(seed),expected=Array.from({length:n},()=>2*uniform()-1);
+  const colPtr=[0],rowIndex=[],values=[],B=Array(n).fill(0);
+  for(let j=0;j<n;j++){
+    for(let i=Math.max(0,j-1);i<=Math.min(n-1,j+1);i++){
+      const v=i===j?4:-1;rowIndex.push(i);values.push(v);B[i]+=v*expected[j];
+    }colPtr.push(values.length);
+  }
+  return {id:'sparse-tridiagonal-v1',n,seed,A:{format:'csc',rows:n,cols:n,colPtr,rowIndex,values},B,expected};
+}
