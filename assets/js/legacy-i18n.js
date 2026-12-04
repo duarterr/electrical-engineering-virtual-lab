@@ -2,6 +2,7 @@
 import {messages as sisoMessages, patterns as sisoPatterns} from './legacy-locales/siso.js';
 import {messages as powerMessages, patterns as powerPatterns} from './legacy-locales/power.js';
 import {messages as opampMessages, patterns as opampPatterns} from './legacy-locales/opamp-pid.js';
+import {messages as fetMessages, patterns as fetPatterns} from './legacy-locales/fet-lab.js';
 import {installPresentationHooks, redrawPresentation} from './legacy-runtime.js';
 export function translateExact(value, original, language, translations) {
   const variants = translations[original];
@@ -150,12 +151,12 @@ export const legacyTranslations = {
   ,'Copiado!': ['Copied!', '¡Copiado!']
 };
 
-Object.assign(legacyTranslations, sisoMessages, powerMessages, opampMessages);
+Object.assign(legacyTranslations, sisoMessages, powerMessages, opampMessages, fetMessages);
 const exactMessages = Object.fromEntries(Object.entries(legacyTranslations).map(([key, values]) => [key.trim(), values.map(value => value.trim())]));
 const attributionText = new Set(Object.entries(exactMessages)
   .filter(([key]) => /Prof\. Lucas V\. Bellinaso|PythonSisoDesignApp/i.test(key))
   .flatMap(([key, values]) => [key, ...values]));
-const patterns = [...sisoPatterns, ...powerPatterns, ...opampPatterns].map(item => ({...item, regex:new RegExp(item.source)}));
+const patterns = [...sisoPatterns, ...powerPatterns, ...opampPatterns, ...fetPatterns].map(item => ({...item, regex:new RegExp(item.source)}));
 
 export function translateText(value, language, depth = 0) {
   if (typeof value !== 'string' || language === 'pt-BR') return value;

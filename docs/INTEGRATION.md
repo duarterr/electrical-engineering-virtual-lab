@@ -38,6 +38,33 @@ metadados, aviso de validação e iframe; abrir página inteira mantém as funç
 URL e exportação que cada original já oferece. Não foram adicionadas funções de
 exportação ausentes aos modelos legados. O template exemplifica essas funções.
 
+
+## Laboratório de FETs (contribuição, 04/12/2026)
+
+O simulador de transistores de efeito de campo (JFET, MOSFET tipo depleção e MOSFET
+tipo intensificação, canal n) foi contribuído por Renan Rodrigo Duarte (UFSM) e disponibilizado sob a [licença MIT](../LICENSE).
+Na revisão, o autor removeu do próprio arquivo o rodapé e o cabeçalho de créditos
+(a autoria aparece nos metadados do portal); o arquivo arquivado já é
+essa versão revisada. O conteúdo
+se baseia em BOYLESTAD, R. L.; NASHELSKY, L. *Dispositivos Eletrônicos e Teoria de
+Circuitos*, 11ª ed., Pearson, 2013. O código das animações foi gerado por IA; conteúdo
+e modelo são do autor. O HTML recebido fica em `.github/sources/fet-lab/laboratorio_fets.html`; a cópia de
+execução `simulators/analog-electronics/fet-lab/app.html` é idêntica (hashes em
+`provenance.json`). O wrapper `index.html` fornece apresentação no portal, metadados,
+aviso de validação e iframe. Como nos aplicativos legados, a apresentação EN/ES é
+feita por `assets/js/legacy-i18n.js` com o dicionário `assets/js/legacy-locales/fet-lab.js`
+(textos exatos e padrões ancorados, inclusive rótulos desenhados no canvas); o
+arquivo do autor não é modificado. O aplicativo carrega as
+fontes IBM Plex do Google Fonts quando há rede; sem rede, usa as fontes de reserva
+declaradas no CSS. Modelo e interface não foram alterados; equações, hipóteses e
+limitações estão no próprio aplicativo. Validação: **experimental**, sem evidência
+independente fornecida.
+
+> **EN:** FET lab (n-channel JFET, depletion and enhancement MOSFETs) contributed by
+> Renan Rodrigo Duarte under the MIT license. Identical copy of the supplied file;
+> EN/ES presentation through the legacy translation layer; experimental validation.
+> Based on Boylestad & Nashelsky (11th ed., 2013). The animation code was generated with AI.
+
 ## Modelos: descrição por inspeção, sem certificação
 
 - **SISO**: consulte `SISO.md`. Espaço de estados, Bode, lugar das raízes e

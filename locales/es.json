@@ -151,6 +151,7 @@
   "fullscreen": "Abrir página completa ↗",
   "integrationNotes": "Notas de integración",
   "legacyLimitations": "Consulta las ecuaciones, los métodos y las limitaciones en la aplicación original. Estos modelos heredados no se han verificado de forma independiente como parte de la integración. El marco ofrece traducción parcial EN/ES; el tema y el modelo numérico se conservan. La página completa conserva la traducción.",
+  "contributedNotice": "Aplicación contribuida · interfaz original en portugués, con presentación EN/ES mediante una capa de traducción. Modelo e interfaz suministrados preservados. Validación científica: experimental; no se suministraron evidencias independientes.",
   "authorUnspecified": "Autoría no identificada en el archivo proporcionado",
   "language": "Idioma",
   "controlLabel": "EEVL / SISTEMAS DE CONTROL",
@@ -283,10 +284,10 @@
   "offlineProgress": "Guardando {done}/{total}",
   "offlineError": "Error. Reintentar",
   "offlineUnsupported": "Sin conexión no disponible",
-  "offlineNeedsUpdate": "Actualizar para descargar"
-,
+  "offlineNeedsUpdate": "Actualizar para descargar",
   "featuredPrev": "Laboratorio anterior",
   "featuredPause": "Pausar destacados",
   "featuredNext": "Siguiente laboratorio",
-  "featuredResume": "Reanudar destacados"
+  "featuredResume": "Reanudar destacados",
+  "fetLimitations": "Modelo didáctico de FET de canal n con parámetros fijos: JFET (V<sub>P</sub> = −4 V, I<sub>DSS</sub> = 8 mA), MOSFET de empobrecimiento (V<sub>P</sub> = −6 V, I<sub>DSS</sub> = 8 mA) y MOSFET de enriquecimiento (V<sub>T</sub> = 2 V, k ≈ 0,278 mA/V²). La corriente de drenador sigue la ley cuadrática (ecuación de Shockley): en saturación, I<sub>D</sub> = I<sub>DSS</sub>(1 − V<sub>GS</sub>/V<sub>P</sub>)² o I<sub>D</sub> = k(V<sub>GS</sub> − V<sub>T</sub>)²; en la región óhmica, la forma parabólica correspondiente. No se consideran la modulación de la longitud del canal (I<sub>D</sub> es constante en saturación), los efectos de temperatura, las capacitancias, las corrientes de fuga ni la ruptura. La sección transversal y el movimiento de los portadores son ilustraciones cualitativas, no una simulación física del dispositivo."
 }
