@@ -1,15 +1,26 @@
 // Development-only conversion of pinned MIT source to native ESM.
-// Requires Node >=22.13. No npm dependencies, no production build.
+// No npm dependencies, no production build. Use Node 22.18.0 for reproducibility.
 import { readFile, writeFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
+import assert from 'node:assert/strict';
 
-const directory = new URL('../assets/vendor/spice-ts/schematic/', import.meta.url);
-const outputs = [];
-for (const name of ['symbols', 'symbol-styles', 'layout']) {
-  const source = await readFile(new URL(name + '.ts', directory), 'utf8');
-  const code = stripTypeScriptTypes(source, { mode: 'strip' });
-  outputs.push([name, '// Generated from pinned MIT source; see LICENSE and UPSTREAM.md.\n' + code]);
+const entries = [
+  ...['symbols','symbol-styles','layout'].map(name=>['spice-ts/schematic/',name]),
+  ['tscircuit/schematic-trace-solver/','minimum-spanning-tree'],
+];
+const normalize = s => s.replace(/\r\n/g,'\n').replace(/[ \t]+$/gm,'').trim();
+for(const [folder,name] of entries){
+  const dir=new URL('../assets/vendor/'+folder,import.meta.url);
+  const source=await readFile(new URL(name+'.ts',dir),'utf8');
+  const code=stripTypeScriptTypes(source,{mode:'strip'});
+  const target=new URL(name+'.js',dir);
+  const output='// Generated from pinned MIT source; see LICENSE and UPSTREAM.md.\n'+code;
+  if(process.argv.includes('--check')){
+    const existing=await readFile(target,'utf8');
+    // Compare token-bearing lines, ignoring whitespace left by erased types.
+    // MST was initially ported by erasing annotations without preserving columns.
+    const compact=s=>normalize(s).split('\n').map(l=>l.trim().replace(/ +(?=[(),;=])/g,'').replace(/(?<=[(,]) +/g,'')).filter(l=>l&&!l.startsWith('// Generated from pinned MIT source')&&!l.startsWith('// Type annotations erased from pinned MIT source')).join('\n');
+    assert.equal(compact(existing),compact(output),name+' differs from source; regenerate and review');
+  }else await writeFile(target,output,'utf8');
 }
-for (const [name, code] of outputs) {
-  await writeFile(new URL(name + '.js', directory), code, 'utf8');
-}
+console.log('Schematic vendor modules '+(process.argv.includes('--check')?'verified':'generated'));
