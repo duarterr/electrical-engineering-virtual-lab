@@ -1,3 +1,4 @@
+import { svgToPng, blobDataUrl, decodeSvgDataUrl, svgDataUrl } from '../../assets/js/graphics/image-export.js';
 import { hoverPlotlyAt } from '../../assets/js/presenter/plotly-hover.js?v=1.1.90';
 // Script Studio · figura individual e barra de ferramentas, compartilhadas pelo painel Figuras (figures.js), pela sobreposição
 // "expandir" e pela janela da figura (figure-window.html). Desenha com figures-plot.js; sem estilos nem scripts inline (CSP).
@@ -285,28 +286,17 @@ export function createFigureView(ctx, id, spec, div) {
     if (v.mode === '3d') return figureSvg3(w,h);
     const P = await ctx.getPlotly();
     const raw = await P.toImage(v.div, {format:'svg',width:w,height:h});
-    const comma = raw.indexOf(',');
-    const svg = /;base64/.test(raw.slice(0,comma+1)) ? atob(raw.slice(comma+1)) : decodeURIComponent(raw.slice(comma+1));
+    const svg=decodeSvgDataUrl(raw);
     return svg.replace(/^(<svg\b[^>]*>)/, `$1<rect width="100%" height="100%" fill="${background}"/>`);
   };
   /** PNG sem blob: o Plotly gera o SVG (data URL), desenhado num canvas (a CSP só permite img-src 'self' data:). Eixos 3-D: o SVG é o nosso. */
   v.exportPng = async () => {
-    const is3 = v.mode === '3d';
-    const P = is3 ? null : await ctx.getPlotly();
     if (!v.rendered) await v.draw();
-    const w = Math.max(320, v.div.clientWidth); const h = Math.max(240, v.div.clientHeight);
-    const svgUrl = is3 ? dataSvg(await figureSvg3(w, h)) : await P.toImage(v.div, { format: 'svg', width: w, height: h });
-    const img = new Image();
-    await new Promise((ok, bad) => { img.onload = ok; img.onerror = () => bad(new Error('SVG')); img.src = svgUrl; });
-    const scale = 2;
-    const canvas = el('canvas'); canvas.width = w * scale; canvas.height = h * scale;
-    const c2 = canvas.getContext('2d');
-    c2.fillStyle = ctx.theme().paper; c2.fillRect(0, 0, canvas.width, canvas.height);
-    c2.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const url = canvas.toDataURL('image/png');
-    ctx.onExport && ctx.onExport({ id, bytes: url.length, prefix: url.slice(0, 22) });
-    const a = el('a', '', { href: url, download: `figure-${id}.png` });
-    document.body.appendChild(a); a.click(); a.remove();
+    const w=Math.max(320,v.div.clientWidth),h=Math.max(240,v.div.clientHeight);
+    const svg=await v.svgData(w,h,ctx.theme().paper);
+    const url=await blobDataUrl(await svgToPng(svg,{width:w,height:h,dpi:192,background:ctx.theme().paper}));
+    ctx.onExport && ctx.onExport({id,bytes:url.length,prefix:url.slice(0,22)});
+    const a=el('a','',{href:url,download:'figure-'+id+'.png'});document.body.appendChild(a);a.click();a.remove();
     return url;
   };
 
@@ -314,18 +304,7 @@ export function createFigureView(ctx, id, spec, div) {
   v.exportSvg = async () => {
     if (!v.rendered) await v.draw();
     const w = Math.max(320, v.div.clientWidth); const h = Math.max(240, v.div.clientHeight);
-    let url;
-    if (v.mode === '3d') url = dataSvg(await figureSvg3(w, h));
-    else {
-      const P = await ctx.getPlotly();
-      const raw = await P.toImage(v.div, { format: 'svg', width: w, height: h });
-      // O Plotly exporta com fundo transparente; as cores do texto seguem o tema, então o fundo do tema (como no PNG) entra como primeiro filho.
-      const comma = raw.indexOf(',');
-      const head = raw.slice(0, comma + 1);
-      let svg = /;base64/.test(head) ? atob(raw.slice(comma + 1)) : decodeURIComponent(raw.slice(comma + 1));
-      svg = svg.replace(/^(<svg\b[^>]*>)/, `$1<rect width="100%" height="100%" fill="${ctx.theme().paper}"/>`);
-      url = dataSvg(svg);
-    }
+    const url=svgDataUrl(await v.svgData(w,h,ctx.theme().paper));
     ctx.onExport && ctx.onExport({ id, bytes: url.length, prefix: url.slice(0, 26), format: 'svg' });
     const a = el('a', '', { href: url, download: `figura-${id}.svg` });
     document.body.appendChild(a); a.click(); a.remove();

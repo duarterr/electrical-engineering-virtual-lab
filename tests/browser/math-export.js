@@ -1,0 +1,28 @@
+import {renderLatexSvg,appendLatexSvg} from '../../assets/js/graphics/latex-svg.js';
+import {svgToPng} from '../../assets/js/graphics/image-export.js';
+const checks=[];
+async function test(name,fn){try{await fn();checks.push({name,passed:true});}catch(e){checks.push({name,passed:false,error:String(e.stack||e)});}}
+function assert(x,m){if(!x)throw Error(m);}
+await test('Greek, indices, fractions, roots, integrals and matrices export as outlines',async()=>{
+ for(const expr of ['x^2+y_0','\\omega_n=\\sqrt{k/m}','\\frac{1}{Ls+R}','\\int_0^\\infty e^{-t}\\,dt','\\begin{bmatrix}1&2\\\\3&4\\end{bmatrix}','\\mathbf{A}\\hat{x}\\leq\\alpha']){
+  const r=await renderLatexSvg(expr,{fontSize:24});const d=new DOMParser().parseFromString(r.svg,'image/svg+xml');
+  assert(!d.querySelector('parsererror,foreignObject,image,text,style'),'not portable: '+expr);
+  assert(d.querySelectorAll('path[d]').length>0,'no glyph paths: '+expr);assert(r.width>1&&r.height>1&&Number.isFinite(r.baseline),'invalid bounds');
+  const png=await svgToPng(r.svg,{width:r.width,height:r.height,dpi:300});
+  const b=new Uint8Array(await png.arrayBuffer());assert(b[0]===137&&b.length>100,'invalid PNG');
+  const bitmap=await createImageBitmap(png),canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;const ctx=canvas.getContext('2d');ctx.drawImage(bitmap,0,0);bitmap.close();
+  const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;assert(pixels.some((v,i)=>i%4===3&&v>100),'blank raster');
+ }
+});
+await test('Position, rotate, and compose independent annotations',async()=>{
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('width','300');svg.setAttribute('height','160');svg.setAttribute('viewBox','0 0 300 160');
+ const a=await appendLatexSvg(svg,'\\frac{V_o}{V_i}',{x:150,y:80,anchor:'middle',rotation:-20,color:'#123456'});
+ assert(a.element.getAttribute('transform').includes('rotate(-20)'),'rotation missing');
+ await appendLatexSvg(svg,'\\tau',{x:240,y:120});assert(svg.children.length===2,'annotation composition');
+ const png=await svgToPng(new XMLSerializer().serializeToString(svg),{width:300,height:160,dpi:600,background:'#fff'});const b=new DataView(await png.arrayBuffer());assert(b.getUint32(16)===1875&&b.getUint32(20)===1000,'PNG size');
+ document.body.append(svg);
+});
+await test('Invalid LaTeX rejected and no CSP violations',async()=>{
+ let rejected=false;try{await renderLatexSvg('\\notARealCommand');}catch{rejected=true;}assert(rejected,'invalid expression accepted');assert(!window.__csp?.length,'CSP violation '+window.__csp);
+});
+window.__workerChecks=checks;

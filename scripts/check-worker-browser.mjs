@@ -10,6 +10,7 @@ const mime = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/jav
 let offline = false;
 const sparseFixture=process.argv.includes('--sparse');
 const foundationFixture=process.argv.includes('--linear-spice');
+const mathFixture=process.argv.includes('--math-export');
 const server = http.createServer(async (request, response) => {
   if (offline) { request.socket.destroy(); return; }
   try {
@@ -26,7 +27,7 @@ const port = await listen(server), probe = http.createServer(), debugPort = awai
 await new Promise(resolve => probe.close(resolve));
 const profile = await mkdtemp(join(tmpdir(), 'eevl-worker-check-'));
 const browser = process.env.CHROME || join(process.env['PROGRAMFILES(X86)'] || '', 'Microsoft/Edge/Application/msedge.exe');
-const extraArgs=sparseFixture||foundationFixture?['--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']:[];
+const extraArgs=sparseFixture||foundationFixture||mathFixture?['--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']:[];
 if(process.env.EEVL_CHROME_NO_SANDBOX==='1')extraArgs.push('--no-sandbox');
 const child = spawn(browser, ['--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions', ...extraArgs, `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
 let launchError; child.on('error', error => { launchError = error; });
@@ -60,12 +61,12 @@ try {
   const base = `http://127.0.0.1:${port}/subdir`;
   const parforFixture=process.argv.includes('--parfor');
   await cdp('Page.bringToFront');
-  await cdp('Page.navigate', { url: `${base}/tests/browser/${foundationFixture?'linear-netlist':sparseFixture?'sparse':parforFixture?'script-parfor':'worker-tasks'}.html` });
-  const checks = await wait(() => ev('window.__workerChecks'), 'Worker fixture',sparseFixture||foundationFixture||parforFixture?120000:30000);
+  await cdp('Page.navigate', { url: `${base}/tests/browser/${foundationFixture?'linear-netlist':sparseFixture?'sparse':parforFixture?'script-parfor':mathFixture?'math-export':'worker-tasks'}.html` });
+  const checks = await wait(() => ev('window.__workerChecks'), 'Worker fixture',sparseFixture||foundationFixture||parforFixture||mathFixture?120000:30000);
   for (const check of checks) console.log(`${check.passed ? 'PASS' : 'FAIL'}  ${check.name}${check.error ? ': ' + check.error : ''}`);
   if (checks.some(check => !check.passed)) throw Error('Worker fixture failed');
   console.log(`Browser: ${(await json('/json/version')).Browser}`);
-  if (!parforFixture&&!sparseFixture&&!foundationFixture) {
+  if (!parforFixture&&!sparseFixture&&!foundationFixture&&!mathFixture) {
   if (process.argv.includes('--benchmark')) {
     const result = await ev('window.__workerBenchmark()');
     const path = resolve(root, 'artifacts/worker-benchmark.json');
