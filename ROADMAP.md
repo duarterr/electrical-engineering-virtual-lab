@@ -58,7 +58,8 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
 8. **Visualização 3D:** gráficos 3-D SVG já existem no Script Studio; continua futura a visualização de modelos físicos GLB/glTF, independente do modelo e da linguagem. Avaliar referenciais, quatérnions e sincronização; CesiumJS apenas para uso georreferenciado concreto.
 9. **Linguagem:** o Script Studio experimental já possui lexer/parser/AST, tradutor para execução em Worker, modos Run/Fast Run, Function Registry, ajuda, editor CodeMirror, arquivos, diagnósticos, figuras 2-D/3-D e depuração. Continua experimental e disponível no catálogo, com preparo offline sob demanda. Consulte [docs/SCRIPT-GRAMMAR.md](docs/SCRIPT-GRAMMAR.md) para sintaxe implementada, [docs/SCRIPT-RUNTIME.md](docs/SCRIPT-RUNTIME.md) para funções e evidências e [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md) para editor/execução e pendências. Não confundir esse subconjunto com MATLAB/Octave completo nem com a proposta de netlist/modelagem em [docs/LANGUAGE.md](docs/LANGUAGE.md). Pendências e verificações de navegador devem permanecer descritas nos documentos de estado do Studio, evitando duplicar aqui inventários que envelhecem rapidamente.
 10. **Motor e editor:** somente após contratos e consumidores comprovados; não prometer
-    DAE universal a partir de solvers específicos.
+    DAE universal a partir de solvers específicos. Proposta do editor:
+    [docs/VISUAL-EDITOR.md](docs/VISUAL-EDITOR.md).
 11. **IA:** documentação, skills, APIs e validação determinística primeiro. Integrações
     futuras não podem exigir IA nem expor credenciais no repositório.
 
