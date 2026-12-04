@@ -312,6 +312,81 @@
     ]
   },
   {
+    "id": "fet-lab",
+    "title": {
+      "en": "Field-Effect Transistor Lab",
+      "pt-BR": "Laboratório de FETs",
+      "es": "Laboratorio de FETs"
+    },
+    "description": {
+      "en": "Explore the n-channel JFET and depletion and enhancement MOSFETs: device cross-section, depletion, pinch-off, carriers and characteristic curves.",
+      "pt-BR": "Explore o JFET e os MOSFETs tipo depleção e tipo intensificação de canal n: seção transversal, depleção, pinch-off, portadores e curvas características.",
+      "es": "Explora el JFET y los MOSFET de empobrecimiento y de enriquecimiento de canal n: sección transversal, agotamiento, estrangulamiento, portadores y curvas características."
+    },
+    "category": "analog-electronics",
+    "keywords": {
+      "en": [
+        "FET",
+        "JFET",
+        "MOSFET",
+        "transistor",
+        "pinch-off"
+      ],
+      "pt-BR": [
+        "FET",
+        "JFET",
+        "MOSFET",
+        "transistor",
+        "estrangulamento"
+      ],
+      "es": [
+        "FET",
+        "JFET",
+        "MOSFET",
+        "transistor",
+        "estrangulamiento"
+      ]
+    },
+    "path": "simulators/analog-electronics/fet-lab/index.html",
+    "thumbnail": "assets/images/fet-lab.svg",
+    "authors": [
+      "Renan Rodrigo Duarte"
+    ],
+    "contributors": [],
+    "version": "1.0.0",
+    "created": "2026-12-04",
+    "updated": "2026-12-04",
+    "difficulty": "beginner",
+    "languages": [
+      "pt-BR",
+      "en",
+      "es"
+    ],
+    "status": "available",
+    "validation": [
+      "experimental"
+    ],
+    "validationEvidence": [],
+    "references": [
+      {
+        "title": {
+          "en": "BOYLESTAD, R. L.; NASHELSKY, L. Dispositivos Eletrônicos e Teoria de Circuitos. 11th ed. Pearson, 2013.",
+          "pt-BR": "BOYLESTAD, R. L.; NASHELSKY, L. Dispositivos Eletrônicos e Teoria de Circuitos. 11ª ed. Pearson, 2013.",
+          "es": "BOYLESTAD, R. L.; NASHELSKY, L. Dispositivos Eletrônicos e Teoria de Circuitos. 11.ª ed. Pearson, 2013."
+        },
+        "url": null
+      },
+      {
+        "title": {
+          "en": "The animation code was generated with AI.",
+          "pt-BR": "O código das animações foi gerado por IA.",
+          "es": "El código de las animaciones fue generado por IA."
+        },
+        "url": null
+      }
+    ]
+  },
+  {
     "id": "buck-pid",
     "title": {
       "en": "Buck Converter · PID Control",

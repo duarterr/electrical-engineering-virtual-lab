@@ -57,10 +57,42 @@ externa com ngspice (`scripts/validation/ngspice_compare.py`) está pendente: ng
 não estava disponível. ngspice serve apenas como referência externa, nunca é
 incorporado. Evidência: `docs/validation/benchmarks/nonlinear-dc-evidence.json`.
 
+## MOSFET nível 1 e `.model` genérico
+
+`.model <nome> NMOS|PMOS(LEVEL VTO KP LAMBDA)` e cartões `M<nome> d g s b <modelo> [W= L=]`
+(`assets/js/circuits/mosfet-model.js`, `nonlinear-netlist.js`, `nonlinear-dc.js`).
+Equações de livro-texto de Shichman–Hodges (nenhum código ou tabela do ngspice foi
+portado): β = KP·W/L; corte, triodo e saturação com (1 + λ·vds) mantido também no
+triodo; modo reverso simétrico (dreno e fonte trocam de papel); PMOS por espelhamento
+(VTO do PMOS é negativo). Sem efeito de corpo (o terminal b é aceito e ignorado na
+solução, `GAMMA` é rejeitado) e sem capacitâncias; gmin padrão 1e-12 desloca as
+comparações analíticas em ~1e-8. Estampa de Newton: gm e gds com corrente equivalente
+`ieq = id − gm·vgs − gds·vds`; o padrão de esparsidade é fixo graças a cartões
+substitutos (`R__<nome> d s 1` no lugar do M e `G__<nome> d s g s 1` anexado), de modo
+que a verificação estrutural e a fatoração simbólica reaproveitada continuam valendo;
+os prefixos `R__` e `G__` são reservados. Validação analítica em
+`tests/mosfet-level1.test.mjs`: fonte comum (triodo, 5v²−41v+5=0), PMOS no lado alto,
+diodo-MOS (Vgs = VTO + √(2I/β)), inversor CMOS e dispositivo invertido.
+
+## BJT Ebers–Moll
+
+`.model <nome> NPN|PNP(IS BF BR)` (padrões SPICE 1e-16, 100, 1) e cartões `Q<nome> c b e <modelo>` (sem nó de
+substrato nem área; `VAF`, `NF`, `NR`, `RB`, `CJE` etc. são rejeitados explicitamente). Implementação nativa a partir das equações de
+livro-texto, forma de transporte (`assets/js/circuits/bjt-model.js`): `If = Is(exp(vbe/Vt) − 1)`, `Ir = Is(exp(vbc/Vt) − 1)`,
+`ic = If − Ir(1 + 1/BR)`, `ib = If/BF + Ir/BR`, `ie = −(ic + ib)`; PNP é o dispositivo espelhado (tensões e correntes com sinal trocado,
+mesmos parâmetros); gmin em cada junção; a exponencial continua linearmente além de `DIODE_MAX_EXPONENT` (regra do diodo). Newton com
+estampa 3×3 a partir da jacobiana de (ic, ib) em (vbe, vbc) e limitação logarítmica de cada junção (`limitJunction`, na tensão equivalente
+NPN). Cartões substitutos: `R__<nome>_be b e 1` no lugar do Q e, antes de `.end`, `R__<nome>_bc b c 1` e `R__<nome>_ce c e 1` (omitidos
+entre nós iguais, p.ex. BJT com base ligada ao coletor), de modo que as nove posições da estampa existam no padrão de esparsidade fixo.
+A região (corte, ativo direto, ativo reverso, saturação) é só informativa (limiar de 0,5 V por junção). Resultado: `bjts:[{name,vbe,vbc,vce,ic,ib,ie,gm,region}]`.
+Validação analítica em `tests/bjt-ebers-moll.test.mjs` (resolução com `reltol` apertado, pois a tolerância padrão de 1e-3 interrompe o Newton cedo,
+como no SPICE): polarização fixa (Ic = BF·Ib, vbe por bisecção independente), saturação (equações de Ebers–Moll invertidas), PNP espelhado,
+espelho de corrente (Iout = Iref/(1 + 2/BF)) e seguidor de emissor.
+
 ## Limitações
 
-Sem operação em Worker ainda; sem temperatura; sem Rs, Cj, TT ou ruptura reversa;
-sem BJT/MOSFET, fontes controladas ou comportamentais; sem AC nem transiente; sem
+Sem temperatura; sem Rs, Cj, TT ou ruptura reversa; sem JFET/IGBT, nem fontes
+comportamentais; sem AC nem transiente de dispositivos não lineares; sem
 modelos de fabricantes, `.include`, `.lib` ou `.subckt`. Não há alegação de
 compatibilidade SPICE integral. Os módulos são armazenados quando visitados e ainda
 não pertencem ao manifesto offline de nenhum aplicativo.

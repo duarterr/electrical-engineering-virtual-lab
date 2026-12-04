@@ -38,6 +38,46 @@ metadados, aviso de validação e iframe; abrir página inteira mantém as funç
 URL e exportação que cada original já oferece. Não foram adicionadas funções de
 exportação ausentes aos modelos legados. O template exemplifica essas funções.
 
+
+## Laboratório de FETs (contribuição, 04/12/2026)
+
+O simulador de transistores de efeito de campo (JFET, MOSFET tipo depleção e MOSFET
+tipo intensificação, canal n) foi contribuído por Renan Rodrigo Duarte (UFSM) e disponibilizado sob a [licença MIT](../LICENSE).
+Na revisão, o autor removeu do próprio arquivo o rodapé e o cabeçalho de créditos
+(a autoria aparece nos metadados do portal); o arquivo arquivado já é
+essa versão revisada. O conteúdo
+se baseia em BOYLESTAD, R. L.; NASHELSKY, L. *Dispositivos Eletrônicos e Teoria de
+Circuitos*, 11ª ed., Pearson, 2013. O código das animações foi gerado por IA; conteúdo
+e modelo são do autor. O HTML recebido fica em `.github/sources/fet-lab/laboratorio_fets.html`; a cópia de
+execução `simulators/analog-electronics/fet-lab/app.html` difere dele apenas pela remoção dos dois
+`<link>` externos do Google Fonts, como no Buck PID (hashes e mudança em
+`provenance.json`). O wrapper `index.html` fornece apresentação no portal, metadados,
+aviso de validação e iframe. Como nos aplicativos legados, a apresentação EN/ES é
+feita por `assets/js/legacy-i18n.js` com o dicionário `assets/js/legacy-locales/fet-lab.js`
+(textos exatos e padrões ancorados, inclusive rótulos desenhados no canvas); o
+arquivo do autor não é modificado. O aplicativo não depende de rede: sem os
+links do Google Fonts, usa as fontes de reserva declaradas no CSS. Modelo e interface não foram alterados; equações, hipóteses e
+limitações estão no próprio aplicativo. Validação: **experimental**, sem evidência
+independente fornecida.
+
+Biblioteca compartilhada: `assets/js/core/` e `assets/js/circuits/` não têm modelo de JFET ou
+MOSFET (o único dispositivo não linear é o diodo, em `diode-model.js`; JFET e MOSFET existem
+apenas como símbolos visuais em `assets/js/editor/domains/analog.js`). O modelo de lei
+quadrática (Shockley) permanece no HTML preservado, que não pode ser alterado para chamar um
+módulo externo. Os únicos utilitários numéricos do app são formatação decimal e eixos de gráfico,
+específicos da interface. Um módulo compartilhado de FET só se justifica quando houver um segundo
+consumidor (por exemplo, o suporte a MOSFET/JFET previsto em `ANALOG-SPICE-PLAN.md`).
+AI Connection: não foi exposta nova ferramenta; o modelo é uma expressão algébrica de poucas linhas,
+coberta por Script Studio, e o aplicativo não possui módulo reutilizável.
+Testes: `tests/fet-lab.test.mjs` verifica o modelo extraído do próprio `app.html`
+(casos analíticos, continuidade entre triodo e saturação, monotonicidade, consistência com os
+parâmetros publicados), o dicionário de tradução, a ausência de URLs externas e o preparo offline.
+
+> **EN:** FET lab (n-channel JFET, depletion and enhancement MOSFETs) contributed by
+> Renan Rodrigo Duarte under the MIT license. Copy of the supplied file without the two
+> external Google Fonts links; EN/ES presentation through the legacy translation layer; experimental validation.
+> Based on Boylestad & Nashelsky (11th ed., 2013). The animation code was generated with AI.
+
 ## Modelos: descrição por inspeção, sem certificação
 
 - **SISO**: consulte `SISO.md`. Espaço de estados, Bode, lugar das raízes e

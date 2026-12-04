@@ -1,16 +1,18 @@
 // EEVL circuit editor (experimental page): palette + canvas + inspector + editable netlist (two-way sync) + operating point.
 // Wires the generic editor (assets/js/editor/) to the analog domain package. No eval, no innerHTML.
-import {createRegistry, createDocument} from '../../assets/js/editor/document.js?v=1.1.108';
-import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.108';
-import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.108';
-import {analogViewAdapter} from '../../assets/js/editor/domains/analog-view.js?v=1.1.108';
-import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.108';
-import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.108';
-import {solveNonlinearDC} from '../../assets/js/circuits/nonlinear-dc.js';
-import {initShell} from './shell.js?v=1.1.108';
-import {initMobile} from './mobile.js?v=1.1.108';
-import {initNetlistPanel} from './netlist-panel.js?v=1.1.108';
-import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.108';
+import {createRegistry, createDocument} from '../../assets/js/editor/document.js?v=1.1.111';
+import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.111';
+import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.111';
+import {analogViewAdapter} from '../../assets/js/editor/domains/analog-view.js?v=1.1.111';
+import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.111';
+import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.111';
+import {createCircuitAnalysisExecution} from '../../assets/js/circuits/analysis-execution.js';
+import {initShell} from './shell.js?v=1.1.111';
+import {initMobile} from './mobile.js?v=1.1.111';
+import {initResults} from './results.js?v=1.1.111';
+import {analysisLines} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.111';
+import {initNetlistPanel} from './netlist-panel.js?v=1.1.111';
+import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.111';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const $ = (sel) => document.querySelector(sel);
@@ -64,7 +66,7 @@ function applyTheme(v) { document.documentElement.dataset.theme = v === 'auto' ?
 const registry = createRegistry([analogDomain]);
 const doc = createDocument({domain: ANALOG_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
-let view, shell, mobile, showVisual = false, activeType = null;
+let view, shell, mobile, results, showVisual = false, activeType = null;
 
 function typeLabel(name) { const k = 'type.' + name, s = tr(k); return s === k ? registry.getType(name).label : s; }
 function buildPalette() {
@@ -131,17 +133,22 @@ function updateNetlist() {
 }
 // Results belong to the netlist they were computed from: any edit invalidates them.
 function clearOperatingPoint() {
+  opAbort?.abort();
   const out = $('#op-result'); out.replaceChildren(); delete out.dataset.result;
 }
-function runOperatingPoint() {
+// The solve runs in the shared analysis Worker (op today; ac/tran use the same lane); a newer run or any edit cancels the old one.
+const analysis = createCircuitAnalysisExecution();
+let opAbort = null;
+async function runOperatingPoint() {
   const out = $('#op-result'); out.replaceChildren();
   if (!lastNetlist) { out.append(el('p', {class: 'ce-err'}, tr('opNoNetlist'))); return; }
   out.textContent = tr('opRunning');
-  // TODO: the circuits Worker (assets/js/circuits/linear-worker.js) only runs solveLinearDC; move solveNonlinearDC there
-  // (or to a new worker module on the shared task manager) so long solves cannot block the UI thread.
+  opAbort?.abort(); const abort = opAbort = new AbortController();
   try {
     // DC netlist: waveform sources contribute their t=0 value, as in SPICE.
-    const r = solveNonlinearDC(buildNetlist(doc, {analysis: 'op'}).text);
+    const netlist = buildNetlist(doc, {analysis: 'op'}).text;
+    const {result: r} = await analysis.submit({kind: 'op', netlist}, {signal: abort.signal});
+    if (abort.signal.aborted) return;
     out.replaceChildren();
     out.append(el('p', {}, r.converged ? tr('opConverged', {iterations: r.iterations}) : tr('opNotConverged', {reason: r.reason})));
     const table = el('table'), head = el('tr');
@@ -149,12 +156,13 @@ function runOperatingPoint() {
     table.append(head);
     const names = netlistNodeNames(lastNetlist);
     for (const [node, v] of Object.entries(r.nodeVoltages)) {
-      const tr = el('tr'); tr.append(el('td', {}, displayNodeName(names, node)), el('td', {}, formatSpiceNumber(v))); table.append(tr);
+      const row = el('tr'); row.append(el('td', {}, displayNodeName(names, node)), el('td', {}, formatSpiceNumber(v))); table.append(row);
     }
     out.append(table);
     for (const d of r.diodes) out.append(el('p', {}, tr('opDiode', {name: d.name, v: formatSpiceNumber(d.v), i: formatSpiceNumber(d.i)})));
     out.dataset.result = JSON.stringify(r.nodeVoltages);
   } catch (e) {
+    if (e?.name === 'AbortError') return;
     out.replaceChildren(el('p', {class: 'ce-err'}, tr('opError', {message: String(e?.message ?? e)})));
   }
 }
@@ -185,7 +193,7 @@ async function boot() {
   let theme = store.get('eevl-theme'); if (!['auto', 'light', 'dark'].includes(theme)) theme = 'auto';
   $('#theme').value = theme; applyTheme(theme);
   system.addEventListener('change', () => { if (theme === 'auto') applyTheme(theme); });
-  $('#theme').addEventListener('change', (e) => { theme = e.target.value; store.set('eevl-theme', theme); applyTheme(theme); });
+  $('#theme').addEventListener('change', (e) => { theme = e.target.value; store.set('eevl-theme', theme); applyTheme(theme); results?.redraw(); });
   addButtonIcons(); translateStatic();
 
   view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: analogViewAdapter.symbolRenderer, i18n,
@@ -203,11 +211,15 @@ async function boot() {
   insp.show = (id) => { shell.expand('inspector'); showInspector(id); };
   buildPalette(); syncHistoryButtons(); updateNetlist();
   netlistPanel = await initNetlistPanel({doc, stack, tr, store});
+  results = initResults({doc, tr, analysis, root: document,
+    buildCircuit: () => { try { return buildNetlist(doc).text; } catch (e) { if (e instanceof NetlistError) return null; throw e; } },
+    buildCard: (kind) => analysisLines({[kind]: doc.state.meta?.analysis?.[kind]})[0] ?? null,
+    nodeLabel: (node) => displayNodeName(netlistNodeNames(lastNetlist ?? ''), node)});
   $('#palette-search').addEventListener('input', filterPalette);
-  stack.subscribe(() => { updateNetlist(); syncHistoryButtons(); clearOperatingPoint(); });
+  stack.subscribe(() => { updateNetlist(); syncHistoryButtons(); clearOperatingPoint(); results.clear(); results.refresh(); });
 
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); shell.refreshLabels(); buildPalette(); view.refresh(); updateNetlist(); netlistPanel.refreshLabels();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); shell.refreshLabels(); buildPalette(); view.refresh(); updateNetlist(); netlistPanel.refreshLabels(); results.redraw();
   });
   $('#show-visual').addEventListener('change', (e) => { showVisual = e.target.checked; buildPalette(); });
   $('#tool-select').addEventListener('click', () => view.setTool('select'));
@@ -225,7 +237,7 @@ async function boot() {
   $('#run-op').addEventListener('click', runOperatingPoint);
 
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__editorTestHook = {view, shell, mobile, doc, stack, registry, netlist: netlistPanel, getNetlist: () => netlistPanel.getText(), loadExample, runOperatingPoint};
+    window.__editorTestHook = {view, shell, mobile, doc, stack, registry, netlist: netlistPanel, getNetlist: () => netlistPanel.getText(), loadExample, runOperatingPoint, results};
   }
   document.documentElement.dataset.ready = '1';
 }

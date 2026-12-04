@@ -54,6 +54,16 @@
       "integrated": "simulators/power-electronics/buck-step/app.html",
       "integratedSha256": "5fb7d02a558f318490bb6e57a5552a780370dcff94f519385345a3596ba976af",
       "changes": []
+    },
+    {
+      "id": "fet-lab",
+      "source": ".github/sources/fet-lab/laboratorio_fets.html",
+      "sourceSha256": "d7bdf0ce9fa895fa8215567489915ad616578de85a6de2e98fe91a86631f452b",
+      "integrated": "simulators/analog-electronics/fet-lab/app.html",
+      "integratedSha256": "baa07f4c4d0f21d6aa85d3aa26f3b6c496f1fc12ba46f686d302e0ef0430417a",
+      "changes": [
+        "Removed two external Google Fonts link tags (preconnect and stylesheet); existing CSS font fallback applies. Model, interface and scripts unchanged; the original is preserved in .github/sources/fet-lab/."
+      ]
     }
   ],
   "adaptations": [

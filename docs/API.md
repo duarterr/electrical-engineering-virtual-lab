@@ -308,6 +308,19 @@ Análise transiente de R, C, L, V e I (sem diodos); método, erro local e limite
   `breakpoints[]`, `stats {accepted,rejected,factorizations,restarts}`. Em falha numérica ou
   `max-steps` devolve o trecho já calculado com `converged:false`. Opções inválidas lançam `RangeError`/`TypeError`.
 
+## Análises do editor em Worker: assets/js/circuits/analysis-*.js
+
+- `analysis-core.js::runCircuitAnalysis({kind, netlist, options})` é o único ponto de entrada, síncrono e puro: `kind` é `'op'` (`solveNonlinearDC`), `'ac'` (`solveLinearAC`) ou `'tran'` (`solveLinearTransient`). Devolve `{kind, result}` com dados clonáveis (objetos, arrays, typed arrays). `kind` desconhecido lança `ANALYSIS_KIND`; `netlist` que não seja texto, `ANALYSIS_INPUT`.
+- `analysis-worker.js` roda essa função num Worker de módulo; erros voltam como `{code, message, lineNumber}`.
+- `analysis-execution.js::createCircuitAnalysisExecution({timeoutMs, maxQueue})` usa a faixa limitada de `assets/js/workers/task-manager.js` (`submit(request, {signal})`, cancelamento por `AbortSignal`). O editor experimental já executa o ponto de operação por ela; `.ac` e `.tran` usam o mesmo canal, mas o editor ainda não gera esses cartões nem exibe os resultados.
+- Teste: `tests/circuit-analysis-core.test.mjs` (divisor resistivo, RC passa-baixa em fc: 1/√2 e −45°, carga RC contra 1−e^(−t/RC), clonagem estruturada). O `linear-worker.js` original (só `solveLinearDC`) permanece para os consumidores atuais.
+
+### Figuras das análises: `analysis-figures.js` e `experiments/circuit-editor/results.js`
+
+- `acBodeSpec(ac, {signals, label, labels})` e `tranWaveformSpec(tran, {…})` são puros e devolvem `{spec, shown, hidden}`, onde `spec` tem o formato de `figureSpec()` do runtime do Script Studio (eixos com `cell`, `xscale`, `traces` de `kind:'line'`): Bode = dois eixos (módulo em dB e fase desenrolada em graus, frequência logarítmica); transiente = tensões de nó no tempo. Sem sinais explícitos entram no máximo `MAX_DEFAULT_SIGNALS` (8) nós, sem o terra; `hidden` conta os omitidos. Séries acima de `FIGURE_LIMITS.maxTracePoints` são reduzidas com o `decimate` do runtime.
+- Nada de desenho é duplicado: a página experimental carrega sob demanda `createFigureView`/`loadPlotly` do Studio (`experiments/script-studio/figure-view.js`, `figures.js`), com Plotly local sob a mesma CSP, grade e PNG; os testes passam a mesma `spec` por `buildPlot` e pelo renderizador SVG sem navegador (`renderHeadlessFigure`).
+- O painel executa `.ac` e `.tran` a partir dos cartões em `meta.analysis` (digitados na netlist; botões desabilitados sem o cartão), pelo Worker de análises, e descarta o gráfico a qualquer edição. Falta: formulário para criar os cartões, escolha de sinais, correntes, ponteiras no esquema e janela dedicada (a figura hoje vive na coluna direita, estreita). Testes: `tests/circuit-analysis-figures.test.mjs` e o passo "results" de `scripts/check-circuit-editor-browser.mjs` (`--screenshot-bode`, `--screenshot-tran`).
+
 ## Análise nodal DC: simulators/electrical-circuits/nodal-analysis/model.js
 
 Exporta LIMITS, PRESETS, defaults, `validateCircuit(circuit)`,
@@ -414,6 +427,22 @@ Experimental, **sem consumidor no aplicativo** (apenas a página experimental do
   `netlistLines(tipo,nome,nós,params)` (diodo inclui `.model <nome>_m D(IS= N=)`),
   `buildNetlist(doc,{title?,analysis?,layout?})` → `{text,diagnostics}`, `analogDomain.serialize`, `analogDomain.parse` (ver abaixo).
   A seta da fonte de corrente do spice-ts aponta ao pino 0; por isso `n+` fica no pino inferior.
+
+### Amp-op ideal e MOSFET no domínio analógico
+
+Tipos simuláveis (mesmos ids e portas dos antes só visuais): `opamp_no_power` (portas `right1`=saída, `left1`=+, `left2`=−;
+cartão `E<nome> out 0 inp inn <ganho>`, parâmetro `gain`, padrão 1e6), `n_channel_e_mosfet_transistor` e
+`p_channel_e_mosfet_transistor` (portas `top1`=dreno, `left1`=porta, `bottom1`=fonte; cartão
+`M<nome> d g s s <nome>_m W= L=` mais `.model <nome>_m NMOS|PMOS(VTO= KP= LAMBDA=)`; parâmetros `w`, `l`, `vto`, `kp`,
+`lambda`; terminal de corpo ligado à fonte). Só ponto de operação para o MOSFET (op, ac, tran para o amp-op).
+`symbol.renderer: 'vector'`: `analog-vector.js` (`VECTOR_SYMBOLS`, `vectorElements`, `vectorPin`) desenha `<path>`/`<circle>`
+numéricos com extensões de terminal até os pinos da grade. `analog-sync.js` aceita `E out 0 inp inn ganho`, `M d g s s modelo
+[W= L=]` e `.model NMOS|PMOS`; erros: `unsupported-controlled-source`, `unsupported-mosfet-bulk`, `unsupported-mosfet-param`,
+`unknown-model`, `wrong-model-kind`, `unsupported-model-param`.
+
+BJT: `npn_bipolar_transistor` e `pnp_bipolar_transistor` também são simuláveis (só ponto de operação; portas `top1`=coletor, `left1`=base,
+`bottom1`=emissor; cartão `Q<nome> c b e <nome>_m` mais `.model <nome>_m NPN|PNP(IS= BF= BR=)`; parâmetros `is`, `bf`, `br`). `analog-sync.js`
+aceita `Q c b e modelo` (sem substrato nem área) e `.model NPN|PNP`; ausentes IS/BF/BR assumem 1e-16/100/1.
 
 ### Sincronização netlist ↔ grafo (experimental): assets/js/editor/domains/analog-sync.js
 

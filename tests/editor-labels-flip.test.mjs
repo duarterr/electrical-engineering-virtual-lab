@@ -223,12 +223,13 @@ test('leads: every 2-terminal/ground symbol has pins on the grid at least MIN_LE
   for (const d of SIM.filter((t) => t.netlist.kind !== 'label')) {
     for (const p of d.ports) {
       assert.ok(onGrid(p.offset.x) && onGrid(p.offset.y), `${d.id}.${p.id}`);
+      if (d.symbol.renderer === 'vector') continue; // op-amp/MOSFET: lead drawn from the tscircuit geometry, not a body rectangle
       assert.ok(rectDist(p.offset, d.symbol.body) >= MIN_LEAD, `${d.id}.${p.id} lead ${rectDist(p.offset, d.symbol.body)}`);
     }
     if (d.ports.length === 2) span[d.id] = Math.hypot(d.ports[1].offset.x - d.ports[0].offset.x, d.ports[1].offset.y - d.ports[0].offset.y);
   }
   for (const k of ['resistor', 'vsource', 'isource']) for (const o of ['capacitor', 'inductor', 'diode']) assert.ok(span[k] >= span[o], `${k} ${span[k]} vs ${o} ${span[o]}`);
-  for (const d of SIM.filter((t) => t.netlist.kind === 'card')) assert.ok(d.symbol.extend.every(([a, b, c, e]) => onGrid(a) && onGrid(b) && onGrid(c) && onGrid(e)));
+  for (const d of SIM.filter((t) => t.netlist.kind === 'card' && t.symbol.renderer !== 'vector')) assert.ok(d.symbol.extend.every(([a, b, c, e]) => onGrid(a) && onGrid(b) && onGrid(c) && onGrid(e)));
 });
 
 test('v2 documents migrate: bodies stay, pins move outward, wires stay attached, connectivity and netlist identical', () => {

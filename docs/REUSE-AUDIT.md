@@ -103,3 +103,20 @@ Nada vendorizado. O transiente do upstream (`transient-driver`, `gear3`, `charge
 é porte de ngspice ou importa MOSFET; não foi usado nem consultado. `assets/js/circuits/linear-transient.js` é
 implementação nativa a partir de métodos de livro-texto (Euler implícito, regra trapezoidal, diferenças divididas,
 estimativa do erro local de truncamento). Ver [LINEAR-SPICE.md](LINEAR-SPICE.md#análise-transiente).
+
+## Fontes controladas, amp-op e MOSFET nível 1 (nativo)
+
+Nada vendorizado e nada portado do ngspice nem do spice-ts (cujos modelos de MOSFET e BJT não foram usados nem consultados).
+`E/G/F/H` em `linear-netlist.js` e o MOSFET de `assets/js/circuits/mosfet-model.js` são implementações nativas a partir das
+equações de livro-texto (estampas MNA; Shichman–Hodges). Os símbolos do amp-op e do MOSFET no editor são desenhados a partir
+da geometria numérica de `assets/vendor/tscircuit/schematic-symbols/generated/*.json` (MIT, copiada sem alteração em
+`assets/js/editor/domains/analog-vector.js` e comparada por teste com os arquivos vendorizados). Hashes e manifestos de
+`assets/vendor` ficam intactos. Ver [NONLINEAR-DC.md](NONLINEAR-DC.md#mosfet-nível-1-e-model-genérico).
+
+## BJT Ebers–Moll (nativo)
+
+Nada vendorizado, nada portado do ngspice nem do spice-ts (modelos BJT do upstream não usados nem consultados). `assets/js/circuits/bjt-model.js` é
+implementação nativa das equações de livro-texto (transporte de Ebers–Moll). Os símbolos NPN/PNP vêm da geometria numérica de
+`assets/vendor/tscircuit/schematic-symbols/generated/*.json` (MIT), copiada sem alteração em `analog-vector.js` e comparada por teste com os
+arquivos vendorizados. Ver [NONLINEAR-DC.md](NONLINEAR-DC.md#bjt-ebersmoll).
+
