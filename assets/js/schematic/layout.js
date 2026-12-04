@@ -1,5 +1,6 @@
 import {layoutSchematic} from '../../vendor/spice-ts/schematic/layout.js';
 import {getSymbol} from '../../vendor/spice-ts/schematic/symbols.js';
+import {routeNets} from './routing.js';
 import {indexNets} from './connectivity.js';
 import {isOrthogonal,crossesRect} from './geometry.js';
 
@@ -9,7 +10,8 @@ const onSegment = (p,s) => p.x >= Math.min(s.x1,s.x2) && p.x <= Math.max(s.x1,s.
 const samePoint = (a,b) => a.x===b.x && a.y===b.y;
 
 // Conservative initial electrical adapter. Logical nets are never inferred from geometry.
-export function layoutElectrical(components) {
+export function layoutElectrical(components, {routing='auto'}={}) {
+  if(!['auto','spice','astar'].includes(routing)) throw new TypeError('Invalid routing mode');
   const nets = indexNets(components);
   if (components.length > 100) throw new RangeError('Experimental layout supports at most 100 components');
   for (const c of components) {
@@ -40,7 +42,9 @@ export function layoutElectrical(components) {
       width:symbol.width,height:symbol.height,pins,elements:symbol.elements};
   });
   if (placed.length!==components.length) throw new Error('Missing component placement');
-  const wires=raw.wires.map(w=>({net:w.net,segments:w.segments.map(s=>({...s}))}));
+  const originalWires=raw.wires.map(w=>({net:w.net,segments:w.segments.map(s=>({...s}))}));
+  function validateWires(wires) {
+  const warnings=[];
   for(const w of wires) {
     if(!nets.has(w.net)||w.net==='0'||w.segments.some(s=>!isOrthogonal(s))) throw new Error('Invalid upstream wire');
     for(const c of placed) {
@@ -77,6 +81,17 @@ export function layoutElectrical(components) {
     while(queue.length){const i=queue.pop();segments.forEach((s,j)=>{if(!reached.has(j)&&touches(segments[i],s)){reached.add(j);queue.push(j);}});}
     if(!pins.every(p=>segments.some((s,i)=>reached.has(i)&&onSegment(p,s)))) warnings.push({kind:'disconnected-drawing',net});
   }
+  return warnings;
+  }
+  let wires=originalWires, routingUsed='spice', diagnostics=validateWires(wires);
+  if(routing==='astar'||(routing==='auto'&&diagnostics.length)){
+    const alternative=routeNets(placed);
+    const next=validateWires(alternative.wires);
+    if(routing==='astar'||(!alternative.failed.length&&next.length<diagnostics.length)){
+      wires=alternative.wires;routingUsed='astar';diagnostics=next;
+      for(const net of alternative.failed)diagnostics.push({kind:'unrouted-net',net});
+    }
+  }
   // Suppress upstream global junction dots; render per-net labels at every pin instead.
-  return {components:placed,wires,warnings,nets:[...nets.entries()],bounds:raw.bounds};
+  return {components:placed,wires,warnings:[...warnings,...diagnostics],routingUsed,nets:[...nets.entries()],bounds:raw.bounds};
 }
