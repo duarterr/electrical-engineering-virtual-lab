@@ -1,0 +1,214 @@
+// Development only: real-Chrome smoke test of experiments/circuit-editor/ (CDP, real mouse/keyboard input).
+// Usage: node scripts/check-circuit-editor-browser.mjs [--screenshot=/path/a.png] [--screenshot2=/path/b.png]
+// Needs Node 22 and Chrome/Chromium (CHROME=/path, default /usr/bin/google-chrome; EEVL_CHROME_NO_SANDBOX=1 when root).
+import http from 'node:http';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {mkdtemp, readFile, realpath, rm, writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {resolve, join, relative, isAbsolute, extname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const root = await realpath(fileURLToPath(new URL('../', import.meta.url)));
+const mime = {'.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml'};
+const arg = (n) => process.argv.find((a) => a.startsWith('--' + n + '='))?.slice(n.length + 3);
+const server = http.createServer(async (req, res) => {
+  try {
+    const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    const file = await realpath(resolve(root, '.' + (p.endsWith('/') ? p + 'index.html' : p)));
+    const rel = relative(root, file); if (rel.startsWith('..') || isAbsolute(rel)) throw Error('outside');
+    res.writeHead(200, {'content-type': (mime[extname(file)] || 'application/octet-stream') + '; charset=utf-8', 'cache-control': 'no-store'}).end(await readFile(file));
+  } catch { res.writeHead(404).end(); }
+});
+const listen = (s) => new Promise((r) => s.listen(0, '127.0.0.1', () => r(s.address().port)));
+const port = await listen(server), probe = http.createServer(), debugPort = await listen(probe);
+await new Promise((r) => probe.close(r));
+const profile = await mkdtemp(join(tmpdir(), 'eevl-ce-'));
+const args = ['--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions', `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, 'about:blank'];
+if (process.env.EEVL_CHROME_NO_SANDBOX === '1') args.unshift('--no-sandbox');
+const child = spawn(process.env.CHROME || '/usr/bin/google-chrome', args, {stdio: 'ignore'});
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const json = async (p) => (await fetch(`http://127.0.0.1:${debugPort}${p}`)).json();
+async function wait(fn, label, timeout = 20000) {
+  const until = Date.now() + timeout; let last;
+  while (Date.now() < until) { try { const v = await fn(); if (v) return v; } catch (e) { last = e; } await sleep(50); }
+  throw Error(`${label}: timeout${last ? ': ' + last.message : ''}`);
+}
+let socket, seq = 0; const pending = new Map(); const consoleErrors = [];
+const cdp = (method, params = {}) => new Promise((resolve, reject) => { const id = ++seq; pending.set(id, {resolve, reject}); socket.send(JSON.stringify({id, method, params})); });
+const results = [];
+const step = async (name, fn) => { try { await fn(); results.push([true, name]); console.log('PASS  ' + name); } catch (e) { results.push([false, name]); console.log('FAIL  ' + name + ': ' + e.message); } };
+let failed = false;
+try {
+  const targets = await wait(() => json('/json/list'), 'browser');
+  socket = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl);
+  await new Promise((res, rej) => { socket.onopen = res; socket.onerror = rej; });
+  socket.onmessage = (event) => {
+    const m = JSON.parse(event.data);
+    if (m.id) { const t = pending.get(m.id); pending.delete(m.id); m.error ? t.reject(Error(m.error.message)) : t.resolve(m.result); return; }
+    if (m.method === 'Runtime.exceptionThrown') consoleErrors.push('exception: ' + (m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text));
+    if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') consoleErrors.push('console.error: ' + m.params.args.map((a) => a.value ?? a.description).join(' '));
+    if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') consoleErrors.push('log: ' + m.params.entry.text + ' ' + (m.params.entry.url ?? ''));
+  };
+  const ev = async (expression) => {
+    const r = await cdp('Runtime.evaluate', {expression, returnByValue: true, awaitPromise: true, userGesture: true});
+    if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+    return r.result.value;
+  };
+  await cdp('Page.enable'); await cdp('Runtime.enable'); await cdp('Log.enable');
+  await cdp('Emulation.setDeviceMetricsOverride', {width: 1366, height: 900, deviceScaleFactor: 1, mobile: false});
+  await cdp('Page.addScriptToEvaluateOnNewDocument', {source: "try{localStorage.setItem('eevl-language','en');localStorage.setItem('eevl-theme','light')}catch{}"});
+  await cdp('Page.navigate', {url: `http://127.0.0.1:${port}/experiments/circuit-editor/index.html?test=1`});
+  await wait(() => ev("document.documentElement.dataset.ready==='1'"), 'page ready');
+  assert.equal(await ev('document.documentElement.dataset.error||""'), '');
+
+  // ---- input helpers (real browser input via CDP) ----
+  const H = 'window.__editorTestHook';
+  const client = (x, y) => ev(`${H}.view.worldToClient(${x},${y})`);
+  const mouse = (type, p, o = {}) => cdp('Input.dispatchMouseEvent', {type, x: p.x, y: p.y, button: o.button ?? 'left', buttons: o.buttons ?? (type === 'mouseReleased' || type === 'mouseMoved' ? 0 : 1), clickCount: o.clickCount ?? 1, modifiers: o.modifiers ?? 0, pointerType: 'mouse'});
+  const click = async (p, o = {}) => { await mouse('mouseMoved', p, {buttons: 0}); await mouse('mousePressed', p, o); await mouse('mouseReleased', p, o); };
+  const drag = async (a, b) => { await mouse('mouseMoved', a, {buttons: 0}); await mouse('mousePressed', a); for (let i = 1; i <= 8; i++) await mouse('mouseMoved', {x: a.x + (b.x - a.x) * i / 8, y: a.y + (b.y - a.y) * i / 8}, {buttons: 1}); await mouse('mouseReleased', b); };
+  const key = async (k, code, vk, modifiers = 0, text) => { await cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers, text: modifiers ? undefined : text}); await cdp('Input.dispatchKeyEvent', {type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, modifiers}); };
+  const CTRL = 2, SHIFT = 8;
+  const state = () => ev(`JSON.parse(JSON.stringify(${H}.doc.state))`);
+  const portClient = async (comp, portId) => { const p = await ev(`${H}.doc.ports(${JSON.stringify(comp)}).find(p=>p.id===${JSON.stringify(portId)}).position`); return client(p.x, p.y); };
+  const insert = async (type, wx, wy) => {
+    await click(await ev(`(()=>{const r=document.querySelector('.ce-pal[data-type=${type}]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`));
+    assert.equal(await ev(`${H}.view.getTool()`), 'insert');
+    await click(await client(wx, wy));
+  };
+
+  await step('palette insert R, V, ground by clicking type then canvas; Esc cancels', async () => {
+    await insert('resistor', 250, 100); await insert('vsource', 100, 110); await insert('ground', 180, 220);
+    const s = await state();
+    assert.deepEqual(s.components.map((c) => c.id), ['R1', 'V1', 'GND1']);
+    assert.ok(s.components.every((c) => c.position.x % 10 === 0 && c.position.y % 10 === 0));
+    await click(await ev(`(()=>{const r=document.querySelector('.ce-pal[data-type=capacitor]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`));
+    await ev(`${H}.view.svg.focus();true`);
+    await key('Escape', 'Escape', 27);
+    assert.equal(await ev(`${H}.view.getTool()`), 'select');
+    assert.equal((await state()).components.length, 3);
+  });
+  await step('wire by dragging port to port; refused duplicate shows a reason', async () => {
+    await drag(await portClient('V1', 'plus'), await portClient('R1', 'a'));
+    await drag(await portClient('R1', 'b'), await portClient('GND1', 'gnd'));
+    await drag(await portClient('V1', 'minus'), await portClient('GND1', 'gnd'));
+    let s = await state(); assert.equal(s.wires.length, 3);
+    await drag(await portClient('V1', 'minus'), await portClient('GND1', 'gnd'));
+    s = await state(); assert.equal(s.wires.length, 3);
+    const msg = await ev("document.querySelector('.eev-status').textContent");
+    assert.match(msg, /refused/i, msg);
+    assert.ok(await ev('document.querySelectorAll(".eev-wire").length') === 3);
+  });
+  const netlist = () => ev(`${H}.getNetlist()`);
+  await step('netlist pane reflects connections', async () => {
+    const n = await netlist();
+    assert.match(n, /^V1 N001 0 DC 0$/m, n); assert.match(n, /^R1 N001 0 1k$/m, n);
+  });
+  await step('select, rotate (R), undo (Ctrl+Z), redo (Ctrl+Y)', async () => {
+    const r = await ev(`${H}.doc.getComponent('R1').position`);
+    await click(await client(r.x + 20, r.y + 10));
+    assert.deepEqual(await ev(`${H}.view.getSelection()`), ['c:R1']);
+    assert.equal(await ev('document.activeElement.classList.contains("eev-svg")'), true, 'canvas keeps focus');
+    await key('r', 'KeyR', 82, 0, 'r');
+    assert.equal(await ev(`${H}.doc.getComponent('R1').rotation`), 90);
+    await key('z', 'KeyZ', 90, CTRL);
+    assert.equal(await ev(`${H}.doc.getComponent('R1').rotation`), 0);
+    await key('y', 'KeyY', 89, CTRL);
+    assert.equal(await ev(`${H}.doc.getComponent('R1').rotation`), 90);
+    await key('z', 'KeyZ', 90, CTRL);
+    assert.equal(await ev(`${H}.doc.getComponent('R1').rotation`), 0);
+  });
+  await step('drag-move is one coalesced undo entry and wires follow', async () => {
+    const before = await ev(`({d:${H}.stack.undoDepth,p:${H}.doc.getComponent('R1').position})`);
+    await drag(await client(before.p.x + 20, before.p.y + 10), await client(before.p.x + 20 + 40, before.p.y + 10 + 20));
+    const after = await ev(`({d:${H}.stack.undoDepth,p:${H}.doc.getComponent('R1').position})`);
+    assert.equal(after.d, before.d + 1); assert.deepEqual([after.p.x - before.p.x, after.p.y - before.p.y], [40, 20]);
+    await ev(`${H}.view.svg.focus();true`);
+    await key('z', 'KeyZ', 90, CTRL);
+    assert.deepEqual(await ev(`${H}.doc.getComponent('R1').position`), before.p);
+  });
+  await step('marquee selects all; Delete removes; undo restores', async () => {
+    const a = await client(0, 20), b = await client(380, 260);
+    await drag(a, b);
+    const sel = await ev(`${H}.view.getSelection()`);
+    assert.ok(sel.includes('c:R1') && sel.includes('c:V1') && sel.includes('c:GND1'), sel.join());
+    await key('Delete', 'Delete', 46);
+    assert.equal((await state()).components.length, 0);
+    await key('z', 'KeyZ', 90, CTRL);
+    const s = await state(); assert.equal(s.components.length, 3); assert.equal(s.wires.length, 3);
+  });
+  await step('context menu (right-click) -> Edit parameters, change R to 4.7k in one undo step', async () => {
+    const r = await ev(`${H}.doc.getComponent('R1').position`);
+    await click(await client(r.x + 20, r.y + 10), {button: 'right', buttons: 2});
+    await wait(() => ev("!!document.querySelector('.eev-menu')"), 'menu');
+    const items = await ev("[...document.querySelectorAll('.eev-menu-item')].map(b=>b.dataset.action)");
+    assert.deepEqual(items, ['rotate', 'mirror', 'delete', 'params']);
+    await ev("document.querySelector('.eev-menu-item[data-action=params]').click();true");
+    await wait(() => ev("!!document.querySelector('.eev-inspector:not([hidden]) input[data-param=value]')"), 'inspector');
+    const depth = await ev(`${H}.stack.undoDepth`);
+    await ev("(()=>{const i=document.querySelector('input[data-param=value]');i.value='4.7k';i.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.eev-inspector button[type=submit]').click();})()");
+    assert.equal(await ev(`${H}.doc.getComponent('R1').params.value`), 4700);
+    assert.equal(await ev(`${H}.stack.undoDepth`), depth + 1);
+    assert.match(await netlist(), /^R1 N001 0 4\.7k$/m);
+    await ev("(()=>{const i=document.querySelector('input[data-param=value]');i.value='abc';i.dispatchEvent(new Event('input',{bubbles:true}));})()");
+    assert.match(await ev("document.querySelector('.eev-field-error').textContent"), /Invalid number/);
+    await ev("document.querySelector('.eev-inspector button[type=submit]').click();true");
+    assert.equal(await ev(`${H}.doc.getComponent('R1').params.value`), 4700, 'invalid input not applied');
+  });
+  await step('Shift+F10 opens the menu by keyboard; Escape closes and returns focus', async () => {
+    await ev(`${H}.view.svg.focus();true`);
+    await key('F10', 'F10', 121, SHIFT);
+    await wait(() => ev("!!document.querySelector('.eev-menu')"), 'menu by keyboard');
+    assert.equal(await ev("document.activeElement.classList.contains('eev-menu-item')"), true);
+    await key('Escape', 'Escape', 27);
+    assert.equal(await ev("!!document.querySelector('.eev-menu')"), false);
+    assert.equal(await ev("document.activeElement.classList.contains('eev-svg')"), true);
+  });
+  await step('zoom (wheel, +/-) and pan (middle drag) change the viewBox', async () => {
+    const vb0 = await ev(`${H}.view.getViewBox()`);
+    await cdp('Input.dispatchMouseEvent', {type: 'mouseWheel', x: 500, y: 300, deltaX: 0, deltaY: -200});
+    const vb1 = await ev(`${H}.view.getViewBox()`); assert.ok(vb1.w < vb0.w);
+    await ev(`${H}.view.svg.focus();true`);
+    await key('-', 'Minus', 189, 0, '-');
+    assert.ok((await ev(`${H}.view.getViewBox()`)).w > vb1.w);
+    const vb2 = await ev(`${H}.view.getViewBox()`);
+    const a = {x: 600, y: 400};
+    await mouse('mouseMoved', a, {buttons: 0}); await mouse('mousePressed', a, {button: 'middle', buttons: 4});
+    await mouse('mouseMoved', {x: 640, y: 420}, {button: 'middle', buttons: 4}); await mouse('mouseReleased', {x: 640, y: 420}, {button: 'middle', buttons: 0});
+    const vb3 = await ev(`${H}.view.getViewBox()`); assert.ok(vb3.x < vb2.x && vb3.y < vb2.y);
+    await ev(`${H}.view.fit();true`);
+  });
+  await step('operating point button solves the divider on the main thread', async () => {
+    await ev(`${H}.stack.setParam('V1','dc',5);true`);
+    await ev("document.querySelector('#run-op').click();true");
+    const res = JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
+    assert.ok(Object.values(res).some((v) => Math.abs(v - 5) < 1e-6), JSON.stringify(res));
+  });
+  await step('visual-only types render as <image> (never inlined) when enabled', async () => {
+    await ev("(()=>{const c=document.querySelector('#show-visual');c.checked=true;c.dispatchEvent(new Event('change'));})()");
+    assert.ok(await ev("document.querySelectorAll('.ce-pal').length") > 7);
+    await ev(`${H}.stack.addComponent({type:'led',position:{x:300,y:200}});true`);
+    assert.equal(await ev("document.querySelectorAll('.eev-comp image').length"), 1);
+    assert.match(await netlist(), /visual-only|apenas visual|LED|X1/i);
+    await ev(`${H}.view.selectComponents(['X1']);${H}.view.remove();${H}.stack.undo();true`);
+  });
+  await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
+
+  // ---- screenshots ----
+  const shot = async (path) => { const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(path, Buffer.from(r.data, 'base64')); };
+  if (arg('screenshot')) {
+    await ev(`${H}.stack.undo();${H}.stack.undo();true`);
+    await ev("(()=>{const c=document.querySelector('#show-visual');c.checked=false;c.dispatchEvent(new Event('change'));})()");
+    await ev(`${H}.loadExample();${H}.view.fit();true`);
+    await ev(`${H}.view.selectComponents(['R2']);true`);
+    await shot(arg('screenshot'));
+    await ev(`${H}.view.editParams('R2');document.querySelector('#run-op').click();true`);
+    await sleep(100);
+    if (arg('screenshot2')) await shot(arg('screenshot2'));
+  }
+  failed = results.some(([ok]) => !ok);
+  console.log(`Browser: ${(await json('/json/version')).Browser}; ${results.filter(([ok]) => ok).length}/${results.length} passed`);
+} catch (e) { failed = true; console.error(e); }
+finally { socket?.close(); child.kill(); server.close(); await sleep(200); await rm(profile, {recursive: true, force: true}).catch(() => {}); }
+process.exit(failed ? 1 : 0);

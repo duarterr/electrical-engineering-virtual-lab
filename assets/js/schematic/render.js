@@ -2,7 +2,9 @@
 const esc = v => String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 const number = n => {if(!Number.isFinite(n))throw new TypeError('Nonfinite SVG coordinate');return String(n);};
 const tags=new Set(['path','circle','line','text','polyline']);
+export const SYMBOL_TAGS=tags;
 const attrs=new Set(['d','fill','stroke','stroke-width','stroke-dasharray','stroke-linecap','stroke-linejoin','x','y','x1','x2','y1','y2','cx','cy','r','points','font-size','text-anchor','dominant-baseline','opacity']);
+export const SYMBOL_ATTRS=attrs;
 function element(e){
   if(!tags.has(e.tag))throw new TypeError('Unsupported SVG element');
   const a=Object.entries(e.attrs).map(([k,v])=>{

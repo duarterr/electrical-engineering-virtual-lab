@@ -355,6 +355,72 @@ Helpers KaTeX em nodal-analysis-ac/latex.js (latexComplex, idLatex, phasorLatex,
 sumLatex, unknownsLatex, symbolicSystemLatex, numericSystemLatex, kclRowsLatex)
 formatam dados do solver; não calculam nem validam o circuito.
 
+## Editor visual genérico: assets/js/editor/ (experimental)
+
+> **Infraestrutura experimental, sem consumidor em aplicativo ainda.** Modelo de documento e pilha de comandos, puros (sem DOM), em JavaScript ESM (sem TypeScript: sem ferramenta de tipos no repositório; contratos em JSDoc). Não há vista, pacote analógico nem solver. Arquitetura: [VISUAL-EDITOR.md](VISUAL-EDITOR.md).
+
+`document.js`
+- `createRegistry(packages?)` → `{register(pkg), getType(nome), hasType, getPackage(id), hasPackage, packageIds, typeNames}`. `validateDomainPackage(pkg)` e `validateTypeDescriptor(tipo, dominio, d)` validam o contrato. Pacote: `{id, types:{tipo:{prefix, label?, interface?, ports:[{id, kind:'electrical'|'signal-in'|'signal-out', domain, side?, offset?{x,y}, label?}], params?:{nome:{type:'number'|'integer'|'string'|'boolean'|'enum', unit?, default, min?, max?, options?}}}}, connectionRules?(a,b)→{ok,reason?}, serialize?, parse?}`. Nomes de tipo são únicos no registry. `interface:true` permite o tipo em documento de outro domínio.
+- `createDocument({domain?, registry, meta?})` → `{state (congelado), replaceState, getComponent(id), ports(id) (com posição absoluta), nets(), netOf(comp, porta), checkConnection(a, b), toJSON()}`. `fromJSON(texto|objeto, registry)` valida tudo e lança `EditorError`.
+- Estado: `{version:1, domain, components:[{id,type,domainId,position,rotation,mirror,params}], junctions:[{id,position}], wires:[{id,from,to,vertices}], counters, meta}`. Posições inteiras (grade); rotação 0/90/180/270 horária (y para baixo); espelho em x aplicado antes da rotação. Portas são derivadas do descritor. Endpoints: `{componentId,portId}`, `{junctionId}` ou `{point:{x,y}}` (extremidade livre); `vertices` é o traçado intermediário (dica, recalculável).
+- Ids determinísticos: prefixo do tipo + contador monotônico (`R1`, `R2`; ids removidos não são reutilizados); fios `W`, junções `J`. Ids de usuário: `[A-Za-z][A-Za-z0-9_]*`, sem `__` (reservado).
+- Redes: `computeNets(state, registry)` (união-busca; agrupa portas com `indexNets` de `schematic/connectivity.js`). Portas sem fio não geram rede.
+- Regras: `checkPortCompatibility(a, b)` → `{ok}` ou `{ok:false, code, reason}`. Elétrica↔elétrica só no mesmo domínio; `signal-out`↔`signal-in` (domínios de sinal podem diferir); demais recusadas (`domain-mismatch`, `kind-mismatch`, `signal-direction`). Regra de rede: sem mistura elétrica/sinal, um único driver por rede de sinal (`multiple-drivers`), fan-out permitido. Códigos adicionais: `duplicate-wire`, `same-endpoint`, `domain-rule`.
+- `EditorError` (`code`, `message`, `details?`): todo erro é explícito. Comandos **lançam**; `checkConnection` é a pré-verificação sem exceção.
+
+`commands.js`: `createCommandStack(doc, {limit=500, onListenerError})`.
+- Comandos: `addComponent({type, position, rotation?, mirror?, params?, id?})→id`, `removeComponent(id|ids)`, `moveComponents(ids, dx, dy)`, `rotate(ids, graus=90)`, `mirror(ids)`, `setParam(id, nome, valor)` (valida tipo, min/max, enum), `renameComponent(id, novoId)`, `addWire({from,to,vertices?,id?})→id`, `removeWire(id)`, `addJunction({position,id?})→id`, `removeJunction(id)`. Comando inválido lança e não altera estado nem histórico; comando sem efeito não gera entrada.
+- Política de remoção: `removeComponent` remove também todos os fios ligados (não os corta em extremidades livres); junções permanecem; `removeJunction` remove seus fios. Tudo em uma entrada de histórico.
+- Histórico: `undo()`, `redo()`, `canUndo/canRedo`, `undoLabel/redoLabel`, `clearHistory()`, `limit`. O histórico guarda estados imutáveis antes/depois, então desfazer restaura o estado idêntico. Movimentos consecutivos do mesmo conjunto se fundem em uma entrada (`breakCoalescing()` encerra a sequência; outro comando, undo ou transação também).
+- Transações: `begin(rótulo)`/`commit()`/`rollback()` (aninháveis) e `transaction(rótulo, fn)`; uma única entrada de histórico; undo/redo indisponíveis dentro dela.
+- Eventos: `subscribe(fn)` retorna cancelamento (`unsubscribe(fn)` também); evento `{type:'do'|'undo'|'redo'|'rollback'|'clear', label, state, previous, inTransaction}`. Exceções de listeners são isoladas e entregues a `onListenerError`.
+- Testes: `tests/editor-document.test.mjs`, `tests/editor-commands.test.mjs` (domínios fictícios em `tests/editor-fixture.mjs`; teste de propriedade com `mulberry32` de `core/random.js`).
+
+## Pacote de domínio analógico (experimental): assets/js/editor/domains/analog.js
+
+Experimental, **sem consumidor no aplicativo** (apenas a página experimental do editor) e sem dependência do núcleo do editor; segue o contrato `DomainPackage` de
+[VISUAL-EDITOR.md](VISUAL-EDITOR.md) (seção 3). Sem DOM, sem `eval`.
+
+- `ANALOG_DESCRIPTORS` (congelado), `getDescriptor(id)`, `simulatableTypes()`, `visualOnlyTypes()`. Cada tipo:
+  `{id,domain,status:'simulatable'|'visual-only',simulatable,ports[{id,kind,domain,side,offset}],pivot,symbol,parameterSchema,netlist:{prefix,letter},solver:{analyses}}`.
+  Simuláveis: `ground` (nó 0), `resistor`, `capacitor`, `inductor`, `vsource`, `isource` (modos
+  `dc|ac|pulse|sin|pwl`) e `diode` (`is`, `n`). Portas na ordem SPICE (`a,b`; `plus,minus`; `anode,cathode`).
+  Os 18 símbolos tscircuit restantes (BJT, MOSFET, JFET, amp. op., LED, Zener, ...) são
+  `status:'visual-only'`, `unsupportedReason:'no-solver-model'`, `hiddenByDefault:true`, `netlist:null`.
+- Geometria: pinos em múltiplos de `SNAP_GRID` (10) nas 4 rotações e no espelho; o pivô é a
+  primeira porta. `placePoint`, `placedPorts(descriptor,{pos,rot,mirror})`, `placementMatrix`;
+  `rot` horário na tela (y para baixo), espelho em x antes de girar. `fromTscircuitPin([x,y])`
+  converte pinos do JSON tscircuit (y **para cima**, verificado em [SCHEMATIC.md](SCHEMATIC.md)).
+  `symbolImagePath(d)` aponta o SVG tscircuit como recurso de imagem (nunca markup inline).
+- Parâmetros: `defaultParams`, `validateParams(tipo,params)` → `{ok,errors,values}` (aceita números ou
+  texto SPICE), com unidade SI, mínimo, máximo e padrão em `parameterSchema`.
+- Números: `parseSpiceNumber` reutiliza o `parseNumber` do solver vendorizado; `formatSpiceNumber`
+  (novo, sufixos `f p n u m k meg g t`) devolve o menor texto cujo valor reanalisado difere em
+  menos de `SPICE_FORMAT_RELTOL` (1e-14), pois o analisador do solver não é exato em todos os casos.
+- Netlist: `designator`, `validDesignator` (prefixo R/C/L/V/I/D; `R__` reservado),
+  `netlistLines(tipo,nome,nós,params)` (diodo inclui `.model <nome>_m D(IS= N=)`),
+  `buildNetlist(doc)` → `{text,diagnostics}`, `analogDomain.serialize`. `parse` (texto → grafo) ainda não existe.
+  A seta da fonte de corrente do spice-ts aponta ao pino 0; por isso `n+` fica no pino inferior.
+
+## Vista SVG do editor (experimental): assets/js/editor/view/
+
+Experimental. Camada de vista e interação do editor genérico, agnóstica de domínio (o pacote analógico se liga por
+callbacks). Sem frameworks, sem `eval`/`Function`, sem `innerHTML`: todo nó é criado com `createElementNS`/`createElement`.
+Símbolos tscircuit só entram como recurso `<image href>`, nunca inline. Página: `experiments/circuit-editor/index.html`
+(**não listada no catálogo**; abrir pela URL relativa; `?test=1` expõe `window.__editorTestHook`).
+
+`editor-view.js`: `createEditorView(container, {doc, stack, registry?, symbolRenderer, i18n, grid=10, numbers?, paramActive?, onMessage?, onSelection?})`.
+- `symbolRenderer(componente) → {node, bbox:{x,y,w,h}, valueText?}`: `node` SVG novo em coordenadas locais; a vista aplica `matrix(...)` da colocação do documento (espelho em x, rotação horária, translação) e o `bbox`. `i18n = {t(chave, params?)}` (chaves em `experiments/circuit-editor/locales.json`). `numbers = {parse, format}` vem do pacote de domínio (SPICE no analógico); `paramActive(componente, nome)` oculta parâmetros inativos (modos das fontes).
+- Retorno: `{svg, inspector, setTool('select'|'wire'|'insert', {type, keep}), getTool, getSelection, setSelection(chaves 'c:ID'/'w:ID'), selectComponents(ids), fit, zoomBy, zoomAt, getViewBox/setViewBox, editParams(id), openContextMenu(x,y), rotate, mirror, remove, undo, redo, connect(from,to), refresh, worldToClient, getScene, destroy}`. Evento `eev-tool` no `svg` quando a ferramenta muda.
+- Renderização: **completa e síncrona** a cada evento da pilha (inclusive dentro de transações; `commit()` não emite evento). Custo linear; adequado a centenas de itens. Fios cujos `vertices` guardados deixam de ser ortogonais (componente movido) são roteados na hora de desenhar, sem alterar o documento.
+- Interação (Pointer Events, mouse e toque): clique, Shift+clique e retângulo de seleção; arrastar move com snap à grade em **uma única entrada de histórico** (`moveComponents` coalescido; Esc durante o arrasto desfaz); `R` gira (90° em torno da origem do componente), `M` espelha, `Delete`/`Backspace` excluem (uma transação), `Ctrl/Cmd+Z`, `Ctrl+Y`, `Ctrl+Shift+Z`; setas movem a seleção, `[`/`]` percorrem componentes, `Ctrl+A`, `W`/`V` trocam a ferramenta, `0`/`F` ajustam, `+`/`-` zoom, Shift+setas deslocam; inserção por paleta (clique no tipo, clique no esquema; Shift mantém; Esc cancela; Enter insere na posição do cursor); fio: arrastar de porta a porta (`doc.checkConnection`; o motivo da recusa vai ao `role=status`; rota ortogonal por `schematic/routing.js` `routePair` com fallback em L); zoom por roda/pinça, pan por botão do meio, Espaço+arrastar ou um dedo no vazio; menu de contexto por botão direito, toque longo (550 ms) ou Shift+F10/ContextMenu (Rotacionar, Espelhar, Excluir, Editar parâmetros…); duplo clique edita parâmetros. O canvas é focável (`role=application`, foco visível) e os componentes têm `aria-label`.
+- `inspector.js`: `createInspector(container, {doc, stack, registry, i18n, numbers?, paramActive?, onMessage?})`, formulário gerado do esquema de parâmetros (número via `numbers.parse`, enum → select, boolean, texto); validação por campo com mensagens; **Aplicar** grava todos os campos alterados em uma transação (`setParam`), um único desfazer. `parseField(schema, texto, numbers)` é puro.
+- Auxiliares puros (testados em Node): `geometry.js` (`snap`, `snapPoint`, `fixAspect`, `clientToWorld`, `zoomAt`, `panBy`, `fitBox`, `hitTest`, `nearestPort`, `marqueeSelect`, `transformBBox`, `placementMatrix`), `keymap.js` (`keyToAction`), `context-menu-model.js` (`buildContextMenu`, `menuNavigate`, `placeMenu`), `wire-route.js` (`routeVertices`, `lShapeVertices`, `simplify`).
+- Adaptador analógico: `domains/analog-view.js` (`analogViewAdapter = {symbolRenderer, numbers, paramActive}`): símbolos spice-ts de R/C/L/V/I/D/terra (elementos validados pela lista branca exportada de `schematic/render.js`), tipos somente visuais como `<image>` tscircuit centrada na origem, com portas do JSON (convenção (x, −y)); o posicionamento da arte é aproximado, as portas são autoritativas.
+- Limitações conhecidas: sem criação de fios pelo teclado; girar é em torno da origem do componente (não do centro); sem junções criadas pelo usuário (pontos aparecem onde 3+ fios chegam a uma porta); recusas do núcleo chegam traduzidas por código (`reason.<code>`), mensagens de validação do núcleo (`EditorError`) continuam em português; roteamento não evita cruzar fios de outras redes; rotulagem simples sem anticolisão.
+- Operating point da página: `solveNonlinearDC` na thread principal. **TODO:** o Worker de circuitos (`linear-worker.js`) só executa `solveLinearDC`; mover o não linear para um Worker.
+- Testes: `tests/editor-view.test.mjs` (Node); navegador real: `node scripts/check-circuit-editor-browser.mjs` (Chrome headless via CDP com entrada real de mouse/teclado; `EEVL_CHROME_NO_SANDBOX=1` como root; `--screenshot=caminho.png`).
+
 ## Núcleo matemático: assets/js/core/
 
 Módulos ESM puros (sem DOM, sem dependências, importáveis em Node e no navegador),
