@@ -1,7 +1,7 @@
 import { createPresenterClient } from './channel.js?v=1.1.83';
-import { createAnnotations } from '../annotations/view.js?v=1.1.101';
+import { createAnnotations } from '../annotations/view.js?v=1.1.103';
 import { presenterText } from './messages.js?v=1.1.86';
-import { createPresenterViewControls } from './controls.js?v=1.1.101';
+import { createPresenterViewControls } from './controls.js?v=1.1.103';
 import { validPresentationState, validPresentationAction } from './schema.js?v=1.1.90';
 import { dispatchPresenterCommand } from './commands.js?v=1.1.90';
 

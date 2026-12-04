@@ -1,1 +1,1 @@
-export { presenterIcon } from '../../assets/js/presenter/icons.js?v=1.1.101';
+export { presenterIcon } from '../../assets/js/presenter/icons.js?v=1.1.103';
