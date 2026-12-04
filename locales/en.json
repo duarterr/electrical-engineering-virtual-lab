@@ -151,6 +151,7 @@
   "fullscreen": "Open full page ↗",
   "integrationNotes": "Integration notes",
   "legacyLimitations": "Consult the equations, methods and limitations inside the original application. These inherited models have not been independently verified as part of this integration. The iframe offers partial English/Spanish translation; the theme and numerical model are preserved. Full-page view keeps the translation.",
+  "contributedNotice": "Contributed app · original interface in Portuguese, with EN/ES presentation through a translation layer. Supplied model and interface preserved. Scientific validation: experimental; no independent evidence was supplied.",
   "authorUnspecified": "Authorship not identified in supplied source",
   "language": "Language",
   "controlLabel": "EEVL / CONTROL SYSTEMS",
@@ -283,10 +284,10 @@
   "offlineProgress": "Saving {done}/{total}",
   "offlineError": "Failed. Retry",
   "offlineUnsupported": "Offline unavailable",
-  "offlineNeedsUpdate": "Update to download"
-,
+  "offlineNeedsUpdate": "Update to download",
   "featuredPrev": "Previous featured lab",
   "featuredPause": "Pause featured labs",
   "featuredNext": "Next featured lab",
-  "featuredResume": "Resume featured labs"
+  "featuredResume": "Resume featured labs",
+  "fetLimitations": "Educational model of n-channel FETs with fixed parameters: JFET (V<sub>P</sub> = −4 V, I<sub>DSS</sub> = 8 mA), depletion-mode MOSFET (V<sub>P</sub> = −6 V, I<sub>DSS</sub> = 8 mA) and enhancement-mode MOSFET (V<sub>T</sub> = 2 V, k ≈ 0.278 mA/V²). Drain current follows the square law (Shockley equation): in saturation, I<sub>D</sub> = I<sub>DSS</sub>(1 − V<sub>GS</sub>/V<sub>P</sub>)² or I<sub>D</sub> = k(V<sub>GS</sub> − V<sub>T</sub>)²; in the ohmic region, the corresponding parabolic form. Channel-length modulation (I<sub>D</sub> is constant in saturation), temperature effects, capacitances, leakage currents and breakdown are not modeled. The cross-section and carrier motion are qualitative illustrations, not a physical device simulation."
 }
