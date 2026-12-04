@@ -10,6 +10,10 @@ import { translate } from '../assets/js/script/translate/translate.js';
 import * as runtime from '../assets/js/script/runtime/runtime.js';
 import * as support from '../assets/js/script/translate/support.js';
 
+import { benchmark } from './benchmarks/runner.mjs';
+import { writeFile } from 'node:fs/promises';
+import os from 'node:os';
+
 const rt = Object.freeze({ ...runtime, ...support });
 const REPS = Number(process.env.BENCH_REPS) || 3;
 
@@ -34,7 +38,7 @@ async function load(src, mode) {
   return import(`data:text/javascript;base64,${Buffer.from(r.code).toString('base64')}`);
 }
 
-function runOnce(mod, mode) {
+function prepareRun(mod, mode) {
   const env = Object.create(null);
   let out = '';
   const io = {
@@ -44,32 +48,38 @@ function runOnce(mod, mode) {
   rt.setOutputSink((t) => { out += t; });
   rt.setActiveIo(io);
   rt.resetRandom(0);
-  const t0 = performance.now();
-  if (mode === 'fast') mod.main(rt, env, io);
-  else { const g = mod.main(rt, env, io); while (!g.next().done); }
-  const ms = performance.now() - t0;
-  return { ms, out: out.trim() };
+  return { execute() {
+    if (mode === 'fast') mod.main(rt, env, io);
+    else { const g = mod.main(rt, env, io); while (!g.next().done); }
+    return out.trim();
+  }};
 }
 
-const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
 const filter = process.argv[2];
 console.log(`Node ${process.version}, ${REPS} repetições (mediana)\n`);
 console.log('caso | depuração (ms) | rápido (ms) | ganho');
 console.log('--- | ---: | ---: | ---:');
 let failed = false;
+const reports=[];
 for (const c of CASES) {
   if (filter && !c.name.includes(filter)) continue;
-  const res = {};
-  for (const mode of ['debug', 'fast']) {
-    const mod = await load(c.src, mode);
-    runOnce(mod, mode); // aquecimento
-    const times = []; let out;
-    for (let i = 0; i < REPS; i++) { const r = runOnce(mod, mode); times.push(r.ms); out = r.out; }
-    res[mode] = { ms: median(times), out };
-  }
-  if (res.debug.out !== res.fast.out) { failed = true; console.log(`SAÍDAS DIFERENTES em "${c.name}": ${res.debug.out} | ${res.fast.out}`); }
-  const gain = res.debug.ms / res.fast.ms;
-  const mark = c.target ? (gain >= c.target ? ` (meta ${c.target}×: ok)` : ` (meta ${c.target}×: NÃO)`) : '';
-  console.log(`${c.name} | ${res.debug.ms.toFixed(0)} | ${res.fast.ms.toFixed(0)} | ${gain.toFixed(1)}×${mark}`);
+  const debug=await load(c.src,'debug'), fast=await load(c.src,'fast');
+  // Preserve the legacy comparison against debug output, outside measured trials.
+  const reference=prepareRun(debug,'debug').execute();
+  const report=await benchmark({id:c.name,metadata:{source:c.src,target:c.target??null,referenceMode:'debug',reference},
+    makeInput:()=>null,
+    candidates:[['debug',debug],['fast',fast]].map(([mode,mod])=>({
+      id:mode,prepare:()=>prepareRun(mod,mode),run:state=>state.execute()
+    })),
+    validate:out=>({valid:out===reference,metrics:{output:out},reason:'Output differs from debug reference'})
+  },{warmups:1,samples:REPS,environment:{node:process.version,v8:process.versions.v8,os:os.platform(),arch:os.arch(),cpu:os.cpus()[0]?.model}});
+  reports.push(report);
+  const [d,f]=report.results;
+  if(!d.eligible||!f.eligible){failed=true;console.log('SAÍDAS DIFERENTES OU FALHA em "'+c.name+'"');continue;}
+  const dm=d.statistics.runMs.median,fm=f.statistics.runMs.median;
+  const gain=fm>0?dm/fm:null;
+  const mark=c.target&&gain!==null?' (meta '+c.target+'×: '+(gain>=c.target?'ok':'NÃO')+')':'';
+  console.log(c.name+' | '+dm.toFixed(0)+' | '+fm.toFixed(0)+' | '+(gain===null?'—':gain.toFixed(1)+'×')+mark);
 }
-if (failed) process.exitCode = 1;
+if(process.env.BENCH_JSON) await writeFile(process.env.BENCH_JSON,JSON.stringify(reports,null,2)+'\n');
+if(failed) process.exitCode=1;
