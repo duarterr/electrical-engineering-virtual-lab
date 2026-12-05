@@ -159,3 +159,10 @@ test('noise: seeded gaussian samples become a PWL (with continuation lines), rep
   assert.deepEqual(back.state.components.find((x) => x.type === 'vsource').params.mode, 'noise');
   assert.equal(back.state.components.find((x) => x.type === 'vsource').params.seed, 7);
 });
+
+test('pwl: the drawing follows the real points', () => {
+  const d = (points) => { const r = analogSymbolRenderer({id: 'X1', type: 'vsource', params: {mode: 'pwl', points}, rotation: 0, mirror: false, position: {x: 0, y: 0}}, {document: fake}); return find(find(r.node, (n) => n.attrs?.['data-wave'] !== undefined)[0], (n) => n.tag === 'path')[0].attrs.d; };
+  assert.equal(d([[0, 0], [1, 1], [2, 0]]), 'M10,27L20,13L30,27');
+  assert.equal(d([[0, 0], [1, 3], [3, 1]]), 'M10,27L16.7,13L30,22.3');
+  assert.notEqual(d([[0, 0], [1, 1], [2, 0]]), d([[0, 0], [1, 0.5], [2, 1], [3, 0]]));
+});

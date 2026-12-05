@@ -125,6 +125,14 @@ const WAVE_GLYPHS = {
   noise: 'M10,20 L12.5,14 L15,25 L17.5,17 L20,27 L22.5,15 L25,24 L27.5,16 L30,20',
   pwl: 'M10,25 L15,16 L19,22 L24,14 L30,20'
 };
+/** PWL drawing from the real points (time -> x in 10..30, value -> y in 27..13, flat -> middle); null when it cannot be drawn (the generic zigzag then shows). */
+function pwlGlyph(points) {
+  const pts = (Array.isArray(points) ? points : []).filter((q) => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1]));
+  if (pts.length < 2) return null;
+  const t0 = pts[0][0], t1 = pts[pts.length - 1][0], vs = pts.map((q) => q[1]), lo = Math.min(...vs), hi = Math.max(...vs);
+  const r = (n) => Math.round(n * 10) / 10;
+  return pts.map((q, i) => `${i ? 'L' : 'M'}${r(t1 > t0 ? 10 + 20 * (q[0] - t0) / (t1 - t0) : 10 + 20 * i / (pts.length - 1))},${r(hi > lo ? 27 - 14 * (q[1] - lo) / (hi - lo) : 20)}`).join('');
+}
 /**
  * Waveform drawing of a source, centred on (cx, cy) of the local frame. Like the V/A of the meters it stays UPRIGHT (never rotated or
  * mirrored) whatever the placement of the component; `falling` flips it vertically (a descending step or sawtooth).
@@ -133,7 +141,7 @@ function waveDrawing(component, cx, cy, doc) {
   const {shape, falling} = waveShape(component.params);
   const g = mkSvg(doc, 'g', {transform: uprightTransform(component, cx, cy), 'data-wave': shape + (falling ? '-falling' : '')});
   const inner = mkSvg(doc, 'g', {transform: 'translate(-20 -20)'});
-  const path = mkSvg(doc, 'path', {d: WAVE_GLYPHS[shape], fill: 'none'});
+  const path = mkSvg(doc, 'path', {d: (shape === 'pwl' && pwlGlyph(component.params.points)) || WAVE_GLYPHS[shape], fill: 'none'});
   if (falling) path.setAttribute('transform', 'translate(0 40) scale(1 -1)');
   inner.appendChild(path); g.appendChild(inner);
   return g;
