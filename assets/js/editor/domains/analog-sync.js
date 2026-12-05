@@ -13,7 +13,7 @@ import {LINEAR_NETLIST_LIMITS} from '../../circuits/linear-netlist.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
 import {expandSubcircuits} from './analog-subckt.js?v=1.1.132';
 import {BJT_DEFAULTS, BJT_MODELS, hasGummelPoon} from '../../circuits/bjt-model.js';
-import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.131';
+import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, transformerNetwork, transformerWindings, TRANSFORMER_TYPES, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.131';
 import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.131';
 import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.131';
 import {routeOrthogonal} from '../view/wire-route.js?v=1.1.131';
@@ -46,6 +46,7 @@ const close = (a, b) => a === b || Math.abs(a - b) <= SPICE_FORMAT_RELTOL * Math
 /* ============================== graph -> text ============================== */
 
 const NOISE_KEYS = ['vo', 'sigma', 'ts', 'dur', 'seed'];
+const xfmrKeys = (N) => [...Array.from({length: N}, (_, j) => `r${j + 1}`), ...Array.from({length: N}, (_, j) => `ll${j + 1}`), 'lm', ...Array.from({length: N}, (_, j) => `n${j + 1}`)];
 const fmtNum = (v) => { try { return formatSpiceNumber(v); } catch { return String(v); } };
 const placeText = (c) => `${nz(c.position.x)} ${nz(c.position.y)} r${c.rotation}${c.mirror ? ' m' : ''}`;
 const endText = (e) => e.componentId !== undefined ? `${e.componentId}.${e.portId}` : e.junctionId !== undefined ? e.junctionId : '-';
@@ -94,6 +95,12 @@ export function layoutLines(doc) {
     if (c.params.mode === 'steps') out.push(`* @wave ${c.id} steps trans=${fmtNum(c.params.trans)}`);
     else if (c.params.mode === 'noise') out.push(`* @wave ${c.id} noise ${NOISE_KEYS.map((k) => `${k}=${fmtNum(c.params[k])}`).join(' ')}`);
     else if (PERIODIC_MODES.includes(c.params.mode)) out.push(`* @wave ${c.id} ${c.params.mode}${c.params.mode === 'square' ? ' duty=' + fmtNum(c.params.duty) : ''}`);
+  }
+  for (const c of st.components) {   // `* @xfmr <id> windings=N [mode=leakage r1=.. ll1=.. n1=.. .. lm=..] [invert=1]`: what the cards alone cannot say
+    const N = transformerWindings(c.type);
+    if (!N || (N === 2 && c.params.mode !== 'leakage' && c.params.invert !== true)) continue;
+    const keys = c.params.mode === 'leakage' ? [...xfmrKeys(N)] : [];
+    out.push(`* @xfmr ${c.id} windings=${N}${c.params.mode === 'leakage' ? ' mode=leakage' : ''}${c.params.invert === true ? ' invert=1' : ''}${keys.map((k) => ` ${k}=${fmtNum(c.params[k])}`).join('')}`);
   }
   for (const c of st.components) {
     const flags = PROBE_KEYS.filter(([, k]) => c.params[k] === true).map(([f]) => f);
@@ -271,7 +278,7 @@ function parseAnalysis(tokens) {
 
 /** Layout directive parsing: returns warnings through D and fills `L`. */
 function parseDirectives(dirs, D) {
-  const L = {placements: new Map(), order: [], display: new Map(), params: new Map(), kinds: new Map(), waves: new Map(), probes: new Map(), junctions: [], wires: [], notes: [], present: false};
+  const L = {placements: new Map(), order: [], display: new Map(), xfmr: new Map(), params: new Map(), kinds: new Map(), waves: new Map(), probes: new Map(), junctions: [], wires: [], notes: [], present: false};
   const place = (a, line, what) => {
     const [xs, ys, rs, ms] = a;
     if (a.length < 3 || a.length > 4 || !INT_RE.test(xs) || !INT_RE.test(ys) || !ROT_RE.test(rs) || (ms !== undefined && ms !== 'm') || !Number.isSafeInteger(+xs) || !Number.isSafeInteger(+ys)) {
@@ -306,6 +313,16 @@ function parseDirectives(dirs, D) {
         const kv = Object.fromEntries(args.slice(2).map((a) => a.split('=')));
         if (args.length < 2 || !KIND_TYPES.includes(args[1]) || (kv.style !== undefined && !VGND_STYLES.includes(kv.style))) D(line, 'warning', 'bad-layout', `@kind: expected <id> ${KIND_TYPES.join('|')} [style=${VGND_STYLES.join('|')}].`);
         else L.kinds.set(lc(args[0]), {type: args[1], style: kv.style, line});
+        break;
+      }
+      case 'xfmr': {   // `* @xfmr <id> windings=N [mode=leakage <numbers>] [invert=1]`: a transformer made with several windings, the leakage / magnetizing mode or inverted polarity
+        L.present = true;
+        const kv = Object.fromEntries(args.slice(1).map((a) => a.split('=')).filter((x) => x.length === 2));
+        const N = Number(kv.windings), num = {};
+        let ok = Number.isInteger(N) && N >= 2 && N <= 6 && (kv.mode === undefined || ['leakage', 'coupled'].includes(kv.mode)) && (kv.invert === undefined || (N === 2 && ['0', '1'].includes(kv.invert)));
+        if (ok && kv.mode === 'leakage') for (const k of xfmrKeys(N)) { num[k] = tryNum(kv[k]); if (num[k] === undefined) ok = false; }
+        if (!ok) D(line, 'warning', 'bad-layout', '@xfmr: expected <id> windings=<2-6> [mode=leakage r1=.. ll1=.. n1=.. .. lm=..] [invert=1].');
+        else L.xfmr.set(lc(args[0]), {N, mode: kv.mode === 'leakage' ? 'leakage' : 'coupled', invert: kv.invert === '1', num, line});
         break;
       }
       case 'display': {
@@ -747,8 +764,64 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     rec.nodes = [...rec.nodes, ...ctl.nodes]; rec.spelling = [...rec.spelling, ...(ctl.spelling ?? ctl.nodes)];
     byId.delete(lc(ctl.id)); ctl.dead = true;
   }
-  // K: two inductors (L cards with no initial current) used only by this coupling become the windings of the transformer symbol
-  for (const rec of recs.filter((r) => r.type === 'transformer')) {
+  // K: the inductors (L cards with no initial current) used only by couplings become the windings of the transformer symbol. Several windings, the
+  // leakage / magnetizing mode and inverted polarity are written by the editor in a `@xfmr` line; they are read back only while the cards still have
+  // exactly the shape written for them (series R<j>_<id> resistors, L<j>_<id> windings, one K card per pair).
+  const near = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b), 1e-30);
+  const handled = new Set();
+  const group = (base, h) => {   // -> {ok, msg?}: absorbs the whole group into `base` when it matches the hint
+    const N = h.N, id = base.id, why = (msg) => ({ok: false, msg});
+    const ind = Array.from({length: N}, (_, t) => byId.get(lc(`L${t + 1}_${id}`)));
+    if (ind.some((l) => !l || l.type !== 'inductor' || l.dead || (l.params.ic !== undefined && l.params.ic !== ''))) return why(`the windings must be the L cards L1_${id} .. L${N}_${id} (no IC=).`);
+    const pairs = [];
+    for (let i = 1; i <= N; i++) for (let j = i + 1; j <= N; j++) pairs.push([i, j, byId.get(lc(i === 1 && j === 2 ? id : `${id}_${i}${j}`))]);
+    if (pairs.some(([i, j, k]) => !k || k.type !== 'transformer' || k.dead || !k.coupling || lc(k.coupling[0]) !== lc(`L${i}_${id}`) || lc(k.coupling[1]) !== lc(`L${j}_${id}`))) return why(`it needs one K card per pair of windings (${id}${N > 2 ? `, ${id}_13 ...` : ''}).`);
+    let params, resistors = [];
+    const used = (node) => recs.filter((r) => !r.dead && r !== base && r.nodes?.includes(node)).length;
+    if (h.mode === 'leakage') {
+      const v = {mode: 'leakage', ...h.num}, net = transformerNetwork(v, N);
+      for (let t = 0; t < N; t++) {
+        const l = ind[t], want = net.coils[t];
+        if (!near(want.l, l.params.value)) return why('the winding inductances no longer match the leakage / magnetizing values.');
+        if (want.r > 0) {
+          const rr = byId.get(lc(`R${t + 1}_${id}`));
+          if (!rr || rr.dead || rr.type !== 'resistor' || rr.nodes[1] !== l.nodes[0] || !near(rr.params.value, want.r) || used(l.nodes[0]) !== 2) return why(`the series resistor R${t + 1}_${id} no longer matches.`);
+          resistors.push(rr);
+        } else resistors.push(null);
+      }
+      if (pairs.some(([i, j, k]) => Math.abs(net.k(i, j) - k.params.k) > 1e-9)) return why('the coupling coefficients no longer match the leakage / magnetizing values.');
+      params = {mode: 'leakage', ...h.num};
+    } else {
+      const k0 = pairs[0][2].params.k;
+      if (pairs.some(([, , k]) => Math.abs(k.params.k - k0) > 1e-9)) return why('the editor transformer has one coupling coefficient k for all pairs of windings; this netlist has different values.');
+      params = {k: k0}; ind.forEach((l, t) => { params['l' + (t + 1)] = l.params.value; });
+      resistors = ind.map(() => null);
+    }
+    const nodes = [], spelling = [];
+    ind.forEach((l, t) => {
+      const rr = resistors[t];
+      nodes.push(rr ? rr.nodes[0] : l.nodes[0], l.nodes[1]);
+      spelling.push(rr ? (rr.spelling ?? rr.nodes)[0] : (l.spelling ?? l.nodes)[0], (l.spelling ?? l.nodes)[1]);
+    });
+    if (h.invert) { [nodes[2], nodes[3]] = [nodes[3], nodes[2]]; [spelling[2], spelling[3]] = [spelling[3], spelling[2]]; params.invert = true; }
+    base.type = TRANSFORMER_TYPES[N]; base.nodes = nodes; base.spelling = spelling; base.params = params; base.coupling = undefined;
+    for (const r of [...ind, ...resistors.filter(Boolean), ...pairs.map((q) => q[2]).filter((k) => k !== base)]) { byId.delete(lc(r.id)); r.dead = true; }
+    return {ok: true};
+  };
+  for (const [hid, h] of L.xfmr) {
+    const base = byId.get(hid);
+    if (!base || base.type !== 'transformer' || base.dead || !base.coupling) { D(h.line, 'warning', 'orphan-layout', `@xfmr refers to "${hid}", which has no K card.`); continue; }
+    const r = group(base, h);
+    if (r.ok) { handled.add(base); continue; }
+    if (h.N > 2) {   // the editor symbol cannot be drawn from the edited cards: refuse, never guess
+      D(base.line, 'error', 'unsupported-coupling', `${base.id}: ${r.msg}`);
+      for (let i = 1; i <= h.N; i++) for (let j = i + 1; j <= h.N; j++) { const k = byId.get(lc(i === 1 && j === 2 ? base.id : `${base.id}_${i}${j}`)); if (k && k.type === 'transformer') { byId.delete(lc(k.id)); k.dead = true; } }
+      continue;
+    }
+    D(h.line, 'warning', 'bad-layout', `@xfmr ${base.id}: ${r.msg} The transformer is read in coupled-inductor mode.`);
+    base.xfmrInvert = h.invert;
+  }
+  for (const rec of recs.filter((r) => r.type === 'transformer' && !handled.has(r) && !r.dead)) {
     const ls = rec.coupling.map((n) => byId.get(lc(n))), uses = (n) => recs.filter((r) => r.coupling?.some((x) => lc(x) === lc(n))).length;
     const drop = (msg) => { D(rec.line, 'error', 'unsupported-coupling', `${rec.id}: ${msg}`); byId.delete(lc(rec.id)); rec.dead = true; };
     if (ls.some((l) => !l || l.type !== 'inductor' || l.dead)) { drop(`"${rec.coupling.join('" and "')}" must be two L cards of this netlist.`); continue; }
@@ -757,6 +830,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     if (ls.some((l) => l.params.ic !== undefined && l.params.ic !== '')) { drop('inductors with IC= cannot be absorbed into the transformer symbol.'); continue; }
     rec.nodes = [...ls[0].nodes, ...ls[1].nodes]; rec.spelling = [...(ls[0].spelling ?? ls[0].nodes), ...(ls[1].spelling ?? ls[1].nodes)];
     rec.params = {l1: ls[0].params.value, l2: ls[1].params.value, k: rec.params.k};
+    if (rec.xfmrInvert) { [rec.nodes[2], rec.nodes[3]] = [rec.nodes[3], rec.nodes[2]]; [rec.spelling[2], rec.spelling[3]] = [rec.spelling[3], rec.spelling[2]]; rec.params.invert = true; }
     for (const l of ls) { byId.delete(lc(l.id)); l.dead = true; }
   }
   // diodes: parameters come from the .model

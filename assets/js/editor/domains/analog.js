@@ -6,7 +6,7 @@ import {parseNumber} from '../../../vendor/spice-ts/solver/dist/parser/tokenizer
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
 import {BJT_MODELS, BJT_GP_PARAMETERS} from '../../circuits/bjt-model.js';
 import {evalWaveform} from '../../circuits/linear-transient.js';
-import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.134';
+import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.135';
 
 export const ANALOG_DOMAIN_ID='analog';
 /** Grade de simbolos do spice-ts (px). Todos os pinos dos simbolos caem em multiplos de SNAP_GRID. */
@@ -30,6 +30,32 @@ export function parseSpiceNumber(text){
 const SCALES=[[1e12,'t'],[1e9,'g'],[1e6,'meg'],[1e3,'k'],[1,''],[1e-3,'m'],[1e-6,'u'],[1e-9,'n'],[1e-12,'p'],[1e-15,'f']];
 /** Erro relativo maximo aceito entre v e parseSpiceNumber(formatSpiceNumber(v)): o analisador do solver usa pow10 e nao e exato (ex.: 0.3 -> 0.30000000000000004). */
 export const SPICE_FORMAT_RELTOL=1e-14;
+export const TRANSFORMER_MODES=Object.freeze(['coupled','leakage']);
+/** Primary windings (left side) for each winding count; the rest are secondaries (right side). */
+export const TRANSFORMER_PRIMARIES=Object.freeze({2:1,3:1,4:2,5:2,6:3});
+export const TRANSFORMER_TYPES=Object.freeze({2:'transformer',3:'transformer3',4:'transformer4',5:'transformer5',6:'transformer6'});
+export const transformerWindings=typeId=>({transformer:2,transformer3:3,transformer4:4,transformer5:5,transformer6:6})[typeId]??0;
+/** Port ids of winding j (1-based): the dotted terminal first. Two windings keep p1 p2 / s1 s2. */
+export const transformerPortIds=(N,j)=>N===2?(j===1?['p1','p2']:['s1','s2']):[`w${j}a`,`w${j}b`];
+/** Geometry shared by the descriptor and the symbol: pitch of 60 px per winding row, pins 40 px apart. */
+export function transformerLayout(N){
+  const P=TRANSFORMER_PRIMARIES[N],S=N-P,rows=Math.max(P,S),wind=[];
+  for(let j=1;j<=N;j++){
+    const left=j<=P,i=left?j-1:j-P-1,count=left?P:S,y=10+60*i+(rows-count)*30;
+    wind.push({j,left,y,ids:transformerPortIds(N,j)});
+  }
+  return {N,P,S,rows,height:60*rows,windings:wind};
+}
+/**
+ * Coupled-inductor network of a transformer: {coils:[{l,r}], k(i,j)} for windings i<j (1-based). `coupled`: the winding inductances and one
+ * coefficient k for every pair. `leakage`: winding j has series resistance r_j and leakage ll_j; the magnetizing inductance lm is referred
+ * to winding 1 and the turns only give the ratio: L_j = ll_j + lm (n_j/n_1)^2, M_ij = lm n_i n_j / n_1^2.
+ */
+export function transformerNetwork(v,N){
+  if(v.mode!=='leakage')return {coils:Array.from({length:N},(_,j)=>({l:v['l'+(j+1)],r:0})),k:()=>v.k};
+  const n=j=>v['n'+j],coils=Array.from({length:N},(_,j)=>({l:v['ll'+(j+1)]+v.lm*(n(j+1)/n(1))**2,r:v['r'+(j+1)]}));
+  return {coils,k:(i,j)=>Math.min(1,(v.lm*n(i)*n(j)/(n(1)*n(1)))/Math.sqrt(coils[i-1].l*coils[j-1].l))};
+}
 /** Formata com sufixo SPICE ('meg' para 1e6; 'm' = mili), no menor numero de digitos que o analisador devolve a menos de SPICE_FORMAT_RELTOL. */
 const close=(a,b)=>Math.abs(a-b)<=SPICE_FORMAT_RELTOL*Math.abs(b);
 export function formatSpiceNumber(v){
@@ -252,12 +278,25 @@ const SIMULATABLE=[
     ports:[port('op','o+','t',30,0),port('on','o-','b',30,60),port('cp','c+','l',0,20),port('cn','c-','l',0,40)],center:{x:30,y:30},
     symbol:{renderer:'dep',width:60,height:60,current:false,sense:true},
     parameterSchema:{r:num({unit:'Ω',min:-1e12,max:1e12,default:1e3})},solver:sim(['dc','ac','tran'])}),
-  // Transformador: dois indutores acoplados (`K<nome> L1_<nome> L2_<nome> k`). O netlist emite os dois L (`L1_<nome> p1 p2 l1`, `L2_<nome> s1 s2 l2`) e o cartao K;
-  // as bolinhas marcam o primeiro terminal de cada enrolamento (p1 e s1). Ao ler texto, dois L usados so por um K viram o simbolo.
-  descriptor({id:'transformer',nameKey:'editor.analog.transformer',name:'Transformer (coupled inductors)',netlist:{kind:'card',prefix:'K',letter:'K'},
-    ports:[port('p1','p1','l',0,10),port('p2','p2','l',0,50),port('s1','s1','r',60,10),port('s2','s2','r',60,50)],center:{x:30,y:30},
-    symbol:{renderer:'transformer',width:60,height:60},
-    parameterSchema:{l1:num({unit:'H',min:1e-12,max:1e3,default:1e-2}),l2:num({unit:'H',min:1e-12,max:1e3,default:1e-2}),k:num({unit:'',min:1e-3,max:0.9999,default:0.99})},solver:sim(['dc','ac','tran'])}),
+  // Transformador de 2 a 6 enrolamentos (um tipo por contagem: o seletor do inspetor converte entre eles). Dois modos de configuracao: `coupled` = indutancias dos
+  // enrolamentos e um coeficiente de acoplamento k; `leakage` = resistencia, dispersao e espiras de cada enrolamento mais a magnetizacao lm (modelo PSIM; as
+  // espiras so dao a relacao de transformacao). O netlist e sempre um conjunto de indutores acoplados (um cartao K por par) com resistores em serie.
+  // As bolinhas marcam o primeiro terminal de cada enrolamento; com 2 enrolamentos, `invert` leva a bolinha do secundario para o outro terminal.
+  ...[2,3,4,5,6].map(N=>{
+    const lay=transformerLayout(N),id=TRANSFORMER_TYPES[N],schema={mode:{type:'enum',values:TRANSFORMER_MODES,default:'coupled',since:true}};
+    if(N===2)schema.invert=bool();
+    for(let j=1;j<=N;j++)schema['l'+j]=num({unit:'H',min:1e-12,max:1e3,default:1e-2,modes:['coupled'],...(j>2?{since:true}:{})});
+    schema.k=num({unit:'',min:1e-3,max:1,default:0.99,modes:['coupled']});
+    for(let j=1;j<=N;j++)schema['r'+j]=num({unit:'Ω',min:0,max:1e9,default:1e-3,modes:['leakage'],since:true});
+    for(let j=1;j<=N;j++)schema['ll'+j]=num({unit:'H',min:0,max:1e3,default:1e-4,modes:['leakage'],since:true});
+    schema.lm=num({unit:'H',min:1e-12,max:1e3,default:0.5,modes:['leakage'],since:true});
+    for(let j=1;j<=N;j++)schema['n'+j]=num({unit:'',min:1e-6,max:1e6,default:1,modes:['leakage'],since:true});
+    return descriptor({id,nameKey:'editor.analog.'+id,name:N===2?'Transformer (coupled inductors)':`Transformer, ${N} windings`,netlist:{kind:'card',prefix:'K',letter:'K'},
+      ...(N>2?{hiddenByDefault:true}:{}),
+      ports:lay.windings.flatMap(w=>w.ids.map((pid,t)=>port(pid,pid,w.left?'l':'r',w.left?0:60,w.y+40*t))),center:{x:30,y:Math.floor(lay.height/2/SNAP_GRID+0.5)*SNAP_GRID},
+      symbol:{renderer:'transformer',windings:N,width:60,height:lay.height},variants:{param:'windings',options:[2,3,4,5,6].map(n=>({value:String(n),type:TRANSFORMER_TYPES[n]}))},
+      parameterSchema:schema,solver:sim(['dc','ac','tran'])});
+  }),
   // Chave controlada por tensao: `S<nome> n+ n- c+ c- <nome>_m` e `.model <nome>_m SW(VT= VH= RON= ROFF=)`. A resistencia vai de ROFF a RON (interpolacao
   // logaritmica suave) quando V(c+,c-) passa de VT; VH e a meia-largura da transicao (modelo sem memoria). Pinos: n+/n- (tracos), c+/c- (controle, a esquerda).
   descriptor({id:'switch',nameKey:'editor.analog.switch',name:'Voltage-controlled switch',netlist:{kind:'card',prefix:'S',letter:'S',model:'SW'},
@@ -561,7 +600,17 @@ export function netlistLines(typeId,name,nodes,params={},{analysis}={}){
       return [`${head} PWL(${v.points.flatMap(p=>p.map(f)).join(' ')})`];
     case 'D':{const model=`${name}_m`;return [`${head} ${model}`,`.model ${model} D(IS=${f(v.is)} N=${f(v.n)}${extras(v,DIODE_EXTRA)})`];}
     case 'E':if(d.netlist.ctrl)return [`${name} ${nodes.join(' ')} ${f(v.gain)}`];return [`${name} ${nodes[0]} 0 ${nodes[1]} ${nodes[2]} ${f(v.gain)}`];
-    case 'K':return [`${name} L1_${name} L2_${name} ${f(v.k)}`,`L1_${name} ${nodes[0]} ${nodes[1]} ${f(v.l1)}`,`L2_${name} ${nodes[2]} ${nodes[3]} ${f(v.l2)}`];
+    case 'K':{
+      const N=transformerWindings(d.id),net=transformerNetwork(v,N),out=[],ends=[];
+      for(let j=1;j<=N;j++){let a=nodes[2*j-2],b=nodes[2*j-1];if(N===2&&j===2&&v.invert)[a,b]=[b,a];ends.push([a,b]);}
+      for(let i=1;i<=N;i++)for(let j=i+1;j<=N;j++)out.push(`${i===1&&j===2?name:`${name}_${i}${j}`} L${i}_${name} L${j}_${name} ${f(net.k(i,j))}`);
+      net.coils.forEach((c,t)=>{
+        const j=t+1,[a,b]=ends[t],inner=c.r>0?`${name}_i${j}`:a;
+        out.push(`L${j}_${name} ${inner} ${b} ${f(c.l)}`);
+        if(c.r>0)out.push(`R${j}_${name} ${a} ${inner} ${f(c.r)}`);
+      });
+      return out;
+    }
     case 'F':return [`${name} ${nodes[0]} ${nodes[1]} VS_${name} ${f(v.gain)}`,`VS_${name} ${nodes[2]} ${nodes[3]} DC 0`];
     case 'H':return [`${name} ${nodes[0]} ${nodes[1]} VS_${name} ${f(v.r)}`,`VS_${name} ${nodes[2]} ${nodes[3]} DC 0`];
     case 'G':return [`${name} ${nodes.join(' ')} ${f(v.gm)}`];
@@ -760,6 +809,8 @@ function contractType(d){
   };
   if(d.netlist?.kind==='label')out.netLabel={param:'name',caseSensitive:false,pattern:NODE_NAME_PATTERN};
   if(!d.simulatable){out.status=d.status;out.hiddenByDefault=d.hiddenByDefault===true;}
+  else if(d.hiddenByDefault)out.hiddenByDefault=true;
+  if(d.variants)out.variants=d.variants;
   if(d.annotation)out.annotation=true;
   return out;
 }

@@ -1852,6 +1852,34 @@ try {
     assert.equal(await ev("!!document.querySelector('.eev-inspector .eev-input-line [data-field=show-name]')&&!!document.querySelector('.eev-inspector .eev-input-line [data-field=show-value]')&&!document.querySelector('.eev-inspector .eev-check [data-field=show-name]')"), true);
     assert.equal(await ev("document.querySelector('.eev-inspector [data-field=label-pos]').value"), 'left');
   });
+  await step('Transformer: number of windings (2-6) from a list, configuration mode list, invert polarity, wires follow the conversion', async () => {
+    await resetFresh();
+    await ev(`${H}.stack.addComponent({type:'transformer',position:{x:200,y:200}});${H}.stack.addComponent({type:'resistor',position:{x:420,y:200}});true`);
+    await ev(`${H}.stack.addWire({from:{componentId:'K1',portId:'s1'},to:{componentId:'R1',portId:'a'}});true`);
+    await ev(`${H}.view.selectComponents(['K1']);${H}.view.inspector.show('K1');true`); await sleep(250);
+    const opts = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-inspector [data-field=variant] option')].map(o=>o.textContent))"));
+    assert.deepEqual(opts, ['2', '3', '4', '5', '6']);
+    // configuration mode: the leakage / magnetizing fields replace the inductances
+    assert.equal(await ev("!!document.querySelector('.eev-inspector input[data-param=l1]')&&document.querySelector('.eev-inspector input[data-param=lm]').closest('.eev-field').hidden"), true);
+    await ev("(()=>{const s=document.querySelector('.eev-inspector select[data-param=mode]');s.value='leakage';s.dispatchEvent(new Event('change'));true})()"); await sleep(150);
+    assert.equal(await ev("!document.querySelector('.eev-inspector input[data-param=lm]').closest('.eev-field').hidden&&document.querySelector('.eev-inspector input[data-param=l1]').closest('.eev-field').hidden"), true);
+    // invert polarity: the secondary dot moves to the other terminal
+    const dotY = async () => JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-comp[data-id=K1] circle')].map(c=>+c.getAttribute('cy')))"));
+    assert.deepEqual(await dotY(), [15, 15]);
+    await ev(`${H}.stack.setParam('K1','invert',true);true`); await sleep(150);
+    assert.deepEqual(await dotY(), [15, 45]);
+    // 4 windings: new type, 8 ports, the wire follows its port
+    await ev("(()=>{const s=document.querySelector('.eev-inspector [data-field=variant]');s.value='transformer4';s.dispatchEvent(new Event('change'));true})()"); await sleep(250);
+    assert.equal(await ev(`${H}.doc.getComponent('K1').type`), 'transformer4');
+    assert.equal(await ev(`${H}.doc.ports('K1').length`), 8);
+    assert.deepEqual(JSON.parse(await ev(`JSON.stringify(${H}.doc.state.wires.map(w=>w.from.portId))`)), ['w2a']);
+    assert.equal(await ev("document.querySelector('.eev-inspector [data-field=variant]').value"), 'transformer4');
+    // the netlist: 6 K cards, 4 windings, round trip through the text keeps the symbol
+    const net = await ev(`${H}.getNetlist()`);
+    assert.equal((net.match(/^K1(_\d\d)? /gm) || []).length, 6);
+    const r = await ev(`${H}.openNetlistText(${H}.getNetlist(),'rt.cir')`); assert.equal(r.ok, true);
+    assert.equal(await ev(`${H}.doc.getComponent('K1').type`), 'transformer4');
+  });
   await step('Voltage-controlled switch (S): four pins, SW model card, solved in the operating point, text round trip', async () => {
     await resetFresh();
     const A = (t, x, y) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}}});true`);

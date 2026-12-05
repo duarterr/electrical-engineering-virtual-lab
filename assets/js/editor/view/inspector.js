@@ -1,7 +1,7 @@
 // Parameter inspector generated from a type's parameter schema (domain-agnostic).
 // number/integer fields parse through `numbers.parse` (domain formatter, e.g. SPICE suffixes) when provided;
 // enum -> <select>; boolean -> checkbox; string -> text. Apply commits all changed fields in ONE undoable transaction.
-import {EditorError, checkParamValue, checkLabelName, displayOf, LABEL_POSITIONS} from '../document.js?v=1.1.134';
+import {EditorError, checkParamValue, checkLabelName, displayOf, LABEL_POSITIONS} from '../document.js?v=1.1.135';
 
 const h = (tag, props = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -50,7 +50,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
   container.append(root);
   let current = null, fields = new Map(), nameField = null, showName = null, showValue = null, posField = null, applying = false, rendered = null;
 
-  const signature = (c) => JSON.stringify([c.id, c.params, displayOf(c)]);
+  const signature = (c) => JSON.stringify([c.id, c.type, c.params, displayOf(c)]);
   function render() {
     root.replaceChildren();
     fields = new Map(); nameField = null; showName = null; showValue = null; posField = null;
@@ -80,6 +80,15 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       form.append(h('div', {class: 'eev-field'}, h('label', {for: nid, text: t('inspector.name')}), line, err));
       nameField = {input, err};
       input.addEventListener('input', () => { err.textContent = ''; input.setAttribute('aria-invalid', 'false'); });
+    }
+    if (d.variants) {   // sibling types in one list (e.g. the number of windings of a transformer): choosing one converts the component, keeping its wires where the ports remain
+      const vid = `eev-variant-${comp.id}`, sel = h('select', {id: vid});
+      for (const o of d.variants.options) sel.append(h('option', {value: o.type, text: o.value, selected: o.type === comp.type}));
+      sel.dataset.field = 'variant';
+      sel.addEventListener('change', () => {
+        try { stack.convertComponentType(comp.id, sel.value); } catch (e) { onMessage(e.message, 'error'); sel.value = comp.type; }
+      });
+      form.append(h('div', {class: 'eev-field'}, h('label', {for: vid, text: t('inspector.' + d.variants.param)}), sel));
     }
     // Every field is built; visibility follows the CURRENT (unapplied) selector values, so
     // switching e.g. a source mode immediately shows that mode's fields.

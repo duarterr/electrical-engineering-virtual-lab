@@ -2,8 +2,8 @@
 // Every mutation goes through a command: a pure reducer (state) -> {state, result}. History keeps
 // immutable before/after snapshots (structurally shared), so undo restores the exact previous state.
 import {EditorError, ROTATIONS, checkComponentId, checkConnection, checkParamValue, checkPoint, nextId,
-  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState} from './document.js?v=1.1.134';
-import {followEnds, locateOnPath, moveSegment, moveVertex, orthogonalizePath, samePoint, simplifyPath} from './wire-geometry.js?v=1.1.134';
+  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState} from './document.js?v=1.1.135';
+import {followEnds, locateOnPath, moveSegment, moveVertex, orthogonalizePath, samePoint, simplifyPath} from './wire-geometry.js?v=1.1.135';
 
 export const DEFAULT_LIMIT = 500;
 const fail = (code, message, details) => { throw new EditorError(code, message, details); };
@@ -301,6 +301,29 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
       return run('espelhar na vertical', (s) => {
         const set = idList(s, ids);
         return {state: followWires(s, mapComponents(s, set, (c) => ({...c, ...placementAfter(registry.getType(c.type), c, 'flipV')})), {components: set}), result: true};
+      });
+    },
+    /**
+     * convertComponentType(id, newType): turn a component into a sibling type (e.g. a transformer with another number of windings). Same domain and
+     * designator prefix; the id, position and rotation stay; parameters present in both types are kept and the rest take the new defaults; wire
+     * ends follow the port with the same index, and wires on ports the new type does not have are removed (junctions are tidied). One undo entry.
+     */
+    convertComponentType(id, newType) {
+      return run('converter tipo', (s) => {
+        const c = s.components.find((x) => x.id === id);
+        if (!c) fail('unknown-component', `Componente "${id}" inexistente.`, {id});
+        const d0 = registry.getType(c.type), d1 = registry.getType(newType);
+        if (d0.domainId !== d1.domainId || d0.prefix !== d1.prefix) fail('invalid-component', `${c.type} não pode virar ${newType}.`, {id});
+        if (c.type === newType) return {state: s, result: false};
+        const carried = Object.fromEntries(Object.entries(c.params).filter(([k]) => k in d1.params));
+        const params = resolveParams(d1, carried);
+        const map = new Map(d0.ports.map((p, i) => [p.id, d1.ports[i]?.id]));
+        const ep = (e) => (e.componentId === id ? {...e, portId: map.get(e.portId)} : e);
+        const touches = (w) => w.from.componentId === id || w.to.componentId === id;
+        const gone = s.wires.filter((w) => touches(w) && [w.from, w.to].some((e) => e.componentId === id && !map.get(e.portId)));
+        const next = {...s, components: s.components.map((x) => (x.id === id ? {...x, type: newType, params} : x)),
+          wires: s.wires.filter((w) => !gone.includes(w)).map((w) => (touches(w) ? {...w, from: ep(w.from), to: ep(w.to)} : w))};
+        return {state: tidyJunctions(next, junctionsOf(gone)), result: true};
       });
     },
     /**

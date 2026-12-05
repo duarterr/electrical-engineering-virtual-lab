@@ -5,7 +5,7 @@
 import {getSymbol, groundSymbol} from '../../../vendor/spice-ts/schematic/symbols.js';
 import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.131';
 import {transformVector} from '../document.js?v=1.1.131';
-import {getDescriptor, isParameterActive, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape} from './analog.js?v=1.1.131';
+import {getDescriptor, isParameterActive, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape, transformerLayout} from './analog.js?v=1.1.131';
 import {vectorElements} from './analog-vector.js?v=1.1.131';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -42,7 +42,8 @@ export function valueText(component) {
     case 'vcvs': return f(p.gain);
     case 'diode': return p.bv > 0 ? 'BV ' + f(p.bv) + 'V' : '';
     case 'vccs': return f(p.gm) + 'S';
-    case 'transformer': return `${f(p.l1)}H:${f(p.l2)}H k=${f(p.k)}`;
+    case 'transformer': case 'transformer3': case 'transformer4': case 'transformer5': case 'transformer6':
+      return p.mode === 'leakage' ? `Lm ${f(p.lm)}H` : component.type === 'transformer' ? `${f(p.l1)}H:${f(p.l2)}H k=${f(p.k)}` : `k=${f(p.k)}`;
     case 'switch': return `${f(p.ron)}Ω/${f(p.roff)}Ω`;
     case 'cccs': return `×${f(p.gain)}`;
     case 'ccvs': return `${f(p.r)}Ω`;
@@ -192,11 +193,17 @@ function switchSymbol(g, component, doc) {
   return {node: g, bbox: {x: 0, y: 0, w: 60, h: 60}, valueText: valueText(component)};
 }
 function transformerSymbol(g, component, doc) {
+  const N = getDescriptor(component.type).symbol.windings, lay = transformerLayout(N);
   const arcs = (sweep) => `a3.5 3.5 0 0 ${sweep} 0 7`.repeat(4);   // four half-turns downwards (right-bulging with sweep 1, left with 0)
-  g.appendChild(mkSvg(doc, 'path', {d: `M0 10H20V16${arcs(1)}V50H0M60 10H40V16${arcs(0)}V50H60`}));
-  g.appendChild(mkSvg(doc, 'path', {d: 'M28 14V46M32 14V46'}));
-  for (const x of [14, 46]) g.appendChild(mkSvg(doc, 'circle', {cx: x, cy: 15, r: 1.8, fill: 'currentColor', stroke: 'none'}));
-  return {node: g, bbox: {x: 0, y: 0, w: 60, h: 60}, valueText: valueText(component)};
+  let d = '';
+  for (const w of lay.windings) d += w.left ? `M0 ${w.y}H20V${w.y + 6}${arcs(1)}V${w.y + 40}H0` : `M60 ${w.y}H40V${w.y + 6}${arcs(0)}V${w.y + 40}H60`;
+  g.appendChild(mkSvg(doc, 'path', {d}));
+  g.appendChild(mkSvg(doc, 'path', {d: `M28 14V${lay.height - 14}M32 14V${lay.height - 14}`}));
+  for (const w of lay.windings) {   // dot at the first (dotted) terminal of every winding; "invert polarity" moves the secondary's to its other end
+    const flipped = N === 2 && w.j === 2 && component.params.invert === true;
+    g.appendChild(mkSvg(doc, 'circle', {cx: w.left ? 14 : 46, cy: w.y + (flipped ? 35 : 5), r: 1.8, fill: 'currentColor', stroke: 'none'}));
+  }
+  return {node: g, bbox: {x: 0, y: 0, w: 60, h: lay.height}, valueText: valueText(component)};
 }
 function vgndSymbol(g, component, doc) {
   if (component.params.mode !== 'dc') {
