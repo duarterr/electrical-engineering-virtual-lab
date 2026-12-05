@@ -8,7 +8,8 @@
     "test": "node scripts/check.mjs && node --test tests/*.test.mjs",
     "check": "node scripts/check.mjs",
     "start": "python -m http.server 8000",
-    "offline:manifest": "node scripts/build-offline-manifest.mjs"
+    "offline:manifest": "node scripts/build-offline-manifest.mjs",
+    "sw:version": "node scripts/update-sw-version.mjs"
   },
   "engines": {
     "node": ">=22"
