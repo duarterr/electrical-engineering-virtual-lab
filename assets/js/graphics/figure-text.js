@@ -15,3 +15,19 @@ export function decodeFigureText(value){
  const mode={p:'plain',l:'latex',m:'mixed'}[value[2]];
  return mode?{mode,value:value.slice(4).replaceAll(dollar,'$')}:null;
 }
+
+// Shared, pure identifier formatting for Workspace and figure labels.
+const greekNames=new Set(['alpha','beta','gamma','delta','epsilon','theta','lambda','mu','nu','xi','pi','rho','sigma','tau','phi','psi','omega','Gamma','Delta','Theta','Lambda','Xi','Pi','Sigma','Phi','Psi','Omega']);
+export function automaticVariableLatex(name,value){
+ if(typeof name!=='string')return null;
+ const parts=name.split('_');
+ const token=x=>greekNames.has(x)?'\\'+x:/^[\p{L}\p{N}]+$/u.test(x)?x:null;
+ const base=token(parts.shift());if(!base||parts.some(x=>!token(x)))return null;
+ const matrix=value&&value.rows>1&&value.cols>1;
+ return (matrix?'\\mathbf{'+base+'}':base)+(parts.length?'_{'+parts.map(token).join('\\,')+'}':'');
+}
+export function resolveVariableLatex(name,value,mode='auto',custom){
+ if(custom==='none')return null;
+ if(custom&&custom!=='auto')return custom;
+ return mode==='none'?null:automaticVariableLatex(name,value);
+}
