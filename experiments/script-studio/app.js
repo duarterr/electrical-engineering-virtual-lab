@@ -1,6 +1,7 @@
 import { parse as parseProjectSource } from '../../assets/js/script/parser.js';
 import { createSizePicker } from '../../assets/js/size-picker.js?v=1.1.87';
 import { setupTheme, registerPWA } from '../../assets/js/common.js';
+import { resolveVariableLatex } from '../../assets/js/graphics/figure-text.js';
 import { renderLatexSvg } from '../../assets/js/graphics/latex-svg.js';
 import { setupOfflineButton } from '../../assets/js/offline.js';
 // EEVL Script Studio · fase 3: interface mínima (console, workspace, editor).
@@ -710,16 +711,7 @@ function describeBase({ value, summary }, nf) {
 // Linhas de variáveis (nome, valor, tamanho, classe); usado pelo Workspace e pelas variáveis do quadro na depuração.
 let workspaceNotation={mode:'auto',names:[]};
 function workspaceLatex(name,entry){
-  const custom=new Map(workspaceNotation.names).get(name);
-  if(custom==='none')return null;
-  if(custom)return custom;
-  if(workspaceNotation.mode==='none')return null;
-  const parts=name.split('_');
-  const greek=/^(alpha|beta|gamma|delta|epsilon|theta|lambda|mu|nu|xi|pi|rho|sigma|tau|phi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Phi|Psi|Omega)$/;
-  const token=x=>greek.test(x)?'\\'+x:/^[a-zA-Z0-9]+$/.test(x)?x:null;
-  const base=token(parts.shift());if(!base||parts.some(x=>!token(x)))return null;
-  const {rows,cols}=entry.value??entry.summary??{};
-  return (rows>1&&cols>1?'\\mathbf{'+base+'}':base)+(parts.length?'_{'+parts.map(token).join('\\,')+'}':'');
+  return resolveVariableLatex(name,entry.value??entry.summary,workspaceNotation.mode,new Map(workspaceNotation.names).get(name));
 }
 function fillVarRows(body, vars) {
   const hadFocus = body.contains(document.activeElement) && document.activeElement.closest('tr[data-name]');
