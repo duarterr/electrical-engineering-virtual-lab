@@ -17,7 +17,7 @@ import {switchEval} from './switch-model.js';
 import {assembleLinearNetlist} from './linear-netlist.js';
 import {parseNetlist} from './nonlinear-netlist.js';
 import {solveNonlinearDC} from './nonlinear-dc.js';
-import {solveLinearTransient,parseTransientNetlist,normalizeTransientOptions,evalWaveform,waveformBreakpoints} from './linear-transient.js';
+import {solveLinearTransient,forceNodeVoltages,parseTransientNetlist,normalizeTransientOptions,evalWaveform,waveformBreakpoints} from './linear-transient.js';
 import {diodeEval,junctionVcrit,limitJunction,limitDiodeVoltage,DIODE_DEFAULTS} from './diode-model.js';
 import {mosfetEval,limitFetVoltage} from './mosfet-model.js';
 import {bjtEval,bjtVcrit,BJT_DEFAULTS,assertBjtAnalysis} from './bjt-model.js';
@@ -39,7 +39,8 @@ export function solveNonlinearTransient(input,options={}){
   if(!Number.isInteger(maxNewton)||maxNewton<2)throw new RangeError('options.maxNewton must be an integer >= 2');
   const opt=normalizeTransientOptions(linearOptions),fit=linearOptions.firstLineIsTitle??true;
   const parsed=typeof input==='string'?parseTransientNetlist(input,{firstLineIsTitle:fit,tran:linearOptions.tran,nonlinear:true}):input;
-  const nlDc=parseNetlist(parsed.linearText,{firstLineIsTitle:parsed.firstLineIsTitle});   // DC placeholders only (initial operating point)
+  const forcedText=t=>forceNodeVoltages(t,linearOptions.initialNodes,{firstLineIsTitle:parsed.firstLineIsTitle});   // .ic: nodes held in the t = 0 operating point
+  const nlDc=parseNetlist(forcedText(parsed.linearText),{firstLineIsTitle:parsed.firstLineIsTitle});   // DC placeholders only (initial operating point)
   const nl=parseNetlist(parsed.linearText,{firstLineIsTitle:parsed.firstLineIsTitle,capacitivePattern:true});
   for(const q of nl.bjts)assertBjtAnalysis(q,'tran');
   if(!nl.diodes.length&&!nl.mosfets.length&&!nl.bjts.length&&!nl.switches.length)return solveLinearTransient(typeof input==='string'?input:parsed,linearOptions);
@@ -103,11 +104,11 @@ export function solveNonlinearTransient(input,options={}){
   // tighter than the DC default (reltol 1e-3 stops Newton early): the transient must start from a true equilibrium, otherwise it drifts
   const dcOpt={reltol:1e-9,vntol:1e-9,abstol:1e-14,...dc,firstLineIsTitle:parsed.firstLineIsTitle};
   if(!uic){
-    const r=solveNonlinearDC(nlDc,{...dcOpt,gmin});
+    const r=solveNonlinearDC(nlDc,{...dcOpt,gmin,nodeset:linearOptions.nodeset});
     if(!r.converged)throw Object.assign(new Error(`The initial operating point did not converge (${r.reason}); use UIC or fix the bias`),{code:'TRAN_OP_NOT_CONVERGED'});
     x0=new Float64Array(size);for(const [n,i] of nodeIdx)x0[i]=r.nodeVoltages[n];for(const [n,i] of brIdx)x0[i]=r.branchCurrents[n];initial='dc-op';
   }else{
-    const u=solveNonlinearDC(parsed.uicText,{...dcOpt,gmin});
+    const u=solveNonlinearDC(forcedText(parsed.uicText),{...dcOpt,gmin,nodeset:linearOptions.nodeset});
     if(!u.converged)throw Object.assign(new Error(`The UIC operating point did not converge (${u.reason})`),{code:'TRAN_OP_NOT_CONVERGED'});
     x0=new Float64Array(size);for(const [n,i] of nodeIdx)x0[i]=u.nodeVoltages[n];
     for(const [n,i] of brIdx)x0[i]=parsed.ics[n]?parsed.ics[n].value:u.branchCurrents[n];

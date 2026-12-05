@@ -12,6 +12,7 @@ import {dcSweepValues} from '../../circuits/dc-sweep.js';
 import {LINEAR_NETLIST_LIMITS} from '../../circuits/linear-netlist.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
 import {expandSubcircuits} from './analog-subckt.js?v=1.1.136';
+import {extractDirectives} from '../../circuits/netlist-directives.js';
 import {BJT_DEFAULTS, BJT_MODELS, hasGummelPoon} from '../../circuits/bjt-model.js';
 import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, transformerNetwork, partnerNames, transformerWindings, TRANSFORMER_TYPES, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.136';
 import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.136';
@@ -70,6 +71,7 @@ export function analysisLines(a) {
     if (t.uic) parts.push('UIC');
     out.push(parts.join(' '));
   }
+  if (Array.isArray(a.directives)) out.push(...a.directives);   // .step / .meas / .ic / .nodeset exactly as written
   return out;
 }
 
@@ -626,7 +628,15 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
         else if (name === '.ac' || name === '.tran' || name === '.dc') {
           const {key, value} = parseAnalysis(tokens);
           if (analysis[key]) err('duplicate-analysis', `Duplicate ${name} card.`); else analysis[key] = value;
-        } else err('unsupported-directive', `Unsupported directive ${head} (supported: .model D/NMOS/PMOS/NPN/PNP/SW, .subckt/.ends, .op, .dc, .ac, .tran, .end).`);
+        } else if (name === '.step' || name === '.meas' || name === '.measure' || name === '.ic' || name === '.nodeset') {
+          // run directives (netlist-directives.js): kept as written in meta.analysis.directives, executed by runCircuitAnalysis
+          const r = extractDirectives('t\n' + card.text), d = r.diagnostics.find((x) => x.code !== 'duplicate-step' && x.code !== 'duplicate-meas');
+          const list = analysis.directives ?? (analysis.directives = []);
+          if (d) err(d.code, d.message);
+          else if (name === '.step' && list.some((x) => /^\.step\b/i.test(x))) err('duplicate-step', 'Only one .step card is supported.');
+          else if (r.measures[0] && list.some((x) => /^\.meas(ure)?\b/i.test(x) && x.split(/\s+/)[2]?.toLowerCase() === r.measures[0].name.toLowerCase())) err('duplicate-meas', `Duplicate measure name "${r.measures[0].name}".`);
+          else list.push(card.text.replace(/\s+/g, ' ').trim());
+        } else err('unsupported-directive', `Unsupported directive ${head} (supported: .model D/NMOS/PMOS/NPN/PNP/SW, .subckt/.ends, .param, .include/.lib, .op, .dc, .ac, .tran, .step, .meas, .ic, .nodeset, .end).`);
       } catch (e) { if (e.code) err(e.code, e.message, e.token); else throw e; }
       continue;
     }

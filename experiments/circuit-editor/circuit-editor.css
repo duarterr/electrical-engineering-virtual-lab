@@ -331,3 +331,8 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .eev-variant .eev-thumb circle{fill:currentColor}
 .eev-variant[aria-checked=true]{border-color:var(--blue);box-shadow:0 0 0 2px var(--blue)}
 .eev-variant:focus-visible{outline:3px solid var(--blue);outline-offset:1px}
+/* .meas results under the simulation status line */
+.ce-measures{margin-top:8px;overflow-x:auto}.ce-meas-title{margin:0 0 4px;font-weight:700;font-size:13px}
+.ce-measures table{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+.ce-measures th,.ce-measures td{padding:2px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+.ce-measures td.ce-err{white-space:normal;max-width:24ch}

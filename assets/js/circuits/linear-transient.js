@@ -185,6 +185,24 @@ export function parseTransientNetlist(text,{firstLineIsTitle=true,tran,nonlinear
 }
 
 /* ---------------- solver ---------------- */
+/**
+ * `.ic v(node)=volts`: netlist text whose DC solution holds those nodes at the given voltages (an ideal source node-to-ground per node,
+ * named V__ic<k>, added before .end). Used for the t = 0 operating point only; the transient circuit itself is unchanged.
+ * Throws {code:'IC_NODE'} for a node that is not in the circuit.
+ */
+export function forceNodeVoltages(text,nodes,{firstLineIsTitle=true}={}){
+  const entries=Object.entries(nodes??{});if(!entries.length)return text;
+  const known=new Set(assembleLinearNetlist(text,{firstLineIsTitle}).nodes.map(n=>String(n).toLowerCase()));
+  const cards=entries.map(([n,v],k)=>{
+    const name=String(n).toLowerCase();
+    if(name==='0'||!known.has(name))throw Object.assign(new Error(`.ic: node "${n}" is not in the circuit (or is ground)`),{code:'IC_NODE'});
+    return `V__ic${k} ${n} 0 DC ${v}`;
+  });
+  const lines=text.replace(/\r\n?/g,'\n').split('\n');let end=-1;
+  for(let i=lines.length-1;i>=0;i--)if(/^\s*\.end\s*$/i.test(lines[i])){end=i;break;}
+  if(end<0)end=lines.length&&lines[lines.length-1]===''?lines.length-1:lines.length;
+  lines.splice(end,0,...cards);return lines.join('\n');
+}
 export const LINEAR_TRANSIENT_DEFAULTS=Object.freeze({method:'trap',reltol:1e-3,abstol:1e-12,vntol:1e-6,trtol:7,maxSteps:1e6,fixedStep:false});
 export function normalizeTransientOptions(o){
   if(o===null||typeof o!=='object')throw new TypeError('options must be an object');
@@ -220,12 +238,13 @@ export function solveLinearTransient(input,options={}){
 
   // initial state
   let x0,initial;
-  if(!uic){x0=Float64Array.from(solveLinearDC(parsed.linearText,{firstLineIsTitle:fit}).system.solution);initial='dc-op';}
+  const forced=Object.keys(options.initialNodes??{}).length>0;
+  if(!uic&&!forced){x0=Float64Array.from(solveLinearDC(parsed.linearText,{firstLineIsTitle:fit}).system.solution);initial='dc-op';}
   else{
-    const u=solveLinearDC(parsed.uicText,{firstLineIsTitle:fit}),v=new Map(u.nodes.map(n=>[n.name,n.voltage])),cur=new Map(u.components.map(c=>[c.name,c.current]));
+    const u=solveLinearDC(forceNodeVoltages(uic?parsed.uicText:parsed.linearText,options.initialNodes,{firstLineIsTitle:fit}),{firstLineIsTitle:fit}),v=new Map(u.nodes.map(n=>[n.name,n.voltage])),cur=new Map(u.components.map(c=>[c.name,c.current]));
     x0=new Float64Array(size);for(const [n,i] of nodeIdx)x0[i]=v.get(n);
-    for(const [n,i] of brIdx)x0[i]=parsed.ics[n]?parsed.ics[n].value:cur.get(n);
-    initial='uic';
+    for(const [n,i] of brIdx)x0[i]=uic&&parsed.ics[n]?parsed.ics[n].value:cur.get(n);
+    initial=uic?'uic':'dc-op';
   }
   // time-varying right-hand side b(t)=b0+sum (w_s(t)-w_s(0)) e_s
   const gi=n=>n==='0'?-1:nodeIdx.get(n);

@@ -211,7 +211,7 @@ const needsWork = (c) => {
  * expandCards(cards, {files, D}) -> cards. `cards` are lexed cards {line, column, text, raw}; D(line, severity, code, message, column) receives the
  * diagnostics. Returns the cards unchanged when nothing needs expanding.
  */
-export function expandCards(cards, {files = null, D}) {
+export function expandCards(cards, {files = null, D, overrides = null, params = null}) {
   if (!cards.some((c) => needsWork(c) || /^\.(lib|include|inc)$/i.test(splitTokens(c.text)[0] ?? ''))) return cards;
   cards = resolveIncludes(cards, files, D);
   if (!cards.some(needsWork)) return cards;
@@ -261,15 +261,18 @@ export function expandCards(cards, {files = null, D}) {
   const subst = (text, scope, c, line) => text.replace(/\{([^{}]*)\}|'([^']*)'/g, (m, a, b) => {
     try { return fmtNum(evaluateExpression(a ?? b, scope)); } catch (e) { D(line, 'error', 'bad-expression', e.message, c.column); return '0'; }
   });
-  const assign = (c, scope, line) => {   // .param a=1 b={a*2}
+  const assign = (c, scope, line, global = false) => {   // .param a=1 b={a*2}; `overrides` (a .step) replace a global parameter's value
     for (const t of splitTokens(c.text).slice(1)) {
       const eq = t.indexOf('=');
       if (eq <= 0) { D(line, 'error', 'param-syntax', `Expected name=value in .param, got "${t}".`, c.column); continue; }
-      try { scope.set(lc(t.slice(0, eq)), evaluateExpression(stripBraces(t.slice(eq + 1)), scope)); } catch (e) { D(line, 'error', 'bad-expression', e.message, c.column); }
+      const key = lc(t.slice(0, eq));
+      if (global && params) params.add(key);
+      if (global && overrides && overrides.has(key)) { scope.set(key, overrides.get(key)); continue; }
+      try { scope.set(key, evaluateExpression(stripBraces(t.slice(eq + 1)), scope)); } catch (e) { D(line, 'error', 'bad-expression', e.message, c.column); }
     }
   };
   const rest = [];
-  for (const c of top) { if (/^\.params?$/.test(head(c))) assign(c, globalParams, c.line); else rest.push(c); }
+  for (const c of top) { if (/^\.params?$/.test(head(c))) assign(c, globalParams, c.line, true); else rest.push(c); }
 
   /* ---- instances ---- */
   const hoisted = [], seenModels = new Map();
@@ -372,7 +375,7 @@ export function expandCards(cards, {files = null, D}) {
  * expandNetlistText(text, {files}) -> {text, expanded, diagnostics}. The first line is the title; comments and continuation lines are folded
  * into plain cards; `.end` is kept when present. Returns the input untouched (expanded: false) when nothing needs expanding.
  */
-export function expandNetlistText(text, {files = null} = {}) {
+export function expandNetlistText(text, {files = null, overrides = null} = {}) {
   const diagnostics = [];
   const D = (line, severity, code, message, column) => diagnostics.push({line, ...(column ? {column} : {}), severity, code, message});
   const lines = translateMicroSign(String(text).replace(/\r\n?/g, '\n'), true).split('\n');
@@ -390,7 +393,8 @@ export function expandNetlistText(text, {files = null} = {}) {
     cards.push(last);
   }
   const needs = cards.some((c) => needsWork(c) || /^\.(lib|include|inc)$/i.test(splitTokens(c.text)[0] ?? ''));
-  if (!needs) return {text, expanded: false, diagnostics};
-  const out = expandCards(cards, {files, D});
-  return {text: [lines[0], ...out.map((c) => c.text), ...(ended ? ['.end'] : [])].join('\n') + '\n', expanded: true, diagnostics};
+  if (!needs) return {text, expanded: false, diagnostics, params: []};
+  const params = new Set(), over = overrides ? new Map(Object.entries(overrides).map(([k, v]) => [lc(k), v])) : null;
+  const out = expandCards(cards, {files, D, overrides: over, params});
+  return {text: [lines[0], ...out.map((c) => c.text), ...(ended ? ['.end'] : [])].join('\n') + '\n', expanded: true, diagnostics, params: [...params]};
 }

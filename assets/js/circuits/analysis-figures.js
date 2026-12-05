@@ -52,3 +52,22 @@ export function tranWaveformSpec(tran, {id = 1, signals, label = (n) => n, label
   if (list.length > 1) ax.legend.show = true;
   return {spec: {id, sgtitle: '', current: 0, axes: [ax]}, shown: list, hidden};
 }
+
+/**
+ * `.step`: one figure with the curves of every step. `results` are builder results ({spec, shown, hidden}) of the same signals, one per
+ * step value, already labelled with the step (e.g. "out [R2=2k]"); the traces of the later ones are appended to the first one's axes
+ * (same axis order), with their own colours, and the legends turn on when there is more than one curve.
+ */
+export function mergeStepSpecs(results) {
+  const out = results[0];
+  for (const r of results.slice(1)) {
+    r.spec.axes.forEach((ax, k) => {
+      const into = out.spec.axes[k];
+      for (const t of ax.traces) { t.colorIndex = into.traces.length % PALETTE_SIZE; into.traces.push(t); }
+      into.nextColor = into.traces.length;
+    });
+    out.shown = [...new Set([...out.shown, ...r.shown])]; out.hidden = Math.max(out.hidden, r.hidden);
+  }
+  out.spec.axes.forEach((ax, k) => { ax.legend.show = k === 0 ? ax.traces.length > 1 : false; });
+  return out;
+}
