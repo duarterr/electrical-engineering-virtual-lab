@@ -5,7 +5,7 @@
 import {parseNumber} from '../../../vendor/spice-ts/solver/dist/parser/tokenizer.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
 import {evalWaveform} from '../../circuits/linear-transient.js';
-import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.123';
+import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.124';
 
 export const ANALOG_DOMAIN_ID='analog';
 /** Grade de simbolos do spice-ts (px). Todos os pinos dos simbolos caem em multiplos de SNAP_GRID. */
@@ -80,7 +80,8 @@ export function fromTscircuitPin([x,y],unit=TSCIRCUIT_UNIT_PX,grid=SNAP_GRID){
 
 /* ---------------- esquemas de parametros ---------------- */
 const num=(o)=>({type:'number',...o});
-const WAVE_MODES=['dc','ac','pulse','sin','pwl'];
+const WAVE_MODES=['dc','ac','sin','square','triangle','sawtooth','pulse','steps','pwl'];
+export const PERIODIC_MODES=Object.freeze(['square','triangle','sawtooth']);
 function sourceSchema(unit,dcDefault){
   const big=1e9;
   return {
@@ -90,16 +91,22 @@ function sourceSchema(unit,dcDefault){
     acPhase:num({unit:'deg',min:-360,max:360,default:0,modes:['ac']}),
     v1:num({unit,min:-big,max:big,default:0,modes:['pulse']}),
     v2:num({unit,min:-big,max:big,default:1,modes:['pulse']}),
-    td:num({unit:'s',min:0,max:1e6,default:0,modes:['pulse','sin']}),
+    td:num({unit:'s',min:0,max:1e6,default:0,modes:['pulse','sin','square','triangle','sawtooth']}),
     tr:num({unit:'s',min:0,max:1e6,default:1e-6,modes:['pulse']}),
     tf:num({unit:'s',min:0,max:1e6,default:1e-6,modes:['pulse']}),
     pw:num({unit:'s',min:0,max:1e6,default:5e-4,modes:['pulse']}),
     per:num({unit:'s',min:1e-15,max:1e6,default:1e-3,modes:['pulse']}),
-    vo:num({unit,min:-big,max:big,default:0,modes:['sin']}),
-    va:num({unit,min:-big,max:big,default:1,modes:['sin']}),
-    freq:num({unit:'Hz',min:0,max:1e12,default:1e3,modes:['sin']}),
+    vo:num({unit,min:-big,max:big,default:0,modes:['sin','square','triangle','sawtooth']}),
+    va:num({unit,min:-big,max:big,default:1,modes:['sin','square','triangle','sawtooth']}),
+    freq:num({unit:'Hz',min:0,max:1e12,default:1e3,modes:['sin','square','triangle','sawtooth']}),
+    duty:num({unit:'',min:0.01,max:0.99,default:0.5,modes:['square'],since:true}),
     theta:num({unit:'1/s',min:0,max:1e12,default:0,modes:['sin']}),
     phase:num({unit:'deg',min:-360,max:360,default:0,modes:['sin']}),
+    // Degraus: nivel inicial v0 e pares (instante em que a transicao comeca, novo nivel); `trans` e a duracao de cada transicao.
+    // No netlist viram um PWL (nao ha cartao SPICE proprio); `* @wave` guarda o modo no layout.
+    v0:num({unit,min:-big,max:big,default:0,modes:['steps'],since:true}),
+    steps:{type:'pairs',unit:['s',unit],default:[[1e-3,1],[2e-3,2]],minLength:1,modes:['steps'],since:true},
+    trans:num({unit:'s',min:1e-15,max:1e6,default:1e-6,modes:['steps'],since:true}),
     points:{type:'pairs',unit:['s',unit],default:[[0,0],[1e-3,1]],minLength:1,modes:['pwl']}
   };
 }
@@ -351,6 +358,10 @@ export function validateParams(typeId,params={}){
     try{v=parseSpiceNumber(raw);}catch{errors.push({param:k,code:'invalid'});continue;}
     if(v<s.min||v>s.max)errors.push({param:k,code:'range'});else values[k]=v;
   }
+  if(PERIODIC_MODES.includes(values.mode)&&!(values.freq>0)&&!errors.some(e=>e.param==='freq'))errors.push({param:'freq',code:'range'});
+  // degraus: cada transicao termina antes de a seguinte comecar
+  if(values.mode==='steps'&&values.steps&&values.trans!==undefined&&!errors.some(e=>e.param==='steps'||e.param==='trans')&&
+    values.steps.some((p,i)=>i&&!(p[0]>values.steps[i-1][0]+values.trans)))errors.push({param:'steps',code:'order'});
   return {ok:errors.length===0,errors,values};
 }
 
@@ -375,6 +386,92 @@ export function validateComponentName(typeId,name){
   return {ok:false,reason:`O nome de ${d.name} deve comecar por "${d.netlist.prefix}" (${name}) e usar so letras, digitos e _.$:- (ate 64 caracteres).`};
 }
 /**
+ * Degraus -> pontos do PWL: parte de (0,v0); para cada (t,nivel) segura o nivel anterior ate t e sobe/desce linearmente
+ * ate o novo nivel em t+trans. Um degrau em t=0 comeca a transicao em 0.
+ */
+export function stepsToPoints(v0,steps,trans){
+  const pts=[[0,v0]];let level=v0;
+  for(const [t,l] of steps){
+    if(t>pts[pts.length-1][0])pts.push([t,level]);
+    pts.push([t+trans,l]);level=l;
+  }
+  return pts;
+}
+/** Inverso de stepsToPoints para um PWL lido do texto: {v0,steps} se os pontos tem exatamente essa forma (senao null). */
+export function stepsFromPoints(points,trans){
+  if(!Array.isArray(points)||points.length<2||!(trans>0))return null;
+  const near=(a,b)=>Math.abs(a-b)<=1e-9*Math.max(Math.abs(a),Math.abs(b),1e-30);
+  const v0=points[0][1],steps=[];
+  for(let i=0;i+1<points.length;i++){
+    const [ta,va]=points[i],[tb,vb]=points[i+1];
+    if(near(tb-ta,trans)&&!near(va,vb))steps.push([ta,vb]);
+  }
+  if(!steps.length)return null;
+  const back=stepsToPoints(v0,steps,trans);
+  if(back.length!==points.length||back.some((p,i)=>!near(p[0],points[i][0])||!near(p[1],points[i][1])))return null;
+  return {v0,steps};
+}
+/**
+ * Quadrada / triangular / dente de serra -> PULSE(v1 v2 td tr tf pw per). Amplitude va em torno do offset vo (va < 0 inverte);
+ * as bordas "instantaneas" duram 0,1 % do periodo.
+ */
+export function periodicToPulse(kind,{vo,va,freq,td,duty=0.5}){
+  const per=1/freq,edge=per*1e-3,base={v1:vo-va,v2:vo+va,td,per};
+  if(kind==='triangle')return {...base,tr:per/2,tf:per/2,pw:0};
+  if(kind==='sawtooth')return {...base,tr:per-edge,tf:edge,pw:0};
+  return {...base,tr:edge,tf:edge,pw:Math.max(0,per*duty-edge)};
+}
+/** Inverso de periodicToPulse: parametros do modo `kind` se o PULSE tem exatamente essa forma (senao null). */
+export function periodicFromPulse(kind,p){
+  if(!(p.per>0))return null;
+  const near=(a,b)=>Math.abs(a-b)<=1e-9*Math.max(Math.abs(a),Math.abs(b),1e-30);
+  const q={vo:(p.v1+p.v2)/2,va:(p.v2-p.v1)/2,freq:1/p.per,td:p.td};
+  if(kind==='square')q.duty=(p.pw+p.tr)/p.per;
+  const back=periodicToPulse(kind,q);
+  return ['v1','v2','td','tr','tf','pw','per'].every(k=>near(back[k],p[k]))?q:null;
+}
+/**
+ * Forma de onda de uma fonte para o desenho do simbolo: {shape, falling}. shape: dc | sin | square | pulse | triangle |
+ * sawtooth | step | stairs | pwl (e `ac`, senoide da varredura AC). `falling`: degrau/dente de serra que desce (o simbolo e espelhado na vertical).
+ */
+export function waveShape(p){
+  switch(p.mode){
+    case 'dc':return {shape:'dc',falling:false};
+    case 'ac':return {shape:'ac',falling:false};
+    case 'sin':return {shape:'sin',falling:false};
+    case 'square':case 'triangle':return {shape:p.mode,falling:false};
+    case 'sawtooth':return {shape:'sawtooth',falling:p.va<0};
+    case 'steps':{
+      const s=p.steps??[];if(!s.length)return {shape:'step',falling:false};
+      return {shape:s.length>1?'stairs':'step',falling:s[s.length-1][1]<(p.v0??0)};
+    }
+    case 'pulse':{
+      const {tr,tf,pw,per}=p;
+      if(!(per>0))return {shape:'pulse',falling:false};
+      if(pw<=0.02*per){
+        if(tr>=0.4*per&&tf>=0.4*per)return {shape:'triangle',falling:false};
+        if(tr>=0.9*per&&tf<=0.1*per)return {shape:'sawtooth',falling:false};
+        if(tf>=0.9*per&&tr<=0.1*per)return {shape:'sawtooth',falling:true};
+      }
+      const duty=(pw+(tr+tf)/2)/per;
+      if(tr<=0.1*per&&tf<=0.1*per&&duty>=0.3&&duty<=0.7)return {shape:'square',falling:false};
+      return {shape:'pulse',falling:false};
+    }
+    case 'pwl':{
+      const pts=p.points??[];
+      if(pts.length<3)return {shape:'pwl',falling:false};
+      const d=pts.slice(1).map((q,i)=>q[1]-pts[i][1]);
+      const up=d.every(x=>x>=0),down=d.every(x=>x<=0),flat=d.some(x=>x===0);
+      if((up||down)&&flat){
+        const levels=new Set(pts.map(q=>q[1])).size;
+        return {shape:levels>2?'stairs':'step',falling:down&&!up};
+      }
+      return {shape:'pwl',falling:false};
+    }
+    default:return {shape:'dc',falling:false};
+  }
+}
+/**
  * Valor de uma fonte no instante t=0 (mesma regra do transiente, evalWaveform), usado pelo ponto de operação:
  * como no SPICE, uma fonte PULSE/SIN/PWL sem valor DC contribui com seu valor em t=0.
  */
@@ -382,6 +479,8 @@ function sourceValueAtZero(v){
   if(v.mode==='pulse')return evalWaveform({kind:'PULSE',v1:v.v1,v2:v.v2,td:v.td,tr:v.tr,tf:v.tf,pw:v.pw,per:v.per},0);
   if(v.mode==='sin')return evalWaveform({kind:'SIN',vo:v.vo,va:v.va,freq:v.freq,td:v.td,theta:v.theta,phase:v.phase},0);
   if(v.mode==='pwl')return evalWaveform({kind:'PWL',t:v.points.map(p=>p[0]),v:v.points.map(p=>p[1])},0);
+  if(v.mode==='steps')return v.v0;
+  if(PERIODIC_MODES.includes(v.mode)){const q=periodicToPulse(v.mode,v);return evalWaveform({kind:'PULSE',v1:q.v1,v2:q.v2,td:q.td,tr:q.tr,tf:q.tf,pw:q.pw,per:q.per},0);}
   return v.dc;
 }
 /**
@@ -406,6 +505,8 @@ export function netlistLines(typeId,name,nodes,params={},{analysis}={}){
       if(v.mode==='ac')return [`${head} DC ${f(v.dc)} AC ${f(v.acMag)} ${f(v.acPhase)}`];
       if(v.mode==='pulse')return [`${head} PULSE(${['v1','v2','td','tr','tf','pw','per'].map(k=>f(v[k])).join(' ')})`];
       if(v.mode==='sin')return [`${head} SIN(${['vo','va','freq','td','theta','phase'].map(k=>f(v[k])).join(' ')})`];
+      if(PERIODIC_MODES.includes(v.mode)){const q=periodicToPulse(v.mode,v);return [`${head} PULSE(${['v1','v2','td','tr','tf','pw','per'].map(k=>f(q[k])).join(' ')})`];}
+      if(v.mode==='steps')return [`${head} PWL(${stepsToPoints(v.v0,v.steps,v.trans).flatMap(p=>p.map(f)).join(' ')})`];
       return [`${head} PWL(${v.points.flatMap(p=>p.map(f)).join(' ')})`];
     case 'D':{const model=`${name}_m`;return [`${head} ${model}`,`.model ${model} D(IS=${f(v.is)} N=${f(v.n)}${extras(v,DIODE_EXTRA)})`];}
     case 'E':if(d.netlist.ctrl)return [`${name} ${nodes.join(' ')} ${f(v.gain)}`];return [`${name} ${nodes[0]} 0 ${nodes[1]} ${nodes[2]} ${f(v.gain)}`];
@@ -582,7 +683,7 @@ function contractType(d){
     prefix:d.simulatable?(d.netlist.prefix??ID_PREFIX[d.id]??d.id.toUpperCase()):d.annotation?ID_PREFIX[d.id]:VISUAL_PREFIX,
     label:d.name,
     ports:d.ports.map(p=>({id:p.id,kind:p.kind,domain:p.domain,offset:{...p.offset},...(p.side?{side:p.side}:{}),...(p.label?{label:p.label}:{})})),
-    params:Object.fromEntries(Object.entries(d.parameterSchema).map(([k,s])=>[k,contractParam(s)])),
+    params:Object.fromEntries(Object.entries(d.parameterSchema).map(([k,s])=>[k,{...contractParam(s),...(s.since?{since:true}:{})}])),   // since: added after documents existed (older files get the default)
     pivot:{...d.center}
   };
   if(d.netlist?.kind==='label')out.netLabel={param:'name',caseSensitive:false,pattern:NODE_NAME_PATTERN};

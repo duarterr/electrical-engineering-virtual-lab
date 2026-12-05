@@ -3,10 +3,10 @@
 // Builds SVG nodes with createElementNS; element names/attributes are checked against the whitelist of
 // schematic/render.js. tscircuit SVG files are only referenced as <image href> resources, never inlined.
 import {getSymbol, groundSymbol} from '../../../vendor/spice-ts/schematic/symbols.js';
-import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.123';
-import {transformVector} from '../document.js?v=1.1.123';
-import {getDescriptor, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS} from './analog.js?v=1.1.123';
-import {vectorElements} from './analog-vector.js?v=1.1.123';
+import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.124';
+import {transformVector} from '../document.js?v=1.1.124';
+import {getDescriptor, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape} from './analog.js?v=1.1.124';
+import {vectorElements} from './analog-vector.js?v=1.1.124';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -90,11 +90,45 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
   const sh = d.symbol.shift ?? {x: 0, y: 0};
   const body = (sh.x || sh.y) ? doc.createElementNS(NS, 'g') : g;
   if (body !== g) { body.setAttribute('transform', `translate(${sh.x} ${sh.y})`); g.appendChild(body); }
-  appendSymbolElements(body, s.elements, doc);
+  const glyph = (component.type === 'vsource' || component.type === 'isource') ? sourceGlyph(component, doc) : null;
+  // a source that is not constant keeps the leads and the circle of the spice-ts symbol; its inner drawing shows the waveform
+  appendSymbolElements(body, glyph ? s.elements.slice(0, 3) : s.elements, doc);
+  if (glyph) body.appendChild(glyph);
   appendSymbolElements(g, (d.symbol.extend ?? []).map(([x1, y1, x2, y2]) => ({tag: 'line', attrs: {x1, y1, x2, y2}})), doc);
   // a diode with a breakdown voltage (BV > 0) is a Zener: the cathode bar gets bent ends
   if (component.type === 'diode' && component.params.bv > 0) g.appendChild(mkSvg(doc, 'path', {d: 'M18 0L21 3M21 17L24 20'}));
   return {node: g, bbox: {x: 0, y: 0, w: d.symbol.width, h: d.symbol.height}, valueText: valueText(component)};
+}
+/** Inner drawings of the circle of a source (spice-ts frame: centre (20,20), radius ~15), one per waveform shape of waveShape(). */
+const WAVE_GLYPHS = {
+  sin: 'M10.9,20 C15.4,13.9 24.6,26.1 29.1,20',
+  ac: 'M11,17 C15,12 25,22 29,17 M11,26 H28 M25.5,23.5 L28,26 L25.5,28.5',   // sine over a sweep arrow: AC analysis
+  square: 'M10,25 H14 V15 H22 V25 H26',
+  pulse: 'M10,25 H13 V15 H17 V25 H30',
+  triangle: 'M10,20 L15,14 L25,26 L30,20',
+  sawtooth: 'M10,26 L20,14 V26 L30,14',
+  step: 'M10,25 H17 L21,15 H30',
+  stairs: 'M10,27 H14 L16,22 H19 L21,17 H24 L26,13 H30',
+  pwl: 'M10,25 L15,16 L19,22 L24,14 L30,20'
+};
+/** Waveform drawing + polarity cue of a vsource/isource (null for a constant voltage/current: the usual symbol is kept). */
+function sourceGlyph(component, doc) {
+  const p = component.params, current = component.type === 'isource';
+  if (p.mode === 'dc') return null;
+  const {shape, falling} = waveShape(p);
+  const g = doc.createElementNS(NS, 'g');
+  const path = mkSvg(doc, 'path', {d: WAVE_GLYPHS[shape], fill: 'none'});
+  if (falling) path.setAttribute('transform', 'translate(0 40) scale(1 -1)');
+  g.appendChild(path);
+  g.setAttribute('data-wave', shape + (falling ? '-falling' : ''));
+  if (current) { // the current arrow moves out of the circle, next to the upper lead
+    g.appendChild(mkSvg(doc, 'line', {x1: 30, y1: 8, x2: 30, y2: 1}));
+    g.appendChild(mkSvg(doc, 'polyline', {points: '28,3.6 30,1 32,3.6', fill: 'none'}));
+  } else { // voltage: small + beside the positive (upper) lead
+    g.appendChild(mkSvg(doc, 'line', {x1: 28, y1: 3, x2: 32, y2: 3}));
+    g.appendChild(mkSvg(doc, 'line', {x1: 30, y1: 1, x2: 30, y2: 5}));
+  }
+  return g;
 }
 const mkSvg = (doc, tag, attrs) => { const n = doc.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); return n; };
 /** Readings shown next to the meters (id -> text), set by the app after a run and cleared on any edit. */

@@ -11,10 +11,10 @@ import {validateTran} from '../../circuits/linear-transient.js';
 import {dcSweepValues} from '../../circuits/dc-sweep.js';
 import {LINEAR_NETLIST_LIMITS} from '../../circuits/linear-netlist.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
-import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, formatSpiceNumber, getDescriptor, parseSpiceNumber, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.123';
-import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.123';
-import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.123';
-import {routeOrthogonal} from '../view/wire-route.js?v=1.1.123';
+import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, parseSpiceNumber, periodicFromPulse, stepsFromPoints, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.124';
+import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.124';
+import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.124';
+import {routeOrthogonal} from '../view/wire-route.js?v=1.1.124';
 
 /** Ports of one net closer than this (Manhattan, px) are joined by a new wire; farther clusters get net labels named after the node. */
 export const WIRE_MAX_DISTANCE = 200;
@@ -45,6 +45,7 @@ const close = (a, b) => a === b || Math.abs(a - b) <= SPICE_FORMAT_RELTOL * Math
 const fmtNum = (v) => { try { return formatSpiceNumber(v); } catch { return String(v); } };
 const placeText = (c) => `${nz(c.position.x)} ${nz(c.position.y)} r${c.rotation}${c.mirror ? ' m' : ''}`;
 const endText = (e) => e.componentId !== undefined ? `${e.componentId}.${e.portId}` : e.junctionId !== undefined ? e.junctionId : '-';
+const PULSE_KEYS = ['v1', 'v2', 'tr', 'tf', 'pw', 'per'];
 const specActive = (spec, params) => !spec.modes || spec.modes.includes(params.mode);
 
 /** `.op`, `.dc`, `.ac`, `.tran` lines of meta.analysis ({op?:true, dc?:{source,start,stop,step}, ac?:{sweep,points,fstart,fstop}, tran?:{tstep,tstop,tstart?,tmax?,uic?}}). */
@@ -84,6 +85,11 @@ export function layoutLines(doc) {
     if (d?.netlist?.tag) out.push(`* @kind ${c.id} ${c.type}${c.type === 'vgnd' && c.params.style !== VGND_STYLES[0] ? ' style=' + c.params.style : ''}`);
   }
   for (const c of st.components) {
+    if (getDescriptor(c.type)?.netlist?.kind !== 'card') continue;
+    if (c.params.mode === 'steps') out.push(`* @wave ${c.id} steps trans=${fmtNum(c.params.trans)}`);
+    else if (PERIODIC_MODES.includes(c.params.mode)) out.push(`* @wave ${c.id} ${c.params.mode}${c.params.mode === 'square' ? ' duty=' + fmtNum(c.params.duty) : ''}`);
+  }
+  for (const c of st.components) {
     if (!c.display) continue;
     const keys = ['name', 'value'].filter((k) => c.display[k] !== undefined);
     out.push(`* @display ${c.id} ${keys.map((k) => `${k}=${c.display[k] ? 1 : 0}`).join(' ')}`.trimEnd());
@@ -93,7 +99,7 @@ export function layoutLines(doc) {
     if (d?.netlist?.kind !== 'card') continue;
     const items = [];
     for (const [k, spec] of Object.entries(d.parameterSchema)) {
-      if (k === 'mode' || specActive(spec, c.params)) continue;
+      if (k === 'mode' || specActive(spec, c.params) || (k === 'points' && c.params.mode === 'steps') || (PULSE_KEYS.includes(k) && PERIODIC_MODES.includes(c.params.mode))) continue;
       const v = c.params[k];
       if (spec.type === 'pairs') { if (typeof v === 'string' && /^[^\s,]+( [^\s,]+)*$/.test(v) && v !== defaultText(spec)) items.push(`${k}=${v.replace(/ /g, ',')}`); continue; }
       if (v !== undefined && v !== (spec.default)) items.push(`${k}=${typeof v === 'number' ? fmtNum(v) : v}`);
@@ -242,7 +248,7 @@ function parseAnalysis(tokens) {
 
 /** Layout directive parsing: returns warnings through D and fills `L`. */
 function parseDirectives(dirs, D) {
-  const L = {placements: new Map(), order: [], display: new Map(), params: new Map(), kinds: new Map(), junctions: [], wires: [], notes: [], present: false};
+  const L = {placements: new Map(), order: [], display: new Map(), params: new Map(), kinds: new Map(), waves: new Map(), junctions: [], wires: [], notes: [], present: false};
   const place = (a, line, what) => {
     const [xs, ys, rs, ms] = a;
     if (a.length < 3 || a.length > 4 || !INT_RE.test(xs) || !INT_RE.test(ys) || !ROT_RE.test(rs) || (ms !== undefined && ms !== 'm') || !Number.isSafeInteger(+xs) || !Number.isSafeInteger(+ys)) {
@@ -285,6 +291,13 @@ function parseDirectives(dirs, D) {
         let ok = args.length >= 2;
         for (const a of args.slice(1)) { const m = /^(name|value)=([01])$/.exec(a); if (m) disp[m[1]] = m[2] === '1'; else ok = false; }
         if (!ok) D(line, 'warning', 'bad-layout', '@display: expected <id> name=0|1 value=0|1.'); else L.display.set(lc(args[0]), disp);
+        break;
+      }
+      case 'wave': {   // `* @wave <id> steps trans=<t>` (PWL card) or `<id> square|triangle|sawtooth [duty=<d>]` (PULSE card): the source was made in that mode
+        L.present = true;
+        const kind = (args[1] ?? '').toLowerCase(), kv = args[2]?.match(/^(trans|duty)=(\S+)$/), val = kv ? tryNum(kv[2]) : undefined;
+        const ok = (kind === 'steps' && args.length === 3 && kv?.[1] === 'trans' && val > 0) || (kind === 'square' && args.length === 3 && kv?.[1] === 'duty' && val > 0 && val < 1) || (['triangle', 'sawtooth'].includes(kind) && args.length === 2);
+        if (!ok) D(line, 'warning', 'bad-layout', '@wave: expected <id> steps trans=<time> | square duty=<d> | triangle | sawtooth.'); else L.waves.set(lc(args[0]), {kind, value: val, line});
         break;
       }
       case 'params': {
@@ -762,6 +775,20 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
         if (!spec || k in r.params) { D(extra.line, 'warning', 'bad-layout', `@params ${r.id}: "${k}" ignored.`); continue; }
         const val = spec.type === 'number' ? tryNum(raw) : raw.replace(/,/g, ' ');
         try { if (val === undefined) throw 0; resolveParams({...d, params: {[k]: spec}}, {[k]: val}); params[k] = val; } catch { D(extra.line, 'warning', 'bad-layout', `@params ${r.id}: invalid value for "${k}".`); }
+      }
+    }
+    const wave = L.waves.get(lc(r.id));
+    if (wave && r.kind === 'card') {   // only when the card still has exactly the shape of that mode (hand edits fall back to the plain PWL / PULSE)
+      if (wave.kind === 'steps' && params.mode === 'pwl') {
+        const t = String(params.points).split(' ').map(parseSpiceNumber), pts = Array.from({length: t.length / 2}, (_, i) => [t[2 * i], t[2 * i + 1]]);
+        const st = stepsFromPoints(pts, wave.value);
+        if (st) { params.mode = 'steps'; params.v0 = st.v0; params.steps = st.steps.flat().map(fmtNum).join(' '); params.trans = wave.value; params.points = base.points; }
+      } else if (wave.kind !== 'steps' && params.mode === 'pulse') {
+        const q = periodicFromPulse(wave.kind, params);
+        if (q && (wave.kind !== 'square' || Math.abs(q.duty - wave.value) < 1e-6)) {
+          params.mode = wave.kind; Object.assign(params, q);
+          for (const k of PULSE_KEYS) params[k] = base[k];
+        }
       }
     }
     for (const [k, v] of Object.entries(params)) if (typeof v === 'number' && close(base[k], v)) params[k] = base[k]; // schema defaults are exact
