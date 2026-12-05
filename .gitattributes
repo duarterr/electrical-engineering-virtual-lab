@@ -3,6 +3,8 @@
 assets/vendor/** -text
 scripts/benchmarks/SPICE-LICENSE.txt -text
 docs/validation/benchmarks/*.gz binary
+docs/validation/benchmarks/xyce-linear/*.gz binary
+docs/validation/benchmarks/xyce-linear/results.md text eol=lf
 logoEEVL.svg -text
 *.png binary
 
