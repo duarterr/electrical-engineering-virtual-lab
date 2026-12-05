@@ -72,6 +72,14 @@
       "integrated": "simulators/analog-electronics/bjt-amp/app.html",
       "integratedSha256": "b7d9c138c08a2285666f460ca5fe427e5c7735ad3907d62da703d1cce0c72a84",
       "changes": []
+    },
+    {
+      "id": "bjt-lab",
+      "source": ".github/sources/bjt-lab/TBJs.html",
+      "sourceSha256": "d62d55237f33b6e916c0b9a9195a9967ad89963133c54c8158153b29ea32e07f",
+      "integrated": "simulators/analog-electronics/bjt-lab/app.html",
+      "integratedSha256": "d62d55237f33b6e916c0b9a9195a9967ad89963133c54c8158153b29ea32e07f",
+      "changes": []
     }
   ],
   "adaptations": [
