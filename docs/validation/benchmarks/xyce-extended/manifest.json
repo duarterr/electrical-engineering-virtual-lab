@@ -20,6 +20,10 @@
     {
       "path": "results.md",
       "sha256": "7cc9fe430f8e54421f3c01dfdaec6ff9d4b96142d7ce140cca3d56b3bfb89797"
+    },
+    {
+      "path": "recheck-ci-node22.json.gz",
+      "sha256": "9ed479c17bf0d73c4136123608a6d8fa8843a682b28839a4b65341400ff69946"
     }
   ],
   "sources": [

@@ -276,11 +276,37 @@ export function solveLinearTransient(input,options={}){
   };
   const prod=(M,x)=>{const y=new Float64Array(size);matvecAdd(M,x,y);return y;};
 
-  // LTE columns: node voltages (vntol) and inductor currents (abstol)
-  const lte=[],lteTol=[];
-  for(let i=0;i<N;i++){lte.push(i);lteTol.push(opt.vntol);}
-  for(const c of sys.components)if(c.type==='L'){lte.push(brIdx.get(c.name));lteTol.push(opt.abstol);}
-  const errNorm=(est,xNew,xOld)=>{let m=0;for(let k=0;k<lte.length;k++){const j=lte[k],e=Math.abs(est(j))/(opt.trtol*(opt.reltol*Math.max(Math.abs(xNew[j]),Math.abs(xOld[j]))+lteTol[k]));if(!(e<=m))m=Number.isNaN(e)?Infinity:e;}return m;};
+  // Control the physical storage variables of the DAE. Ideal current probes
+  // add algebraic nodes, not states; their roundoff must not collapse LTE.
+  const lte=[];
+  for(const c of sys.components){
+    if(c.type==='C')lte.push({p:nodeIdx.get(c.from)??-1,n:nodeIdx.get(c.to)??-1,tol:opt.vntol,weight:c.value});
+    if(c.type==='L')lte.push({p:brIdx.get(c.name),n:-1,tol:opt.abstol,weight:-c.value});
+  }
+  const stateValue=(x,s)=>(s.p<0?0:x[s.p])-(s.n<0?0:x[s.n]);
+  const solutionErrorNorm=(error,xNew,xOld)=>{
+    let m=0;
+    const include=(e,a,b,tol)=>{const ratio=Math.abs(e)/(opt.trtol*(opt.reltol*Math.max(Math.abs(a),Math.abs(b))+tol));if(!(ratio<=m))m=Number.isNaN(ratio)?Infinity:ratio;};
+    for(let j=0;j<N;j++)include(error[j],xNew[j],xOld[j],opt.vntol);
+    for(const s of lte)include(stateValue(error,s),stateValue(xNew,s),stateValue(xOld,s),s.tol);
+    return m;
+  };
+  const errNorm=(est,xNew,xOld)=>{
+    if(!lte.length)return 0;
+    // Project storage LTE through the same MNA matrix. Algebraic outputs still
+    // constrain the step, but no temporal differences of their roundoff enter
+    // the estimate: (G + alpha*C)e = alpha*C*estimatedStorageError.
+    const rhs=new Float64Array(size);let storageNorm=0;
+    for(const s of lte){
+      const value=est(s),q=alphaC*s.weight*value;if(!Number.isFinite(q))return Infinity;
+      if(s.p>=0)rhs[s.p]+=q;if(s.n>=0)rhs[s.n]-=q;
+      // Also retain the raw storage estimate, including capacitors whose
+      // voltage is prescribed by an ideal source (zero projected voltage).
+      const ratio=Math.abs(value)/(opt.trtol*(opt.reltol*Math.max(Math.abs(stateValue(xNew,s)),Math.abs(stateValue(xOld,s)))+s.tol));
+      storageNorm=Math.max(storageNorm,ratio);
+    }
+    return Math.max(storageNorm,solutionErrorNorm(fact.solve(rhs),xNew,xOld));
+  };
 
   let t=0,x=x0,hctrl=hStart,hi=0,hist=[{t,x}],m=1,Gx,bn;
   const store=()=>{if(t>=tstart-tolT){time.push(t);xs.push(Float64Array.from(x));}};
@@ -311,17 +337,19 @@ export function solveLinearTransient(input,options={}){
         const hm=h/2,tm=t+hm,bm=bAt(tm),xm=solveStep('be',1/hm,x,Gx,bn,bm);
         const xb=solveStep('be',1/hm,xm,null,bm,bNew);
         if(opt.method==='trap'){xNew=new Float64Array(size);for(let i=0;i<size;i++)xNew[i]=2*xb[i]-xa[i];}else xNew=xb;
-        err=errNorm(j=>xa[j]-xb[j],xNew,x);haveEst=true;order=1;
+        // Step doubling already compares complete MNA solutions; unlike DD
+        // storage estimates it must not be projected a second time.
+        err=solutionErrorNorm(Float64Array.from(xa,(v,i)=>v-xb[i]),xNew,x);haveEst=true;order=1;
       }else{
         xNew=solveStep(kind,kind==='be'?1/h:2/h,x,Gx,bn,bNew);
         if(!opt.fixedStep){
           if(kind==='be'&&m>=2){   // LTE = h^2 * DD2
             const [p1,p2]=[hist.at(-1),hist.at(-2)];
-            err=errNorm(j=>{const f01=(xNew[j]-p1.x[j])/(tNew-p1.t),f12=(p1.x[j]-p2.x[j])/(p1.t-p2.t);return h*h*(f01-f12)/(tNew-p2.t);},xNew,x);haveEst=true;
+            err=errNorm(s=>{const f01=(stateValue(xNew,s)-stateValue(p1.x,s))/(tNew-p1.t),f12=(stateValue(p1.x,s)-stateValue(p2.x,s))/(p1.t-p2.t);return h*h*(f01-f12)/(tNew-p2.t);},xNew,x);haveEst=true;
           }else if(kind==='trap'&&m>=3){   // LTE = h^3/2 * DD3
             const p1=hist.at(-1),p2=hist.at(-2),p3=hist.at(-3);
-            err=errNorm(j=>{
-              const f01=(xNew[j]-p1.x[j])/(tNew-p1.t),f12=(p1.x[j]-p2.x[j])/(p1.t-p2.t),f23=(p2.x[j]-p3.x[j])/(p2.t-p3.t);
+            err=errNorm(s=>{
+              const f01=(stateValue(xNew,s)-stateValue(p1.x,s))/(tNew-p1.t),f12=(stateValue(p1.x,s)-stateValue(p2.x,s))/(p1.t-p2.t),f23=(stateValue(p2.x,s)-stateValue(p3.x,s))/(p2.t-p3.t);
               const g0=(f01-f12)/(tNew-p2.t),g1=(f12-f23)/(p1.t-p3.t);
               return 0.5*h*h*h*(g0-g1)/(tNew-p3.t);},xNew,x);haveEst=true;
           }

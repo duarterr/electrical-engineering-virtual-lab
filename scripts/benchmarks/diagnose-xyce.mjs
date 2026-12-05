@@ -13,7 +13,7 @@ import {waveformFixture,probeFixtureDetails} from './xyce-extended-waveforms.mjs
 import {EQUIVALENT_XYCE_TEMPERATURE_C} from './xyce-extended-dc.mjs';
 const exec=promisify(execFile),sha=b=>createHash('sha256').update(b).digest('hex');
 if(!process.env.XYCE)throw new Error('Set XYCE to the external executable');
-const out=resolve(process.argv[2]??'artifacts/xyce-extended'),beforeRevision='9ecf1ae';
+const out=resolve(process.argv[2]??'artifacts/xyce-extended'),beforeRevision=process.argv[3]??'9ecf1ae';
 await mkdir(out,{recursive:true});
 const sourcePath='assets/js/circuits/linear-transient.js',url=pathToFileURL(resolve(sourcePath));
 const source=(await exec('git',['show',`${beforeRevision}:${sourcePath}`],{maxBuffer:1024*1024})).stdout;

@@ -183,3 +183,42 @@ não exigem instalar Xyce. `npm.cmd test`: **5.836 aprovados, zero falhas,
 2 ignorados e 12 TODO existentes**, total de 5.850 testes, com Node 26.13.1
 e npm 11.20.0. O conjunto direcionado teve 69 testes aprovados. Os sete
 casos lineares anteriores também passaram novamente no navegador.
+
+## Correção de portabilidade do CI e atualização para a PR #170
+
+A execução inicial acima ocorreu em Node 26/Windows. O CI da PR #169
+identificou duas falhas em Node 22.23.5/Linux: a correção incremental ainda
+permitia colapso do passo em um RL sondado. O problema foi reproduzido em
+Node 22.23.5/Windows, sem alterar as netlists ou tolerâncias; portanto não
+era uma falha exclusiva de Linux nem apenas um teste de grade.
+
+O controle de erro foi corrigido: DD2/DD3 são calculadas nas tensões
+diferenciais dos capacitores e correntes dos indutores. As estampas físicas
+formam $C\delta$, e a solução $(G+\alpha C)e=\alpha C\delta$ propaga essa
+estimativa às saídas algébricas. A norma preserva tanto o erro bruto dos
+estados quanto os erros projetados das tensões nodais e estados físicos.
+Assim, não se amplifica temporalmente ruído em nós redundantes, não se
+perde o controle de saídas de alto ganho e capacitores alimentados por
+fonte ideal continuam controlados. O reinício por passo duplo BE já compara
+soluções MNA completas e usa sua norma diretamente, sem segunda projeção.
+
+Isso muda explicitamente a aplicação do estimador local; BE/TR, condições
+iniciais e tolerâncias nominais permanecem. Há uma solução triangular
+adicional por estimativa DD, reutilizando os mesmos fatores. Três regressões
+adicionais verificam capacitor flutuante sob modo comum variável, saída
+algébrica com ganho 100000 e corrente de capacitor com tensão prescrita.
+Os testes de ordem, energia, RL e sondas continuam ativos.
+
+A branch também incorporou a `main` **111bf38**, merge da PR #170, sem
+conflitos. As novidades do editor são preservadas; a comparação externa
+continua restrita aos casos declarados, sem nova alegação sobre ruído aleatório.
+Os relatórios 5/30 anteriores permanecem históricos, ligados aos seus hashes:
+seus tempos não são medições da nova versão do controlador de erro.
+
+[Revalidação separada do CI](benchmarks/xyce-extended/recheck-ci-node22.json.gz):
+Node 22.23.5/npm 10.9.9, **5.840 aprovados, zero falhas, 2 ignorados e 12 TODO**
+(5.854 testes); 22 casos externos como smoke 0/1, mais 22 casos no navegador
+com 5/30. Os 44 resultados Node e as 770 tentativas do navegador passaram.
+O arquivo preserva fontes atuais, diagnóstico antes/depois e ambientes.
+Para reproduzir o diagnóstico contra o primeiro head da PR, passe `c2cc24b`
+como segundo argumento de `diagnose-xyce.mjs`, após o diretório de saída.
