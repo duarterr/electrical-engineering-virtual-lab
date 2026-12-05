@@ -3,10 +3,10 @@
 // Builds SVG nodes with createElementNS; element names/attributes are checked against the whitelist of
 // schematic/render.js. tscircuit SVG files are only referenced as <image href> resources, never inlined.
 import {getSymbol, groundSymbol} from '../../../vendor/spice-ts/schematic/symbols.js';
-import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.124';
-import {transformVector} from '../document.js?v=1.1.124';
-import {getDescriptor, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape} from './analog.js?v=1.1.124';
-import {vectorElements} from './analog-vector.js?v=1.1.124';
+import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.125';
+import {transformVector} from '../document.js?v=1.1.125';
+import {getDescriptor, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape} from './analog.js?v=1.1.125';
+import {vectorElements} from './analog-vector.js?v=1.1.125';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -111,17 +111,25 @@ const WAVE_GLYPHS = {
   stairs: 'M10,27 H14 L16,22 H19 L21,17 H24 L26,13 H30',
   pwl: 'M10,25 L15,16 L19,22 L24,14 L30,20'
 };
-/** Waveform drawing + polarity cue of a vsource/isource (null for a constant voltage/current: the usual symbol is kept). */
-function sourceGlyph(component, doc) {
-  const p = component.params, current = component.type === 'isource';
-  if (p.mode === 'dc') return null;
-  const {shape, falling} = waveShape(p);
-  const g = doc.createElementNS(NS, 'g');
+/**
+ * Waveform drawing of a source, centred on (cx, cy) of the local frame. Like the V/A of the meters it stays UPRIGHT (never rotated or
+ * mirrored) whatever the placement of the component; `falling` flips it vertically (a descending step or sawtooth).
+ */
+function waveDrawing(component, cx, cy, doc) {
+  const {shape, falling} = waveShape(component.params);
+  const g = mkSvg(doc, 'g', {transform: uprightTransform(component, cx, cy), 'data-wave': shape + (falling ? '-falling' : '')});
+  const inner = mkSvg(doc, 'g', {transform: 'translate(-20 -20)'});
   const path = mkSvg(doc, 'path', {d: WAVE_GLYPHS[shape], fill: 'none'});
   if (falling) path.setAttribute('transform', 'translate(0 40) scale(1 -1)');
-  g.appendChild(path);
-  g.setAttribute('data-wave', shape + (falling ? '-falling' : ''));
-  if (current) { // the current arrow moves out of the circle, next to the upper lead
+  inner.appendChild(path); g.appendChild(inner);
+  return g;
+}
+/** Inner drawing + polarity cue of a vsource/isource (null for a constant voltage/current: the usual symbol is kept). */
+function sourceGlyph(component, doc) {
+  if (component.params.mode === 'dc') return null;
+  const g = doc.createElementNS(NS, 'g');
+  g.appendChild(waveDrawing(component, 20, 20, doc));
+  if (component.type === 'isource') { // the current arrow moves out of the circle, next to the upper lead
     g.appendChild(mkSvg(doc, 'line', {x1: 30, y1: 8, x2: 30, y2: 1}));
     g.appendChild(mkSvg(doc, 'polyline', {points: '28,3.6 30,1 32,3.6', fill: 'none'}));
   } else { // voltage: small + beside the positive (upper) lead
@@ -163,6 +171,14 @@ function depSymbol(g, component, d, doc) {
   return {node: g, bbox: {x: 0, y: 0, w, h}, valueText: valueText(component), labelText: valueText(component)};
 }
 function vgndSymbol(g, component, doc) {
+  if (component.params.mode !== 'dc') {
+    // not constant: a circle as big as the one of the common source (centre (10,5), the pin stays at (10,30)) with the waveform inside
+    g.appendChild(mkSvg(doc, 'circle', {cx: 10, cy: 5, r: 15.2}));
+    g.appendChild(mkSvg(doc, 'path', {d: 'M10 20.2V30'}));
+    g.appendChild(waveDrawing(component, 10, 5, doc));
+    g.appendChild(mkSvg(doc, 'line', {x1: 13, y1: 26, x2: 17, y2: 26})); g.appendChild(mkSvg(doc, 'line', {x1: 15, y1: 24, x2: 15, y2: 28}));
+    return {node: g, bbox: {x: -5, y: -10, w: 30, h: 40}, valueText: valueText(component), labelText: valueText(component)};
+  }
   const circle = component.params.style === 'circle';
   if (circle) { g.appendChild(mkSvg(doc, 'circle', {cx: 10, cy: 10, r: 9})); g.appendChild(mkSvg(doc, 'path', {d: 'M10 30V19'})); }
   else g.appendChild(mkSvg(doc, 'path', {d: 'M10 30V10M0 10H20'}));

@@ -118,3 +118,22 @@ test('older documents without the new source parameters still open (schema defau
   const v = fromJSON(JSON.stringify(old), registry).getComponent('V1');
   assert.equal(v.params.trans, 1e-6); assert.equal(v.params.duty, 0.5); assert.equal(v.params.v0, 0); assert.equal(v.params.steps, '1m 1 2m 2');
 });
+
+test('grounded source: DC keeps the small T / circle, any other mode is a full-size circle; the drawing stays upright when rotated', () => {
+  const render = (params, rotation = 0, mirror = false) => analogSymbolRenderer({id: 'V1', type: 'vgnd', params: {style: 'tee', ...params}, rotation, mirror, position: {x: 0, y: 0}}, {document: fake});
+  const dc = render({mode: 'dc', dc: 5});
+  assert.equal(find(dc.node, (n) => n.attrs?.['data-wave'] !== undefined).length, 0);
+  assert.equal(find(dc.node, (n) => n.tag === 'circle').length, 0);                       // style tee: no circle at all
+  const sq = render({mode: 'square', va: 1});
+  assert.equal(find(sq.node, (n) => n.tag === 'circle')[0].attrs.r, '15.2');               // same radius as the common source
+  assert.ok(sq.bbox.w > dc.bbox.w && sq.bbox.h > dc.bbox.h);
+  const tf = (rotation, mirror) => find(render({mode: 'sin'}, rotation, mirror).node, (n) => n.attrs?.['data-wave'] !== undefined)[0].attrs.transform;
+  assert.equal(tf(0, false), 'translate(10 5) matrix(1 0 0 1 0 0)');
+  assert.notEqual(tf(90, false), tf(0, false));                                            // inverse of the rotation: the drawing does not turn
+  assert.notEqual(tf(0, true), tf(0, false));
+  const common = (rotation) => find(analogSymbolRenderer({id: 'V2', type: 'vsource', params: {mode: 'sin'}, rotation, mirror: false, position: {x: 0, y: 0}}, {document: fake}).node, (n) => n.attrs?.['data-wave'] !== undefined)[0].attrs.transform;
+  assert.notEqual(common(180), common(0));
+});
+test('a grounded source emits the card of the common source with the second terminal on ground', () => {
+  assert.deepEqual(netlistLines('vgnd', 'V1', ['a'], {mode: 'triangle', vo: 0, va: 1, freq: 1e3, td: 0, style: 'tee'}), ['V1 a 0 PULSE(-1 1 0 500u 500u 0 1m)']);
+});
