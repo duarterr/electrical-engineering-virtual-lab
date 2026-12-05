@@ -33,6 +33,9 @@ const ROT_RE = /^r(0|90|180|270)$/;
 const PULSE_ARGS = ['v1', 'v2', 'td', 'tr', 'tf', 'pw', 'per'], SIN_ARGS = ['vo', 'va', 'freq', 'td', 'theta', 'phase'];
 const lc = (s) => s.toLowerCase();
 const nz = (n) => n + 0; // -0 -> 0
+/** Note text <-> one whitespace-free token of a `* @note` line: percent-encoded, spaces written as `_` (a literal `_` is %5F). */
+export const encodeNoteText = (t) => encodeURIComponent(String(t)).replace(/_/g, '%5F').replace(/%20/g, '_');
+export const decodeNoteText = (tok) => { try { return decodeURIComponent(tok.replace(/_/g, '%20')); } catch { return null; } };
 const close = (a, b) => a === b || Math.abs(a - b) <= SPICE_FORMAT_RELTOL * Math.abs(b);
 
 /* ============================== graph -> text ============================== */
@@ -59,7 +62,7 @@ export function analysisLines(a) {
 }
 
 /**
- * Structured layout comments of a document, canonical order: placements in component order (`@pos`/`@label`/`@ground`),
+ * Structured layout comments of a document, canonical order: placements in component order (`@pos`/`@label`/`@ground`/`@note <id> <x> <y> r<rot> <size> <text>` for text notes),
  * `@display` (only components with hidden labels, keys as stored), `@params` (INACTIVE parameters that differ from the default,
  * e.g. `dc` of a PULSE source: they have no card syntax), `@junction`, `@wire <id> <from> <to> <x1> <y1> ... <xn> <yn>`
  * (from/to: `comp.port`, a junction id, or `-` for a free point; the points are the full polyline).
@@ -70,6 +73,7 @@ export function layoutLines(doc) {
     const kind = getDescriptor(c.type)?.netlist?.kind;
     if (kind === 'ground') out.push(`* @ground ${c.id} ${placeText(c)}`);
     else if (kind === 'label') out.push(`* @label ${c.id} ${c.params.name} ${placeText(c)}`);
+    else if (kind === 'note') out.push(`* @note ${c.id} ${nz(c.position.x)} ${nz(c.position.y)} r${c.rotation} ${c.params.size} ${encodeNoteText(c.params.text)}`);
     else out.push(`* @pos ${c.id} ${placeText(c)}`);
   }
   for (const c of st.components) {
@@ -225,7 +229,7 @@ function parseAnalysis(tokens) {
 
 /** Layout directive parsing: returns warnings through D and fills `L`. */
 function parseDirectives(dirs, D) {
-  const L = {placements: new Map(), order: [], display: new Map(), params: new Map(), junctions: [], wires: [], present: false};
+  const L = {placements: new Map(), order: [], display: new Map(), params: new Map(), junctions: [], wires: [], notes: [], present: false};
   const place = (a, line, what) => {
     const [xs, ys, rs, ms] = a;
     if (a.length < 3 || a.length > 4 || !INT_RE.test(xs) || !INT_RE.test(ys) || !ROT_RE.test(rs) || (ms !== undefined && ms !== 'm') || !Number.isSafeInteger(+xs) || !Number.isSafeInteger(+ys)) {
@@ -245,6 +249,16 @@ function parseDirectives(dirs, D) {
       case 'pos': L.present = true; if (args.length < 4) D(line, 'warning', 'bad-layout', '@pos: expected <id> <x> <y> r<rot> [m].'); else addPlacement('pos', args[0], place(args.slice(1), line, '@pos'), line); break;
       case 'ground': L.present = true; if (args.length < 4) D(line, 'warning', 'bad-layout', '@ground: expected <id> <x> <y> r<rot> [m].'); else addPlacement('ground', args[0], place(args.slice(1), line, '@ground'), line); break;
       case 'label': L.present = true; if (args.length < 5) D(line, 'warning', 'bad-layout', '@label: expected <id> <name> <x> <y> r<rot> [m].'); else addPlacement('label', args[0], place(args.slice(2), line, '@label'), line, {name: args[1]}); break;
+      case 'note': {
+        L.present = true;
+        const text = args.length === 6 ? decodeNoteText(args[5]) : null, size = Number(args[4]), syntax = '@note: expected <id> <x> <y> r<rot> <size 8-96> <text>.';
+        const pl = args.length === 6 ? place(args.slice(1, 4), line, '@note') : null;   // `place` already warns about a bad position
+        if (args.length !== 6) D(line, 'warning', 'bad-layout', syntax);
+        else if (pl && (!text || !/^[A-Za-z][A-Za-z0-9_]*$/.test(args[0]) || !(size >= 8 && size <= 96))) D(line, 'warning', 'bad-layout', syntax);
+        else if (pl && L.notes.some((n) => lc(n.id) === lc(args[0]))) D(line, 'error', 'duplicate-id', `Duplicate layout line for "${args[0]}".`);
+        else if (pl) L.notes.push({id: args[0], x: pl.x, y: pl.y, rot: pl.rot, size, text, line});
+        break;
+      }
       case 'display': {
         L.present = true;
         const disp = {};
@@ -660,6 +674,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   if (prev) for (const p of prevComps) {
     if (matchedPrevIds.has(p.id)) continue;
     const kind = getDescriptor(p.type)?.netlist?.kind, visual = !getDescriptor(p.type)?.simulatable;
+    if (kind === 'note') continue;   // notes are rebuilt below (from the @note lines, or from the previous document when the text has no layout)
     if (visual || (!L.present && (kind === 'ground' || kind === 'label'))) carried.push(p);
   }
   const pending = [];                              // new components to place automatically
@@ -689,6 +704,18 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     if (p && !pl && L.display.has(lc(r.id))) comp.display = L.display.get(lc(r.id));
     if (!placed) pending.push(comp);
     comps.push(comp); W.rec.set(r.id, r);
+  }
+  {
+    const taken = new Set(comps.map((c) => lc(c.id)));
+    for (const p of carried) taken.add(lc(p.id));
+    const notes = L.present ? L.notes : prevComps.filter((c) => getDescriptor(c.type)?.netlist?.kind === 'note').map((c) => ({id: c.id, x: c.position.x, y: c.position.y, rot: c.rotation, size: c.params.size, text: c.params.text, line: 0}));
+    const nd = reg.getType('note');
+    for (const n of notes) {
+      if (taken.has(lc(n.id))) { D(n.line, 'error', 'duplicate-id', `Duplicate component id "${n.id}".`); continue; }
+      taken.add(lc(n.id));
+      comps.push({id: n.id, type: 'note', domainId: nd.domainId, position: {x: n.x, y: n.y}, rotation: n.rot, mirror: false, params: {text: n.text, size: n.size}});
+      W.rec.set(n.id, {id: n.id, kind: 'note'});
+    }
   }
   for (const p of carried) { comps.push(JSON.parse(JSON.stringify(p))); W.rec.set(p.id, {id: p.id, kind: getDescriptor(p.type)?.netlist?.kind ?? 'visual'}); }
   // reuse previous objects when nothing changed (structural sharing, cheap equality in the command)

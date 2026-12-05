@@ -247,11 +247,18 @@ const VISUAL_ONLY=Object.freeze(Object.keys(VISUAL_LABEL).map(key=>{
   });
 }));
 
-export const ANALOG_DESCRIPTORS=Object.freeze([...SIMULATABLE,...VISUAL_ONLY]);
+// Text note (annotation): free text placed anywhere on the drawing, no pins, no model. Ignored by the netlist cards, saved as `* @note`.
+const NOTE=Object.freeze({
+  id:'note',domain:ANALOG_DOMAIN_ID,nameKey:'editor.analog.note',name:'Text',status:'annotation',simulatable:false,annotation:true,hiddenByDefault:true,
+  netlist:Object.freeze({kind:'note',prefix:null,letter:null}),ports:Object.freeze([]),pivot:Object.freeze({x:0,y:0}),center:Object.freeze({x:0,y:0}),
+  symbol:Object.freeze({renderer:'note',width:0,height:0}),parameterSchema:{text:{type:'string',default:'Text'},size:num({min:8,max:96,default:16})},solver:null
+});
+export const NOTE_TYPE='note';
+export const ANALOG_DESCRIPTORS=Object.freeze([...SIMULATABLE,...VISUAL_ONLY,NOTE]);
 const BY_ID=new Map(ANALOG_DESCRIPTORS.map(d=>[d.id,d]));
 export function getDescriptor(id){return BY_ID.get(id);}
 export const simulatableTypes=()=>ANALOG_DESCRIPTORS.filter(d=>d.simulatable);
-export const visualOnlyTypes=()=>ANALOG_DESCRIPTORS.filter(d=>!d.simulatable);
+export const visualOnlyTypes=()=>ANALOG_DESCRIPTORS.filter(d=>!d.simulatable&&!d.annotation);
 /** Caminho do recurso de imagem tscircuit (usar como <img>/resource; nunca markup inline). */
 export function symbolImagePath(d){return d.symbol?.asset?TSCIRCUIT_DIR+d.symbol.asset+'.svg':null;}
 export function symbolPinsPath(d){return d.symbol?.asset?TSCIRCUIT_DIR+'generated/'+d.symbol.asset+'.json':null;}
@@ -465,6 +472,7 @@ function buildDocumentNetlist(doc,title,opts={}){
   for(const c of comps){
     const d=BY_ID.get(c.type);
     if(!d)throw new NetlistError('unknown-type',`Componente ${c.id}: tipo "${c.type}" nao pertence ao dominio analogico.`,c.id);
+    if(d.annotation)continue;                                   // text notes are drawing only
     if(!d.simulatable)throw new NetlistError('unsupported-component',`Componente ${c.id} (${c.type}) e apenas visual e nao tem modelo no solver; remova-o antes de gerar o netlist.`,c.id);
     if(d.netlist.kind==='ground')continue;
     if(d.netlist.kind==='label'){if(!netIndex.has(c.id+'\u0000'+d.ports[0].id))diagnostics.push({code:'floating-label',component:c.id});continue;}
@@ -507,7 +515,7 @@ export function buildNetlist(doc,{title,analysis,layout=false}={}){
 // document.js e o contrato canonico: types:{tipo:{prefix,label,ports,params}} com params number|integer|string|boolean|enum,
 // default obrigatorio. Mapeamentos: enum.values->options; parametro opcional (ic) -> string, '' = ausente; pairs (PWL) -> texto
 // "t1 v1 t2 v2"; os campos modes/optional/pairs ficam no parameterSchema nativo (usado por validateParams/netlistLines).
-const ID_PREFIX={ground:'GND',netlabel:'LBL'};
+const ID_PREFIX={ground:'GND',netlabel:'LBL',note:'TXT'};
 const VISUAL_PREFIX='X';
 const fmtPairs=pts=>pts.flatMap(p=>p.map(f)).join(' ');
 function contractParam(spec){
@@ -521,7 +529,7 @@ function contractParam(spec){
 }
 function contractType(d){
   const out={
-    prefix:d.simulatable?(d.netlist.prefix??ID_PREFIX[d.id]??d.id.toUpperCase()):VISUAL_PREFIX,
+    prefix:d.simulatable?(d.netlist.prefix??ID_PREFIX[d.id]??d.id.toUpperCase()):d.annotation?ID_PREFIX[d.id]:VISUAL_PREFIX,
     label:d.name,
     ports:d.ports.map(p=>({id:p.id,kind:p.kind,domain:p.domain,offset:{...p.offset},...(p.side?{side:p.side}:{}),...(p.label?{label:p.label}:{})})),
     params:Object.fromEntries(Object.entries(d.parameterSchema).map(([k,s])=>[k,contractParam(s)])),
@@ -529,6 +537,7 @@ function contractType(d){
   };
   if(d.netlist?.kind==='label')out.netLabel={param:'name',caseSensitive:false,pattern:NODE_NAME_PATTERN};
   if(!d.simulatable){out.status=d.status;out.hiddenByDefault=d.hiddenByDefault===true;}
+  if(d.annotation)out.annotation=true;
   return out;
 }
 

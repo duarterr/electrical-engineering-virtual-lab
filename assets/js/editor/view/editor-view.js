@@ -67,6 +67,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   let selection = new Set();           // 'c:<id>' | 'w:<id>'
   let scene = {ports: [], components: [], wires: [], junctions: []};
   let gesture = null, menu = null, spaceHeld = false, hoverPort = null, hoverComp = null, hoverTarget = null, lastWorld = null, destroyed = false;
+  let insertConfirm = false;   // touch (phone) insertion: the ghost waits, highlighted, until it is confirmed (rotate / nudge meanwhile)
   let ghostRot = 0, ghostMirror = false, wiring = null, lastFinish = null, menuSeg = null, lastClientPos = {x: 0, y: 0};
   let lastPointerType = 'mouse', renameFollow = null;   // renameFollow: the inspector is renaming {from,to}: the selection follows
   const pointers = new Map();
@@ -280,7 +281,9 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       try {
         const out = symbolRenderer(ghostComponent({x: 0, y: 0}));
         const pos = ghostPos(w);
-        gOverlay.append(S('g', {class: 'eev-ghost', 'data-rotation': ghostRot, 'data-mirror': ghostMirror, transform: `matrix(${placementMatrix(ghostRot, ghostMirror, pos).join(' ')})`}, out.node));
+        const kids = [out.node];
+        if (insertConfirm) kids.unshift(S('rect', {class: 'eev-ghost-box', x: out.bbox.x - 6, y: out.bbox.y - 6, width: out.bbox.w + 12, height: out.bbox.h + 12, rx: 6}));
+        gOverlay.append(S('g', {class: 'eev-ghost' + (insertConfirm ? ' eev-ghost-hot' : ''), 'data-rotation': ghostRot, 'data-mirror': ghostMirror, transform: `matrix(${placementMatrix(ghostRot, ghostMirror, pos).join(' ')})`}, ...kids));
       } catch { /* renderer refused the ghost: no preview */ }
     }
   }
@@ -460,6 +463,55 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     return worldToClient(vb, r, w.x, w.y);
   }
 
+  // ---------- text notes (annotation components): written in place, edited like any component ----------
+  const isNote = (cid) => { const c = doc.getComponent(cid); return !!c && !!registry.getType(c.type).annotation; };
+  const noteType = () => registry.typeNames({includeHidden: true}).find((n) => registry.getType(n).annotation);
+  let noteEdit = null, lastNoteSize = 16;
+  function closeNoteEditor() { if (!noteEdit) return; const {el} = noteEdit; noteEdit = null; el.remove(); }
+  /** Tap with the text tool: on a note it edits that note, anywhere else it starts a new one at the snapped point. */
+  function textAt(world, touch) {
+    const hit = pickAt(world, touch);
+    if (hit?.kind === 'component' && isNote(hit.id)) editNote(hit.id); else openNoteEditor({world});
+  }
+  function editNote(cid) { setSelectionKeys([keyC(cid)], {silent: true}); render(); openNoteEditor({id: cid}); }
+  function openNoteEditor({id = null, world = null}) {
+    closeNoteEditor();
+    const comp = id ? doc.getComponent(id) : null, type = noteType();
+    if (!comp && !type) return;
+    const size = Number(comp?.params.size) || lastNoteSize, pos = comp ? comp.position : snapPoint(world, grid);
+    const el = document.createElement('textarea');
+    el.className = 'eev-note-editor'; el.value = comp?.params.text ?? ''; el.rows = 1; el.spellcheck = false; el.setAttribute('aria-label', t('note.editor'));
+    container.append(el); noteEdit = {el, id};
+    const fit = () => {
+      const r = rectOf(), cr = container.getBoundingClientRect(), p = worldToClient(vb, r, pos.x, pos.y), k = r.width / vb.w, lines = el.value.split('\n');
+      el.style.left = `${p.x - cr.left}px`; el.style.top = `${p.y - cr.top}px`; el.style.fontSize = `${size * k}px`; el.rows = lines.length;
+      el.style.width = `${Math.max(3, ...lines.map((l) => l.length)) * size * k * 0.6 + 14}px`;
+    };
+    const finish = (save) => {
+      if (!noteEdit || noteEdit.el !== el) return;
+      const text = el.value.replace(/\s+$/, '');
+      closeNoteEditor();
+      if (!save) { say(t('status.cancelled')); svg.focus({preventScroll: true}); return; }
+      if (comp) {
+        if (!text) { attempt(() => stack.removeComponent([comp.id])); selection = new Set(); onSelection?.([]); say(t('status.erased')); }
+        else if (text !== comp.params.text) { attempt(() => stack.setParam(comp.id, 'text', text)); say(t('status.noteEdited')); }
+      } else if (text) {
+        const nid = attempt(() => stack.addComponent({type, position: pos, params: {text, size}}));
+        if (nid) { lastNoteSize = size; setSelectionKeys([keyC(nid)]); say(t('status.noteAdded')); }
+      }
+      if (tool === 'text') setTool('select');
+      svg.focus({preventScroll: true});
+    };
+    el.addEventListener('input', fit);
+    el.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); finish(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    });
+    el.addEventListener('blur', () => finish(true));
+    fit(); el.focus({preventScroll: true}); el.select();
+  }
+
   // ---------- params ----------
   function editParams(cid) {
     if (!doc.getComponent(cid)) return;
@@ -478,16 +530,30 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   // ---------- pointer handling ----------
   // Insertion is sticky by default: the chosen type stays armed after each placement until Esc, another
   // tool or another palette item. keep:false gives a one-shot insertion.
-  function setTool(next, {type = null, keep = true} = {}) {
-    if (!['select', 'wire', 'insert'].includes(next)) throw new RangeError('Unknown tool: ' + next);
+  function setTool(next, {type = null, keep = true, confirm = false} = {}) {
+    if (!['select', 'wire', 'insert', 'erase', 'text'].includes(next)) throw new RangeError('Unknown tool: ' + next);
     if (next === 'insert' && (!type || !registry.hasType(type))) throw new RangeError('insert needs a registered type');
     cancelGesture(); wiring = null; hoverTarget = null;
     tool = next; insertType = next === 'insert' ? type : null; insertKeep = keep;
+    insertConfirm = next === 'insert' && confirm;
     ghostRot = 0; ghostMirror = false;
+    // Confirmed insertion starts with the ghost high and centred in the view, where the finger does not hide it.
+    if (insertConfirm) lastWorld = snapPoint({x: vb.x + vb.w / 2, y: vb.y + vb.h * 0.3}, grid);
     if (next === 'insert') say(t('status.insertHint', {type: registry.getType(type).label}));
     else if (next === 'wire') say(t('status.wireHint'));
+    else if (next === 'erase') say(t('status.eraseHint'));
+    else if (next === 'text') say(t('status.textHint'));
     svg.dispatchEvent(new CustomEvent('eev-tool', {detail: tool}));
     render();
+  }
+  /** Eraser: remove the component or wire under the pointer (tap, or sweep across several). One undo entry per item. */
+  function eraseAt(world, touch) {
+    const hit = pickAt(world, touch);
+    if (hit?.kind === 'component') attempt(() => stack.removeComponent([hit.id]));
+    else if (hit?.kind === 'segment' || hit?.kind === 'vertex') attempt(() => stack.removeWire(hit.wireId));
+    else return false;
+    selection = new Set(); onSelection?.([]); say(t('status.erased'));
+    return true;
   }
   function cancelGesture() {
     clearTimeout(gesture?.timer);
@@ -550,6 +616,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       if (touch) { lastWorld = lifted(world); renderOverlay(); }
       return;
     }
+    if (tool === 'erase') { gesture = {type: 'erase', pointerId: e.pointerId, touch}; eraseAt(world, touch); return; }
+    if (tool === 'text') { gesture = {type: 'text', pointerId: e.pointerId, startClient: clientPt(e), touch}; return; }   // the editor opens on release: a focus taken now would be lost to the click
     if (tool === 'wire' || wiring) { wireDown(e, world, touch); return; }
     const hit = pickAt(world, touch);
     const longPress = () => setTimeout(() => {
@@ -632,6 +700,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       case 'place':
         if (g.touch) { lastWorld = lifted(world); renderOverlay(); }
         break;
+      case 'erase': eraseAt(world, touch); break;
       case 'move': {
         if (!g.started) { if (!farEnough) break; begin(); }
         const d = total(), ids = selectedComponents(), inc = {x: d.x - g.applied.x, y: d.y - g.applied.y};
@@ -683,8 +752,12 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     clearTimeout(g.timer); gesture = null; svg.classList.remove('eev-panning');
     const world = toWorld(e), touch = e.pointerType === 'touch';
     switch (g.type) {
+      case 'text':
+        if (Math.hypot(e.clientX - g.startClient.x, e.clientY - g.startClient.y) < 12) textAt(world, touch);
+        break;
       case 'place':
-        if (g.touch) place(lifted(world), e.shiftKey);
+        if (g.touch && insertConfirm) { lastWorld = lifted(world); renderOverlay(); }   // only positions the ghost: Place confirms
+        else if (g.touch) place(lifted(world), e.shiftKey);
         else if (Math.hypot(e.clientX - g.startClient.x, e.clientY - g.startClient.y) < 12) place(world, e.shiftKey);
         break;
       case 'move':
@@ -759,7 +832,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   function onDblClick(e) {
     if (tool !== 'select') return;
     const hit = pickTarget(scene, toWorld(e), {portRadius: 0, wireTol: 0});
-    if (hit?.kind === 'component') editParams(hit.id);
+    if (hit?.kind !== 'component') return;
+    if (isNote(hit.id)) editNote(hit.id); else editParams(hit.id);
   }
 
   // ---------- keyboard ----------
@@ -789,6 +863,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       case 'context-menu': { const p = selectionAnchorClient(); openContextMenu(p.x, p.y); break; }
       case 'tool-wire': setTool('wire'); break;
       case 'tool-select': setTool('select'); break;
+      case 'tool-erase': setTool('erase'); break;
+      case 'tool-text': setTool('text'); break;
       case 'select-next': cycle(1); break;
       case 'select-prev': cycle(-1); break;
       case 'place': place(lastWorld ?? {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2}); break;
@@ -848,7 +924,14 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     fit, zoomBy: (f) => zoomCentered(f), zoomAt: (f, x, y) => zoomView(f, {x, y}),
     editParams, openContextMenu, closeMenu,
     /** Move the selected components by whole grid cells (touch nudge pad). */
-    nudge(dx, dy) { const ids = selectedComponents(); if (ids.length) attempt(() => stack.moveComponents(ids, dx * grid, dy * grid)); },
+    nudge(dx, dy) {
+      if (tool === 'insert' && insertConfirm) { lastWorld = snapPoint({x: (lastWorld?.x ?? 0) + dx * grid, y: (lastWorld?.y ?? 0) + dy * grid}, grid); renderOverlay(); return; }
+      const ids = selectedComponents(); if (ids.length) attempt(() => stack.moveComponents(ids, dx * grid, dy * grid));
+    },
+    /** Confirmed (touch) insertion: place the waiting ghost / drop it. */
+    isConfirming: () => tool === 'insert' && insertConfirm,
+    confirmInsert() { if (tool === 'insert' && insertConfirm) place(lastWorld ?? {x: vb.x + vb.w / 2, y: vb.y + vb.h * 0.3}); },
+    cancelInsert() { if (tool === 'insert') { setTool('select'); say(t('status.cancelled')); } },
     rotate: () => (tool === 'insert' ? rotateGhost() : doRotate()), mirror: () => (tool === 'insert' ? mirrorGhost() : doMirror()),
     flipVertical: () => (tool === 'insert' ? flipGhost() : doFlipVertical()), remove: doDelete,
     /** Diagnostics: placement ghost state and whether a wire is being drawn. */
@@ -866,7 +949,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       if (destroyed) return;
       cancelGesture(); closeMenu({restoreFocus: false});
       destroyed = true; unsub(); ro?.disconnect(); for (const d of disposers) d();
-      inspector.destroy(); svg.remove(); status.remove(); container.classList.remove('eev-host');
+      closeNoteEditor(); inspector.destroy(); svg.remove(); status.remove(); container.classList.remove('eev-host');
     }
   };
 }

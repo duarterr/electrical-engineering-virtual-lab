@@ -1,13 +1,14 @@
 // Simulation panel of the circuit editor (Simulink-style): a type list (operating point, AC, transient), the settings of the chosen type
 // (total time, steps, UIC / sweep, points, frequencies) and a Play button. The settings are stored in the document (meta.analysis, one undo
 // entry) and therefore appear as the SPICE cards .ac/.tran in the netlist text, and the other way round. The solve runs in the analysis
-// Worker; the figure is drawn by the Script Studio's own figure view (Plotly, datatips, grid/legend toggles, PNG), loaded on first use.
+// Worker; the figures go to the Script Studio's own Figures panel (tabs, grid, datatips, PNG/SVG, expand, separate window), passed in as `figures`.
 // No eval, no innerHTML.
 import {acBodeSpec, tranWaveformSpec} from '../../assets/js/circuits/analysis-figures.js';
 import {parseSpiceNumber, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.112';
 import {analysisLines} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.112';
 import {validateTran} from '../../assets/js/circuits/linear-transient.js';
 import {acFrequencyGrid} from '../../assets/js/circuits/linear-ac.js';
+import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.112';
 
 export const SIM_TYPES = Object.freeze(['op', 'ac', 'tran']);
 export const SIM_DEFAULTS = Object.freeze({tran: {tstop: '10m', tstep: '', tstart: '0', tmax: '0', uic: false}, ac: {sweep: 'dec', points: '20', fstart: '10', fstop: '1meg'}});
@@ -64,13 +65,15 @@ export function settingsToForm(kind, value) {
 
 /**
  * @param {{doc:object, stack:object, tr:(k:string,p?:object)=>string, analysis:{submit:Function}, buildCircuit:()=>string|null,
- *   nodeLabel:(node:string)=>string, runOperatingPoint:()=>Promise<void>, clearOperatingPoint:()=>void, root:ParentNode}} o
+ *   nodeLabel:(node:string)=>string, runOperatingPoint:()=>Promise<void>, clearOperatingPoint:()=>void, figures:{apply:Function},
+ *   onResults?:()=>void, root:ParentNode}} o
  */
-export function initSimulation({doc, stack, tr, analysis, buildCircuit, nodeLabel, runOperatingPoint, clearOperatingPoint, root = document}) {
+export function initSimulation({doc, stack, tr, analysis, buildCircuit, nodeLabel, runOperatingPoint, clearOperatingPoint, figures, onResults = () => {}, root = document}) {
   const $ = (id) => root.querySelector(id);
-  const typeSel = $('#sim-type'), play = $('#run-op'), stop = $('#stop-sim'), status = $('#an-status'), box = $('#an-fig');
+  const typeSel = $('#sim-type'), play = $('#run-op'), stop = $('#stop-sim'), status = $('#an-status'), config = $('#sim-config'), dialog = $('#sim-dialog');
   const groups = {ac: $('#sim-ac'), tran: $('#sim-tran')};
-  let abort = null, view = null, ctx = null, studio = null, figs = null, last = null, running = false;
+  let abort = null, last = null, running = false, nextFig = 1;
+  const FIG_KEEP = 8;   // figure tabs kept, like the Studio: the oldest one closes beyond this
 
   const type = () => typeSel.value;
   const input = (kind, k) => $(`#sim-${kind}-${k}`);
@@ -88,8 +91,12 @@ export function initSimulation({doc, stack, tr, analysis, buildCircuit, nodeLabe
   }
   function syncUi() {
     for (const [k, g] of Object.entries(groups)) g.hidden = type() !== k;
-    play.disabled = running; stop.disabled = !running; stop.hidden = type() === 'op' && !running;
-    typeSel.disabled = running;
+    play.disabled = running; stop.disabled = !running; stop.hidden = !running;
+    typeSel.disabled = running; config.disabled = running;
+    // The toolbar shows only the icon of the chosen type; the accessible name carries the words.
+    const key = {op: 'simOp', ac: 'simAc', tran: 'simTran'}[type()], name = `${tr('simConfigTip')}: ${tr(key)}`;
+    if (config.dataset.shown !== type()) { config.querySelector('svg')?.replaceWith(strokeIcon('sim-' + type(), {className: 'ce-icon'})); config.dataset.shown = type(); }
+    config.title = name; config.setAttribute('aria-label', name);
   }
   // The stored cards of the document fill the form (typing .tran in the netlist text updates the fields), unless the user is typing there.
   function syncFromDoc() {
@@ -105,40 +112,16 @@ export function initSimulation({doc, stack, tr, analysis, buildCircuit, nodeLabe
   function clear() {
     abort?.abort(); last = null;
     status.replaceChildren(); delete status.dataset.result;
-    view?.dispose(); view = null; box.replaceChildren(); box.hidden = true;
   }
   const message = (text, cls) => { const p = document.createElement('p'); if (cls) p.className = cls; p.textContent = text; status.replaceChildren(p); };
 
-  async function loadStudio() {
-    if (studio) return studio;
-    const [fv, fm, plot] = await Promise.all([import('../script-studio/figure-view.js'), import('../script-studio/figures.js'), import('../script-studio/figures-plot.js')]);
-    if (!document.querySelector('link[data-figures-css]')) {
-      const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('../script-studio/figures.css', import.meta.url).href + '?v=1.1.57'; l.setAttribute('data-figures-css', ''); document.head.append(l);
-    }
-    const locales = await fv.loadLocales();
-    const live = document.createElement('div'); live.className = 'ce-sr'; live.setAttribute('role', 'status'); live.setAttribute('aria-live', 'polite'); box.after(live);
-    let plotly = null;
-    ctx = {
-      tr: fv.makeTr(() => locales), theme: () => fv.readTheme(plot.DEFAULT_THEME), lang: fv.currentLang, defaults: plot.DEFAULT_THEME, tipMode: () => true,
-      num: (v) => new Intl.NumberFormat(fv.currentLang(), {maximumSignificantDigits: 6}).format(v),
-      announce: (t) => { live.textContent = ''; live.textContent = t; },
-      getPlotly: async () => { if (!plotly) { plotly = await fm.loadPlotly(); fv.registerPlotlyLocales(plotly, locales); } return plotly; },
-      onError: (e, kind) => message(tr(kind === 'load' ? 'anPlotLoad' : 'anPlotRender', {message: String(e?.message ?? e)}), 'ce-err'),
-      onDrawn: () => { box.dataset.drawn = '1'; }, onExport: () => {},
-    };
-    figs = {createFigureView: fv.createFigureView, createToolbar: fv.createToolbar};
-    studio = true;
-    return studio;
-  }
-  async function show(spec) {
-    await loadStudio();
-    box.hidden = false; delete box.dataset.drawn;
-    if (view) { view.setSpec(spec); await view.draw(); return; }
-    const div = document.createElement('div'); div.className = 's-fig-plot ce-an-plot'; box.replaceChildren();
-    const tools = figs.createToolbar(ctx, {names: ['grid', 'png'], prefix: 'an-fig-', titles: true, actions: {grid: () => { view.toggleGrid(); tools.refresh({has: true, grid: view.grid()}); }, png: () => { view.exportPng().catch((e) => ctx.onError(e, 'export')); }}});
-    tools.retext(); box.append(tools.root, div);
-    view = figs.createFigureView(ctx, 1, spec, div);
-    await view.draw(); tools.refresh({has: true, grid: view.grid()});
+  /** A new tab in the Studio's Figures panel (the oldest closes beyond FIG_KEEP). */
+  function showFigure(spec) {
+    const id = nextFig++, ops = [];
+    if (id - FIG_KEEP >= 1) ops.push({op: 'close', id: id - FIG_KEEP});
+    ops.push({op: 'set', id, spec: {...spec, id}});
+    figures.apply({type: 'fig', ops, current: id});
+    return id;
   }
 
   /** Write the validated settings of `kind` into the document (one undo entry); returns false when the form is invalid. */
@@ -173,9 +156,9 @@ export function initSimulation({doc, stack, tr, analysis, buildCircuit, nodeLabe
         : {time: tr('anTime'), volt: tr('anVolt')};
       const out = (kind === 'ac' ? acBodeSpec : tranWaveformSpec)(r, {label: nodeLabel, labels});
       last = {kind, ...out};
-      await show(out.spec);
       if (mine.signal.aborted) return;
-      box.scrollIntoView({block: 'nearest'}); // the dock is narrow: bring the figure into view
+      showFigure(out.spec);
+      onResults();
       message(out.hidden ? tr('anSignalsHidden', {shown: out.shown.length, total: out.shown.length + out.hidden}) : tr('anDone', {n: out.shown.length}));
       status.dataset.result = JSON.stringify({kind, signals: out.shown, points: kind === 'ac' ? r.frequencies.length : r.time.length});
     } catch (e) {
@@ -204,9 +187,14 @@ export function initSimulation({doc, stack, tr, analysis, buildCircuit, nodeLabe
   for (const kind of ['ac', 'tran']) for (const k of FIELDS[kind]) {
     const e = input(kind, k);
     e.addEventListener('change', () => { if (!running) { clear(); commit(kind); } });
-    e.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && e.tagName === 'INPUT' && e.type !== 'checkbox') { ev.preventDefault(); e.dispatchEvent(new Event('change', {bubbles: true})); playNow(); } });
+    e.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && e.tagName === 'INPUT' && e.type !== 'checkbox') { ev.preventDefault(); e.dispatchEvent(new Event('change', {bubbles: true})); dialog.close(); playNow(); } });
   }
   play.addEventListener('click', playNow);
+  // The setup lives in a window opened from the toolbar icon; Simulate runs and closes it.
+  config.addEventListener('click', () => { if (!running && !dialog.open) dialog.showModal(); });
+  for (const id of ['#sim-close', '#sim-done']) $(id).addEventListener('click', () => dialog.close());
+  $('#sim-go').addEventListener('click', () => { dialog.close(); playNow(); });
+  dialog.addEventListener('close', () => config.focus({preventScroll: true}));
   stop.addEventListener('click', stopNow);
   for (const kind of ['ac', 'tran']) writeForm(kind, SIM_DEFAULTS[kind]);
   syncUi();
@@ -214,7 +202,7 @@ export function initSimulation({doc, stack, tr, analysis, buildCircuit, nodeLabe
     /** The document changed: the results no longer belong to it. */
     refresh: syncFromDoc, clear,
     /** A language or theme change redraws the current figure; the figure itself is not recomputed. */
-    redraw: () => { for (const k of ['ac', 'tran']) { const r = parseSettings(k, readForm(k)); if (!r.ok) showErrors(k, r.errors); } if (view) view.draw(); },
+    redraw: () => { for (const k of ['ac', 'tran']) { const r = parseSettings(k, readForm(k)); if (!r.ok) showErrors(k, r.errors); } config.dataset.shown = ''; syncUi(); },
     play: playNow, stop: stopNow, setType: (t) => { if (SIM_TYPES.includes(t)) { typeSel.value = t; typeSel.dispatchEvent(new Event('change')); } },
     get type() { return type(); }, get running() { return running; }, get last() { return last; },
   };

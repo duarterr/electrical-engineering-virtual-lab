@@ -1,4 +1,4 @@
-// Circuit editor shell: left dock (Components), centre (toolbar + canvas), right dock (Netlist, Operating point, Inspector).
+// Circuit editor shell: left dock (Components), centre (toolbar + canvas), right dock (Netlist, Results).
 // Panels collapse; the docks and the netlist resize by pointer or keyboard; sizes and collapsed state are saved per viewer.
 // Generic maths and DOM helpers: assets/js/ui/panel-layout*.js (shared with the Script Studio layout maths).
 import {boundsPx, clampPx, parsePanelState, serializePanelState} from '../../assets/js/ui/panel-layout-core.js?v=1.1.112';
@@ -7,15 +7,15 @@ import {bindSplitter, bindCollapse} from '../../assets/js/ui/panel-layout.js?v=1
 export const STORAGE_KEY = 'eevl-circuit-editor-layout';
 export const SPEC = Object.freeze({
   sizes: {left: {def: 248, min: 150, max: 640}, right: {def: 320, min: 230, max: 720}, netlist: {def: 300, min: 70, max: 900}},
-  panels: ['left', 'netlist', 'op', 'inspector'],
+  panels: ['left', 'netlist', 'op'],
 });
 const SPLITS = {
   left: {axis: 'x', sign: 1, cssVar: '--ce-w-left', splitId: 'split-left'},
   right: {axis: 'x', sign: -1, cssVar: '--ce-w-right', splitId: 'split-right'},
   netlist: {axis: 'y', sign: 1, cssVar: '--ce-h-netlist', splitId: 'split-netlist'},
 };
-const PANEL_IDS = {left: 'panel-components', netlist: 'panel-netlist', op: 'panel-op', inspector: 'panel-inspector'};
-const TITLE_KEYS = {left: 'palette', netlist: 'netlist', op: 'operatingPoint', inspector: 'inspectorPanel'};
+const PANEL_IDS = {left: 'panel-components', netlist: 'panel-netlist', op: 'panel-op'};
+const TITLE_KEYS = {left: 'palette', netlist: 'netlist', op: 'resultsPanel'};
 const MIN_CENTER = 320, SPLIT_PX = 8, RAIL_PX = 44, NARROW = '(max-width: 900px)';
 
 export function initShell({layout, store, tr, onResize = () => {}}) {

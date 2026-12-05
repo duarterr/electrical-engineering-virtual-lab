@@ -191,7 +191,7 @@ export function validateTypeDescriptor(type, domainId, d) {
   return Object.freeze({
     type, domainId, prefix: d.prefix, label: d.label ?? type, interface: d.interface === true,
     status: d.status ?? 'ready', hiddenByDefault: d.hiddenByDefault === true,
-    ports: Object.freeze(ports), params: Object.freeze(params), pivot, ...(netLabel ? {netLabel} : {})
+    ports: Object.freeze(ports), params: Object.freeze(params), pivot, ...(netLabel ? {netLabel} : {}), ...(d.annotation === true ? {annotation: true} : {})
   });
 }
 

@@ -34,6 +34,8 @@ export function keyToAction(ev, {tool = 'select'} = {}) {
     case 'f': return 'fit';
     case 'w': return 'tool-wire';
     case 'v': return 'tool-select';
+    case 'e': return 'tool-erase';
+    case 't': return 'tool-text';
     default: return null;
   }
 }
