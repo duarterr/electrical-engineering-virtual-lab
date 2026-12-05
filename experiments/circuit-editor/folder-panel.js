@@ -3,7 +3,7 @@
 // The folder feeds `.include` / `.lib`: every netlist/library text under it is read (within folder-core.js limits) into a {path: text}
 // map that the netlist parser receives as `files`. A circuit file opens in the editor; a library file lists the subcircuits it defines,
 // and a click on one places an instance (`.include` + `X` card) as ONE undoable change. Nothing leaves the browser.
-import {listVisibleDirectory, listDirectory} from '../../assets/js/project-directory.js?v=1.1.136';
+import {listVisibleDirectory, listDirectory, writeDirectoryFile, validLeaf} from '../../assets/js/project-directory.js?v=1.1.136';
 import {createFolderStore} from '../../assets/js/project-directory-store.js?v=1.1.136';
 import {isDirHandle, restoreAction, shouldRefresh} from '../script-studio/folder-core.js?v=1.1.136';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.136';
@@ -11,10 +11,10 @@ import {FOLDER_LIMITS, isCircuitFile, isLibraryFile, isNetlistFile, planLibraryR
 
 export const TAB_KEY = 'eevl-circuit-editor-left-tab';
 
-export function initFolderPanel({tr, store, getLang = () => 'en', onOpenCircuit, onInsert, onFilesChange = () => {}, picker = globalThis.showDirectoryPicker?.bind(globalThis), indexedDB = globalThis.indexedDB}) {
+export function initFolderPanel({tr, store, getLang = () => 'en', onOpenCircuit, onInsert, getSaveText = () => null, onFilesChange = () => {}, picker = globalThis.showDirectoryPicker?.bind(globalThis), indexedDB = globalThis.indexedDB}) {
   const $ = (id) => document.getElementById(id);
   const els = {tabParts: $('ltab-parts'), tabFolder: $('ltab-folder'), parts: $('palette-body'), folder: $('folder-body'), title: $('palette-title'),
-    pick: $('folder-pick'), other: $('folder-other'), refresh: $('folder-refresh'), status: $('folder-status'), tree: $('folder-tree'), empty: $('folder-empty')};
+    save: $('folder-save'), saveAs: $('folder-saveas'), pick: $('folder-pick'), other: $('folder-other'), refresh: $('folder-refresh'), status: $('folder-status'), tree: $('folder-tree'), empty: $('folder-empty')};
   const canPick = typeof picker === 'function';
   let dirHandle = null, savedDir = null, errKey = '', errName = '', listing = false, last = 0, revision = 0, current = '';
   let entries = [], libs = new Map(), subs = new Map(), files = {}, duplicates = [], skipped = [], notice = null;
@@ -50,7 +50,7 @@ export function initFolderPanel({tr, store, getLang = () => 'en', onOpenCircuit,
   function row(depth, ...kids) { const r = mk('div', 'ce-frow'); r.style.paddingLeft = `${6 + depth * 14}px`; r.setAttribute('role', 'treeitem'); r.append(...kids); return r; }
   function render() {
     const hasDir = !!dirHandle;
-    els.refresh.hidden = !hasDir;
+    els.refresh.hidden = els.save.hidden = els.saveAs.hidden = !hasDir;
     els.other.hidden = !(savedDir && !dirHandle);
     els.empty.hidden = hasDir || !canPick;
     els.pick.hidden = hasDir;
@@ -200,6 +200,30 @@ export function initFolderPanel({tr, store, getLang = () => 'en', onOpenCircuit,
     try { state = await h.queryPermission({mode: 'readwrite'}); } catch { /* treated as no permission */ }
     if (restoreAction(state) === 'open') { await adopt(h, 'reopened'); onFilesChange(getFiles()); } else render();
   }
+  /* ---- save: the netlist text (with the layout comments, as the Save button of the toolbar) into the open folder ---- */
+  async function saveTo(path) {
+    const saved = getSaveText();
+    if (!saved) { notice = tr('folder.saveNothing'); render(); return; }
+    try { await writeDirectoryFile(dirHandle, path, saved.text); } catch { notice = tr('folder.saveFailed', {name: path}); render(); return; }
+    current = path;
+    await refreshList();   // the new file joins the list and the library map
+    notice = tr('folder.saved', {name: path}); render();
+  }
+  /** Save: over the circuit file opened from the folder, else as a new file; Save as: always asks for the name (a path may name a subfolder). */
+  function save(asNew) {
+    if (!dirHandle) return;
+    if (!asNew && current) { saveTo(current); return; }
+    const suggest = (getSaveText()?.stem ?? 'circuit') + '.cir', raw = globalThis.prompt?.(tr('folder.saveAsPrompt'), current || suggest);
+    if (raw === null || raw === undefined) return;
+    let path = raw.trim().replace(/\\/g, '/');
+    if (path && !/\.[A-Za-z0-9]+$/.test(path.split('/').pop())) path += '.cir';
+    const segs = path.split('/');
+    if (!path || !segs.every(validLeaf) || !isNetlistFile(path)) { notice = tr('folder.invalidName', {name: raw.trim()}); render(); return; }
+    if (path in files && !globalThis.confirm?.(tr('folder.overwrite', {name: path}))) return;
+    saveTo(path);
+  }
+  els.save.addEventListener('click', () => save(false));
+  els.saveAs.addEventListener('click', () => save(true));
   els.pick.addEventListener('click', () => (savedDir && !dirHandle ? reopenFolder() : pickFolder()));
   els.other.addEventListener('click', pickFolder);
   els.refresh.addEventListener('click', () => { if (dirHandle) refreshList(); });

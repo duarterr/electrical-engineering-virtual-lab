@@ -2229,6 +2229,88 @@ try {
     assert.match(await ev("document.querySelector('#palette-title').textContent"), /^(Componentes|Components|Componentes)$/);
   });
 
+  await step('.step / .meas / .ic / .nodeset typed in the netlist: kept in the document, a transient with a .step draws one curve per value and tabulates the .meas of each, the operating point gets one column per value, errors name the line', async () => {
+    await cdp('Emulation.setDeviceMetricsOverride', {width: 1366, height: 900, deviceScaleFactor: 1, mobile: false});
+    await resetFresh();
+    const text = 'rc steps\nV1 in 0 PULSE(0 5 0 1n 1n 1 2)\nR1 in out 1k\nC1 out 0 1u\n.step C1 1u 3u 1u\n.meas tran t63 WHEN v(out)=3.1606 RISE=1\n.meas tran vmax MAX v(out)\n.nodeset v(out)=0.1\n.tran 10u 6m\n.end\n';
+    assert.equal(await ev(`${H}.openNetlistText(${JSON.stringify(text)}).ok`), true);
+    // the directives are part of the document: they come back in the regenerated netlist text, in order
+    const full = await ev(`${H}.netlist.getFullText()`);
+    for (const card of ['.step C1 1u 3u 1u', '.meas tran t63 WHEN v(out)=3.1606 RISE=1', '.meas tran vmax MAX v(out)', '.nodeset v(out)=0.1']) assert.ok(full.includes(card), card + '\n' + full);
+    await ev(`${H}.stack.setParam('C1','measureV',true);true`);
+    await ev("(()=>{const s=document.querySelector('#sim-type');s.value='tran';s.dispatchEvent(new Event('change'));true})()");
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("JSON.parse(document.querySelector('#an-status').dataset.result||'null')?.kind==='tran'"), 'tran run');
+    const tag = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#an-status .ce-measures th')].map((t)=>t.textContent))"));
+    assert.equal(tag.length, 4); assert.match(tag[1], /^C1=1u/); assert.match(tag[3], /^C1=3u/);
+    const rows = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#an-status .ce-measures tr')].slice(1).map((r)=>[...r.children].map((c)=>c.textContent)))"));
+    assert.deepEqual(rows.map((r) => r[0]), ['t63', 'vmax']);
+    const unit = (v) => parseFloat(v) * ({m: 1, u: 1e-3, n: 1e-6}[v.trim().slice(-1)] ?? 1e3);   // ms; a bare number is in seconds
+    const t63 = rows[0].slice(1).map((v) => (/[munkM]$/.test(v) ? unit(v) : parseFloat(v) * 1e3));   // R*C = 1, 2, 3 ms
+    assert.ok(Math.abs(t63[0] - 1) < 0.05 && Math.abs(t63[1] - 2) < 0.1 && Math.abs(t63[2] - 3) < 0.15, JSON.stringify(rows[0]));
+    assert.equal(await ev(`${H}.results.last.spec.axes[0].traces.length`), 3);   // one signal x three steps
+    assert.deepEqual(JSON.parse(await ev(`JSON.stringify(${H}.results.last.spec.axes[0].traces.map((t)=>t.name))`)).map((n) => n.replace(/^.*\[|\]$/g, '')), ['C1=1u', 'C1=2u', 'C1=3u']);
+    // the operating point with a .step: one column per value
+    await ev("(()=>{const s=document.querySelector('#sim-type');s.value='op';s.dispatchEvent(new Event('change'));true})()");
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("!!document.querySelector('#op-result')?.dataset.result"), 'op run');
+    assert.equal(await ev("document.querySelectorAll('#op-result table tr:first-child th').length"), 4);
+    // a wrong directive is an error on its own line and the document stays as it was
+    const before = JSON.stringify(await ev(`${H}.doc.state.meta`));
+    assert.equal(await ev(`${H}.openNetlistText('t\\nV1 a 0 1\\nR1 a 0 1k\\n.meas tran m BOGUS v(a)\\n.end\\n').ok`), false);
+    assert.equal(JSON.stringify(await ev(`${H}.doc.state.meta`)), before);
+  });
+
+  await step('folder save: Save over the opened file, Save as asks for a name (subfolder allowed, overwrite asks, invalid names refused), the saved file is listed and reopens the drawing', async () => {
+    await cdp('Emulation.setDeviceMetricsOverride', {width: 1366, height: 900, deviceScaleFactor: 1, mobile: false});
+    await resetFresh();
+    await ev(`(()=>{
+      class FFile{constructor(n,t=''){this.kind='file';this.name=n;this.text=t}async getFile(){return new File([this.text],this.name)}async createWritable(){const f=this;let d='';return {write:async(x)=>{d=typeof x==='string'?x:await x.text()},close:async()=>{f.text=d},abort:async()=>{}}}}
+      class FDir{constructor(n,ch=[]){this.kind='directory';this.name=n;this.c=new Map(ch.map((h)=>[h.name,h]))}async*entries(){for(const e of this.c)yield e}async queryPermission(){return 'granted'}async requestPermission(){return 'granted'}
+        async getDirectoryHandle(n,o){if(!this.c.has(n)){if(!o?.create)throw new Error('nf');this.c.set(n,new FDir(n))}return this.c.get(n)}
+        async getFileHandle(n,o){if(!this.c.has(n)){if(!o?.create)throw new Error('nf');this.c.set(n,new FFile(n))}return this.c.get(n)}}
+      window.__root=new FDir('proj');window.__ask=[];window.__answers=[];window.__confirm=true;
+      window.prompt=(m,d)=>{window.__ask.push(d);return window.__answers.shift()??null};window.confirm=()=>window.__confirm;
+      return true})()`);
+    const A = (t, x, y) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}}});true`);
+    const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
+    const W = (a, b) => ev(`${H}.stack.addWire({from:${a},to:${b}});true`);
+    await A('vsource', 60, 120); await A('resistor', 160, 60); await A('ground', 330, 160);
+    await W(P2('V1', 'plus'), P2('R1', 'a')); await W(P2('R1', 'b'), P2('GND1', 'gnd')); await W(P2('V1', 'minus'), P2('GND1', 'gnd'));
+    await ev("document.querySelector('#ltab-folder').click();true");
+    await ev(`${H}.folder.adopt(window.__root)`);
+    assert.equal(await ev("document.querySelector('#folder-save').hidden"), false);
+    // Save with nothing opened from the folder asks for a name; a subfolder in the name is created
+    await ev("window.__answers=['filters/lp'];document.querySelector('#folder-save').click();true");
+    await wait(() => ev("window.__root.c.has('filters')&&window.__root.c.get('filters').c.has('lp.cir')"), 'file written');
+    const text = await ev("window.__root.c.get('filters').c.get('lp.cir').text");
+    assert.match(text, /^[^\n]+\nV1 /m); assert.match(text, /\n\.end\s*$/); assert.ok(/@pos|@wire/.test(text), 'layout comments kept');
+    assert.match(await ev("document.querySelector('#folder-status').textContent"), /filters\/lp\.cir/);
+    // the file is listed (expand the folder) and is now the opened one: a second Save overwrites it without asking
+    await ev("document.querySelector('#folder-tree .ce-fdir[data-path=filters]').click();true");
+    await wait(() => ev("!!document.querySelector('#folder-tree .ce-ffile[data-path=\"filters/lp.cir\"]')"), 'listed');
+    await ev(`${H}.stack.setParam('R1','value',2200);true`);
+    await ev("window.__ask=[];document.querySelector('#folder-save').click();true");
+    await wait(() => ev("window.__root.c.get('filters').c.get('lp.cir').text.includes('R1 ')&&window.__root.c.get('filters').c.get('lp.cir').text.includes('2.2k')"), 'overwritten');
+    assert.equal(await ev("window.__ask.length"), 0, 'no prompt: it saves over the opened file');
+    // Save as: asks, a name that exists asks again to replace (declined = nothing changes), an invalid name is refused
+    const keep = await ev("window.__root.c.get('filters').c.get('lp.cir').text");
+    await ev("window.__confirm=false;window.__answers=['filters/lp.cir'];document.querySelector('#folder-saveas').click();true"); await sleep(250);
+    assert.equal(await ev("window.__root.c.get('filters').c.get('lp.cir').text"), keep);
+    await ev("window.__answers=['bad:name'];document.querySelector('#folder-saveas').click();true"); await sleep(150);
+    assert.match(await ev("document.querySelector('#folder-status').textContent"), /bad:name/);
+    assert.equal(await ev("window.__root.c.size"), 1, 'only the filters folder');
+    await ev("window.__answers=['copy2'];document.querySelector('#folder-saveas').click();true");
+    await wait(() => ev("window.__root.c.has('copy2.cir')"), 'save as');
+    // the saved file reopens the drawing (one undo entry) through the folder
+    await resetFresh();
+    await ev("document.querySelector('#folder-refresh').click();true");
+    await wait(() => ev("!!document.querySelector('#folder-tree .ce-ffile[data-path=\"copy2.cir\"]')"), 'copy listed');
+    await ev("document.querySelector('#folder-tree .ce-ffile[data-path=\"copy2.cir\"]').click();true");
+    await wait(() => ev(`${H}.doc.state.components.some((c)=>c.id==='R1')`), 'reopened');
+    assert.equal(await ev(`${H}.doc.state.components.find((c)=>c.id==='R1').params.value`), 2200);
+  });
+
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
 
   // ---- screenshots ----

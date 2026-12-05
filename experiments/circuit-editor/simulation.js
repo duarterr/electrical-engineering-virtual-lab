@@ -3,7 +3,7 @@
 // entry) and therefore appear as the SPICE cards .ac/.tran in the netlist text, and the other way round. The solve runs in the analysis
 // Worker; the figures go to the Script Studio's own Figures panel (tabs, grid, datatips, PNG/SVG, expand, separate window), passed in as `figures`.
 // No eval, no innerHTML.
-import {acBodeSpec, tranWaveformSpec} from '../../assets/js/circuits/analysis-figures.js';
+import {acBodeSpec, tranWaveformSpec, mergeStepSpecs} from '../../assets/js/circuits/analysis-figures.js';
 import {parseSpiceNumber, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.136';
 import {analysisLines} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.136';
 import {validateTran} from '../../assets/js/circuits/linear-transient.js';
@@ -79,7 +79,7 @@ export function settingsToForm(kind, value) {
  *   nodeLabel:(node:string)=>string, runOperatingPoint:()=>Promise<void>, clearOperatingPoint:()=>void, figures:{apply:Function},
  *   onResults?:()=>void, root:ParentNode}} o
  */
-export function initSimulation({doc, stack, tr, analysis, buildCircuit, nodeLabel, runOperatingPoint, clearOperatingPoint, figures, meters = () => [], sources = () => [], onResults = () => {}, root = document}) {
+export function initSimulation({doc, stack, tr, analysis, directives = () => [], buildCircuit, nodeLabel, runOperatingPoint, clearOperatingPoint, figures, meters = () => [], sources = () => [], onResults = () => {}, root = document}) {
   const $ = (id) => root.querySelector(id);
   const typeSel = $('#sim-type'), play = $('#run-op'), stop = $('#stop-sim'), status = $('#an-status'), config = $('#sim-config'), dialog = $('#sim-dialog');
   const groups = {dc: $('#sim-dc'), ac: $('#sim-ac'), tran: $('#sim-tran')};
@@ -134,6 +134,42 @@ export function initSimulation({doc, stack, tr, analysis, buildCircuit, nodeLabe
     status.replaceChildren(); delete status.dataset.result;
   }
   const message = (text, cls) => { const p = document.createElement('p'); if (cls) p.className = cls; p.textContent = text; status.replaceChildren(p); };
+  const shortNum = (v) => formatSpiceNumber(Number(Number(v).toPrecision(6)));   // 6 significant digits: a measure is not exact to more
+  /** The `.meas` values of the run as a small table under the status line (a measure that failed shows why). */
+  function showMeasures(measures) {
+    status.querySelector('.ce-measures')?.remove();
+    if (!measures?.length) return;
+    const wrap = document.createElement('div'); wrap.className = 'ce-measures';
+    const h = document.createElement('p'); h.className = 'ce-meas-title'; h.textContent = tr('anMeasures'); wrap.append(h);
+    const table = document.createElement('table'), head = document.createElement('tr');
+    for (const k of ['anMeasName', 'anMeasValue']) { const th = document.createElement('th'); th.textContent = tr(k); head.append(th); }
+    table.append(head);
+    for (const m of measures) {
+      const row = document.createElement('tr'), a = document.createElement('td'), b = document.createElement('td');
+      a.textContent = m.name; b.textContent = m.error ? m.message : shortNum(m.value);
+      if (m.error) { b.className = 'ce-err'; row.dataset.error = m.error; }
+      row.append(a, b); table.append(row);
+    }
+    wrap.append(table); status.append(wrap);
+  }
+  /** A step table: the measures of every `.step` value side by side (one row per measure, one column per value). */
+  function showStepMeasures(steps) {
+    const names = [...new Set(steps.runs.flatMap((r) => r.measures.map((m) => m.name)))];
+    if (!names.length) return;
+    status.querySelector('.ce-measures')?.remove();
+    const wrap = document.createElement('div'); wrap.className = 'ce-measures';
+    const h = document.createElement('p'); h.className = 'ce-meas-title'; h.textContent = tr('anMeasures'); wrap.append(h);
+    const table = document.createElement('table'), head = document.createElement('tr'), th0 = document.createElement('th');
+    th0.textContent = tr('anMeasName'); head.append(th0);
+    for (const v of steps.values) { const th = document.createElement('th'); th.textContent = `${steps.name}=${formatSpiceNumber(v)}`; head.append(th); }
+    table.append(head);
+    for (const n of names) {
+      const row = document.createElement('tr'), a = document.createElement('td'); a.textContent = n; row.append(a);
+      for (const r of steps.runs) { const m = r.measures.find((x) => x.name === n), td = document.createElement('td'); td.textContent = !m ? '' : m.error ? '—' : shortNum(m.value); if (m?.error) td.title = m.message; row.append(td); }
+      table.append(row);
+    }
+    wrap.append(table); status.append(wrap);
+  }
 
   /** A new tab in the Studio's Figures panel (the oldest closes beyond FIG_KEEP). */
   function showFigure(spec) {
@@ -161,15 +197,16 @@ export function initSimulation({doc, stack, tr, analysis, buildCircuit, nodeLabe
     if (!value) { message(tr('simFixFields'), 'ce-err'); return; }
     const circuit = buildCircuit(kind), card = analysisLines({[kind]: value})[0] ?? null;
     clear();
-    if (circuit && !meters().length) { message(tr('anNothingMeasured'), 'ce-warn'); return; }   // nothing chosen to be measured: explain how instead of plotting everything
+    const extra = directives(), hasMeas = extra.some((x) => new RegExp(`^\\.meas(ure)?\\s+${kind}\\s`, 'i').test(x));
+    if (circuit && !meters().length && !hasMeas) { message(tr('anNothingMeasured'), 'ce-warn'); return; }   // nothing chosen to be measured: explain how instead of plotting everything
     if (!circuit || !card) { message(tr('opNoNetlist'), 'ce-err'); return; }
     message(tr('opRunning'));
     abort = new AbortController(); const mine = abort;
     running = true; syncUi();
     try {
       // The card goes before .end; sources keep their waveform/AC specification.
-      const netlist = circuit.replace(/\n\.end\s*$/i, `\n${card}\n.end\n`);
-      const {result: r} = await analysis.submit({kind, netlist}, {signal: mine.signal});
+      const netlist = circuit.replace(/\n\.end\s*$/i, `\n${[card, ...extra].join('\n')}\n.end\n`);
+      const {result: r, measures, steps} = await analysis.submit({kind, netlist}, {signal: mine.signal});
       if (mine.signal.aborted) return;
       if (kind === 'tran' && !r.converged) { message(tr('anNotConverged', {reason: r.reason}), 'ce-err'); return; }
       if (kind === 'dc' && r.failed.length === r.sweep.length) { message(tr('anNotConverged', {reason: 'DC'}), 'ce-err'); return; }
@@ -178,20 +215,32 @@ export function initSimulation({doc, stack, tr, analysis, buildCircuit, nodeLabe
       const sweepAxis = kind === 'dc' ? tr(value.source[0].toUpperCase() === 'V' ? 'anSweepAxisV' : 'anSweepAxisA', {source: value.source}) : tr('anTime');
       // The figures show what was chosen to be measured: meters in the circuit and the V / I / node-voltage boxes of the properties.
       const ms = meters(), outs = [];
-      for (const k of ['volt', 'amp']) {
-        if (!ms.some((m) => m.kind === k)) continue;
-        const labels = kind === 'ac'
-          ? {freq: tr('anFreq'), mag: tr(k === 'volt' ? 'anMagDb' : 'anMagDbI'), phase: tr('anPhase')}
-          : {time: sweepAxis, volt: tr(k === 'volt' ? 'anVolt' : 'anCurrent')};
-        outs.push(kind === 'ac' ? acBodeSpec(acSignals(r, ms, k), {label: (n) => n, labels}) : tranWaveformSpec(tranSignals(res, ms, k), {label: (n) => n, labels}));
-      }
+      // one builder result per kind of meter (volt / amp) for a run; with a `.step` every value is a run, labelled "<signal> [<name>=<value>]"
+      const build = (rr, tag) => {
+        const rres = kind === 'dc' ? {time: rr.sweep, nodes: rr.nodes, nodeVoltages: rr.nodeVoltages, branchCurrents: rr.branchCurrents} : rr, list = [];
+        for (const k of ['volt', 'amp']) {
+          if (!ms.some((m) => m.kind === k)) continue;
+          const labels = kind === 'ac'
+            ? {freq: tr('anFreq'), mag: tr(k === 'volt' ? 'anMagDb' : 'anMagDbI'), phase: tr('anPhase')}
+            : {time: sweepAxis, volt: tr(k === 'volt' ? 'anVolt' : 'anCurrent')};
+          const label = tag ? (n) => `${n} [${tag}]` : (n) => n;
+          list.push(kind === 'ac' ? acBodeSpec(acSignals(rr, ms, k), {label, labels}) : tranWaveformSpec(tranSignals(rres, ms, k), {label, labels}));
+        }
+        return list;
+      };
+      if (steps) {
+        const per = steps.runs.map((run) => build(run.result, `${steps.name}=${formatSpiceNumber(run.value)}`));
+        for (let i = 0; i < per[0].length; i++) outs.push(mergeStepSpecs(per.map((l) => l[i])));
+      } else outs.push(...build(r, ''));
       const out = {shown: outs.flatMap((o) => o.shown), hidden: outs.reduce((n, o) => n + o.hidden, 0)};
-      last = {kind, ...outs[0], shown: out.shown};
+      last = {kind, ...(outs[0] ?? {}), shown: out.shown};
       if (mine.signal.aborted) return;
       for (const o of outs) showFigure(o.spec);
-      onResults();
+      if (outs.length) onResults();
       message(out.hidden ? tr('anSignalsHidden', {shown: out.shown.length, total: out.shown.length + out.hidden}) : tr('anDone', {n: out.shown.length}));
       if (kind === 'dc' && r.failed.length) message(tr('anSweepFailed', {n: r.failed.length}), 'ce-err');
+      if (!outs.length) message(tr('anMeasuresOnly'));
+      if (steps) showStepMeasures(steps); else showMeasures(measures);
       status.dataset.result = JSON.stringify({kind, signals: out.shown, points: kind === 'ac' ? r.frequencies.length : res.time.length});
     } catch (e) {
       if (e?.name === 'AbortError') return;

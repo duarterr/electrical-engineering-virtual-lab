@@ -72,6 +72,8 @@ const registry = createRegistry([analogDomain]);
 const doc = createDocument({domain: ANALOG_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
 let view, shell, mobile, results, figures, folder = null, showVisual = false, activeType = null;
+// `.step` / `.meas` / `.ic` / `.nodeset` cards of the document (kept as written in meta.analysis.directives), added to every analysis netlist.
+const directives = () => doc.state.meta?.analysis?.directives ?? [];
 // Library files of the open folder ({path: text}) for `.include` / `.lib`; null while no folder is open.
 const libraryFiles = () => folder?.getFiles() ?? null;
 
@@ -176,17 +178,22 @@ async function runOperatingPoint() {
   opAbort?.abort(); const abort = opAbort = new AbortController();
   try {
     // DC netlist: waveform sources contribute their t=0 value, as in SPICE.
-    const netlist = buildNetlist(doc, {analysis: 'op'}).text;
-    const {result: r} = await analysis.submit({kind: 'op', netlist}, {signal: abort.signal});
+    const dirs = directives(), base = buildNetlist(doc, {analysis: 'op'}).text;
+    const netlist = dirs.length ? base.replace(/\n\.end\s*$/i, `\n${dirs.join('\n')}\n.end\n`) : base;   // .nodeset seeds the solve, .step repeats it
+    const {result: r, steps} = await analysis.submit({kind: 'op', netlist}, {signal: abort.signal});
     if (abort.signal.aborted) return;
     out.replaceChildren();
     out.append(el('p', {}, r.converged ? tr('opConverged', {iterations: r.iterations}) : tr('opNotConverged', {reason: r.reason})));
     const table = el('table'), head = el('tr');
-    head.append(el('th', {}, tr('opNode')), el('th', {}, tr('opVoltage')));
+    head.append(el('th', {}, tr('opNode')));
+    if (steps) for (const v of steps.values) head.append(el('th', {}, `${steps.name}=${formatSpiceNumber(v)}`));   // one column per .step value
+    else head.append(el('th', {}, tr('opVoltage')));
     table.append(head);
     const names = netlistNodeNames(lastNetlist);
-    for (const [node, v] of Object.entries(r.nodeVoltages)) {
-      const row = el('tr'); row.append(el('td', {}, displayNodeName(names, node)), el('td', {}, formatSpiceNumber(v))); table.append(row);
+    for (const node of Object.keys(r.nodeVoltages)) {
+      const row = el('tr'); row.append(el('td', {}, displayNodeName(names, node)));
+      for (const run of steps ? steps.runs : [{result: r}]) row.append(el('td', {}, formatSpiceNumber(run.result.nodeVoltages[node])));
+      table.append(row);
     }
     out.append(table);
     for (const d of r.diodes) out.append(el('p', {}, tr('opDiode', {name: d.name, v: formatSpiceNumber(d.v), i: formatSpiceNumber(d.i)})));
@@ -347,10 +354,10 @@ async function boot() {
   addEventListener('resize', () => { if (win.open) placeWin(); });
   buildPalette(); syncHistoryButtons(); updateNetlist();
   netlistPanel = await initNetlistPanel({doc, stack, tr, store, getFiles: libraryFiles});
-  folder = initFolderPanel({tr, store, getLang: () => lang, onOpenCircuit: (text, name) => openNetlistText(text, name), onInsert: insertSubcircuit});
+  folder = initFolderPanel({tr, store, getLang: () => lang, onOpenCircuit: (text, name) => openNetlistText(text, name), onInsert: insertSubcircuit, getSaveText: () => { try { return doc.state.components.length ? {text: buildNetlist(doc, {layout: true}).text, stem: fileStem()} : null; } catch (e) { if (e instanceof NetlistError) return null; throw e; } }});
   // Figures: the Script Studio's own panel (tabs, grid, datatips, PNG/SVG, expand, separate window, context menu).
   figures = createFigurePanel({layout: $('#fig-host'), nav: null});
-  results = initSimulation({doc, stack, tr, analysis, root: document, runOperatingPoint, clearOperatingPoint, figures,
+  results = initSimulation({doc, stack, tr, analysis, directives, root: document, runOperatingPoint, clearOperatingPoint, figures,
     onResults: () => { if (mobile.isPhone()) mobile.showPanel('op'); },
     meters: () => { try { const n = buildNetlist(doc, {probes: true}); return [...metersOf(doc.state.components, n.text), ...n.probes]; } catch (e) { if (e instanceof NetlistError) return []; throw e; } },
     sources: () => doc.state.components.filter((c) => ['vsource', 'isource', 'vgnd'].includes(c.type)).map((c) => c.id),

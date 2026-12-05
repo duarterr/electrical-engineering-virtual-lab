@@ -189,7 +189,9 @@ export function solveNonlinearDC(input,options={}){
   }
 
   const zero=()=>[new Float64Array(size),new Float64Array(diodes.length),new Float64Array(2*fets.length),new Float64Array(2*bjtList.length)];
-  let r=newton(...zero(),{});
+  // .nodeset: node voltages the first Newton iteration starts from (a hint: when it does not converge, the usual stepping starts from zero)
+  const guess=()=>{const z=zero();for(const [n,v] of Object.entries(options.nodeset??{})){const k=nodeIndex.get(String(n).toLowerCase());if(k!==undefined&&Number.isFinite(v))z[0][k]=v;}return z;};
+  let r=newton(...guess(),{});
   if(!r.converged&&opt.gminStepping){
     let [x,vs,fs,bs]=zero(),res;
     for(const shunt of [1e-2,1e-3,1e-4,1e-5,1e-6,1e-7,1e-8,1e-9,1e-10,1e-11,1e-12,0]){

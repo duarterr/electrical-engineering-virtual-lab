@@ -153,7 +153,8 @@ Carga de depleção estilo SPICE (`FC = 0,5`, continuação linear acima de `FC�
 ## Limitações
 
 Sem temperatura variável; sem resistência série interna Rs; sem JFET/IGBT, nem fontes
-comportamentais; sem ruído; sem `.step`/`.measure` na engine; sem
+comportamentais; sem ruído; sem `.step`/`.meas` dentro dos solvers (eles são tratados antes, em
+`runCircuitAnalysis`: ver `VISUAL-EDITOR.md`); sem
 modelos de fabricantes além do que o `.model` de nível 1 cobre. `.include`, `.lib`, `.param`, `.global` e `.subckt` são expandidos antes da análise (ver `assets/js/circuits/netlist-expand.js` e a seção de subcircuitos em `VISUAL-EDITOR.md`). Não há alegação de
 compatibilidade SPICE integral. Os módulos são armazenados quando visitados e ainda
 não pertencem ao manifesto offline de nenhum aplicativo.
