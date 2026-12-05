@@ -170,6 +170,7 @@ try {
     assert.equal(await ev("document.activeElement.classList.contains('eev-svg')"), true);
   });
   await step('zoom (wheel, +/-) and pan (middle drag) change the viewBox', async () => {
+    await ev(`${H}.view.inspector.hide();true`);   // the (wider) floating property window must not sit under the wheel / drag points
     const vb0 = await ev(`${H}.view.getViewBox()`);
     await cdp('Input.dispatchMouseEvent', {type: 'mouseWheel', x: 500, y: 300, deltaX: 0, deltaY: -200});
     const vb1 = await ev(`${H}.view.getViewBox()`); assert.ok(vb1.w < vb0.w);
@@ -1853,6 +1854,7 @@ try {
     assert.equal(await ev("document.querySelector('.eev-inspector [data-field=label-pos]').value"), 'left');
   });
   await step('Transformer: number of windings (2-6) from a list, configuration mode list, invert polarity, wires follow the conversion', async () => {
+    await setViewport(1366, 900, false);
     await resetFresh();
     await ev(`${H}.stack.addComponent({type:'transformer',position:{x:200,y:200}});${H}.stack.addComponent({type:'resistor',position:{x:420,y:200}});true`);
     await ev(`${H}.stack.addWire({from:{componentId:'K1',portId:'s1'},to:{componentId:'R1',portId:'a'}});true`);
@@ -1863,6 +1865,14 @@ try {
     assert.equal(await ev("!!document.querySelector('.eev-inspector input[data-param=l1]')&&document.querySelector('.eev-inspector input[data-param=lm]').closest('.eev-field').hidden"), true);
     await ev("(()=>{const s=document.querySelector('.eev-inspector select[data-param=mode]');s.value='leakage';s.dispatchEvent(new Event('change'));true})()"); await sleep(150);
     assert.equal(await ev("!document.querySelector('.eev-inspector input[data-param=lm]').closest('.eev-field').hidden&&document.querySelector('.eev-inspector input[data-param=l1]').closest('.eev-field').hidden"), true);
+    // property window: every visible label fits on one line, even for the longest (leakage mode) transformer fields
+    for (const lang of ['pt-BR', 'es', 'en']) {
+      await ev(`(()=>{const s=document.querySelector('#language');s.value='${lang}';s.dispatchEvent(new Event('change',{bubbles:true}))})()`); await sleep(250);
+      await ev(`${H}.view.selectComponents(['K1']);${H}.view.inspector.show('K1');true`); await sleep(250);
+      const wrapped = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.ce-insp-win .eev-field>label')].filter(l=>l.offsetParent&&l.getBoundingClientRect().height>26).map(l=>l.textContent))"));
+      assert.deepEqual(wrapped, [], `${lang}: labels wrapped onto two lines: ` + wrapped.join(' | '));
+      if (arg('screenshot-inspector') && lang === 'pt-BR') await shot(arg('screenshot-inspector'));
+    }
     // invert polarity: the secondary dot moves to the other terminal
     const dotY = async () => JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-comp[data-id=K1] circle')].map(c=>+c.getAttribute('cy')))"));
     assert.deepEqual(await dotY(), [15, 15]);
