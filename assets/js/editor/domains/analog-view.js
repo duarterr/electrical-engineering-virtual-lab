@@ -36,7 +36,7 @@ export function valueText(component) {
   switch (component.type) {
     case 'resistor': return f(p.value) + 'Ω';
     case 'capacitor': return f(p.value) + 'F';
-    case 'inductor': return f(p.value) + 'H';
+    case 'inductor': case 'cinductor': return f(p.value) + 'H';
     case 'vgnd':
     case 'vsource': return p.mode === 'dc' ? f(p.dc) + 'V' : '';   // the symbol shows the waveform: no mode name
     case 'vcvs': return f(p.gain);
@@ -64,6 +64,7 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
   if (d.symbol.renderer === 'dep') return depSymbol(g, component, d, doc);
   if (d.symbol.renderer === 'switch') return switchSymbol(g, component, doc);
   if (d.symbol.renderer === 'transformer') return transformerSymbol(g, component, doc);
+  if (d.symbol.renderer === 'cinductor') return cinductorSymbol(g, component, doc);
   if (d.symbol.renderer === 'vector') {
     // Simulatable op-amp/MOSFET: the tscircuit geometry drawn as numeric path/circle elements (analog-vector.js); leads reach the grid pins.
     const grid = Object.fromEntries(d.ports.map((q) => [q.id, q.offset]));
@@ -235,6 +236,16 @@ export function transformerLabelSlots(component, disp, fmt) {
   for (const {w, items} of windings) slots.push({key: 'w' + w.j, side: w.left ? 'left' : 'right', at: {x: w.left ? -4 : 64, y: w.y + 20}, items});
   slots.push({key: 'name', side: 'bottom', at: {x: 30, y: lay.height + 4}, items: disp.name ? [component.id] : []});
   return slots.filter((x) => x.items.length);
+}
+/**
+ * Coupled inductor, one winding drawn vertically (pins a at the top, b at the bottom; three half-turns bulging to the right), the core bar right next to
+ * the turns and the polarity dot just above the bar. Rotate / mirror it like any component: the bar always faces the partner you turn it towards.
+ */
+function cinductorSymbol(g, component, doc) {
+  g.appendChild(mkSvg(doc, 'path', {d: 'M10 0v12a6 6 0 0 1 0 12a6 6 0 0 1 0 12a6 6 0 0 1 0 12v12'}));
+  g.appendChild(mkSvg(doc, 'path', {d: 'M20 14V46'}));
+  if (component.params.showDots !== false) g.appendChild(mkSvg(doc, 'circle', {cx: 20, cy: 8, r: 2, fill: 'currentColor', stroke: 'none'}));
+  return {node: g, bbox: {x: 0, y: 0, w: 30, h: 60}, valueText: valueText(component), barAt: {x: 20, y: 30}};
 }
 function vgndSymbol(g, component, doc) {
   if (component.params.mode !== 'dc') {

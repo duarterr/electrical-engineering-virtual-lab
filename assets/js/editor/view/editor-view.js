@@ -129,6 +129,28 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       gComps.append(g);
       if (sel) gComps.append(S('rect', {class: 'eev-sel-box', x: bbox.x - 4, y: bbox.y - 4, width: bbox.w + 8, height: bbox.h + 8, rx: 3}));
     }
+    // partner links (coupled inductors): a dashed line between the core bars of two components, with the coupling on it. Drawn once per pair, under the symbols' labels.
+    {
+      const byId = new Map(comps.map((x) => [x.c.id.toLowerCase(), x])), done = new Set();
+      for (const {c, out} of comps) {
+        const link = registry.getType(c.type).link, partner = link && c.params[link.param];
+        if (!partner || !out.barAt || c.params.showLink === false) continue;
+        const o = byId.get(String(partner).toLowerCase());
+        if (!o || o.c === c || o.c.type !== c.type || !o.out.barAt) continue;
+        const key = [c.id, o.c.id].sort().join('\u0000');
+        if (done.has(key)) continue;
+        done.add(key);
+        const at = (x) => { const m = placementMatrix(x.c.rotation, x.c.mirror, x.c.position); return {x: m[0] * x.out.barAt.x + m[2] * x.out.barAt.y + m[4], y: m[1] * x.out.barAt.x + m[3] * x.out.barAt.y + m[5]}; };
+        const p = at({c, out}), q = at(o);
+        obstacles.segments.push([p, q]);   // labels of the symbols keep away from the link
+        gComps.append(S('line', {class: 'eev-link', x1: p.x, y1: p.y, x2: q.x, y2: q.y, 'stroke-dasharray': '4 3'}));
+        if (link.label) {
+          const t = S('text', {class: 'eev-label eev-link-label', x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 - 4, 'text-anchor': 'middle', 'data-slot': 'link'});
+          t.textContent = `${link.label}=${paramText(c.params[link.label])}`;
+          gLabels.append(t);
+        }
+      }
+    }
     // labels: pick the side with the fewest overlaps with wires, pins, other bodies and earlier labels
     for (const {c, out, bbox} of comps) {
       // name / value text follow the component's display flags; renderers can opt out entirely (net label flags draw their own name)

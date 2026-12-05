@@ -27,7 +27,7 @@ export const PLACE_RADIUS = 300;
 
 // coupled form of the transformer shows the magnetizing inductance referred to winding 1 (lm = k L1); it is not part of the netlist, so it is rebuilt from the cards
 const magnetizing = (k, l1) => Math.min(1e3, Math.max(1e-12, +(k * l1).toPrecision(12)));
-const KIND_TYPES = ['vgnd', 'voltmeter', 'vprobe', 'ammeter', 'vcvs'];
+const KIND_TYPES = ['vgnd', 'voltmeter', 'vprobe', 'ammeter', 'vcvs', 'cinductor'];
 const CARD_TYPES = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'vsource', I: 'isource', D: 'diode', E: 'opamp_no_power', G: 'vccs', F: 'cccs', H: 'ccvs', M: 'n_channel_e_mosfet_transistor', Q: 'npn_bipolar_transistor', K: 'transformer', S: 'switch'};
 const MOS_TYPE = {NMOS: 'n_channel_e_mosfet_transistor', PMOS: 'p_channel_e_mosfet_transistor'};
 const BJT_TYPE = {NPN: 'npn_bipolar_transistor', PNP: 'pnp_bipolar_transistor'};
@@ -748,7 +748,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       if (why) D(kd.line, 'warning', 'bad-layout', `@kind ${head}: ${why}; the card stays a plain ${rec.type}.`);
       else {
         rec.type = kd.type;
-        if (kd.type === 'vgnd') rec.params = {...rec.params, style: kd.style ?? VGND_STYLES[0]}; else rec.params = {};
+        if (kd.type === 'vgnd') rec.params = {...rec.params, style: kd.style ?? VGND_STYLES[0]}; else rec.params = kd.type === 'cinductor' ? {value: rec.params.value} : {};
         if (to.ports.length === 1) { rec.nodes = [rec.nodes[0]]; rec.spelling = [rec.spelling[0]]; }
       }
     }
@@ -831,6 +831,13 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   for (const rec of recs.filter((r) => r.type === 'transformer' && !handled.has(r) && !r.dead)) {
     const ls = rec.coupling.map((n) => byId.get(lc(n))), uses = (n) => recs.filter((r) => r.coupling?.some((x) => lc(x) === lc(n))).length;
     const drop = (msg) => { D(rec.line, 'error', 'unsupported-coupling', `${rec.id}: ${msg}`); byId.delete(lc(rec.id)); rec.dead = true; };
+    if (ls.every((l) => l && l.type === 'cinductor' && !l.dead) && lc(rec.coupling[0]) !== lc(rec.coupling[1])) {   // two separate coupled inductors (`@kind .. cinductor`): the K card is the link between them
+      const [holder, other] = !ls[0].params.partner ? ls : !ls[1].params.partner ? [ls[1], ls[0]] : [null, null];   // the link is stored on one of the two
+      if (!holder) { drop('both inductors are already coupled to others; a coupled inductor stores one partner.'); continue; }
+      holder.params = {...holder.params, partner: other.id, k: rec.params.k};
+      byId.delete(lc(rec.id)); rec.dead = true;
+      continue;
+    }
     if (ls.some((l) => !l || l.type !== 'inductor' || l.dead)) { drop(`"${rec.coupling.join('" and "')}" must be two L cards of this netlist.`); continue; }
     if (lc(rec.coupling[0]) === lc(rec.coupling[1])) { drop('the coupling needs two different inductors.'); continue; }
     if (rec.coupling.some((n) => uses(n) !== 1)) { drop('an inductor shared by several K cards cannot be drawn with the two-winding transformer symbol.'); continue; }

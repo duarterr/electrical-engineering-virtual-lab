@@ -230,6 +230,13 @@ const SIMULATABLE=[
   descriptor({id:'inductor',nameKey:'editor.analog.inductor',name:'Inductor',netlist:{kind:'card',prefix:'L',letter:'L'},
     ports:two('a','b',60),symbol:{renderer:'spice-ts',type:'L',horizontal:true,width:60,height:20,asset:'inductor',shift:{x:0,y:0},extend:[],body:{x1:10,y1:5,x2:50,y2:15}},
     parameterSchema:{value:num({unit:'H',min:1e-12,max:1e3,default:1e-3}),ic:num({unit:'A',min:-1e9,max:1e9,optional:true}),...PROBE_RLC},solver:sim(['dc','ac','tran'])}),
+  // Indutor acoplado "solto": um enrolamento com a barra do nucleo junto da espira e o ponto de polaridade logo acima da barra. Dois deles ligados por `partner`
+  // (nome do outro) e `k` formam um par acoplado, cada um em seu lugar do circuito e movidos livremente; sai como dois cartoes L e um cartao K. A linha tracejada
+  // entre os dois (com o k) e desenhada pela vista a partir de `link`. O vinculo e lido do lado que o declara: o par vale uma vez so, mesmo se os dois o declararem.
+  descriptor({id:'cinductor',nameKey:'editor.analog.cinductor',name:'Coupled inductor',netlist:{kind:'card',prefix:'L',letter:'L',tag:true},
+    ports:[port('a','a','t',10,0),port('b','b','b',10,60)],center:{x:10,y:30},
+    symbol:{renderer:'cinductor',width:30,height:60},link:{param:'partner',label:'k'},
+    parameterSchema:{value:num({unit:'H',min:1e-12,max:1e3,default:1e-3}),partner:{type:'string',default:'',optional:true,since:true},k:num({unit:'',min:1e-3,max:1,default:0.9,since:true}),showDots:bool({default:true}),showLink:bool({default:true})},solver:sim(['dc','ac','tran'])}),
   descriptor({id:'vsource',nameKey:'editor.analog.vsource',name:'Voltage source',netlist:{kind:'card',prefix:'V',letter:'V'},
     // SPICE: V n+ n-. O simbolo spice-ts assume o terminal positivo no pino 0 (topo).
     ports:[port('plus','+','t',20,0),port('minus','-','b',20,60)],
@@ -742,6 +749,19 @@ const isDocument=doc=>typeof doc?.nets==='function'&&doc.state&&Array.isArray(do
  * e identico apos ida e volta em JSON. Portas sem fio: no unico `nc_<componente>_<porta>` com diagnostico.
  * Lanca NetlistError (code unsupported-component | unknown-type | invalid-component) citando o componente.
  */
+/** Pares acoplados dos indutores acoplados de uma lista de componentes: [{a,b,k}] (a vem antes de b na ordem do documento; k do primeiro que declara o par). */
+export function couplingPairs(comps){
+  const by=new Map(comps.filter(c=>c.type==='cinductor').map(c=>[c.id.toLowerCase(),c])),pos=new Map(comps.map((c,i)=>[c.id,i])),seen=new Set(),out=[];
+  for(const c of comps){
+    if(c.type!=='cinductor'||!c.params.partner)continue;
+    const o=by.get(String(c.params.partner).toLowerCase());
+    if(!o||o===c)continue;
+    const [a,b]=pos.get(c.id)<pos.get(o.id)?[c,o]:[o,c],key=a.id+'\u0000'+b.id;
+    if(seen.has(key))continue;
+    seen.add(key);out.push({a:a.id,b:b.id,k:c.params.k});
+  }
+  return out;
+}
 function buildDocumentNetlist(doc,title,opts={}){
   const diagnostics=[],comps=doc.state.components,nets=doc.nets();
   const netIndex=new Map();                                     // "comp\0porta" -> rede
@@ -797,6 +817,7 @@ function buildDocumentNetlist(doc,title,opts={}){
     try{const [card,...more]=netlistLines(c.type,c.id,nodes,c.params,opts);lines.push(card);extra.push(...more);}
     catch(e){throw new NetlistError('invalid-component',`Componente ${c.id} (${c.type}): ${e.message}`,c.id);}
   }
+  for(const p of couplingPairs(comps))extra.push(`K${p.a}_${p.b} ${p.a} ${p.b} ${f(p.k)}`);
   const tail=opts.layout&&!opts.analysis?[...analysisLines(doc.state.meta?.analysis),...layoutLines(doc)]:[];
   return {text:[...lines,...extra,...tail,'.end',''].join('\n'),diagnostics,...(opts.probes?{probes}:{})};
 }
@@ -852,6 +873,7 @@ function contractType(d){
   else if(d.hiddenByDefault)out.hiddenByDefault=true;
   if(d.variants)out.variants=d.variants;
   if(typeof d.derive==='function')out.derive=d.derive;
+  if(d.link)out.link=d.link;
   if(d.annotation)out.annotation=true;
   return out;
 }

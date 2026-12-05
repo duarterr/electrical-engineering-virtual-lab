@@ -1931,6 +1931,26 @@ try {
     const r = await ev(`${H}.openNetlistText(${H}.getNetlist(),'rt.cir')`); assert.equal(r.ok, true);
     assert.equal(await ev(`${H}.doc.getComponent('K1').type`), 'transformer4');
   });
+  await step('Coupled inductors: two independent windings (own rotation / mirror), dashed link with k that a checkbox hides, K card in the netlist', async () => {
+    await setViewport(1366, 900, false);
+    await resetFresh();
+    await ev(`${H}.stack.addComponent({type:'cinductor',position:{x:200,y:200}});${H}.stack.addComponent({type:'cinductor',position:{x:420,y:260},rotation:90,mirror:true});true`);
+    await ev(`${H}.stack.setParam('L1','partner','L2');${H}.stack.setParam('L1','k',0.8);true`); await sleep(200);
+    const link = () => ev("(()=>{const l=document.querySelector('.eev-link');const t=document.querySelector('.eev-link-label');return l?[l.getAttribute('x1'),l.getAttribute('y1'),l.getAttribute('x2'),l.getAttribute('y2'),t&&t.textContent].join('|'):null})()");
+    const before = await link();
+    assert.ok(before && before.endsWith('|k=800m'), 'dashed link with k: ' + before);
+    // moving one winding moves one end of the link only
+    await ev(`${H}.stack.moveComponents(['L2'],6,0);true`); await sleep(150);
+    assert.match(await ev(`${H}.getNetlist()`), /^KL1_L2 L1 L2 800m$/m);
+    // the checkbox of the property window hides the line and the k
+    await ev(`${H}.view.selectComponents(['L1']);${H}.view.inspector.show('L1');true`); await sleep(250);
+    assert.equal(await ev("!!document.querySelector('.eev-inspector input[data-param=partner]')&&!!document.querySelector('.eev-inspector input[data-param=showLink]')"), true);
+    await ev("(()=>{const c=document.querySelector('.eev-inspector input[data-param=showLink]');c.checked=false;c.dispatchEvent(new Event('change',{bubbles:true}));true})()");
+    await ev("document.querySelector('.eev-inspector button[type=submit]').click();true"); await sleep(250);
+    assert.equal(await link(), null, 'line hidden');
+    assert.equal(await ev(`${H}.doc.getComponent('L2').rotation+'|'+${H}.doc.getComponent('L2').mirror`), '90|true');
+    if (arg('screenshot-cinductor')) { await ev(`${H}.stack.setParam('L1','showLink',true);${H}.view.inspector.hide();true`); await sleep(150); await shot(arg('screenshot-cinductor')); }
+  });
   await step('Voltage-controlled switch (S): four pins, SW model card, solved in the operating point, text round trip', async () => {
     await resetFresh();
     const A = (t, x, y) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}}});true`);

@@ -245,3 +245,33 @@ test('choke core: the Z symbol is kept by the text (@xfmr core=z) and drawn upri
     assert.ok(a[1] < c[1] && Math.abs(b[0] - c[0]) < 40);   // top bar above the bottom bar, diagonal from top-right to bottom-left
   }
 });
+
+test('coupled inductors: two independent windings linked by partner / k give two L cards and one K card, the link round-trips through the text', () => {
+  const registry = createRegistry([analogDomain]), doc = createDocument({domain: 'analog', registry}), cs = createCommandStack(doc);
+  const ids = cs.transaction('add', (s) => [
+    s.addComponent({type: 'cinductor', position: {x: 100, y: 100}, params: {value: 2e-3}}),
+    s.addComponent({type: 'cinductor', position: {x: 400, y: 260}, rotation: 90, mirror: true, params: {value: 8e-3, k: 0.8}}),
+    s.addComponent({type: 'ground', position: {x: 100, y: 300}})]);
+  const [a, b] = [ids?.[0] ?? 'L1', ids?.[1] ?? 'L2'];
+  assert.deepEqual(doc.state.components.filter((c) => c.type === 'cinductor').map((c) => c.id), ['L1', 'L2']);
+  assert.doesNotMatch(buildNetlist(doc).text, /^K/m, 'no partner, no K card');
+  cs.transaction('link', (s) => { s.setParam('L1', 'partner', 'L2'); s.setParam('L1', 'k', 0.8); });
+  const text = buildNetlist(doc, {layout: true}).text;
+  assert.match(text, /^L1 \S+ \S+ 2m$/m); assert.match(text, /^L2 \S+ \S+ 8m$/m); assert.match(text, /^KL1_L2 L1 L2 800m$/m);
+  assert.match(text, /^\* @kind L1 cinductor$/m); assert.match(text, /^\* @kind L2 cinductor$/m);
+  // the partner may declare the same link as well: still one K card
+  cs.transaction('both', (s) => s.setParam('L2', 'partner', 'L1'));
+  assert.equal((buildNetlist(doc).text.match(/^K/gm) || []).length, 1);
+  cs.transaction('one', (s) => s.setParam('L2', 'partner', ''));
+  const again = parseNetlistText(text);
+  assert.ok(again.ok, JSON.stringify(again.diagnostics));
+  const l = again.state.components.filter((c) => c.type === 'cinductor');
+  assert.deepEqual(l.map((c) => [c.id, c.params.partner ?? '', c.params.k ?? null]), [['L1', 'L2', 0.8], ['L2', '', 0.9]]);
+  assert.ok(!again.state.components.some((c) => c.type === 'transformer'), 'not absorbed into a transformer symbol');
+  assert.equal(l[1].rotation, 90); assert.equal(l[1].mirror, true);   // each one keeps its own rotation and mirror
+  // the solver sees a transformer: a 2 mH : 8 mH pair with k=0.8 steps a 1 V source up by about 2 x 0.8
+  const net = 'c\nV1 p 0 SIN(0 1 1k)\nR0 p a 1\nL1 a 0 2m\nL2 s 0 8m\nKL1_L2 L1 L2 800m\nR2 s 0 100k\n.tran 5u 3m\n.end\n';
+  const tran = runCircuitAnalysis({kind: 'tran', netlist: net}).result;
+  const peak = (v) => Math.max(...v.slice(Math.floor(v.length / 2)));
+  assert.ok(peak(tran.nodeVoltages.s) / peak(tran.nodeVoltages.a) > 1.4);
+});

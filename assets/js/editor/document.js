@@ -203,7 +203,9 @@ export function validateTypeDescriptor(type, domainId, d) {
     status: d.status ?? 'ready', hiddenByDefault: d.hiddenByDefault === true,
     ports: Object.freeze(ports), params: Object.freeze(params), pivot, ...(netLabel ? {netLabel} : {}), ...(variants ? {variants} : {}), ...(d.annotation === true ? {annotation: true} : {}), ...(d.fixedLabel === true ? {fixedLabel: true} : {}),
     // linked parameters: derive(paramsAfterChange, changedName) -> {set:{name:value}} | {error:message} | {} (pure; applied by setParam)
-    ...(typeof d.derive === 'function' ? {derive: d.derive} : {})
+    ...(typeof d.derive === 'function' ? {derive: d.derive} : {}),
+    // partner link drawn by the view between two components of this type: {param: name of the parameter holding the partner's id, label: name of the parameter shown on the link}
+    ...(isObj(d.link) && typeof d.link.param === 'string' ? {link: Object.freeze({param: d.link.param, label: typeof d.link.label === 'string' ? d.link.label : undefined})} : {})
   });
 }
 
