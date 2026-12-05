@@ -1673,7 +1673,7 @@ try {
     await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>l.textContent==='6mA')"), 'meter readings');
     const texts = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-label')].map(l=>l.textContent))"));
-    assert.ok(texts.includes('6mA') && texts.filter((t) => t === '6V').length >= 2 && texts.includes('12V'), JSON.stringify(texts));
+    assert.ok(texts.includes('6mA') && texts.filter((t) => t === '6V').length >= 2 && texts.includes('V1 12V'), JSON.stringify(texts));   // the source shows name and value like any component
     await ev(`${H}.stack.setParam('R1','value',2000);true`); await sleep(120);
     assert.ok(!JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-label')].map(l=>l.textContent))")).includes('6mA'), 'an edit clears the readings');
     await ev("document.querySelector('#run-op').click();true");
@@ -1711,28 +1711,44 @@ try {
     try { await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>l.textContent==='24V')"), 'VCVS reading', 6000); }
     catch (e) { throw new Error(e.message + ' :: ' + await ev("[...document.querySelectorAll('.eev-label')].map(l=>l.textContent)+' | '+document.body.innerText.slice(-400).replace(/\\n/g,' / ')")); }
     const texts = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-label')].map(l=>l.textContent))"));
-    assert.ok(texts.filter((t) => t === '12V').length >= 2 && texts.includes('24V'), JSON.stringify(texts));   // V1 itself, the G load (12 mA x 1 k) and the E output
+    assert.ok(texts.filter((t) => t === '12V').length >= 1 && texts.includes('V1 12V') && texts.includes('24V'), JSON.stringify(texts));   // V1 itself, the G load (12 mA x 1 k) and the E output
     // text round trip: re-applying the netlist text keeps both sources and the gain
     const r = await ev(`${H}.openNetlistText(${H}.getNetlist(),'rt.cir')`); assert.equal(r.ok, true);
     assert.deepEqual(JSON.parse(await ev(`JSON.stringify(${H}.doc.state.components.filter(c=>c.type==='vcvs'||c.type==='vccs').map(c=>[c.id,c.type,c.params]))`)), [['E1', 'vcvs', {gain: 2}], ['G1', 'vccs', {gm: 1e-3}]]);
   });
-  await step('Current-controlled sources: CCCS (F) follows the ammeter current (control by name), solved with the probe reading', async () => {
+  await step('Current-controlled sources: CCCS (F) has its own sensing pins (PSIM style), solved with the probe reading', async () => {
     await resetFresh();
     const A = (t, x, y) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}}});true`);
     const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
     const W = (a, b) => ev(`${H}.stack.addWire({from:${a},to:${b}});true`);
-    await A('vsource', 40, 120); await A('resistor', 140, 100); await A('ammeter', 260, 100); await A('cccs', 200, 260); await A('resistor', 330, 280); await A('ground', 40, 420); await A('vprobe', 420, 260);
-    assert.equal(await ev(`${H}.doc.getComponent('F1').params.control`), 'VAM1');
+    await A('vsource', 40, 120); await A('resistor', 140, 100); await A('cccs', 260, 200); await A('resistor', 400, 280); await A('ground', 40, 420); await A('vprobe', 500, 260);
+    assert.deepEqual(JSON.parse(await ev(`JSON.stringify(${H}.doc.getComponent('F1').params)`)), {gain: 1});
     await ev(`${H}.stack.setParam('F1','gain',2);true`);
-    await W(P2('V1', 'plus'), P2('R1', 'a')); await W(P2('R1', 'b'), P2('VAM1', 'plus')); await W(P2('VAM1', 'minus'), P2('GND1', 'gnd')); await W(P2('V1', 'minus'), P2('GND1', 'gnd'));
+    await W(P2('V1', 'plus'), P2('R1', 'a')); await W(P2('R1', 'b'), P2('F1', 'cp')); await W(P2('F1', 'cn'), P2('GND1', 'gnd')); await W(P2('V1', 'minus'), P2('GND1', 'gnd'));
     await W(P2('F1', 'op'), P2('GND1', 'gnd')); await W(P2('F1', 'on'), P2('R2', 'a')); await W(P2('R2', 'b'), P2('GND1', 'gnd')); await W(P2('RVP1', 'p'), P2('R2', 'a'));
     await ev(`${H}.view.fit();true`); await sleep(200);
-    assert.match(await ev(`${H}.getNetlist()`), /^F1 0 \S+ VAM1 2$/m);
+    const net = await ev(`${H}.getNetlist()`);
+    assert.match(net, /^F1 0 \S+ VS_F1 2$/m); assert.match(net, /^VS_F1 \S+ 0 DC 0$/m);
     await ev("(()=>{const s=document.querySelector('#sim-type');s.value='op';s.dispatchEvent(new Event('change'));document.querySelector('#run-op').click();true})()");
-    await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>l.textContent==='24V')"), 'CCCS reading', 8000);   // I(VAM1) = 12 mA; 2 x 12 mA through 1 k
-    // a control that is not a V source of the circuit is reported, and the netlist text is not generated from it
-    await ev(`${H}.stack.setParam('F1','control','VX9');true`); await sleep(150);
-    assert.match(await ev("document.body.innerText"), /VX9/);
+    await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>l.textContent==='24V')"), 'CCCS reading', 8000);   // I = 12 mA through R1 and the sensing branch; 2 x 12 mA through 1 k
+    // no netlist error: the sensing branch is part of the symbol
+    assert.doesNotMatch(await ev("document.body.innerText"), /fonte controladora/);
+    // text round trip keeps the symbol and its sensing pins
+    const r = await ev(`${H}.openNetlistText(${H}.getNetlist(),'rt.cir')`); assert.equal(r.ok, true);
+    assert.deepEqual(JSON.parse(await ev(`JSON.stringify(${H}.doc.state.components.filter(c=>c.type==='cccs').map(c=>c.params))`)), [{gain: 2}]);
+  });
+  await step('Labels: sources do not print the mode, the display flags rule, parameters can be shown beside the symbol', async () => {
+    await resetFresh();
+    await ev(`${H}.stack.addComponent({type:'vgnd',position:{x:200,y:200}});true`);
+    const id = 'V1';
+    await ev(`${H}.stack.setParam(${JSON.stringify(id)},'mode','sin');true`); await sleep(150);
+    const labels = () => ev("JSON.stringify([...document.querySelectorAll('.eev-label')].map(l=>l.textContent))").then(JSON.parse);
+    assert.ok(!(await labels()).some((t) => /SIN/i.test(t)), 'no mode name');
+    assert.ok((await labels()).some((t) => t.includes(id)), 'name shown by default');
+    await ev(`${H}.stack.setDisplay(${JSON.stringify(id)},{name:false});true`); await sleep(100);
+    assert.ok(!(await labels()).some((t) => t.includes(id)), 'name hidden by the checkbox');
+    await ev(`${H}.stack.setDisplay(${JSON.stringify(id)},{name:true,params:{freq:true}});true`); await sleep(100);
+    assert.ok((await labels()).some((t) => /freq=/.test(t)), 'freq shown beside the symbol: ' + (await labels()));
   });
   await step('Example library: the selector opens each example as one undo entry, sets its analysis, and the circuit runs', async () => {
     await resetFresh();
