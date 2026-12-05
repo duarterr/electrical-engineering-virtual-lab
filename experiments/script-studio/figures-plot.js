@@ -67,6 +67,8 @@ function toTraces(ax, i, theme, legendOn, tr) {
     const ya = t.yside === 'right' ? rightId(i) : i === 0 ? 'y' : `y${i + 1}`;
     const color = traceColor(t, theme);
     const rawName = t.name || `data${k + 1}`;
+    const hoverName=t.nameDisplay?figureText(t.nameDisplay,'latex'):rawName;
+    const hoverLabel=(k,fallback)=>t[k+'Display']?figureText(t[k+'Display'],'latex'):fallback;
     const name = t.nameDisplay?figureText(t.nameDisplay,'latex'):figureText(rawName,ax.legend?.textMode??t.nameMode);
     if (t.kind === 'polar') {
       out.push({
@@ -74,13 +76,13 @@ function toTraces(ax, i, theme, legendOn, tr) {
         theta: t.x.map((v) => finite(v) === null ? null : (v * 180) / Math.PI), r: clean(t.y), name, showlegend: showFor(legendOn, t), legendgroup: `${i}-${k}`, meta: { axes: i, trace: k, polar: true },
         line: t.lineStyle !== 'none' ? { color, width: t.lineWidth * 1.5, dash: DASH[t.lineStyle] || 'solid' } : undefined,
         marker: t.marker !== 'none' ? { symbol: (SYMBOL[t.marker] || 'circle') + (OPEN_ONLY.has(t.marker) ? '' : '-open'), size: t.markerSize, color } : undefined,
-        connectgaps: false, hovertemplate: `r: %{r:.6g}<br>\u03b8: %{theta:.6g}\u00b0<extra>${rawName}</extra>`,
+        connectgaps: false, hovertemplate: `r: %{r:.6g}<br>\u03b8: %{theta:.6g}\u00b0<extra>${hoverName}</extra>`,
       });
       return;
     }
     if (t.kind === 'contour') {
       const lv = t.levels && t.levels.length ? t.levels : [0];
-      const z = t.z.map(clean); const hv = `${tr.x}: %{x:.6g}<br>${tr.y}: %{y:.6g}<br>z: %{z:.6g}<extra>${rawName}</extra>`;
+      const z = t.z.map(clean); const hv = `${hoverLabel('x',tr.x)}: %{x:.6g}<br>${hoverLabel('y',tr.y)}: %{y:.6g}<br>${hoverLabel('z','z')}: %{z:.6g}<extra>${hoverName}</extra>`;
       const mk = (o) => ({ type: 'contour', x: clean(t.x), y: clean(t.y), z, xaxis: xa, yaxis: ya, name, showscale: false, showlegend: false, meta: { axes: i, trace: k, side: 'left' }, hovertemplate: hv, ...o });
       const step = lv.length > 1 ? lv[1] - lv[0] : 1;
       if (t.filled) out.push(mk({ colorscale: CONTOUR_SCALE.map((c, j) => [j / (CONTOUR_SCALE.length - 1), c]), contours: { coloring: 'fill', start: lv[0], end: lv[lv.length - 1], size: step, showlines: true }, line: { color: theme.ink, width: t.lineWidth } }));
@@ -91,7 +93,7 @@ function toTraces(ax, i, theme, legendOn, tr) {
       }
       return;
     }
-    const base = { xaxis: xa, yaxis: ya, name, showlegend: showFor(legendOn, t), legendgroup: `${i}-${k}`, meta: { axes: i, trace: k, side: t.yside === 'right' ? 'right' : 'left' }, hovertemplate: `${tr.x}: ${hoverFmt(ax)}<br>${tr.y}: %{y:.6g}<extra>${rawName}</extra>` };
+    const base = { xaxis: xa, yaxis: ya, name, showlegend: showFor(legendOn, t), legendgroup: `${i}-${k}`, meta: { axes: i, trace: k, side: t.yside === 'right' ? 'right' : 'left' }, hovertemplate: `${hoverLabel('x',tr.x)}: ${hoverFmt(ax)}<br>${hoverLabel('y',tr.y)}: %{y:.6g}<extra>${hoverName}</extra>` };
     if (t.dataTips?.length) {
       base.customdata = t.x.map((_, j) => dataTipText(t, j));
       base.hovertemplate = base.hovertemplate.replace('<extra>', '<br>%{customdata}<extra>');
