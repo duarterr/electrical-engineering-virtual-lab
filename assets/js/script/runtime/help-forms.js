@@ -1115,6 +1115,745 @@ def('graphics', 'figure', [
   ['figure()', 'cria uma nova figura (próximo número livre) e a torna atual'],
   ['figure(2)', 'torna a figura 2 a atual (cria se não existir)'],
   ['n = figure()', 'devolve o número da figura'],
+  ["figure(1, 'PlotStyle', 'ieee-single', 'Height', 65)","Estilos disponíveis: default, science, ieee (ieee-single), ieee-double, nature, notebook, thesis, presentation, bright, high-contrast, muted, vibrant, grid e monochrome. IEEE: 83,82 mm (uma coluna) ou 183 mm (duas colunas), fonte Times/serif de 8 pt; Height em mm (10–1000)."],
+  ["figure(2, 'PlotStyle', 'ieee-double', 'MathNotation', 'none')","duas colunas; desativa notação automática nesta figura"],
+  ["set(groot, 'DefaultFigurePlotStyle', 'ieee-single');\nset(groot, 'MathNotation', 'auto');\nt = linspace(0, 0.05, 501);\nv_C = 5*(1-exp(-t/0.01));\nv_ref = 5+0*t;\nfigure(1, 'Height', 65);\nplot(t*1000, v_C, t*1000, v_ref);\nxlabel('$t\\;(\\mathrm{ms})
+]);
+def('graphics', 'gcf', [['n = gcf()', 'número da figura atual (cria uma se não houver)']]);
+def('graphics', 'groot', [['r = groot()', 'referência à raiz gráfica']]);
+def('graphics', 'set', [['set(groot, "DefaultFigurePlotStyle", "ieee-single")', 'estilo padrão de novas figuras'], ['figure(2); set(gcf, "PlotStyle", "ieee-double")', 'estilo de uma figura existente']]);
+def('graphics', 'latexname', [["latexname(A, 'auto')", 'notação automática da variável']]);
+def('graphics', 'get', [['style = get(groot, "DefaultFigurePlotStyle")', 'consulta o estilo padrão'], ['style = get(gcf, "PlotStyle")', 'consulta o estilo da figura atual']]);
+def('graphics', 'exportgraphics', [['exportgraphics(gcf, "figura.svg")', 'exporta a figura atual em SVG'], ['exportgraphics(gcf, "figura.png", "Resolution", 300)', 'exporta PNG a 300 DPI']]);
+def('graphics', 'clf', [['clf()', 'limpa a figura atual']]);
+def('graphics', 'cla', [['cla()', 'limpa os eixos atuais']]);
+def('graphics', 'close', [
+  ['close()', 'fecha a figura atual'],
+  ['close(2)', 'fecha a figura 2'],
+  ["close('all')", 'fecha todas as figuras'],
+]);
+def('graphics', 'hold', [
+  ["hold('on')", 'os próximos gráficos se somam aos eixos atuais (equivale à sintaxe de comando "hold on")'],
+  ["hold('off')", 'o próximo plot substitui o conteúdo dos eixos'],
+  ['hold()', 'alterna'],
+  ["hold('on'); bode(Gc)", 'os gráficos automáticos (bode, step, nyquist...) também se somam, como o plot'],
+]);
+def('graphics', 'subplot', [
+  ['subplot(2, 1, 1)', 'grade 2×1: torna atual o primeiro eixo (posições contadas por linhas)'],
+  ['subplot(221)', 'forma de três dígitos mnp'],
+  ['subplot(2, 2, [3 4])', 'eixo que ocupa as posições 3 e 4'],
+]);
+def('graphics', 'title', [["title('Resposta ao degrau')", 'título dos eixos atuais']]);
+def('graphics', 'xlabel', [["xlabel('t (s)')", 'rótulo do eixo x (se omitido, usa o nome da variável x do plot)']]);
+def('graphics', 'ylabel', [["ylabel('v (V)')", 'rótulo do eixo y (se omitido e houver uma só série, usa o nome da variável y)']]);
+def('graphics', 'sgtitle', [["sgtitle('Análise completa')", 'título geral da figura, sobre os subplots']]);
+def('graphics', 'legend', [
+  ["legend('u', 'y')", 'nomes das séries, na ordem em que foram desenhadas'],
+  ["legend('show')", 'mostra a legenda (usa DisplayName ou data1, data2...)'],
+  ["legend('off')", 'esconde a legenda (sem legend, mais de uma série com nome de variável ou DisplayName ganha legenda automática)'],
+  ["legend('u', 'y', 'Location', 'northwest')", 'posição: best, north, south, east, west, northeast, northwest, southeast, southwest'],
+]);
+def('graphics', 'grid', [
+  ["grid('on')", 'liga a grade (já vem ligada em eixos novos; no MATLAB começa desligada)'],
+  ["grid('off')", 'desliga a grade'],
+  ["grid('minor')", 'liga a grade, com a secundária'],
+  ['grid()', 'alterna'],
+]);
+def('graphics', 'axis', [
+  ['axis([0 5 -1 1])', 'limites [xmin xmax ymin ymax]'],
+  ["axis('equal')", 'mesma escala em x e y'],
+  ["axis('tight')", 'ajusta aos dados'],
+  ["axis('auto')", 'volta aos limites automáticos'],
+]);
+def('graphics', 'xlim', [['xlim([0 5])', 'limites do eixo x'], ["xlim('auto')", 'limites automáticos']]);
+def('graphics', 'ylim', [['ylim([-1 1])', 'limites do eixo y'], ["ylim('auto')", 'limites automáticos']]);
+def('graphics', 'text', [["text(1, 0.5, 'pico')", 'texto nas coordenadas dos dados']]);
+def('graphics', 'drawnow', [['drawnow()', 'sem efeito; existe por compatibilidade com o MATLAB']]);
+
+/** Pares e grupos de funções parecidas, para os links "veja também" (a relação é simétrica). */
+const RELATED_GROUPS = [
+  ['sqrt', 'complexsqrt'], ['log', 'complexlog'], ['log10', 'complexlog10'], ['log2', 'complexlog2'],
+  ['power', 'complexpower'], ['asin', 'complexasin'], ['acos', 'complexacos'], ['acosh', 'complexacosh'],
+  ['atanh', 'complexatanh'], ['sin', 'cos', 'tan'], ['asin', 'acos', 'atan', 'atan2'], ['sinh', 'cosh', 'tanh'],
+  ['asinh', 'acosh', 'atanh'], ['mod', 'rem', 'idivide'], ['round', 'floor', 'ceil', 'fix'], ['real', 'imag', 'conj', 'angle', 'abs'],
+  ['max', 'min'], ['sum', 'cumsum'], ['prod', 'cumprod'], ['mean', 'median', 'mode'], ['std', 'var'],
+  ['quantile', 'prctile', 'iqr', 'median'], ['range', 'bounds', 'iqr', 'mad'], ['skewness', 'kurtosis'], ['mad', 'std', 'var'], ['zscore', 'mean', 'std'],
+  ['cummax', 'cummin', 'cumsum'], ['movmean', 'mean'], ['cov', 'corrcoef'], ['histcounts', 'hist'], ['erf', 'erfc', 'erfinv', 'erfcinv'],
+  ['normpdf', 'normcdf', 'norminv'], ['gamma', 'gammaln', 'factorial', 'nchoosek'], ['beta', 'betaln', 'gamma'],
+  ['zeros', 'ones', 'eye'], ['horzcat', 'vertcat', 'cat'], ['tril', 'triu'], ['fliplr', 'flipud', 'circshift'],
+  ['rand', 'randn', 'randi', 'randperm', 'rng'], ['linspace', 'logspace'], ['any', 'all', 'find'], ['isnan', 'isinf', 'isfinite'],
+  ['size', 'numel', 'length', 'isempty'], ['strcmp', 'strcmpi', 'strncmp', 'strncmpi'], ['upper', 'lower'],
+  ['sprintf', 'fprintf', 'num2str', 'mat2str'], ['disp', 'print'], ['tic', 'toc'], ['error', 'warning', 'assert'],
+  ['det', 'inv', 'pinv', 'rank'], ['lu', 'qr', 'chol', 'svd', 'eig'], ['expm', 'logm', 'sqrtm'], ['null', 'orth'],
+  ['roots', 'poly', 'polyval', 'polyfit'], ['polyder', 'polyint'], ['conv', 'deconv'], ['deconv', 'residue'],
+  ['fft', 'ifft'], ['xcorr', 'freqz', 'filter'], ['butter', 'filtfilt', 'filter', 'freqz'], ['unique', 'sort'], ['fftshift', 'ifftshift'], ['hamming', 'hann', 'blackman'], ['trapz', 'cumtrapz', 'diff'],
+  ['ode45', 'ode23'], ['fzero', 'fsolve', 'fminsearch', 'fminbnd', 'integral'], ['tf', 'zpk', 'ss'], ['tfdata', 'zpkdata', 'ssdata'],
+  ['series', 'parallel', 'feedback'], ['pole', 'zero', 'damp'], ['isct', 'isdt'], ['step', 'impulse', 'lsim', 'initial'],
+  ['step', 'stepinfo'], ['bode', 'freqresp', 'evalfr', 'margin'], ['bode', 'nyquist', 'nichols'], ['pole', 'zero', 'pzmap'], ['rlocus', 'pzmap'], ['c2d', 'c2dm', 'd2c', 'd2d', 'tfdata', 'ssdata'], ['ctrb', 'obsv'], ['place', 'acker'],
+  ['plot', 'semilogx', 'semilogy', 'loglog', 'stem', 'stairs', 'bar', 'scatter', 'area'], ['histogram', 'hist', 'bar'], ['errorbar', 'plot'], ['polarplot', 'polar'], ['yyaxis', 'plot', 'ylabel'], ['fill', 'area'], ['contour', 'contourf', 'meshgrid'], ['plot3', 'scatter3', 'surf', 'mesh'], ['surf', 'mesh', 'shading', 'colormap', 'colorbar', 'meshgrid'], ['view', 'zlabel', 'zlim', 'plot3'], ['figure', 'gcf', 'clf', 'cla', 'close'], ['hold', 'subplot', 'grid', 'axis'], ['title', 'xlabel', 'ylabel', 'sgtitle', 'legend', 'text'], ['xlim', 'ylim', 'axis'],
+  ['lyap', 'dlyap'], ['care', 'dare'], ['lqr', 'dlqr'], ['lqe', 'dlqe'], ['pi', 'π'], ['i', 'j'], ['isstable', 'order'],
+];
+for (const group of RELATED_GROUPS) {
+  for (const a of group) {
+    const e = HELP_FORMS[a];
+    if (!e) continue;
+    for (const b of group) {
+      if (b === a || !HELP_FORMS[b]) continue;
+      e.related ??= [];
+      if (!e.related.includes(b)) e.related.push(b);
+    }
+  }
+}
+
+export { HELP_FORMS };
+
+/** Funções registradas sem formas próprias, com a justificativa (lista vazia: todas têm formas). */
+export const HELP_OMITTED = Object.freeze({});
+, 'Interpreter', 'latex');\nylabel('$v\\;(\\mathrm{V})
+]);
+def('graphics', 'gcf', [['n = gcf()', 'número da figura atual (cria uma se não houver)']]);
+def('graphics', 'groot', [['r = groot()', 'referência à raiz gráfica']]);
+def('graphics', 'set', [['set(groot, "DefaultFigurePlotStyle", "ieee-single")', 'estilo padrão de novas figuras'], ['figure(2); set(gcf, "PlotStyle", "ieee-double")', 'estilo de uma figura existente']]);
+def('graphics', 'latexname', [["latexname(A, 'auto')", 'notação automática da variável']]);
+def('graphics', 'get', [['style = get(groot, "DefaultFigurePlotStyle")', 'consulta o estilo padrão'], ['style = get(gcf, "PlotStyle")', 'consulta o estilo da figura atual']]);
+def('graphics', 'exportgraphics', [['exportgraphics(gcf, "figura.svg")', 'exporta a figura atual em SVG'], ['exportgraphics(gcf, "figura.png", "Resolution", 300)', 'exporta PNG a 300 DPI']]);
+def('graphics', 'clf', [['clf()', 'limpa a figura atual']]);
+def('graphics', 'cla', [['cla()', 'limpa os eixos atuais']]);
+def('graphics', 'close', [
+  ['close()', 'fecha a figura atual'],
+  ['close(2)', 'fecha a figura 2'],
+  ["close('all')", 'fecha todas as figuras'],
+]);
+def('graphics', 'hold', [
+  ["hold('on')", 'os próximos gráficos se somam aos eixos atuais (equivale à sintaxe de comando "hold on")'],
+  ["hold('off')", 'o próximo plot substitui o conteúdo dos eixos'],
+  ['hold()', 'alterna'],
+  ["hold('on'); bode(Gc)", 'os gráficos automáticos (bode, step, nyquist...) também se somam, como o plot'],
+]);
+def('graphics', 'subplot', [
+  ['subplot(2, 1, 1)', 'grade 2×1: torna atual o primeiro eixo (posições contadas por linhas)'],
+  ['subplot(221)', 'forma de três dígitos mnp'],
+  ['subplot(2, 2, [3 4])', 'eixo que ocupa as posições 3 e 4'],
+]);
+def('graphics', 'title', [["title('Resposta ao degrau')", 'título dos eixos atuais']]);
+def('graphics', 'xlabel', [["xlabel('t (s)')", 'rótulo do eixo x (se omitido, usa o nome da variável x do plot)']]);
+def('graphics', 'ylabel', [["ylabel('v (V)')", 'rótulo do eixo y (se omitido e houver uma só série, usa o nome da variável y)']]);
+def('graphics', 'sgtitle', [["sgtitle('Análise completa')", 'título geral da figura, sobre os subplots']]);
+def('graphics', 'legend', [
+  ["legend('u', 'y')", 'nomes das séries, na ordem em que foram desenhadas'],
+  ["legend('show')", 'mostra a legenda (usa DisplayName ou data1, data2...)'],
+  ["legend('off')", 'esconde a legenda (sem legend, mais de uma série com nome de variável ou DisplayName ganha legenda automática)'],
+  ["legend('u', 'y', 'Location', 'northwest')", 'posição: best, north, south, east, west, northeast, northwest, southeast, southwest'],
+]);
+def('graphics', 'grid', [
+  ["grid('on')", 'liga a grade (já vem ligada em eixos novos; no MATLAB começa desligada)'],
+  ["grid('off')", 'desliga a grade'],
+  ["grid('minor')", 'liga a grade, com a secundária'],
+  ['grid()', 'alterna'],
+]);
+def('graphics', 'axis', [
+  ['axis([0 5 -1 1])', 'limites [xmin xmax ymin ymax]'],
+  ["axis('equal')", 'mesma escala em x e y'],
+  ["axis('tight')", 'ajusta aos dados'],
+  ["axis('auto')", 'volta aos limites automáticos'],
+]);
+def('graphics', 'xlim', [['xlim([0 5])', 'limites do eixo x'], ["xlim('auto')", 'limites automáticos']]);
+def('graphics', 'ylim', [['ylim([-1 1])', 'limites do eixo y'], ["ylim('auto')", 'limites automáticos']]);
+def('graphics', 'text', [["text(1, 0.5, 'pico')", 'texto nas coordenadas dos dados']]);
+def('graphics', 'drawnow', [['drawnow()', 'sem efeito; existe por compatibilidade com o MATLAB']]);
+
+/** Pares e grupos de funções parecidas, para os links "veja também" (a relação é simétrica). */
+const RELATED_GROUPS = [
+  ['sqrt', 'complexsqrt'], ['log', 'complexlog'], ['log10', 'complexlog10'], ['log2', 'complexlog2'],
+  ['power', 'complexpower'], ['asin', 'complexasin'], ['acos', 'complexacos'], ['acosh', 'complexacosh'],
+  ['atanh', 'complexatanh'], ['sin', 'cos', 'tan'], ['asin', 'acos', 'atan', 'atan2'], ['sinh', 'cosh', 'tanh'],
+  ['asinh', 'acosh', 'atanh'], ['mod', 'rem', 'idivide'], ['round', 'floor', 'ceil', 'fix'], ['real', 'imag', 'conj', 'angle', 'abs'],
+  ['max', 'min'], ['sum', 'cumsum'], ['prod', 'cumprod'], ['mean', 'median', 'mode'], ['std', 'var'],
+  ['quantile', 'prctile', 'iqr', 'median'], ['range', 'bounds', 'iqr', 'mad'], ['skewness', 'kurtosis'], ['mad', 'std', 'var'], ['zscore', 'mean', 'std'],
+  ['cummax', 'cummin', 'cumsum'], ['movmean', 'mean'], ['cov', 'corrcoef'], ['histcounts', 'hist'], ['erf', 'erfc', 'erfinv', 'erfcinv'],
+  ['normpdf', 'normcdf', 'norminv'], ['gamma', 'gammaln', 'factorial', 'nchoosek'], ['beta', 'betaln', 'gamma'],
+  ['zeros', 'ones', 'eye'], ['horzcat', 'vertcat', 'cat'], ['tril', 'triu'], ['fliplr', 'flipud', 'circshift'],
+  ['rand', 'randn', 'randi', 'randperm', 'rng'], ['linspace', 'logspace'], ['any', 'all', 'find'], ['isnan', 'isinf', 'isfinite'],
+  ['size', 'numel', 'length', 'isempty'], ['strcmp', 'strcmpi', 'strncmp', 'strncmpi'], ['upper', 'lower'],
+  ['sprintf', 'fprintf', 'num2str', 'mat2str'], ['disp', 'print'], ['tic', 'toc'], ['error', 'warning', 'assert'],
+  ['det', 'inv', 'pinv', 'rank'], ['lu', 'qr', 'chol', 'svd', 'eig'], ['expm', 'logm', 'sqrtm'], ['null', 'orth'],
+  ['roots', 'poly', 'polyval', 'polyfit'], ['polyder', 'polyint'], ['conv', 'deconv'], ['deconv', 'residue'],
+  ['fft', 'ifft'], ['xcorr', 'freqz', 'filter'], ['butter', 'filtfilt', 'filter', 'freqz'], ['unique', 'sort'], ['fftshift', 'ifftshift'], ['hamming', 'hann', 'blackman'], ['trapz', 'cumtrapz', 'diff'],
+  ['ode45', 'ode23'], ['fzero', 'fsolve', 'fminsearch', 'fminbnd', 'integral'], ['tf', 'zpk', 'ss'], ['tfdata', 'zpkdata', 'ssdata'],
+  ['series', 'parallel', 'feedback'], ['pole', 'zero', 'damp'], ['isct', 'isdt'], ['step', 'impulse', 'lsim', 'initial'],
+  ['step', 'stepinfo'], ['bode', 'freqresp', 'evalfr', 'margin'], ['bode', 'nyquist', 'nichols'], ['pole', 'zero', 'pzmap'], ['rlocus', 'pzmap'], ['c2d', 'c2dm', 'd2c', 'd2d', 'tfdata', 'ssdata'], ['ctrb', 'obsv'], ['place', 'acker'],
+  ['plot', 'semilogx', 'semilogy', 'loglog', 'stem', 'stairs', 'bar', 'scatter', 'area'], ['histogram', 'hist', 'bar'], ['errorbar', 'plot'], ['polarplot', 'polar'], ['yyaxis', 'plot', 'ylabel'], ['fill', 'area'], ['contour', 'contourf', 'meshgrid'], ['plot3', 'scatter3', 'surf', 'mesh'], ['surf', 'mesh', 'shading', 'colormap', 'colorbar', 'meshgrid'], ['view', 'zlabel', 'zlim', 'plot3'], ['figure', 'gcf', 'clf', 'cla', 'close'], ['hold', 'subplot', 'grid', 'axis'], ['title', 'xlabel', 'ylabel', 'sgtitle', 'legend', 'text'], ['xlim', 'ylim', 'axis'],
+  ['lyap', 'dlyap'], ['care', 'dare'], ['lqr', 'dlqr'], ['lqe', 'dlqe'], ['pi', 'π'], ['i', 'j'], ['isstable', 'order'],
+];
+for (const group of RELATED_GROUPS) {
+  for (const a of group) {
+    const e = HELP_FORMS[a];
+    if (!e) continue;
+    for (const b of group) {
+      if (b === a || !HELP_FORMS[b]) continue;
+      e.related ??= [];
+      if (!e.related.includes(b)) e.related.push(b);
+    }
+  }
+}
+
+export { HELP_FORMS };
+
+/** Funções registradas sem formas próprias, com a justificativa (lista vazia: todas têm formas). */
+export const HELP_OMITTED = Object.freeze({});
+, 'Interpreter', 'latex');\nlegend('$v_C
+]);
+def('graphics', 'gcf', [['n = gcf()', 'número da figura atual (cria uma se não houver)']]);
+def('graphics', 'groot', [['r = groot()', 'referência à raiz gráfica']]);
+def('graphics', 'set', [['set(groot, "DefaultFigurePlotStyle", "ieee-single")', 'estilo padrão de novas figuras'], ['figure(2); set(gcf, "PlotStyle", "ieee-double")', 'estilo de uma figura existente']]);
+def('graphics', 'latexname', [["latexname(A, 'auto')", 'notação automática da variável']]);
+def('graphics', 'get', [['style = get(groot, "DefaultFigurePlotStyle")', 'consulta o estilo padrão'], ['style = get(gcf, "PlotStyle")', 'consulta o estilo da figura atual']]);
+def('graphics', 'exportgraphics', [['exportgraphics(gcf, "figura.svg")', 'exporta a figura atual em SVG'], ['exportgraphics(gcf, "figura.png", "Resolution", 300)', 'exporta PNG a 300 DPI']]);
+def('graphics', 'clf', [['clf()', 'limpa a figura atual']]);
+def('graphics', 'cla', [['cla()', 'limpa os eixos atuais']]);
+def('graphics', 'close', [
+  ['close()', 'fecha a figura atual'],
+  ['close(2)', 'fecha a figura 2'],
+  ["close('all')", 'fecha todas as figuras'],
+]);
+def('graphics', 'hold', [
+  ["hold('on')", 'os próximos gráficos se somam aos eixos atuais (equivale à sintaxe de comando "hold on")'],
+  ["hold('off')", 'o próximo plot substitui o conteúdo dos eixos'],
+  ['hold()', 'alterna'],
+  ["hold('on'); bode(Gc)", 'os gráficos automáticos (bode, step, nyquist...) também se somam, como o plot'],
+]);
+def('graphics', 'subplot', [
+  ['subplot(2, 1, 1)', 'grade 2×1: torna atual o primeiro eixo (posições contadas por linhas)'],
+  ['subplot(221)', 'forma de três dígitos mnp'],
+  ['subplot(2, 2, [3 4])', 'eixo que ocupa as posições 3 e 4'],
+]);
+def('graphics', 'title', [["title('Resposta ao degrau')", 'título dos eixos atuais']]);
+def('graphics', 'xlabel', [["xlabel('t (s)')", 'rótulo do eixo x (se omitido, usa o nome da variável x do plot)']]);
+def('graphics', 'ylabel', [["ylabel('v (V)')", 'rótulo do eixo y (se omitido e houver uma só série, usa o nome da variável y)']]);
+def('graphics', 'sgtitle', [["sgtitle('Análise completa')", 'título geral da figura, sobre os subplots']]);
+def('graphics', 'legend', [
+  ["legend('u', 'y')", 'nomes das séries, na ordem em que foram desenhadas'],
+  ["legend('show')", 'mostra a legenda (usa DisplayName ou data1, data2...)'],
+  ["legend('off')", 'esconde a legenda (sem legend, mais de uma série com nome de variável ou DisplayName ganha legenda automática)'],
+  ["legend('u', 'y', 'Location', 'northwest')", 'posição: best, north, south, east, west, northeast, northwest, southeast, southwest'],
+]);
+def('graphics', 'grid', [
+  ["grid('on')", 'liga a grade (já vem ligada em eixos novos; no MATLAB começa desligada)'],
+  ["grid('off')", 'desliga a grade'],
+  ["grid('minor')", 'liga a grade, com a secundária'],
+  ['grid()', 'alterna'],
+]);
+def('graphics', 'axis', [
+  ['axis([0 5 -1 1])', 'limites [xmin xmax ymin ymax]'],
+  ["axis('equal')", 'mesma escala em x e y'],
+  ["axis('tight')", 'ajusta aos dados'],
+  ["axis('auto')", 'volta aos limites automáticos'],
+]);
+def('graphics', 'xlim', [['xlim([0 5])', 'limites do eixo x'], ["xlim('auto')", 'limites automáticos']]);
+def('graphics', 'ylim', [['ylim([-1 1])', 'limites do eixo y'], ["ylim('auto')", 'limites automáticos']]);
+def('graphics', 'text', [["text(1, 0.5, 'pico')", 'texto nas coordenadas dos dados']]);
+def('graphics', 'drawnow', [['drawnow()', 'sem efeito; existe por compatibilidade com o MATLAB']]);
+
+/** Pares e grupos de funções parecidas, para os links "veja também" (a relação é simétrica). */
+const RELATED_GROUPS = [
+  ['sqrt', 'complexsqrt'], ['log', 'complexlog'], ['log10', 'complexlog10'], ['log2', 'complexlog2'],
+  ['power', 'complexpower'], ['asin', 'complexasin'], ['acos', 'complexacos'], ['acosh', 'complexacosh'],
+  ['atanh', 'complexatanh'], ['sin', 'cos', 'tan'], ['asin', 'acos', 'atan', 'atan2'], ['sinh', 'cosh', 'tanh'],
+  ['asinh', 'acosh', 'atanh'], ['mod', 'rem', 'idivide'], ['round', 'floor', 'ceil', 'fix'], ['real', 'imag', 'conj', 'angle', 'abs'],
+  ['max', 'min'], ['sum', 'cumsum'], ['prod', 'cumprod'], ['mean', 'median', 'mode'], ['std', 'var'],
+  ['quantile', 'prctile', 'iqr', 'median'], ['range', 'bounds', 'iqr', 'mad'], ['skewness', 'kurtosis'], ['mad', 'std', 'var'], ['zscore', 'mean', 'std'],
+  ['cummax', 'cummin', 'cumsum'], ['movmean', 'mean'], ['cov', 'corrcoef'], ['histcounts', 'hist'], ['erf', 'erfc', 'erfinv', 'erfcinv'],
+  ['normpdf', 'normcdf', 'norminv'], ['gamma', 'gammaln', 'factorial', 'nchoosek'], ['beta', 'betaln', 'gamma'],
+  ['zeros', 'ones', 'eye'], ['horzcat', 'vertcat', 'cat'], ['tril', 'triu'], ['fliplr', 'flipud', 'circshift'],
+  ['rand', 'randn', 'randi', 'randperm', 'rng'], ['linspace', 'logspace'], ['any', 'all', 'find'], ['isnan', 'isinf', 'isfinite'],
+  ['size', 'numel', 'length', 'isempty'], ['strcmp', 'strcmpi', 'strncmp', 'strncmpi'], ['upper', 'lower'],
+  ['sprintf', 'fprintf', 'num2str', 'mat2str'], ['disp', 'print'], ['tic', 'toc'], ['error', 'warning', 'assert'],
+  ['det', 'inv', 'pinv', 'rank'], ['lu', 'qr', 'chol', 'svd', 'eig'], ['expm', 'logm', 'sqrtm'], ['null', 'orth'],
+  ['roots', 'poly', 'polyval', 'polyfit'], ['polyder', 'polyint'], ['conv', 'deconv'], ['deconv', 'residue'],
+  ['fft', 'ifft'], ['xcorr', 'freqz', 'filter'], ['butter', 'filtfilt', 'filter', 'freqz'], ['unique', 'sort'], ['fftshift', 'ifftshift'], ['hamming', 'hann', 'blackman'], ['trapz', 'cumtrapz', 'diff'],
+  ['ode45', 'ode23'], ['fzero', 'fsolve', 'fminsearch', 'fminbnd', 'integral'], ['tf', 'zpk', 'ss'], ['tfdata', 'zpkdata', 'ssdata'],
+  ['series', 'parallel', 'feedback'], ['pole', 'zero', 'damp'], ['isct', 'isdt'], ['step', 'impulse', 'lsim', 'initial'],
+  ['step', 'stepinfo'], ['bode', 'freqresp', 'evalfr', 'margin'], ['bode', 'nyquist', 'nichols'], ['pole', 'zero', 'pzmap'], ['rlocus', 'pzmap'], ['c2d', 'c2dm', 'd2c', 'd2d', 'tfdata', 'ssdata'], ['ctrb', 'obsv'], ['place', 'acker'],
+  ['plot', 'semilogx', 'semilogy', 'loglog', 'stem', 'stairs', 'bar', 'scatter', 'area'], ['histogram', 'hist', 'bar'], ['errorbar', 'plot'], ['polarplot', 'polar'], ['yyaxis', 'plot', 'ylabel'], ['fill', 'area'], ['contour', 'contourf', 'meshgrid'], ['plot3', 'scatter3', 'surf', 'mesh'], ['surf', 'mesh', 'shading', 'colormap', 'colorbar', 'meshgrid'], ['view', 'zlabel', 'zlim', 'plot3'], ['figure', 'gcf', 'clf', 'cla', 'close'], ['hold', 'subplot', 'grid', 'axis'], ['title', 'xlabel', 'ylabel', 'sgtitle', 'legend', 'text'], ['xlim', 'ylim', 'axis'],
+  ['lyap', 'dlyap'], ['care', 'dare'], ['lqr', 'dlqr'], ['lqe', 'dlqe'], ['pi', 'π'], ['i', 'j'], ['isstable', 'order'],
+];
+for (const group of RELATED_GROUPS) {
+  for (const a of group) {
+    const e = HELP_FORMS[a];
+    if (!e) continue;
+    for (const b of group) {
+      if (b === a || !HELP_FORMS[b]) continue;
+      e.related ??= [];
+      if (!e.related.includes(b)) e.related.push(b);
+    }
+  }
+}
+
+export { HELP_FORMS };
+
+/** Funções registradas sem formas próprias, com a justificativa (lista vazia: todas têm formas). */
+export const HELP_OMITTED = Object.freeze({});
+, '$v_{\\mathrm{ref}}
+]);
+def('graphics', 'gcf', [['n = gcf()', 'número da figura atual (cria uma se não houver)']]);
+def('graphics', 'groot', [['r = groot()', 'referência à raiz gráfica']]);
+def('graphics', 'set', [['set(groot, "DefaultFigurePlotStyle", "ieee-single")', 'estilo padrão de novas figuras'], ['figure(2); set(gcf, "PlotStyle", "ieee-double")', 'estilo de uma figura existente']]);
+def('graphics', 'latexname', [["latexname(A, 'auto')", 'notação automática da variável']]);
+def('graphics', 'get', [['style = get(groot, "DefaultFigurePlotStyle")', 'consulta o estilo padrão'], ['style = get(gcf, "PlotStyle")', 'consulta o estilo da figura atual']]);
+def('graphics', 'exportgraphics', [['exportgraphics(gcf, "figura.svg")', 'exporta a figura atual em SVG'], ['exportgraphics(gcf, "figura.png", "Resolution", 300)', 'exporta PNG a 300 DPI']]);
+def('graphics', 'clf', [['clf()', 'limpa a figura atual']]);
+def('graphics', 'cla', [['cla()', 'limpa os eixos atuais']]);
+def('graphics', 'close', [
+  ['close()', 'fecha a figura atual'],
+  ['close(2)', 'fecha a figura 2'],
+  ["close('all')", 'fecha todas as figuras'],
+]);
+def('graphics', 'hold', [
+  ["hold('on')", 'os próximos gráficos se somam aos eixos atuais (equivale à sintaxe de comando "hold on")'],
+  ["hold('off')", 'o próximo plot substitui o conteúdo dos eixos'],
+  ['hold()', 'alterna'],
+  ["hold('on'); bode(Gc)", 'os gráficos automáticos (bode, step, nyquist...) também se somam, como o plot'],
+]);
+def('graphics', 'subplot', [
+  ['subplot(2, 1, 1)', 'grade 2×1: torna atual o primeiro eixo (posições contadas por linhas)'],
+  ['subplot(221)', 'forma de três dígitos mnp'],
+  ['subplot(2, 2, [3 4])', 'eixo que ocupa as posições 3 e 4'],
+]);
+def('graphics', 'title', [["title('Resposta ao degrau')", 'título dos eixos atuais']]);
+def('graphics', 'xlabel', [["xlabel('t (s)')", 'rótulo do eixo x (se omitido, usa o nome da variável x do plot)']]);
+def('graphics', 'ylabel', [["ylabel('v (V)')", 'rótulo do eixo y (se omitido e houver uma só série, usa o nome da variável y)']]);
+def('graphics', 'sgtitle', [["sgtitle('Análise completa')", 'título geral da figura, sobre os subplots']]);
+def('graphics', 'legend', [
+  ["legend('u', 'y')", 'nomes das séries, na ordem em que foram desenhadas'],
+  ["legend('show')", 'mostra a legenda (usa DisplayName ou data1, data2...)'],
+  ["legend('off')", 'esconde a legenda (sem legend, mais de uma série com nome de variável ou DisplayName ganha legenda automática)'],
+  ["legend('u', 'y', 'Location', 'northwest')", 'posição: best, north, south, east, west, northeast, northwest, southeast, southwest'],
+]);
+def('graphics', 'grid', [
+  ["grid('on')", 'liga a grade (já vem ligada em eixos novos; no MATLAB começa desligada)'],
+  ["grid('off')", 'desliga a grade'],
+  ["grid('minor')", 'liga a grade, com a secundária'],
+  ['grid()', 'alterna'],
+]);
+def('graphics', 'axis', [
+  ['axis([0 5 -1 1])', 'limites [xmin xmax ymin ymax]'],
+  ["axis('equal')", 'mesma escala em x e y'],
+  ["axis('tight')", 'ajusta aos dados'],
+  ["axis('auto')", 'volta aos limites automáticos'],
+]);
+def('graphics', 'xlim', [['xlim([0 5])', 'limites do eixo x'], ["xlim('auto')", 'limites automáticos']]);
+def('graphics', 'ylim', [['ylim([-1 1])', 'limites do eixo y'], ["ylim('auto')", 'limites automáticos']]);
+def('graphics', 'text', [["text(1, 0.5, 'pico')", 'texto nas coordenadas dos dados']]);
+def('graphics', 'drawnow', [['drawnow()', 'sem efeito; existe por compatibilidade com o MATLAB']]);
+
+/** Pares e grupos de funções parecidas, para os links "veja também" (a relação é simétrica). */
+const RELATED_GROUPS = [
+  ['sqrt', 'complexsqrt'], ['log', 'complexlog'], ['log10', 'complexlog10'], ['log2', 'complexlog2'],
+  ['power', 'complexpower'], ['asin', 'complexasin'], ['acos', 'complexacos'], ['acosh', 'complexacosh'],
+  ['atanh', 'complexatanh'], ['sin', 'cos', 'tan'], ['asin', 'acos', 'atan', 'atan2'], ['sinh', 'cosh', 'tanh'],
+  ['asinh', 'acosh', 'atanh'], ['mod', 'rem', 'idivide'], ['round', 'floor', 'ceil', 'fix'], ['real', 'imag', 'conj', 'angle', 'abs'],
+  ['max', 'min'], ['sum', 'cumsum'], ['prod', 'cumprod'], ['mean', 'median', 'mode'], ['std', 'var'],
+  ['quantile', 'prctile', 'iqr', 'median'], ['range', 'bounds', 'iqr', 'mad'], ['skewness', 'kurtosis'], ['mad', 'std', 'var'], ['zscore', 'mean', 'std'],
+  ['cummax', 'cummin', 'cumsum'], ['movmean', 'mean'], ['cov', 'corrcoef'], ['histcounts', 'hist'], ['erf', 'erfc', 'erfinv', 'erfcinv'],
+  ['normpdf', 'normcdf', 'norminv'], ['gamma', 'gammaln', 'factorial', 'nchoosek'], ['beta', 'betaln', 'gamma'],
+  ['zeros', 'ones', 'eye'], ['horzcat', 'vertcat', 'cat'], ['tril', 'triu'], ['fliplr', 'flipud', 'circshift'],
+  ['rand', 'randn', 'randi', 'randperm', 'rng'], ['linspace', 'logspace'], ['any', 'all', 'find'], ['isnan', 'isinf', 'isfinite'],
+  ['size', 'numel', 'length', 'isempty'], ['strcmp', 'strcmpi', 'strncmp', 'strncmpi'], ['upper', 'lower'],
+  ['sprintf', 'fprintf', 'num2str', 'mat2str'], ['disp', 'print'], ['tic', 'toc'], ['error', 'warning', 'assert'],
+  ['det', 'inv', 'pinv', 'rank'], ['lu', 'qr', 'chol', 'svd', 'eig'], ['expm', 'logm', 'sqrtm'], ['null', 'orth'],
+  ['roots', 'poly', 'polyval', 'polyfit'], ['polyder', 'polyint'], ['conv', 'deconv'], ['deconv', 'residue'],
+  ['fft', 'ifft'], ['xcorr', 'freqz', 'filter'], ['butter', 'filtfilt', 'filter', 'freqz'], ['unique', 'sort'], ['fftshift', 'ifftshift'], ['hamming', 'hann', 'blackman'], ['trapz', 'cumtrapz', 'diff'],
+  ['ode45', 'ode23'], ['fzero', 'fsolve', 'fminsearch', 'fminbnd', 'integral'], ['tf', 'zpk', 'ss'], ['tfdata', 'zpkdata', 'ssdata'],
+  ['series', 'parallel', 'feedback'], ['pole', 'zero', 'damp'], ['isct', 'isdt'], ['step', 'impulse', 'lsim', 'initial'],
+  ['step', 'stepinfo'], ['bode', 'freqresp', 'evalfr', 'margin'], ['bode', 'nyquist', 'nichols'], ['pole', 'zero', 'pzmap'], ['rlocus', 'pzmap'], ['c2d', 'c2dm', 'd2c', 'd2d', 'tfdata', 'ssdata'], ['ctrb', 'obsv'], ['place', 'acker'],
+  ['plot', 'semilogx', 'semilogy', 'loglog', 'stem', 'stairs', 'bar', 'scatter', 'area'], ['histogram', 'hist', 'bar'], ['errorbar', 'plot'], ['polarplot', 'polar'], ['yyaxis', 'plot', 'ylabel'], ['fill', 'area'], ['contour', 'contourf', 'meshgrid'], ['plot3', 'scatter3', 'surf', 'mesh'], ['surf', 'mesh', 'shading', 'colormap', 'colorbar', 'meshgrid'], ['view', 'zlabel', 'zlim', 'plot3'], ['figure', 'gcf', 'clf', 'cla', 'close'], ['hold', 'subplot', 'grid', 'axis'], ['title', 'xlabel', 'ylabel', 'sgtitle', 'legend', 'text'], ['xlim', 'ylim', 'axis'],
+  ['lyap', 'dlyap'], ['care', 'dare'], ['lqr', 'dlqr'], ['lqe', 'dlqe'], ['pi', 'π'], ['i', 'j'], ['isstable', 'order'],
+];
+for (const group of RELATED_GROUPS) {
+  for (const a of group) {
+    const e = HELP_FORMS[a];
+    if (!e) continue;
+    for (const b of group) {
+      if (b === a || !HELP_FORMS[b]) continue;
+      e.related ??= [];
+      if (!e.related.includes(b)) e.related.push(b);
+    }
+  }
+}
+
+export { HELP_FORMS };
+
+/** Funções registradas sem formas próprias, com a justificativa (lista vazia: todas têm formas). */
+export const HELP_OMITTED = Object.freeze({});
+, 'Interpreter', 'latex', 'Location', 'southeast');\ngrid off;\nfigure(2, 'PlotStyle', 'ieee-double', 'Height', 75);\nplot(t*1000, v_C, t*1000, v_ref);\nxlabel('$t\\;(\\mathrm{ms})
+]);
+def('graphics', 'gcf', [['n = gcf()', 'número da figura atual (cria uma se não houver)']]);
+def('graphics', 'groot', [['r = groot()', 'referência à raiz gráfica']]);
+def('graphics', 'set', [['set(groot, "DefaultFigurePlotStyle", "ieee-single")', 'estilo padrão de novas figuras'], ['figure(2); set(gcf, "PlotStyle", "ieee-double")', 'estilo de uma figura existente']]);
+def('graphics', 'latexname', [["latexname(A, 'auto')", 'notação automática da variável']]);
+def('graphics', 'get', [['style = get(groot, "DefaultFigurePlotStyle")', 'consulta o estilo padrão'], ['style = get(gcf, "PlotStyle")', 'consulta o estilo da figura atual']]);
+def('graphics', 'exportgraphics', [['exportgraphics(gcf, "figura.svg")', 'exporta a figura atual em SVG'], ['exportgraphics(gcf, "figura.png", "Resolution", 300)', 'exporta PNG a 300 DPI']]);
+def('graphics', 'clf', [['clf()', 'limpa a figura atual']]);
+def('graphics', 'cla', [['cla()', 'limpa os eixos atuais']]);
+def('graphics', 'close', [
+  ['close()', 'fecha a figura atual'],
+  ['close(2)', 'fecha a figura 2'],
+  ["close('all')", 'fecha todas as figuras'],
+]);
+def('graphics', 'hold', [
+  ["hold('on')", 'os próximos gráficos se somam aos eixos atuais (equivale à sintaxe de comando "hold on")'],
+  ["hold('off')", 'o próximo plot substitui o conteúdo dos eixos'],
+  ['hold()', 'alterna'],
+  ["hold('on'); bode(Gc)", 'os gráficos automáticos (bode, step, nyquist...) também se somam, como o plot'],
+]);
+def('graphics', 'subplot', [
+  ['subplot(2, 1, 1)', 'grade 2×1: torna atual o primeiro eixo (posições contadas por linhas)'],
+  ['subplot(221)', 'forma de três dígitos mnp'],
+  ['subplot(2, 2, [3 4])', 'eixo que ocupa as posições 3 e 4'],
+]);
+def('graphics', 'title', [["title('Resposta ao degrau')", 'título dos eixos atuais']]);
+def('graphics', 'xlabel', [["xlabel('t (s)')", 'rótulo do eixo x (se omitido, usa o nome da variável x do plot)']]);
+def('graphics', 'ylabel', [["ylabel('v (V)')", 'rótulo do eixo y (se omitido e houver uma só série, usa o nome da variável y)']]);
+def('graphics', 'sgtitle', [["sgtitle('Análise completa')", 'título geral da figura, sobre os subplots']]);
+def('graphics', 'legend', [
+  ["legend('u', 'y')", 'nomes das séries, na ordem em que foram desenhadas'],
+  ["legend('show')", 'mostra a legenda (usa DisplayName ou data1, data2...)'],
+  ["legend('off')", 'esconde a legenda (sem legend, mais de uma série com nome de variável ou DisplayName ganha legenda automática)'],
+  ["legend('u', 'y', 'Location', 'northwest')", 'posição: best, north, south, east, west, northeast, northwest, southeast, southwest'],
+]);
+def('graphics', 'grid', [
+  ["grid('on')", 'liga a grade (já vem ligada em eixos novos; no MATLAB começa desligada)'],
+  ["grid('off')", 'desliga a grade'],
+  ["grid('minor')", 'liga a grade, com a secundária'],
+  ['grid()', 'alterna'],
+]);
+def('graphics', 'axis', [
+  ['axis([0 5 -1 1])', 'limites [xmin xmax ymin ymax]'],
+  ["axis('equal')", 'mesma escala em x e y'],
+  ["axis('tight')", 'ajusta aos dados'],
+  ["axis('auto')", 'volta aos limites automáticos'],
+]);
+def('graphics', 'xlim', [['xlim([0 5])', 'limites do eixo x'], ["xlim('auto')", 'limites automáticos']]);
+def('graphics', 'ylim', [['ylim([-1 1])', 'limites do eixo y'], ["ylim('auto')", 'limites automáticos']]);
+def('graphics', 'text', [["text(1, 0.5, 'pico')", 'texto nas coordenadas dos dados']]);
+def('graphics', 'drawnow', [['drawnow()', 'sem efeito; existe por compatibilidade com o MATLAB']]);
+
+/** Pares e grupos de funções parecidas, para os links "veja também" (a relação é simétrica). */
+const RELATED_GROUPS = [
+  ['sqrt', 'complexsqrt'], ['log', 'complexlog'], ['log10', 'complexlog10'], ['log2', 'complexlog2'],
+  ['power', 'complexpower'], ['asin', 'complexasin'], ['acos', 'complexacos'], ['acosh', 'complexacosh'],
+  ['atanh', 'complexatanh'], ['sin', 'cos', 'tan'], ['asin', 'acos', 'atan', 'atan2'], ['sinh', 'cosh', 'tanh'],
+  ['asinh', 'acosh', 'atanh'], ['mod', 'rem', 'idivide'], ['round', 'floor', 'ceil', 'fix'], ['real', 'imag', 'conj', 'angle', 'abs'],
+  ['max', 'min'], ['sum', 'cumsum'], ['prod', 'cumprod'], ['mean', 'median', 'mode'], ['std', 'var'],
+  ['quantile', 'prctile', 'iqr', 'median'], ['range', 'bounds', 'iqr', 'mad'], ['skewness', 'kurtosis'], ['mad', 'std', 'var'], ['zscore', 'mean', 'std'],
+  ['cummax', 'cummin', 'cumsum'], ['movmean', 'mean'], ['cov', 'corrcoef'], ['histcounts', 'hist'], ['erf', 'erfc', 'erfinv', 'erfcinv'],
+  ['normpdf', 'normcdf', 'norminv'], ['gamma', 'gammaln', 'factorial', 'nchoosek'], ['beta', 'betaln', 'gamma'],
+  ['zeros', 'ones', 'eye'], ['horzcat', 'vertcat', 'cat'], ['tril', 'triu'], ['fliplr', 'flipud', 'circshift'],
+  ['rand', 'randn', 'randi', 'randperm', 'rng'], ['linspace', 'logspace'], ['any', 'all', 'find'], ['isnan', 'isinf', 'isfinite'],
+  ['size', 'numel', 'length', 'isempty'], ['strcmp', 'strcmpi', 'strncmp', 'strncmpi'], ['upper', 'lower'],
+  ['sprintf', 'fprintf', 'num2str', 'mat2str'], ['disp', 'print'], ['tic', 'toc'], ['error', 'warning', 'assert'],
+  ['det', 'inv', 'pinv', 'rank'], ['lu', 'qr', 'chol', 'svd', 'eig'], ['expm', 'logm', 'sqrtm'], ['null', 'orth'],
+  ['roots', 'poly', 'polyval', 'polyfit'], ['polyder', 'polyint'], ['conv', 'deconv'], ['deconv', 'residue'],
+  ['fft', 'ifft'], ['xcorr', 'freqz', 'filter'], ['butter', 'filtfilt', 'filter', 'freqz'], ['unique', 'sort'], ['fftshift', 'ifftshift'], ['hamming', 'hann', 'blackman'], ['trapz', 'cumtrapz', 'diff'],
+  ['ode45', 'ode23'], ['fzero', 'fsolve', 'fminsearch', 'fminbnd', 'integral'], ['tf', 'zpk', 'ss'], ['tfdata', 'zpkdata', 'ssdata'],
+  ['series', 'parallel', 'feedback'], ['pole', 'zero', 'damp'], ['isct', 'isdt'], ['step', 'impulse', 'lsim', 'initial'],
+  ['step', 'stepinfo'], ['bode', 'freqresp', 'evalfr', 'margin'], ['bode', 'nyquist', 'nichols'], ['pole', 'zero', 'pzmap'], ['rlocus', 'pzmap'], ['c2d', 'c2dm', 'd2c', 'd2d', 'tfdata', 'ssdata'], ['ctrb', 'obsv'], ['place', 'acker'],
+  ['plot', 'semilogx', 'semilogy', 'loglog', 'stem', 'stairs', 'bar', 'scatter', 'area'], ['histogram', 'hist', 'bar'], ['errorbar', 'plot'], ['polarplot', 'polar'], ['yyaxis', 'plot', 'ylabel'], ['fill', 'area'], ['contour', 'contourf', 'meshgrid'], ['plot3', 'scatter3', 'surf', 'mesh'], ['surf', 'mesh', 'shading', 'colormap', 'colorbar', 'meshgrid'], ['view', 'zlabel', 'zlim', 'plot3'], ['figure', 'gcf', 'clf', 'cla', 'close'], ['hold', 'subplot', 'grid', 'axis'], ['title', 'xlabel', 'ylabel', 'sgtitle', 'legend', 'text'], ['xlim', 'ylim', 'axis'],
+  ['lyap', 'dlyap'], ['care', 'dare'], ['lqr', 'dlqr'], ['lqe', 'dlqe'], ['pi', 'π'], ['i', 'j'], ['isstable', 'order'],
+];
+for (const group of RELATED_GROUPS) {
+  for (const a of group) {
+    const e = HELP_FORMS[a];
+    if (!e) continue;
+    for (const b of group) {
+      if (b === a || !HELP_FORMS[b]) continue;
+      e.related ??= [];
+      if (!e.related.includes(b)) e.related.push(b);
+    }
+  }
+}
+
+export { HELP_FORMS };
+
+/** Funções registradas sem formas próprias, com a justificativa (lista vazia: todas têm formas). */
+export const HELP_OMITTED = Object.freeze({});
+, 'Interpreter', 'latex');\nylabel('$v\\;(\\mathrm{V})
+]);
+def('graphics', 'gcf', [['n = gcf()', 'número da figura atual (cria uma se não houver)']]);
+def('graphics', 'groot', [['r = groot()', 'referência à raiz gráfica']]);
+def('graphics', 'set', [['set(groot, "DefaultFigurePlotStyle", "ieee-single")', 'estilo padrão de novas figuras'], ['figure(2); set(gcf, "PlotStyle", "ieee-double")', 'estilo de uma figura existente']]);
+def('graphics', 'latexname', [["latexname(A, 'auto')", 'notação automática da variável']]);
+def('graphics', 'get', [['style = get(groot, "DefaultFigurePlotStyle")', 'consulta o estilo padrão'], ['style = get(gcf, "PlotStyle")', 'consulta o estilo da figura atual']]);
+def('graphics', 'exportgraphics', [['exportgraphics(gcf, "figura.svg")', 'exporta a figura atual em SVG'], ['exportgraphics(gcf, "figura.png", "Resolution", 300)', 'exporta PNG a 300 DPI']]);
+def('graphics', 'clf', [['clf()', 'limpa a figura atual']]);
+def('graphics', 'cla', [['cla()', 'limpa os eixos atuais']]);
+def('graphics', 'close', [
+  ['close()', 'fecha a figura atual'],
+  ['close(2)', 'fecha a figura 2'],
+  ["close('all')", 'fecha todas as figuras'],
+]);
+def('graphics', 'hold', [
+  ["hold('on')", 'os próximos gráficos se somam aos eixos atuais (equivale à sintaxe de comando "hold on")'],
+  ["hold('off')", 'o próximo plot substitui o conteúdo dos eixos'],
+  ['hold()', 'alterna'],
+  ["hold('on'); bode(Gc)", 'os gráficos automáticos (bode, step, nyquist...) também se somam, como o plot'],
+]);
+def('graphics', 'subplot', [
+  ['subplot(2, 1, 1)', 'grade 2×1: torna atual o primeiro eixo (posições contadas por linhas)'],
+  ['subplot(221)', 'forma de três dígitos mnp'],
+  ['subplot(2, 2, [3 4])', 'eixo que ocupa as posições 3 e 4'],
+]);
+def('graphics', 'title', [["title('Resposta ao degrau')", 'título dos eixos atuais']]);
+def('graphics', 'xlabel', [["xlabel('t (s)')", 'rótulo do eixo x (se omitido, usa o nome da variável x do plot)']]);
+def('graphics', 'ylabel', [["ylabel('v (V)')", 'rótulo do eixo y (se omitido e houver uma só série, usa o nome da variável y)']]);
+def('graphics', 'sgtitle', [["sgtitle('Análise completa')", 'título geral da figura, sobre os subplots']]);
+def('graphics', 'legend', [
+  ["legend('u', 'y')", 'nomes das séries, na ordem em que foram desenhadas'],
+  ["legend('show')", 'mostra a legenda (usa DisplayName ou data1, data2...)'],
+  ["legend('off')", 'esconde a legenda (sem legend, mais de uma série com nome de variável ou DisplayName ganha legenda automática)'],
+  ["legend('u', 'y', 'Location', 'northwest')", 'posição: best, north, south, east, west, northeast, northwest, southeast, southwest'],
+]);
+def('graphics', 'grid', [
+  ["grid('on')", 'liga a grade (já vem ligada em eixos novos; no MATLAB começa desligada)'],
+  ["grid('off')", 'desliga a grade'],
+  ["grid('minor')", 'liga a grade, com a secundária'],
+  ['grid()', 'alterna'],
+]);
+def('graphics', 'axis', [
+  ['axis([0 5 -1 1])', 'limites [xmin xmax ymin ymax]'],
+  ["axis('equal')", 'mesma escala em x e y'],
+  ["axis('tight')", 'ajusta aos dados'],
+  ["axis('auto')", 'volta aos limites automáticos'],
+]);
+def('graphics', 'xlim', [['xlim([0 5])', 'limites do eixo x'], ["xlim('auto')", 'limites automáticos']]);
+def('graphics', 'ylim', [['ylim([-1 1])', 'limites do eixo y'], ["ylim('auto')", 'limites automáticos']]);
+def('graphics', 'text', [["text(1, 0.5, 'pico')", 'texto nas coordenadas dos dados']]);
+def('graphics', 'drawnow', [['drawnow()', 'sem efeito; existe por compatibilidade com o MATLAB']]);
+
+/** Pares e grupos de funções parecidas, para os links "veja também" (a relação é simétrica). */
+const RELATED_GROUPS = [
+  ['sqrt', 'complexsqrt'], ['log', 'complexlog'], ['log10', 'complexlog10'], ['log2', 'complexlog2'],
+  ['power', 'complexpower'], ['asin', 'complexasin'], ['acos', 'complexacos'], ['acosh', 'complexacosh'],
+  ['atanh', 'complexatanh'], ['sin', 'cos', 'tan'], ['asin', 'acos', 'atan', 'atan2'], ['sinh', 'cosh', 'tanh'],
+  ['asinh', 'acosh', 'atanh'], ['mod', 'rem', 'idivide'], ['round', 'floor', 'ceil', 'fix'], ['real', 'imag', 'conj', 'angle', 'abs'],
+  ['max', 'min'], ['sum', 'cumsum'], ['prod', 'cumprod'], ['mean', 'median', 'mode'], ['std', 'var'],
+  ['quantile', 'prctile', 'iqr', 'median'], ['range', 'bounds', 'iqr', 'mad'], ['skewness', 'kurtosis'], ['mad', 'std', 'var'], ['zscore', 'mean', 'std'],
+  ['cummax', 'cummin', 'cumsum'], ['movmean', 'mean'], ['cov', 'corrcoef'], ['histcounts', 'hist'], ['erf', 'erfc', 'erfinv', 'erfcinv'],
+  ['normpdf', 'normcdf', 'norminv'], ['gamma', 'gammaln', 'factorial', 'nchoosek'], ['beta', 'betaln', 'gamma'],
+  ['zeros', 'ones', 'eye'], ['horzcat', 'vertcat', 'cat'], ['tril', 'triu'], ['fliplr', 'flipud', 'circshift'],
+  ['rand', 'randn', 'randi', 'randperm', 'rng'], ['linspace', 'logspace'], ['any', 'all', 'find'], ['isnan', 'isinf', 'isfinite'],
+  ['size', 'numel', 'length', 'isempty'], ['strcmp', 'strcmpi', 'strncmp', 'strncmpi'], ['upper', 'lower'],
+  ['sprintf', 'fprintf', 'num2str', 'mat2str'], ['disp', 'print'], ['tic', 'toc'], ['error', 'warning', 'assert'],
+  ['det', 'inv', 'pinv', 'rank'], ['lu', 'qr', 'chol', 'svd', 'eig'], ['expm', 'logm', 'sqrtm'], ['null', 'orth'],
+  ['roots', 'poly', 'polyval', 'polyfit'], ['polyder', 'polyint'], ['conv', 'deconv'], ['deconv', 'residue'],
+  ['fft', 'ifft'], ['xcorr', 'freqz', 'filter'], ['butter', 'filtfilt', 'filter', 'freqz'], ['unique', 'sort'], ['fftshift', 'ifftshift'], ['hamming', 'hann', 'blackman'], ['trapz', 'cumtrapz', 'diff'],
+  ['ode45', 'ode23'], ['fzero', 'fsolve', 'fminsearch', 'fminbnd', 'integral'], ['tf', 'zpk', 'ss'], ['tfdata', 'zpkdata', 'ssdata'],
+  ['series', 'parallel', 'feedback'], ['pole', 'zero', 'damp'], ['isct', 'isdt'], ['step', 'impulse', 'lsim', 'initial'],
+  ['step', 'stepinfo'], ['bode', 'freqresp', 'evalfr', 'margin'], ['bode', 'nyquist', 'nichols'], ['pole', 'zero', 'pzmap'], ['rlocus', 'pzmap'], ['c2d', 'c2dm', 'd2c', 'd2d', 'tfdata', 'ssdata'], ['ctrb', 'obsv'], ['place', 'acker'],
+  ['plot', 'semilogx', 'semilogy', 'loglog', 'stem', 'stairs', 'bar', 'scatter', 'area'], ['histogram', 'hist', 'bar'], ['errorbar', 'plot'], ['polarplot', 'polar'], ['yyaxis', 'plot', 'ylabel'], ['fill', 'area'], ['contour', 'contourf', 'meshgrid'], ['plot3', 'scatter3', 'surf', 'mesh'], ['surf', 'mesh', 'shading', 'colormap', 'colorbar', 'meshgrid'], ['view', 'zlabel', 'zlim', 'plot3'], ['figure', 'gcf', 'clf', 'cla', 'close'], ['hold', 'subplot', 'grid', 'axis'], ['title', 'xlabel', 'ylabel', 'sgtitle', 'legend', 'text'], ['xlim', 'ylim', 'axis'],
+  ['lyap', 'dlyap'], ['care', 'dare'], ['lqr', 'dlqr'], ['lqe', 'dlqe'], ['pi', 'π'], ['i', 'j'], ['isstable', 'order'],
+];
+for (const group of RELATED_GROUPS) {
+  for (const a of group) {
+    const e = HELP_FORMS[a];
+    if (!e) continue;
+    for (const b of group) {
+      if (b === a || !HELP_FORMS[b]) continue;
+      e.related ??= [];
+      if (!e.related.includes(b)) e.related.push(b);
+    }
+  }
+}
+
+export { HELP_FORMS };
+
+/** Funções registradas sem formas próprias, com a justificativa (lista vazia: todas têm formas). */
+export const HELP_OMITTED = Object.freeze({});
+, 'Interpreter', 'latex');\nlegend('$v_C
+]);
+def('graphics', 'gcf', [['n = gcf()', 'número da figura atual (cria uma se não houver)']]);
+def('graphics', 'groot', [['r = groot()', 'referência à raiz gráfica']]);
+def('graphics', 'set', [['set(groot, "DefaultFigurePlotStyle", "ieee-single")', 'estilo padrão de novas figuras'], ['figure(2); set(gcf, "PlotStyle", "ieee-double")', 'estilo de uma figura existente']]);
+def('graphics', 'latexname', [["latexname(A, 'auto')", 'notação automática da variável']]);
+def('graphics', 'get', [['style = get(groot, "DefaultFigurePlotStyle")', 'consulta o estilo padrão'], ['style = get(gcf, "PlotStyle")', 'consulta o estilo da figura atual']]);
+def('graphics', 'exportgraphics', [['exportgraphics(gcf, "figura.svg")', 'exporta a figura atual em SVG'], ['exportgraphics(gcf, "figura.png", "Resolution", 300)', 'exporta PNG a 300 DPI']]);
+def('graphics', 'clf', [['clf()', 'limpa a figura atual']]);
+def('graphics', 'cla', [['cla()', 'limpa os eixos atuais']]);
+def('graphics', 'close', [
+  ['close()', 'fecha a figura atual'],
+  ['close(2)', 'fecha a figura 2'],
+  ["close('all')", 'fecha todas as figuras'],
+]);
+def('graphics', 'hold', [
+  ["hold('on')", 'os próximos gráficos se somam aos eixos atuais (equivale à sintaxe de comando "hold on")'],
+  ["hold('off')", 'o próximo plot substitui o conteúdo dos eixos'],
+  ['hold()', 'alterna'],
+  ["hold('on'); bode(Gc)", 'os gráficos automáticos (bode, step, nyquist...) também se somam, como o plot'],
+]);
+def('graphics', 'subplot', [
+  ['subplot(2, 1, 1)', 'grade 2×1: torna atual o primeiro eixo (posições contadas por linhas)'],
+  ['subplot(221)', 'forma de três dígitos mnp'],
+  ['subplot(2, 2, [3 4])', 'eixo que ocupa as posições 3 e 4'],
+]);
+def('graphics', 'title', [["title('Resposta ao degrau')", 'título dos eixos atuais']]);
+def('graphics', 'xlabel', [["xlabel('t (s)')", 'rótulo do eixo x (se omitido, usa o nome da variável x do plot)']]);
+def('graphics', 'ylabel', [["ylabel('v (V)')", 'rótulo do eixo y (se omitido e houver uma só série, usa o nome da variável y)']]);
+def('graphics', 'sgtitle', [["sgtitle('Análise completa')", 'título geral da figura, sobre os subplots']]);
+def('graphics', 'legend', [
+  ["legend('u', 'y')", 'nomes das séries, na ordem em que foram desenhadas'],
+  ["legend('show')", 'mostra a legenda (usa DisplayName ou data1, data2...)'],
+  ["legend('off')", 'esconde a legenda (sem legend, mais de uma série com nome de variável ou DisplayName ganha legenda automática)'],
+  ["legend('u', 'y', 'Location', 'northwest')", 'posição: best, north, south, east, west, northeast, northwest, southeast, southwest'],
+]);
+def('graphics', 'grid', [
+  ["grid('on')", 'liga a grade (já vem ligada em eixos novos; no MATLAB começa desligada)'],
+  ["grid('off')", 'desliga a grade'],
+  ["grid('minor')", 'liga a grade, com a secundária'],
+  ['grid()', 'alterna'],
+]);
+def('graphics', 'axis', [
+  ['axis([0 5 -1 1])', 'limites [xmin xmax ymin ymax]'],
+  ["axis('equal')", 'mesma escala em x e y'],
+  ["axis('tight')", 'ajusta aos dados'],
+  ["axis('auto')", 'volta aos limites automáticos'],
+]);
+def('graphics', 'xlim', [['xlim([0 5])', 'limites do eixo x'], ["xlim('auto')", 'limites automáticos']]);
+def('graphics', 'ylim', [['ylim([-1 1])', 'limites do eixo y'], ["ylim('auto')", 'limites automáticos']]);
+def('graphics', 'text', [["text(1, 0.5, 'pico')", 'texto nas coordenadas dos dados']]);
+def('graphics', 'drawnow', [['drawnow()', 'sem efeito; existe por compatibilidade com o MATLAB']]);
+
+/** Pares e grupos de funções parecidas, para os links "veja também" (a relação é simétrica). */
+const RELATED_GROUPS = [
+  ['sqrt', 'complexsqrt'], ['log', 'complexlog'], ['log10', 'complexlog10'], ['log2', 'complexlog2'],
+  ['power', 'complexpower'], ['asin', 'complexasin'], ['acos', 'complexacos'], ['acosh', 'complexacosh'],
+  ['atanh', 'complexatanh'], ['sin', 'cos', 'tan'], ['asin', 'acos', 'atan', 'atan2'], ['sinh', 'cosh', 'tanh'],
+  ['asinh', 'acosh', 'atanh'], ['mod', 'rem', 'idivide'], ['round', 'floor', 'ceil', 'fix'], ['real', 'imag', 'conj', 'angle', 'abs'],
+  ['max', 'min'], ['sum', 'cumsum'], ['prod', 'cumprod'], ['mean', 'median', 'mode'], ['std', 'var'],
+  ['quantile', 'prctile', 'iqr', 'median'], ['range', 'bounds', 'iqr', 'mad'], ['skewness', 'kurtosis'], ['mad', 'std', 'var'], ['zscore', 'mean', 'std'],
+  ['cummax', 'cummin', 'cumsum'], ['movmean', 'mean'], ['cov', 'corrcoef'], ['histcounts', 'hist'], ['erf', 'erfc', 'erfinv', 'erfcinv'],
+  ['normpdf', 'normcdf', 'norminv'], ['gamma', 'gammaln', 'factorial', 'nchoosek'], ['beta', 'betaln', 'gamma'],
+  ['zeros', 'ones', 'eye'], ['horzcat', 'vertcat', 'cat'], ['tril', 'triu'], ['fliplr', 'flipud', 'circshift'],
+  ['rand', 'randn', 'randi', 'randperm', 'rng'], ['linspace', 'logspace'], ['any', 'all', 'find'], ['isnan', 'isinf', 'isfinite'],
+  ['size', 'numel', 'length', 'isempty'], ['strcmp', 'strcmpi', 'strncmp', 'strncmpi'], ['upper', 'lower'],
+  ['sprintf', 'fprintf', 'num2str', 'mat2str'], ['disp', 'print'], ['tic', 'toc'], ['error', 'warning', 'assert'],
+  ['det', 'inv', 'pinv', 'rank'], ['lu', 'qr', 'chol', 'svd', 'eig'], ['expm', 'logm', 'sqrtm'], ['null', 'orth'],
+  ['roots', 'poly', 'polyval', 'polyfit'], ['polyder', 'polyint'], ['conv', 'deconv'], ['deconv', 'residue'],
+  ['fft', 'ifft'], ['xcorr', 'freqz', 'filter'], ['butter', 'filtfilt', 'filter', 'freqz'], ['unique', 'sort'], ['fftshift', 'ifftshift'], ['hamming', 'hann', 'blackman'], ['trapz', 'cumtrapz', 'diff'],
+  ['ode45', 'ode23'], ['fzero', 'fsolve', 'fminsearch', 'fminbnd', 'integral'], ['tf', 'zpk', 'ss'], ['tfdata', 'zpkdata', 'ssdata'],
+  ['series', 'parallel', 'feedback'], ['pole', 'zero', 'damp'], ['isct', 'isdt'], ['step', 'impulse', 'lsim', 'initial'],
+  ['step', 'stepinfo'], ['bode', 'freqresp', 'evalfr', 'margin'], ['bode', 'nyquist', 'nichols'], ['pole', 'zero', 'pzmap'], ['rlocus', 'pzmap'], ['c2d', 'c2dm', 'd2c', 'd2d', 'tfdata', 'ssdata'], ['ctrb', 'obsv'], ['place', 'acker'],
+  ['plot', 'semilogx', 'semilogy', 'loglog', 'stem', 'stairs', 'bar', 'scatter', 'area'], ['histogram', 'hist', 'bar'], ['errorbar', 'plot'], ['polarplot', 'polar'], ['yyaxis', 'plot', 'ylabel'], ['fill', 'area'], ['contour', 'contourf', 'meshgrid'], ['plot3', 'scatter3', 'surf', 'mesh'], ['surf', 'mesh', 'shading', 'colormap', 'colorbar', 'meshgrid'], ['view', 'zlabel', 'zlim', 'plot3'], ['figure', 'gcf', 'clf', 'cla', 'close'], ['hold', 'subplot', 'grid', 'axis'], ['title', 'xlabel', 'ylabel', 'sgtitle', 'legend', 'text'], ['xlim', 'ylim', 'axis'],
+  ['lyap', 'dlyap'], ['care', 'dare'], ['lqr', 'dlqr'], ['lqe', 'dlqe'], ['pi', 'π'], ['i', 'j'], ['isstable', 'order'],
+];
+for (const group of RELATED_GROUPS) {
+  for (const a of group) {
+    const e = HELP_FORMS[a];
+    if (!e) continue;
+    for (const b of group) {
+      if (b === a || !HELP_FORMS[b]) continue;
+      e.related ??= [];
+      if (!e.related.includes(b)) e.related.push(b);
+    }
+  }
+}
+
+export { HELP_FORMS };
+
+/** Funções registradas sem formas próprias, com a justificativa (lista vazia: todas têm formas). */
+export const HELP_OMITTED = Object.freeze({});
+, '$v_{\\mathrm{ref}}
+]);
+def('graphics', 'gcf', [['n = gcf()', 'número da figura atual (cria uma se não houver)']]);
+def('graphics', 'groot', [['r = groot()', 'referência à raiz gráfica']]);
+def('graphics', 'set', [['set(groot, "DefaultFigurePlotStyle", "ieee-single")', 'estilo padrão de novas figuras'], ['figure(2); set(gcf, "PlotStyle", "ieee-double")', 'estilo de uma figura existente']]);
+def('graphics', 'latexname', [["latexname(A, 'auto')", 'notação automática da variável']]);
+def('graphics', 'get', [['style = get(groot, "DefaultFigurePlotStyle")', 'consulta o estilo padrão'], ['style = get(gcf, "PlotStyle")', 'consulta o estilo da figura atual']]);
+def('graphics', 'exportgraphics', [['exportgraphics(gcf, "figura.svg")', 'exporta a figura atual em SVG'], ['exportgraphics(gcf, "figura.png", "Resolution", 300)', 'exporta PNG a 300 DPI']]);
+def('graphics', 'clf', [['clf()', 'limpa a figura atual']]);
+def('graphics', 'cla', [['cla()', 'limpa os eixos atuais']]);
+def('graphics', 'close', [
+  ['close()', 'fecha a figura atual'],
+  ['close(2)', 'fecha a figura 2'],
+  ["close('all')", 'fecha todas as figuras'],
+]);
+def('graphics', 'hold', [
+  ["hold('on')", 'os próximos gráficos se somam aos eixos atuais (equivale à sintaxe de comando "hold on")'],
+  ["hold('off')", 'o próximo plot substitui o conteúdo dos eixos'],
+  ['hold()', 'alterna'],
+  ["hold('on'); bode(Gc)", 'os gráficos automáticos (bode, step, nyquist...) também se somam, como o plot'],
+]);
+def('graphics', 'subplot', [
+  ['subplot(2, 1, 1)', 'grade 2×1: torna atual o primeiro eixo (posições contadas por linhas)'],
+  ['subplot(221)', 'forma de três dígitos mnp'],
+  ['subplot(2, 2, [3 4])', 'eixo que ocupa as posições 3 e 4'],
+]);
+def('graphics', 'title', [["title('Resposta ao degrau')", 'título dos eixos atuais']]);
+def('graphics', 'xlabel', [["xlabel('t (s)')", 'rótulo do eixo x (se omitido, usa o nome da variável x do plot)']]);
+def('graphics', 'ylabel', [["ylabel('v (V)')", 'rótulo do eixo y (se omitido e houver uma só série, usa o nome da variável y)']]);
+def('graphics', 'sgtitle', [["sgtitle('Análise completa')", 'título geral da figura, sobre os subplots']]);
+def('graphics', 'legend', [
+  ["legend('u', 'y')", 'nomes das séries, na ordem em que foram desenhadas'],
+  ["legend('show')", 'mostra a legenda (usa DisplayName ou data1, data2...)'],
+  ["legend('off')", 'esconde a legenda (sem legend, mais de uma série com nome de variável ou DisplayName ganha legenda automática)'],
+  ["legend('u', 'y', 'Location', 'northwest')", 'posição: best, north, south, east, west, northeast, northwest, southeast, southwest'],
+]);
+def('graphics', 'grid', [
+  ["grid('on')", 'liga a grade (já vem ligada em eixos novos; no MATLAB começa desligada)'],
+  ["grid('off')", 'desliga a grade'],
+  ["grid('minor')", 'liga a grade, com a secundária'],
+  ['grid()', 'alterna'],
+]);
+def('graphics', 'axis', [
+  ['axis([0 5 -1 1])', 'limites [xmin xmax ymin ymax]'],
+  ["axis('equal')", 'mesma escala em x e y'],
+  ["axis('tight')", 'ajusta aos dados'],
+  ["axis('auto')", 'volta aos limites automáticos'],
+]);
+def('graphics', 'xlim', [['xlim([0 5])', 'limites do eixo x'], ["xlim('auto')", 'limites automáticos']]);
+def('graphics', 'ylim', [['ylim([-1 1])', 'limites do eixo y'], ["ylim('auto')", 'limites automáticos']]);
+def('graphics', 'text', [["text(1, 0.5, 'pico')", 'texto nas coordenadas dos dados']]);
+def('graphics', 'drawnow', [['drawnow()', 'sem efeito; existe por compatibilidade com o MATLAB']]);
+
+/** Pares e grupos de funções parecidas, para os links "veja também" (a relação é simétrica). */
+const RELATED_GROUPS = [
+  ['sqrt', 'complexsqrt'], ['log', 'complexlog'], ['log10', 'complexlog10'], ['log2', 'complexlog2'],
+  ['power', 'complexpower'], ['asin', 'complexasin'], ['acos', 'complexacos'], ['acosh', 'complexacosh'],
+  ['atanh', 'complexatanh'], ['sin', 'cos', 'tan'], ['asin', 'acos', 'atan', 'atan2'], ['sinh', 'cosh', 'tanh'],
+  ['asinh', 'acosh', 'atanh'], ['mod', 'rem', 'idivide'], ['round', 'floor', 'ceil', 'fix'], ['real', 'imag', 'conj', 'angle', 'abs'],
+  ['max', 'min'], ['sum', 'cumsum'], ['prod', 'cumprod'], ['mean', 'median', 'mode'], ['std', 'var'],
+  ['quantile', 'prctile', 'iqr', 'median'], ['range', 'bounds', 'iqr', 'mad'], ['skewness', 'kurtosis'], ['mad', 'std', 'var'], ['zscore', 'mean', 'std'],
+  ['cummax', 'cummin', 'cumsum'], ['movmean', 'mean'], ['cov', 'corrcoef'], ['histcounts', 'hist'], ['erf', 'erfc', 'erfinv', 'erfcinv'],
+  ['normpdf', 'normcdf', 'norminv'], ['gamma', 'gammaln', 'factorial', 'nchoosek'], ['beta', 'betaln', 'gamma'],
+  ['zeros', 'ones', 'eye'], ['horzcat', 'vertcat', 'cat'], ['tril', 'triu'], ['fliplr', 'flipud', 'circshift'],
+  ['rand', 'randn', 'randi', 'randperm', 'rng'], ['linspace', 'logspace'], ['any', 'all', 'find'], ['isnan', 'isinf', 'isfinite'],
+  ['size', 'numel', 'length', 'isempty'], ['strcmp', 'strcmpi', 'strncmp', 'strncmpi'], ['upper', 'lower'],
+  ['sprintf', 'fprintf', 'num2str', 'mat2str'], ['disp', 'print'], ['tic', 'toc'], ['error', 'warning', 'assert'],
+  ['det', 'inv', 'pinv', 'rank'], ['lu', 'qr', 'chol', 'svd', 'eig'], ['expm', 'logm', 'sqrtm'], ['null', 'orth'],
+  ['roots', 'poly', 'polyval', 'polyfit'], ['polyder', 'polyint'], ['conv', 'deconv'], ['deconv', 'residue'],
+  ['fft', 'ifft'], ['xcorr', 'freqz', 'filter'], ['butter', 'filtfilt', 'filter', 'freqz'], ['unique', 'sort'], ['fftshift', 'ifftshift'], ['hamming', 'hann', 'blackman'], ['trapz', 'cumtrapz', 'diff'],
+  ['ode45', 'ode23'], ['fzero', 'fsolve', 'fminsearch', 'fminbnd', 'integral'], ['tf', 'zpk', 'ss'], ['tfdata', 'zpkdata', 'ssdata'],
+  ['series', 'parallel', 'feedback'], ['pole', 'zero', 'damp'], ['isct', 'isdt'], ['step', 'impulse', 'lsim', 'initial'],
+  ['step', 'stepinfo'], ['bode', 'freqresp', 'evalfr', 'margin'], ['bode', 'nyquist', 'nichols'], ['pole', 'zero', 'pzmap'], ['rlocus', 'pzmap'], ['c2d', 'c2dm', 'd2c', 'd2d', 'tfdata', 'ssdata'], ['ctrb', 'obsv'], ['place', 'acker'],
+  ['plot', 'semilogx', 'semilogy', 'loglog', 'stem', 'stairs', 'bar', 'scatter', 'area'], ['histogram', 'hist', 'bar'], ['errorbar', 'plot'], ['polarplot', 'polar'], ['yyaxis', 'plot', 'ylabel'], ['fill', 'area'], ['contour', 'contourf', 'meshgrid'], ['plot3', 'scatter3', 'surf', 'mesh'], ['surf', 'mesh', 'shading', 'colormap', 'colorbar', 'meshgrid'], ['view', 'zlabel', 'zlim', 'plot3'], ['figure', 'gcf', 'clf', 'cla', 'close'], ['hold', 'subplot', 'grid', 'axis'], ['title', 'xlabel', 'ylabel', 'sgtitle', 'legend', 'text'], ['xlim', 'ylim', 'axis'],
+  ['lyap', 'dlyap'], ['care', 'dare'], ['lqr', 'dlqr'], ['lqe', 'dlqe'], ['pi', 'π'], ['i', 'j'], ['isstable', 'order'],
+];
+for (const group of RELATED_GROUPS) {
+  for (const a of group) {
+    const e = HELP_FORMS[a];
+    if (!e) continue;
+    for (const b of group) {
+      if (b === a || !HELP_FORMS[b]) continue;
+      e.related ??= [];
+      if (!e.related.includes(b)) e.related.push(b);
+    }
+  }
+}
+
+export { HELP_FORMS };
+
+/** Funções registradas sem formas próprias, com a justificativa (lista vazia: todas têm formas). */
+export const HELP_OMITTED = Object.freeze({});
+, 'Interpreter', 'latex', 'Location', 'southeast');\ngrid off;","exemplo completo: resposta RC com dois formatos científicos e rótulos LaTeX"],
 ]);
 def('graphics', 'gcf', [['n = gcf()', 'número da figura atual (cria uma se não houver)']]);
 def('graphics', 'groot', [['r = groot()', 'referência à raiz gráfica']]);
