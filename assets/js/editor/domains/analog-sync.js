@@ -11,10 +11,10 @@ import {validateTran} from '../../circuits/linear-transient.js';
 import {dcSweepValues} from '../../circuits/dc-sweep.js';
 import {LINEAR_NETLIST_LIMITS} from '../../circuits/linear-netlist.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
-import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, formatSpiceNumber, getDescriptor, parseSpiceNumber, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.116';
-import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.116';
-import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.116';
-import {routeOrthogonal} from '../view/wire-route.js?v=1.1.116';
+import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, formatSpiceNumber, getDescriptor, parseSpiceNumber, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.117';
+import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.117';
+import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.117';
+import {routeOrthogonal} from '../view/wire-route.js?v=1.1.117';
 
 /** Ports of one net closer than this (Manhattan, px) are joined by a new wire; farther clusters get net labels named after the node. */
 export const WIRE_MAX_DISTANCE = 200;
@@ -24,7 +24,7 @@ export const PLACE_MARGIN = 20;
 export const PLACE_RADIUS = 300;
 
 const KIND_TYPES = ['vgnd', 'voltmeter', 'vprobe', 'ammeter', 'vcvs'];
-const CARD_TYPES = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'vsource', I: 'isource', D: 'diode', E: 'opamp_no_power', G: 'vccs', M: 'n_channel_e_mosfet_transistor', Q: 'npn_bipolar_transistor'};
+const CARD_TYPES = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'vsource', I: 'isource', D: 'diode', E: 'opamp_no_power', G: 'vccs', F: 'cccs', H: 'ccvs', M: 'n_channel_e_mosfet_transistor', Q: 'npn_bipolar_transistor'};
 const MOS_TYPE = {NMOS: 'n_channel_e_mosfet_transistor', PMOS: 'p_channel_e_mosfet_transistor'};
 const BJT_TYPE = {NPN: 'npn_bipolar_transistor', PNP: 'pnp_bipolar_transistor'};
 /** Nodes of a card in editor port order (E: out inp inn; M: d g s). */
@@ -550,7 +550,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       continue;
     }
     const letter = head[0].toUpperCase(), type = CARD_TYPES[letter];
-    if (!type) { err('unsupported-card', `Unsupported card "${head}" (supported: R C L V I D E G M Q).`); continue; }
+    if (!type) { err('unsupported-card', `Unsupported card "${head}" (supported: R C L V I D E G F H M Q).`); continue; }
     const rec = {id: head, type, kind: 'card', line: card.line, nodes: [], params: {}};
     if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(head) || head.includes('__') || !validDesignator(type, head)) { err('invalid-name', `Invalid element name "${head}" (letters, digits and _; no "__").`); continue; }
     if (letter === 'Q') {
@@ -561,6 +561,20 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       rec.model = lc(tokens[4]); rec.params = {};
       rec.nodes = tokens.slice(1, 4).map((n) => (n === '0' ? '0' : lc(n)));
       rec.spelling = tokens.slice(1, 4);
+      if (!claim(head, card.line)) continue;
+      byId.set(lc(head), rec); recs.push(rec);
+      continue;
+    }
+    if (letter === 'F' || letter === 'H') {
+      // current-controlled sources: `F o+ o- Vname gain` / `H o+ o- Vname r`; the controlling V card is checked once all cards are read
+      if (tokens.length !== 5) { err('syntax', `Expected ${letter}name o+ o- Vname <${letter === 'F' ? 'gain' : 'r'}>.`); continue; }
+      const bad = tokens.slice(1, 3).find((n) => !NODE_RE.test(n));
+      if (bad) { err('invalid-node', `Invalid node name "${bad}".`, bad); continue; }
+      if (!/^[Vv]\w*$/.test(tokens[3])) { err('invalid-control', `The controlling source "${tokens[3]}" must be a V source name.`, tokens[3]); continue; }
+      const g = tryNum(tokens[4]); if (g === undefined) { err('invalid-number', `Invalid number: ${tokens[4]}`, tokens[4]); continue; }
+      rec.params = letter === 'F' ? {control: tokens[3], gain: g} : {control: tokens[3], r: g};
+      rec.nodes = tokens.slice(1, 3).map((n) => (n === '0' ? '0' : lc(n)));
+      rec.spelling = tokens.slice(1, 3);
       if (!claim(head, card.line)) continue;
       byId.set(lc(head), rec); recs.push(rec);
       continue;
@@ -637,6 +651,11 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     }
     if (!claim(head, card.line)) continue;
     byId.set(lc(head), rec); recs.push(rec);
+  }
+  // F/H need a V source of this netlist as their control (a SPICE rule); the editor reports the card instead of leaving it to the solver
+  for (const rec of recs.filter((r) => r.type === 'cccs' || r.type === 'ccvs')) {
+    const ctl = byId.get(lc(rec.params.control));
+    if (!ctl || ctl.id[0].toUpperCase() !== 'V') { D(rec.line, 'error', 'unknown-control', `${rec.id}: the controlling source "${rec.params.control}" is not a V source of this netlist.`); byId.delete(lc(rec.id)); rec.dead = true; }
   }
   // diodes: parameters come from the .model
   for (const rec of recs.filter((r) => r.type === 'diode')) {

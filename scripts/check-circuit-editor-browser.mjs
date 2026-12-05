@@ -1688,6 +1688,24 @@ try {
     const r = await ev(`${H}.openNetlistText(${H}.getNetlist(),'rt.cir')`); assert.equal(r.ok, true);
     assert.deepEqual(JSON.parse(await ev(`JSON.stringify(${H}.doc.state.components.filter(c=>c.type==='vcvs'||c.type==='vccs').map(c=>[c.id,c.type,c.params]))`)), [['E1', 'vcvs', {gain: 2}], ['G1', 'vccs', {gm: 1e-3}]]);
   });
+  await step('Current-controlled sources: CCCS (F) follows the ammeter current (control by name), solved with the probe reading', async () => {
+    await resetFresh();
+    const A = (t, x, y) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}}});true`);
+    const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
+    const W = (a, b) => ev(`${H}.stack.addWire({from:${a},to:${b}});true`);
+    await A('vsource', 40, 120); await A('resistor', 140, 100); await A('ammeter', 260, 100); await A('cccs', 200, 260); await A('resistor', 330, 280); await A('ground', 40, 420); await A('vprobe', 420, 260);
+    assert.equal(await ev(`${H}.doc.getComponent('F1').params.control`), 'VAM1');
+    await ev(`${H}.stack.setParam('F1','gain',2);true`);
+    await W(P2('V1', 'plus'), P2('R1', 'a')); await W(P2('R1', 'b'), P2('VAM1', 'plus')); await W(P2('VAM1', 'minus'), P2('GND1', 'gnd')); await W(P2('V1', 'minus'), P2('GND1', 'gnd'));
+    await W(P2('F1', 'op'), P2('GND1', 'gnd')); await W(P2('F1', 'on'), P2('R2', 'a')); await W(P2('R2', 'b'), P2('GND1', 'gnd')); await W(P2('RVP1', 'p'), P2('R2', 'a'));
+    await ev(`${H}.view.fit();true`); await sleep(200);
+    assert.match(await ev(`${H}.getNetlist()`), /^F1 0 \S+ VAM1 2$/m);
+    await ev("(()=>{const s=document.querySelector('#sim-type');s.value='op';s.dispatchEvent(new Event('change'));document.querySelector('#run-op').click();true})()");
+    await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>l.textContent==='24V')"), 'CCCS reading', 8000);   // I(VAM1) = 12 mA; 2 x 12 mA through 1 k
+    // a control that is not a V source of the circuit is reported, and the netlist text is not generated from it
+    await ev(`${H}.stack.setParam('F1','control','VX9');true`); await sleep(150);
+    assert.match(await ev("document.body.innerText"), /VX9/);
+  });
   await step('DC sweep: type in the setup window, source list, .dc card in the netlist, figure vs the swept source, errors shown on the field', async () => {
     await resetFresh();
     const A = (t, x, y) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}}});true`);

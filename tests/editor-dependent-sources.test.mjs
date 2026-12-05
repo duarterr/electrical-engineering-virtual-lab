@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runCircuitAnalysis} from '../assets/js/circuits/analysis-core.js';
 import {netlistLines, validateParams, defaultParams, getDescriptor} from '../assets/js/editor/domains/analog.js';
+import {buildNetlist, NetlistError} from '../assets/js/editor/domains/analog.js';
 import {parseNetlistText} from '../assets/js/editor/domains/analog-sync.js';
 
 test('descriptors: VCVS (E) and VCCS (G) have four pins and emit plain SPICE cards', () => {
@@ -28,4 +29,22 @@ test('the cards solve: E gives 5*V(ctrl) across its output, G pushes gm*V(ctrl) 
   assert.ok(Math.abs(sol.n002 - 10) < 1e-9);          // 5 * 2 V
   assert.ok(Math.abs(sol.n004 - 4) < 1e-9);           // G n+ = 0, n- = N004: gm*Vc = 4 mA flows 0 -> N004 inside, so it leaves N004 into R4: ... = +4 V
   assert.ok(Math.abs(sol.n005 - 3) < 1e-9 && Math.abs(sol.n006 + 3) < 1e-9);   // 6 V split by two equal resistors to ground, symmetric about 0
+});
+
+test('F (CCCS) and H (CCVS): cards, control rules and the solved values', () => {
+  assert.deepEqual(netlistLines('cccs', 'F1', ['o', '0'], {control: 'VAM1', gain: 3}), ['F1 o 0 VAM1 3']);
+  assert.deepEqual(netlistLines('ccvs', 'H1', ['o', '0'], {control: 'V1', r: 2e3}), ['H1 o 0 V1 2k']);
+  assert.equal(validateParams('cccs', {control: 'R1'}).ok, false); assert.equal(validateParams('cccs', {control: 'VAM2'}).ok, true);
+  const net = 't\nV1 N001 0 DC 2\nR1 N001 N002 1k\nVAM1 N002 0 DC 0\nF1 0 N003 VAM1 3\nR2 N003 0 1k\nH1 N004 0 VAM1 1k\nR3 N004 0 1k\n.end\n';
+  const r = parseNetlistText(net);
+  assert.ok(r.ok, JSON.stringify(r.diagnostics));
+  const by = Object.fromEntries(r.state.components.map((c) => [c.id, c]));
+  assert.equal(by.F1.type, 'cccs'); assert.deepEqual(by.F1.params, {control: 'VAM1', gain: 3}); assert.equal(by.H1.type, 'ccvs'); assert.deepEqual(by.H1.params, {control: 'VAM1', r: 1000});
+  const sol = runCircuitAnalysis({kind: 'op', netlist: net}).result.nodeVoltages;
+  assert.ok(Math.abs(sol.n003 - 6) < 1e-9);   // I(VAM1) = 2 mA; F pushes 3 * 2 mA = 6 mA into N003 -> 6 V across 1 k
+  assert.ok(Math.abs(sol.n004 - 2) < 1e-9);   // H: 1 k * 2 mA = 2 V
+  const err = (t) => parseNetlistText(t).diagnostics.filter((d) => d.severity === 'error').map((d) => d.code);
+  assert.deepEqual(err('t\nR1 a 0 1k\nF1 a 0 R1 2\n.end'), ['invalid-control']);
+  assert.deepEqual(err('t\nR1 a 0 1k\nF1 a 0 V9 2\n.end'), ['unknown-control']);
+  assert.deepEqual(err('t\nR1 a 0 1k\nH1 a 0 V1\n.end'), ['syntax']);
 });

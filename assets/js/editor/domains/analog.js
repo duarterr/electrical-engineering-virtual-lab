@@ -5,7 +5,7 @@
 import {parseNumber} from '../../../vendor/spice-ts/solver/dist/parser/tokenizer.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
 import {evalWaveform} from '../../circuits/linear-transient.js';
-import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.116';
+import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.117';
 
 export const ANALOG_DOMAIN_ID='analog';
 /** Grade de simbolos do spice-ts (px). Todos os pinos dos simbolos caem em multiplos de SNAP_GRID. */
@@ -116,6 +116,8 @@ const ground=()=>[{id:'gnd',kind:'electrical',domain:ANALOG_DOMAIN_ID,label:'gnd
 const port=(id,label,side,x,y)=>({id,kind:'electrical',domain:ANALOG_DOMAIN_ID,label,side,offset:{x,y}});
 const two=(a,b,w)=>[port(a,a,'l',0,10),port(b,b,'r',w,10)];
 const snapCenter=(w,h)=>({x:Math.floor(w/2/SNAP_GRID+0.5)*SNAP_GRID,y:Math.floor(h/2/SNAP_GRID+0.5)*SNAP_GRID});
+/** Nome da fonte V controladora de F/H: comeca por V (regra do SPICE). */
+const CONTROL_PATTERN='^[Vv][A-Za-z0-9_]{0,63}$';
 export const VGND_STYLES=Object.freeze(['tee','circle']);
 /** Resistencia do voltimetro ideal (ohm). */
 export const METER_RESISTANCE=1e12;
@@ -214,6 +216,16 @@ const SIMULATABLE=[
     ports:[port('op','o+','t',30,0),port('on','o-','b',30,60),port('cp','c+','l',0,20),port('cn','c-','l',0,40)],center:{x:30,y:30},
     symbol:{renderer:'dep',width:60,height:60,current:true},
     parameterSchema:{gm:num({unit:'S',min:-1e6,max:1e6,default:1e-3})},solver:sim(['dc','ac','tran'])}),
+  // Fontes controladas por corrente (losango de dois pinos): CCCS `F<nome> o+ o- Vcontrole ganho` e CCVS `H<nome> o+ o- Vcontrole r`.
+  // `control` e o nome de uma fonte V do circuito (fonte, fonte aterrada ou amperimetro); a corrente controladora e a que flui de + para - dentro dela.
+  descriptor({id:'cccs',nameKey:'editor.analog.cccs',name:'Current-controlled current source',netlist:{kind:'card',prefix:'F',letter:'F',ctrlName:true},
+    ports:[port('op','o+','t',20,0),port('on','o-','b',20,60)],center:{x:20,y:30},
+    symbol:{renderer:'dep',width:40,height:60,current:true},
+    parameterSchema:{control:{type:'string',default:'VAM1',pattern:CONTROL_PATTERN},gain:num({unit:'',min:-1e12,max:1e12,default:1})},solver:sim(['dc','ac','tran'])}),
+  descriptor({id:'ccvs',nameKey:'editor.analog.ccvs',name:'Current-controlled voltage source',netlist:{kind:'card',prefix:'H',letter:'H',ctrlName:true},
+    ports:[port('op','o+','t',20,0),port('on','o-','b',20,60)],center:{x:20,y:30},
+    symbol:{renderer:'dep',width:40,height:60,current:false},
+    parameterSchema:{control:{type:'string',default:'VAM1',pattern:CONTROL_PATTERN},r:num({unit:'Ω',min:-1e12,max:1e12,default:1e3})},solver:sim(['dc','ac','tran'])}),
   // Rotulo de rede: uma porta, sem cartao SPICE. Rotulos de mesmo nome (sem distinguir maiusculas, como os nos do solver)
   // formam uma unica rede, mesmo sem fio entre eles. Nome '0' = terra. Pino em (0,0); terminal de 10 px (uma grade) ate a bandeira, que fica a direita (corpo a partir de x=10).
   descriptor({id:'netlabel',nameKey:'editor.analog.netlabel',name:'Net label',netlist:{kind:'label',prefix:null,letter:null},
@@ -396,6 +408,8 @@ export function netlistLines(typeId,name,nodes,params={},{analysis}={}){
       return [`${head} PWL(${v.points.flatMap(p=>p.map(f)).join(' ')})`];
     case 'D':{const model=`${name}_m`;return [`${head} ${model}`,`.model ${model} D(IS=${f(v.is)} N=${f(v.n)}${extras(v,DIODE_EXTRA)})`];}
     case 'E':if(d.netlist.ctrl)return [`${name} ${nodes.join(' ')} ${f(v.gain)}`];return [`${name} ${nodes[0]} 0 ${nodes[1]} ${nodes[2]} ${f(v.gain)}`];
+    case 'F':return [`${name} ${nodes.join(' ')} ${v.control} ${f(v.gain)}`];
+    case 'H':return [`${name} ${nodes.join(' ')} ${v.control} ${f(v.r)}`];
     case 'G':return [`${name} ${nodes.join(' ')} ${f(v.gm)}`];
     case 'M':{const model=`${name}_m`;return [`${name} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${nodes[2]} ${model} W=${f(v.w)} L=${f(v.l)}`,
       `.model ${model} ${d.netlist.model}(VTO=${f(v.vto)} KP=${f(v.kp)} LAMBDA=${f(v.lambda)}${extras(v,MOS_EXTRA)})`];}
@@ -516,6 +530,8 @@ function buildDocumentNetlist(doc,title,opts={}){
       if(!label.has(n))label.set(n,autoName());
       return label.get(n);
     });
+    if(d.netlist.ctrlName&&!comps.some(o=>BY_ID.get(o.type)?.netlist?.letter==='V'&&o.id.toLowerCase()===String(c.params?.control).toLowerCase()))
+      throw new NetlistError('missing-control',`Componente ${c.id}: a fonte controladora "${c.params?.control}" nao existe (use o nome de uma fonte de tensao, fonte aterrada ou amperimetro).`,c.id);
     try{const [card,...more]=netlistLines(c.type,c.id,nodes,c.params,opts);lines.push(card);extra.push(...more);}
     catch(e){throw new NetlistError('invalid-component',`Componente ${c.id} (${c.type}): ${e.message}`,c.id);}
   }

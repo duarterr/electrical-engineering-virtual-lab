@@ -165,4 +165,5 @@ Dois componentes em forma de losango, com quatro pinos (saída o+/o-, controle c
 - **Fonte de tensão controlada por tensão** (`E<nome> o+ o- c+ c- ganho`): `V(o+,o-) = ganho · V(c+,c-)`.
 - **Fonte de corrente controlada por tensão** (`G<nome> o+ o- c+ c- gm`): a corrente `gm · V(c+,c-)` flui de o+ para o- dentro da fonte.
 
-Um cartão `E` de quatro nós distintos é lido como fonte controlada; o amp-op ideal continua sendo `E out 0 inp inn ganho`. Quando a fonte controlada tem o- no terra, o layout guarda `* @kind <id> vcvs` para não confundi-la com o amp-op. As fontes `F` e `H` (controladas por corrente) ainda não são editáveis (o motor já as resolve).
+Um cartão `E` de quatro nós distintos é lido como fonte controlada; o amp-op ideal continua sendo `E out 0 inp inn ganho`. Quando a fonte controlada tem o- no terra, o layout guarda `* @kind <id> vcvs` para não confundi-la com o amp-op. 
+Fontes controladas por **corrente**, losango de dois pinos: **CCCS** (`F<nome> o+ o- Vcontrole ganho`) e **CCVS** (`H<nome> o+ o- Vcontrole r`). O parâmetro *Fonte V controladora* é o nome de uma fonte de tensão do circuito (fonte, fonte aterrada ou amperímetro); a corrente controladora é a que entra por + e sai por - dentro dela. Se o nome não existir, o editor avisa (`missing-control` ao gerar o netlist, `unknown-control` ao ler o texto).

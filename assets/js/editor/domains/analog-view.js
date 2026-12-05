@@ -3,10 +3,10 @@
 // Builds SVG nodes with createElementNS; element names/attributes are checked against the whitelist of
 // schematic/render.js. tscircuit SVG files are only referenced as <image href> resources, never inlined.
 import {getSymbol, groundSymbol} from '../../../vendor/spice-ts/schematic/symbols.js';
-import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.116';
-import {transformVector} from '../document.js?v=1.1.116';
-import {getDescriptor, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS} from './analog.js?v=1.1.116';
-import {vectorElements} from './analog-vector.js?v=1.1.116';
+import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.117';
+import {transformVector} from '../document.js?v=1.1.117';
+import {getDescriptor, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS} from './analog.js?v=1.1.117';
+import {vectorElements} from './analog-vector.js?v=1.1.117';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -41,6 +41,8 @@ export function valueText(component) {
     case 'vsource': return p.mode === 'dc' ? f(p.dc) + 'V' : p.mode.toUpperCase();
     case 'vcvs': return f(p.gain);
     case 'vccs': return f(p.gm) + 'S';
+    case 'cccs': return `${p.control}×${f(p.gain)}`;
+    case 'ccvs': return `${p.control}×${f(p.r)}Ω`;
     case 'isource': return p.mode === 'dc' ? f(p.dc) + 'A' : p.mode.toUpperCase();
     case 'n_channel_e_mosfet_transistor':
     case 'p_channel_e_mosfet_transistor': return `${f(p.w)}/${f(p.l)}`;
@@ -114,12 +116,13 @@ function uprightTransform(component, cx, cy) {
 function depSymbol(g, component, d, doc) {
   const {width: w, height: h, current} = d.symbol, cx = w / 2, cy = h / 2, r = 20;
   g.appendChild(mkSvg(doc, 'path', {d: `M${cx} ${cy - r}L${cx + r} ${cy}L${cx} ${cy + r}L${cx - r} ${cy}Z`}));
-  g.appendChild(mkSvg(doc, 'path', {d: `M${cx} 0V${cy - r}M${cx} ${cy + r}V${h}M0 20H${cx - r}M0 40H${cx - r}`}));
+  const four = d.ports.length === 4;
+  g.appendChild(mkSvg(doc, 'path', {d: `M${cx} 0V${cy - r}M${cx} ${cy + r}V${h}` + (four ? `M0 20H${cx - r}M0 40H${cx - r}` : '')}));
   const text = (t, x, y, size) => { const n = mkSvg(doc, 'text', {x: 0, y: 0, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': size, 'font-weight': 600,
     fill: 'currentColor', stroke: 'none', transform: uprightTransform(component, x, y)}); n.textContent = t; g.appendChild(n); };
   if (current) g.appendChild(mkSvg(doc, 'path', {d: `M${cx} ${cy - 10}V${cy + 8}M${cx - 5} ${cy + 3}L${cx} ${cy + 9}L${cx + 5} ${cy + 3}`}));
   else { text('+', cx, cy - 9, 11); text('−', cx, cy + 9, 11); }
-  text('+', 8, 12, 9); text('−', 8, 32, 9);
+  if (four) { text('+', 8, 12, 9); text('−', 8, 32, 9); }
   return {node: g, bbox: {x: 0, y: 0, w, h}, valueText: valueText(component), labelText: valueText(component)};
 }
 function vgndSymbol(g, component, doc) {
