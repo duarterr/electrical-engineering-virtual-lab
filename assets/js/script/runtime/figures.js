@@ -13,6 +13,7 @@
 import { fail } from './errors.js';
 import { emitWarning } from './io.js';
 import { figureStyleNames, resolveFigureStyle } from '../../graphics/figure-styles.js';
+import { resolveVariableLatex } from '../../graphics/figure-text.js';
 
 export const FIGURE_LIMITS = Object.freeze({
   maxFigures: 20, maxAxes: 16, maxTraces: 100, maxTracePoints: 20000, maxBarPoints: 5000, maxFigurePoints: 500000, maxContourCells: 100000,
@@ -26,19 +27,8 @@ let current = 0;
 let defaultPlotStyle = 'default';
 let mathNotation = 'auto';
 const latexNames = new Map();
-export function variableNotation(name, value, mode=mathNotation){
-  const custom=latexNames.get(name);
-  if(custom==='none'||(!custom&&mode==='none'))return null;
-  if(custom)return custom;
-  return automaticVariableLatex(name,value);
-}
-export function automaticVariableLatex(name,value){
-  const parts=name.split('_');
-  const greek=new Set(['alpha','beta','gamma','delta','epsilon','theta','lambda','mu','nu','xi','pi','rho','sigma','tau','phi','psi','omega','Gamma','Delta','Theta','Lambda','Xi','Pi','Sigma','Phi','Psi','Omega']);
-  const token=x=>greek.has(x)?'\\'+x:/^[\p{L}\p{N}]+$/u.test(x)?x:null;
-  const base=token(parts.shift());if(!base||parts.some(x=>!token(x)))return null;
-  const matrix=value&&value.rows>1&&value.cols>1;
-  return (matrix?'\\mathbf{'+base+'}':base)+(parts.length?'_{'+parts.map(token).join('\\,')+'}':'');
+export function variableNotation(name,value,mode=mathNotation){
+  return resolveVariableLatex(name,value,mode,latexNames.get(name));
 }
 export function setLatexName(name, value){
   if(typeof name!=='string'||typeof value!=='string'||!value||value.length>1000)bad('latexname','Figura ou propriedade desconhecida.');
@@ -106,7 +96,10 @@ export function figureSpec(fig) {
     autoLabels(a);
     const mode=fig.mathNotation??mathNotation;
     for(const k of ['x','y','z'])if(a[k+'labelAuto']){const n=a[k+'label'];const tr=a.traces[0];const latex=variableNotation(n,tr?.[k+'Shape'],mode);if(latex){a[k+'labelDisplay']=latex;}}
-    for(const t of a.traces){if(t.nameAuto){const latex=variableNotation(t.name,t[a.dim3?'zShape':'yShape'],mode);if(latex)t.nameDisplay=latex;}}
+    for(const t of a.traces){
+      if(t.nameAuto){const latex=variableNotation(t.name,t[a.dim3?'zShape':'yShape'],mode);if(latex)t.nameDisplay=latex;}
+      for(const k of ['x','y','z'])if(t[k+'Name']){const latex=variableNotation(t[k+'Name'],t[k+'Shape'],mode);if(latex)t[k+'Display']=latex;}
+    }
   }
   return spec;
 }
@@ -160,6 +153,7 @@ function adopt(spec) {
     delete a.xlabelAuto; delete a.ylabelAuto; delete a.zlabelAuto;
     delete a.xlabelDisplay; delete a.ylabelDisplay; delete a.zlabelDisplay;
     for (const t of a.traces || []) if (t.nameAuto) { t.name = ''; delete t.nameAuto; delete t.nameDisplay; }
+    for(const t of a.traces||[])for(const k of ['x','y','z'])delete t[k+'Display'];
     if (!a.explicit) a.explicit = { x: !!a.xlabel, y: !!a.ylabel, z: !!a.zlabel, legend: !!(a.legend && (a.legend.show || a.legend.labels)) };
   }
   const cur = Number.isInteger(c.current) && c.axes[c.current] ? c.current : c.axes.length ? c.axes.length - 1 : -1;
