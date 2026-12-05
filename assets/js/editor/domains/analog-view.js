@@ -3,10 +3,10 @@
 // Builds SVG nodes with createElementNS; element names/attributes are checked against the whitelist of
 // schematic/render.js. tscircuit SVG files are only referenced as <image href> resources, never inlined.
 import {getSymbol, groundSymbol} from '../../../vendor/spice-ts/schematic/symbols.js';
-import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.131';
-import {transformVector} from '../document.js?v=1.1.131';
-import {getDescriptor, isParameterActive, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape, transformerLayout} from './analog.js?v=1.1.131';
-import {vectorElements} from './analog-vector.js?v=1.1.131';
+import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.136';
+import {transformVector} from '../document.js?v=1.1.136';
+import {getDescriptor, isParameterActive, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape, transformerLayout} from './analog.js?v=1.1.136';
+import {vectorElements} from './analog-vector.js?v=1.1.136';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -199,7 +199,7 @@ function transformerSymbol(g, component, doc) {
   for (const w of lay.windings) d += w.left ? `M0 ${w.y}H20V${w.y + 6}${arcs(1)}V${w.y + 40}H0` : `M60 ${w.y}H40V${w.y + 6}${arcs(0)}V${w.y + 40}H60`;
   g.appendChild(mkSvg(doc, 'path', {d}));
   g.appendChild(mkSvg(doc, 'path', {d: `M28 14V${lay.height - 14}M32 14V${lay.height - 14}`}));
-  for (const w of lay.windings) {   // dot at the first (dotted) terminal of every winding; "invert polarity" moves the secondary's to its other end
+  if (component.params.showDots !== false) for (const w of lay.windings) {   // dot at the first (dotted) terminal of every winding; "invert polarity" moves the secondary's to its other end
     const flipped = N === 2 && w.j === 2 && component.params.invert === true;
     g.appendChild(mkSvg(doc, 'circle', {cx: w.left ? 14 : 46, cy: w.y + (flipped ? 35 : 5), r: 1.8, fill: 'currentColor', stroke: 'none'}));
   }

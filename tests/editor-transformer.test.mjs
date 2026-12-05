@@ -30,7 +30,7 @@ test('engine: K validation', () => {
 test('descriptor: four pins, windings l1/l2 and k', () => {
   const d = getDescriptor('transformer');
   assert.deepEqual(d.ports.map((p) => p.id), ['p1', 'p2', 's1', 's2']);
-  assert.deepEqual(defaultParams('transformer'), {mode: 'coupled', invert: false, l1: 1e-2, l2: 1e-2, k: 0.99, r1: 1e-3, r2: 1e-3, ll1: 1e-4, ll2: 1e-4, lm: 0.5, n1: 1, n2: 1});
+  assert.deepEqual(defaultParams('transformer'), {mode: 'coupled', showDots: true, invert: false, l1: 1e-2, l2: 1e-2, k: 0.99, r1: 1e-3, r2: 1e-3, ll1: 1e-4, ll2: 1e-4, lm: 0.5, n1: 1, n2: 1});
   assert.deepEqual(netlistLines('transformer', 'K1', ['a', 'b', 'c', 'd'], {l1: 1e-2, l2: 4e-2, k: 0.9}), ['K1 L1_K1 L2_K1 900m', 'L1_K1 a b 10m', 'L2_K1 c d 40m']);
   assert.equal(validateParams('transformer', {k: '1.1'}).ok, false);
 });
@@ -148,4 +148,21 @@ test('convertComponentType: another number of windings keeps the id, the common 
   cs.convertComponentType('K1', 'transformer');   // the wire on w3a disappears with the port
   assert.equal(doc.state.wires.length, 2);
   cs.undo(); assert.equal(doc.getComponent('K1').type, 'transformer3');
+});
+
+test('polarity dots: visible by default, an inner checkbox hides them, and the choice survives the text round trip', () => {
+  const registry = createRegistry([analogDomain]);
+  for (const type of ['transformer', 'transformer3']) {
+    const doc = createDocument({domain: 'analog', registry}), cs = createCommandStack(doc);
+    cs.addComponent({type, position: {x: 100, y: 100}});
+    assert.equal(doc.getComponent('K1').params.showDots, true);
+    assert.doesNotMatch(buildNetlist(doc, {layout: true}).text, /dots=0/);
+    cs.setParam('K1', 'showDots', false);
+    const text = buildNetlist(doc, {layout: true}).text;
+    assert.match(text, /^\* @xfmr K1 windings=\d dots=0$/m);
+    const doc2 = createDocument({domain: 'analog', registry}), cs2 = createCommandStack(doc2);
+    assert.ok(applyNetlistText(cs2, text).ok);
+    assert.equal(doc2.getComponent('K1').params.showDots, false); assert.equal(doc2.getComponent('K1').type, type);
+    assert.equal(buildNetlist(doc2, {layout: true}).text, text);
+  }
 });

@@ -438,9 +438,8 @@ test('BJT (Q + .model NPN/PNP) cards: text -> graph -> text round trip, solved, 
   assert.deepEqual(bad('t\nQ1 c b e s qn\n.model qn NPN()\n.end'), ['syntax']);
   assert.deepEqual(bad('t\nQ1 c b e nope\n.end'), ['unknown-model']);
   assert.deepEqual(bad('t\nQ1 c b e d1\n.model d1 D(IS=1f)\n.end'), ['wrong-model-kind']);
-  assert.equal(bad('t\nQ1 c b e qn\n.model qn NPN(NF=1)\n.end')[0], 'unsupported-model-param');
-  assert.equal(bad('t\nQ1 c b e qn\n.model qn NPN(VAF=50)\n.end').length, 0);
-  assert.ok(applyNetlistText(setup().cs, 't\nQ1 c b e qn\n.model qn NPN(IS=1f BF=80 VAF=50 RB=10)\n.end').diagnostics.some((d) => d.code === 'ignored-model-param' && /VAF, RB/.test(d.message)));
+  assert.equal(bad('t\nQ1 c b e qn\n.model qn NPN(NF=1)\n.end').length, 0);   // manufacturer parameters the editor model lacks are ignored with a warning
+  assert.ok(applyNetlistText(setup().cs, 't\nQ1 c b e qn\n.model qn NPN(IS=1f BF=80 NF=1 XTI=3)\n.end').diagnostics.some((d) => d.code === 'ignored-model-param' && /NF, XTI/.test(d.message)));
 });
 
 test('device capacitance model parameters: parsed from .model, emitted only when not default, and the solver accepts them', () => {

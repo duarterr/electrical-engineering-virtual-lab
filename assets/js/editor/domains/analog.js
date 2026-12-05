@@ -6,7 +6,7 @@ import {parseNumber} from '../../../vendor/spice-ts/solver/dist/parser/tokenizer
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
 import {BJT_MODELS, BJT_GP_PARAMETERS} from '../../circuits/bjt-model.js';
 import {evalWaveform} from '../../circuits/linear-transient.js';
-import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.135';
+import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.136';
 
 export const ANALOG_DOMAIN_ID='analog';
 /** Grade de simbolos do spice-ts (px). Todos os pinos dos simbolos caem em multiplos de SNAP_GRID. */
@@ -284,6 +284,7 @@ const SIMULATABLE=[
   // As bolinhas marcam o primeiro terminal de cada enrolamento; com 2 enrolamentos, `invert` leva a bolinha do secundario para o outro terminal.
   ...[2,3,4,5,6].map(N=>{
     const lay=transformerLayout(N),id=TRANSFORMER_TYPES[N],schema={mode:{type:'enum',values:TRANSFORMER_MODES,default:'coupled',since:true}};
+    schema.showDots=bool({default:true});
     if(N===2)schema.invert=bool();
     for(let j=1;j<=N;j++)schema['l'+j]=num({unit:'H',min:1e-12,max:1e3,default:1e-2,modes:['coupled'],...(j>2?{since:true}:{})});
     schema.k=num({unit:'',min:1e-3,max:1,default:0.99,modes:['coupled']});
