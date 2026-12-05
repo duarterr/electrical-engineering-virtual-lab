@@ -69,15 +69,14 @@ RVP1 N002 0 1t
 * @kind RVP1 vprobe
 .end
 `},
-  {id: 'dependent', analysis: 'op', text: `Dependent sources: VCVS gain 5 and CCCS following an ammeter
+  {id: 'dependent', analysis: 'op', text: `Dependent sources: VCVS gain 5 and CCCS sensing the current of R1
 V1 N001 0 DC 2
 R1 N001 N002 1k
-VAM1 N002 0 DC 0
+VS_F1 N002 0 DC 0
 E1 N003 0 N001 0 5
 R2 N003 0 1k
-F1 0 N004 VAM1 3
+F1 0 N004 VS_F1 3
 R3 N004 0 1k
-* @kind VAM1 ammeter
 .end
 `}
 ]);

@@ -34,6 +34,7 @@ export const ICON_PATHS = {
   'flip-vertical': 'M3 12h3M10 12h4M18 12h3M17 9 7 4v5ZM17 15 7 20v-5Z',
   'zoom-out': 'M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15ZM16 16l5 5M7.5 10.5h6',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
+  properties: 'M4 7h9M17 7h3M13 4.5v5M17 4.5v5M4 17h3M11 17h9M7 14.5v5M11 14.5v5',
   'zoom-in': 'M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15ZM16 16l5 5M7.5 10.5h6M10.5 7.5v6',
   fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
   example: 'M6 3h9l4 4v14H6ZM15 3v4h4M9 16h1.5l1-3 2 5 1-2H16',
@@ -41,8 +42,8 @@ export const ICON_PATHS = {
   play: 'M7 4l13 8-13 8Z',
   check: 'm5 12.5 4.5 4.5L19 7',
   stop: 'M7 7h10v10H7Z',
-  // Simulation types: operating point = tangent line touching a curve; AC = Bode magnitude (flat, then roll-off) on axes; transient = clock.
-  'sim-op': 'M3 21c5 0 8-3 10-8s4-8 8-9M6.5 17.5 18 8M12.5 12.7h.01',
+  // Simulation types: operating point = parabola with the highlighted point; AC = Bode magnitude (flat, then roll-off) on axes; transient = clock.
+  'sim-op': 'M4 20Q12 -4 20 20M12 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6Z',
   'file-open': 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
   'save': 'M5 3h11l4 4v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM7 3v5h8V3M7 21v-7h10v7',
   'image': 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM3 16l5-5 5 5 3-3 5 5M9 9.5h.01',

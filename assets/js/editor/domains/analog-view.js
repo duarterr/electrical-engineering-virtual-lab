@@ -3,10 +3,10 @@
 // Builds SVG nodes with createElementNS; element names/attributes are checked against the whitelist of
 // schematic/render.js. tscircuit SVG files are only referenced as <image href> resources, never inlined.
 import {getSymbol, groundSymbol} from '../../../vendor/spice-ts/schematic/symbols.js';
-import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.126';
-import {transformVector} from '../document.js?v=1.1.126';
-import {getDescriptor, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape} from './analog.js?v=1.1.126';
-import {vectorElements} from './analog-vector.js?v=1.1.126';
+import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.131';
+import {transformVector} from '../document.js?v=1.1.131';
+import {getDescriptor, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape} from './analog.js?v=1.1.131';
+import {vectorElements} from './analog-vector.js?v=1.1.131';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -38,13 +38,13 @@ export function valueText(component) {
     case 'capacitor': return f(p.value) + 'F';
     case 'inductor': return f(p.value) + 'H';
     case 'vgnd':
-    case 'vsource': return p.mode === 'dc' ? f(p.dc) + 'V' : p.mode.toUpperCase();
+    case 'vsource': return p.mode === 'dc' ? f(p.dc) + 'V' : '';   // the symbol shows the waveform: no mode name
     case 'vcvs': return f(p.gain);
     case 'diode': return p.bv > 0 ? 'BV ' + f(p.bv) + 'V' : '';
     case 'vccs': return f(p.gm) + 'S';
-    case 'cccs': return `${p.control}×${f(p.gain)}`;
-    case 'ccvs': return `${p.control}×${f(p.r)}Ω`;
-    case 'isource': return p.mode === 'dc' ? f(p.dc) + 'A' : p.mode.toUpperCase();
+    case 'cccs': return `×${f(p.gain)}`;
+    case 'ccvs': return `${f(p.r)}Ω`;
+    case 'isource': return p.mode === 'dc' ? f(p.dc) + 'A' : '';
     case 'n_channel_e_mosfet_transistor':
     case 'p_channel_e_mosfet_transistor': return `${f(p.w)}/${f(p.l)}`;
     default: return '';
@@ -98,24 +98,25 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
   // a diode with a breakdown voltage (BV > 0) is a Zener: the cathode bar gets bent ends
   if (component.type === 'diode' && component.params.bv > 0) g.appendChild(mkSvg(doc, 'path', {d: 'M18 0L21 3M21 17L24 20'}));
   if (POLARITY_TYPES.has(component.type)) g.appendChild(polarityDot(component, d, doc));
-  return {node: g, bbox: {x: 0, y: 0, w: d.symbol.width, h: d.symbol.height}, valueText: valueText(component)};
+  return {node: g, bbox: {x: 0, y: 0, w: d.symbol.width + (glyph && component.type === 'isource' ? 12 : 0), h: d.symbol.height}, valueText: valueText(component)};
 }
 /** R, C, L have no obvious polarity: a small circle beside the 1st terminal (+ of V(id), where I(id) enters) shows it on hover or when asked for. */
 const POLARITY_TYPES = new Set(['resistor', 'capacitor', 'inductor']);
 function polarityDot(component, d, doc) {
   const a = d.ports[0].offset, b = d.ports[1].offset, len = Math.hypot(b.x - a.x, b.y - a.y) || 1, u = {x: (b.x - a.x) / len, y: (b.y - a.y) / len};
-  return mkSvg(doc, 'circle', {class: 'eev-polarity', cx: a.x + u.x * 12 + u.y * 8, cy: a.y + u.y * 12 - u.x * 8, r: 2.4, 'data-on': component.params.showPolarity ? '1' : '0'});
+  return mkSvg(doc, 'circle', {class: 'eev-polarity', cx: a.x + u.x * 12 + u.y * 8, cy: a.y + u.y * 12 - u.x * 8, r: 1.5, fill: 'currentColor', stroke: 'none', 'data-on': component.params.showPolarity ? '1' : '0'});
 }
 /** Inner drawings of the circle of a source (spice-ts frame: centre (20,20), radius ~15), one per waveform shape of waveShape(). */
 const WAVE_GLYPHS = {
   sin: 'M10.9,20 C15.4,13.9 24.6,26.1 29.1,20',
-  ac: 'M11,17 C15,12 25,22 29,17 M11,26 H28 M25.5,23.5 L28,26 L25.5,28.5',   // sine over a sweep arrow: AC analysis
+  ac: 'M10.9,20 C15.4,13.9 24.6,26.1 29.1,20',   // only the sine: AC analysis
   square: 'M10,25 H14 V15 H22 V25 H26',
   pulse: 'M10,25 H13 V15 H17 V25 H30',
   triangle: 'M10,20 L15,14 L25,26 L30,20',
   sawtooth: 'M10,26 L20,14 V26 L30,14',
   step: 'M10,25 H17 L21,15 H30',
   stairs: 'M10,27 H14 L16,22 H19 L21,17 H24 L26,13 H30',
+  noise: 'M10,20 L12.5,14 L15,25 L17.5,17 L20,27 L22.5,15 L25,24 L27.5,16 L30,20',
   pwl: 'M10,25 L15,16 L19,22 L24,14 L30,20'
 };
 /**
@@ -136,9 +137,9 @@ function sourceGlyph(component, doc) {
   if (component.params.mode === 'dc') return null;
   const g = doc.createElementNS(NS, 'g');
   g.appendChild(waveDrawing(component, 20, 20, doc));
-  if (component.type === 'isource') { // the current arrow moves out of the circle, next to the upper lead
-    g.appendChild(mkSvg(doc, 'line', {x1: 30, y1: 8, x2: 30, y2: 1}));
-    g.appendChild(mkSvg(doc, 'polyline', {points: '28,3.6 30,1 32,3.6', fill: 'none'}));
+  if (component.type === 'isource') { // the current arrow moves out of the circle: beside it, two grid steps long, pointing to the - (upper) lead
+    g.appendChild(mkSvg(doc, 'line', {x1: 45, y1: 30, x2: 45, y2: 10}));
+    g.appendChild(mkSvg(doc, 'polyline', {points: '41.5,15 45,10 48.5,15', fill: 'none'}));
   } else { // voltage: small + beside the positive (upper) lead
     g.appendChild(mkSvg(doc, 'line', {x1: 28, y1: 3, x2: 32, y2: 3}));
     g.appendChild(mkSvg(doc, 'line', {x1: 30, y1: 1, x2: 30, y2: 5}));
@@ -174,8 +175,9 @@ function depSymbol(g, component, d, doc) {
     fill: 'currentColor', stroke: 'none', transform: uprightTransform(component, x, y)}); n.textContent = t; g.appendChild(n); };
   if (current) g.appendChild(mkSvg(doc, 'path', {d: `M${cx} ${cy - 10}V${cy + 8}M${cx - 5} ${cy + 3}L${cx} ${cy + 9}L${cx + 5} ${cy + 3}`}));
   else { text('+', cx, cy - 9, 11); text('−', cx, cy + 9, 11); }
-  if (four) { text('+', 8, 12, 9); text('−', 8, 32, 9); }
-  return {node: g, bbox: {x: 0, y: 0, w, h}, valueText: valueText(component), labelText: valueText(component)};
+  if (d.symbol.sense) g.appendChild(mkSvg(doc, 'path', {d: 'M8 23V37M4 32L8 37L12 32'}));   // sensing branch c+ -> c-: the controlling current flows down through it
+  else if (four) { text('+', 8, 12, 9); text('−', 8, 32, 9); }
+  return {node: g, bbox: {x: 0, y: 0, w, h}, valueText: valueText(component)};
 }
 function vgndSymbol(g, component, doc) {
   if (component.params.mode !== 'dc') {
@@ -184,12 +186,12 @@ function vgndSymbol(g, component, doc) {
     g.appendChild(mkSvg(doc, 'path', {d: 'M10 20.2V30'}));
     g.appendChild(waveDrawing(component, 10, 5, doc));
     g.appendChild(mkSvg(doc, 'line', {x1: 13, y1: 26, x2: 17, y2: 26})); g.appendChild(mkSvg(doc, 'line', {x1: 15, y1: 24, x2: 15, y2: 28}));
-    return {node: g, bbox: {x: -5, y: -10, w: 30, h: 40}, valueText: valueText(component), labelText: valueText(component)};
+    return {node: g, bbox: {x: -5, y: -10, w: 30, h: 40}, valueText: valueText(component)};
   }
   const circle = component.params.style === 'circle';
   if (circle) { g.appendChild(mkSvg(doc, 'circle', {cx: 10, cy: 10, r: 9})); g.appendChild(mkSvg(doc, 'path', {d: 'M10 30V19'})); }
   else g.appendChild(mkSvg(doc, 'path', {d: 'M10 30V10M0 10H20'}));
-  return {node: g, bbox: {x: 0, y: 0, w: 20, h: 30}, valueText: valueText(component), labelText: valueText(component)};
+  return {node: g, bbox: {x: 0, y: 0, w: 20, h: 30}, valueText: valueText(component)};
 }
 /**
  * PSIM-style meter: a circle with V or A, a RED lead on the + terminal (and a small +), the other lead plain. A voltmeter reads

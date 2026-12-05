@@ -31,20 +31,22 @@ test('the cards solve: E gives 5*V(ctrl) across its output, G pushes gm*V(ctrl) 
   assert.ok(Math.abs(sol.n005 - 3) < 1e-9 && Math.abs(sol.n006 + 3) < 1e-9);   // 6 V split by two equal resistors to ground, symmetric about 0
 });
 
-test('F (CCCS) and H (CCVS): cards, control rules and the solved values', () => {
-  assert.deepEqual(netlistLines('cccs', 'F1', ['o', '0'], {control: 'VAM1', gain: 3}), ['F1 o 0 VAM1 3']);
-  assert.deepEqual(netlistLines('ccvs', 'H1', ['o', '0'], {control: 'V1', r: 2e3}), ['H1 o 0 V1 2k']);
-  assert.equal(validateParams('cccs', {control: 'R1'}).ok, false); assert.equal(validateParams('cccs', {control: 'VAM2'}).ok, true);
-  const net = 't\nV1 N001 0 DC 2\nR1 N001 N002 1k\nVAM1 N002 0 DC 0\nF1 0 N003 VAM1 3\nR2 N003 0 1k\nH1 N004 0 VAM1 1k\nR3 N004 0 1k\n.end\n';
+test('F (CCCS) and H (CCVS): 4 pins, internal 0 V sensing source, control rules and the solved values', () => {
+  assert.deepEqual(netlistLines('cccs', 'F1', ['o', '0', 'a', 'b'], {gain: 3}), ['F1 o 0 VS_F1 3', 'VS_F1 a b DC 0']);
+  assert.deepEqual(netlistLines('ccvs', 'H1', ['o', '0', 'a', 'b'], {r: 2e3}), ['H1 o 0 VS_H1 2k', 'VS_H1 a b DC 0']);
+  assert.equal(validateParams('cccs', {control: 'R1'}).ok, false);   // the old `control` parameter does not exist any more
+  const net = 't\nV1 N001 0 DC 2\nR1 N001 N002 1k\nVS_F1 N002 N005 DC 0\nF1 0 N003 VS_F1 3\nR2 N003 0 1k\nVS_H1 N005 0 DC 0\nH1 N004 0 VS_H1 1k\nR3 N004 0 1k\n.end\n';
   const r = parseNetlistText(net);
   assert.ok(r.ok, JSON.stringify(r.diagnostics));
   const by = Object.fromEntries(r.state.components.map((c) => [c.id, c]));
-  assert.equal(by.F1.type, 'cccs'); assert.deepEqual(by.F1.params, {control: 'VAM1', gain: 3}); assert.equal(by.H1.type, 'ccvs'); assert.deepEqual(by.H1.params, {control: 'VAM1', r: 1000});
+  assert.equal(by.F1.type, 'cccs'); assert.deepEqual(by.F1.params, {gain: 3}); assert.equal(by.H1.type, 'ccvs'); assert.deepEqual(by.H1.params, {r: 1000});
+  assert.ok(!by.VS_F1 && !by.VS_H1, 'the sensing sources are absorbed by the symbols');
   const sol = runCircuitAnalysis({kind: 'op', netlist: net}).result.nodeVoltages;
-  assert.ok(Math.abs(sol.n003 - 6) < 1e-9);   // I(VAM1) = 2 mA; F pushes 3 * 2 mA = 6 mA into N003 -> 6 V across 1 k
+  assert.ok(Math.abs(sol.n003 - 6) < 1e-9);   // I = 2 mA; F pushes 3 * 2 mA = 6 mA into N003 -> 6 V across 1 k
   assert.ok(Math.abs(sol.n004 - 2) < 1e-9);   // H: 1 k * 2 mA = 2 V
   const err = (t) => parseNetlistText(t).diagnostics.filter((d) => d.severity === 'error').map((d) => d.code);
   assert.deepEqual(err('t\nR1 a 0 1k\nF1 a 0 R1 2\n.end'), ['invalid-control']);
   assert.deepEqual(err('t\nR1 a 0 1k\nF1 a 0 V9 2\n.end'), ['unknown-control']);
   assert.deepEqual(err('t\nR1 a 0 1k\nH1 a 0 V1\n.end'), ['syntax']);
+  assert.deepEqual(err('t\nV1 a 0 DC 2\nR1 a 0 1k\nF1 b 0 V1 2\nR2 b 0 1k\n.end'), ['unsupported-control']);   // V1 is a real source, not a sensing branch
 });
