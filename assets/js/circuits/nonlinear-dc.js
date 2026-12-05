@@ -18,6 +18,7 @@
  * The sparsity pattern is fixed: diode and MOSFET stamp positions exist as structural entries via placeholder
  * cards (nonlinear-netlist.js), so numeric refactorisation reuses the symbolic analysis.
  */
+import {switchEval} from './switch-model.js';
 import {assembleLinearNetlist,solveLinearDC,componentCurrent} from './linear-netlist.js';
 import {parseNetlist} from './nonlinear-netlist.js';
 import {diodeEval,junctionVcrit,limitJunction,limitDiodeVoltage,DIODE_DEFAULTS} from './diode-model.js';
@@ -86,6 +87,14 @@ export function solveNonlinearDC(input,options={}){
     return {name:q.name,c,b:bb,e,par:{type:q.type,is:q.is,bf:q.bf,br:q.br,bjtModel:q.bjtModel,vaf:q.vaf??0,var:q.var??0,ikf:q.ikf??0,ikr:q.ikr??0,gmin:opt.gmin},vcrit:bjtVcrit(q.is,BJT_DEFAULTS.vt),
       pos:nodes.map(r=>nodes.map(col=>at(r,col))),sign:q.type==='pnp'?-1:1};
   });
+  // Switches: remove the placeholders (R__ n+ n- 1 S, G__ n+ n- nc+ nc- 1 S) from the base values; the stamp positions of the 2x4 block are kept.
+  const swList=(parsed.switches??[]).map(w=>{
+    const p=idx(w.p),n=idx(w.n),cp=idx(w.cp),cn=idx(w.cn);
+    subtract(p,p,1);subtract(n,n,1);subtract(p,n,-1);subtract(n,p,-1);
+    subtract(p,cp,1);subtract(p,cn,-1);subtract(n,cp,-1);subtract(n,cn,1);
+    const at=(row,col)=>row>=0&&col>=0?find(G,col,row):-1;
+    return {name:w.name,p,n,cp,cn,par:{vt:w.vt,vh:w.vh,ron:w.ron,roff:w.roff},pp:at(p,p),pn:at(p,n),np:at(n,p),nn:at(n,n),pcp:at(p,cp),pcn:at(p,cn),ncp:at(n,cp),ncn:at(n,cn)};
+  });
   const volt=(x,i)=>i<0?0:x[i];
   const values=new Float64Array(base.length),rhs=new Float64Array(size);
   const history=[];let totalIter=0;
@@ -106,6 +115,12 @@ export function solveNonlinearDC(input,options={}){
         if(f.dd>=0)values[f.dd]+=e.gds;if(f.dg>=0)values[f.dg]+=e.gm;if(f.ds>=0)values[f.ds]-=gs;
         if(f.sd>=0)values[f.sd]-=e.gds;if(f.sg>=0)values[f.sg]-=e.gm;if(f.ss>=0)values[f.ss]+=gs;
         if(f.d>=0)rhs[f.d]-=ieq;if(f.s>=0)rhs[f.s]+=ieq;
+      });
+      swList.forEach(w=>{   // switch: i = g(vc) v, linearised at the previous iterate
+        const v0=volt(x,w.p)-volt(x,w.n),vc0=volt(x,w.cp)-volt(x,w.cn),e=switchEval(vc0,w.par),gc=e.dg*v0,ieq=-gc*vc0;   // i0 - g v0 - gc vc0 with i0 = g v0
+        if(w.pp>=0)values[w.pp]+=e.g;if(w.pn>=0)values[w.pn]-=e.g;if(w.np>=0)values[w.np]-=e.g;if(w.nn>=0)values[w.nn]+=e.g;
+        if(w.pcp>=0)values[w.pcp]+=gc;if(w.pcn>=0)values[w.pcn]-=gc;if(w.ncp>=0)values[w.ncp]-=gc;if(w.ncn>=0)values[w.ncn]+=gc;
+        if(w.p>=0)rhs[w.p]-=ieq;if(w.n>=0)rhs[w.n]+=ieq;
       });
       bjtList.forEach((q,k)=>{
         const vbe=bs[2*k],vbc=bs[2*k+1],e=bjtEval(vbe,vbc,q.par);
@@ -214,6 +229,11 @@ export function solveNonlinearDC(input,options={}){
     if(q.c>=0)res[q.c]+=e.ic;if(q.b>=0)res[q.b]+=e.ib;if(q.e>=0)res[q.e]+=e.ie;
     return {name:q.name,vbe,vbc,vce:vbe-vbc,ic:e.ic,ib:e.ib,ie:e.ie,gm:e.gm,region:e.region};
   });
+  const sres=swList.map(w=>{
+    const v=volt(x,w.p)-volt(x,w.n),vc=volt(x,w.cp)-volt(x,w.cn),e=switchEval(vc,w.par),i=e.g*v;
+    if(w.p>=0)res[w.p]+=i;if(w.n>=0)res[w.n]-=i;
+    return {name:w.name,v,vc,i,g:e.g,state:e.s};
+  });
   let kcl=0,vc=0;for(let i=0;i<N;i++)kcl=Math.max(kcl,Math.abs(res[i]));for(let i=N;i<size;i++)vc=Math.max(vc,Math.abs(res[i]));
   const bIndex=new Map(sys.branches.map((n,i)=>[n,N+i])),V=name=>name==='0'?0:x[nodeIndex.get(name)];
   let pbal=0;
@@ -225,10 +245,11 @@ export function solveNonlinearDC(input,options={}){
   for(const d of dres)pbal+=d.v*d.i;
   for(const f of fres)pbal+=f.vds*f.id;
   for(const q of bres)pbal+=q.vce*q.ic+q.vbe*q.ib;
+  for(const w of sres)pbal+=w.v*w.i;
   const nodeVoltages=Object.fromEntries([['0',0],...sys.nodes.map(n=>[n,V(n)])]);
   const branchCurrents=Object.fromEntries(sys.branches.map(n=>[n,x[bIndex.get(n)]]));
   const finite=[...x].every(Number.isFinite);
   return {converged:r.converged&&finite,reason:finite?r.reason:'non-finite',iterations:totalIter,x,
     nodes:[{name:'0',voltage:0},...sys.nodes.map(name=>({name,voltage:V(name)}))],nodeVoltages,branchCurrents,components,
-    diodes:dres,mosfets:fres,bjts:bres,residual:kcl,maxKclResidual:kcl,maxVoltageConstraintResidual:vc,powerBalanceError:pbal,history};
+    diodes:dres,mosfets:fres,bjts:bres,switches:sres,residual:kcl,maxKclResidual:kcl,maxVoltageConstraintResidual:vc,powerBalanceError:pbal,history};
 }

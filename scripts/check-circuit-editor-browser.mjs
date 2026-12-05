@@ -1834,6 +1834,24 @@ try {
     const r = await ev(`${H}.openNetlistText(${H}.getNetlist(),'rt.cir')`); assert.equal(r.ok, true);
     assert.deepEqual(JSON.parse(await ev(`JSON.stringify(${H}.doc.state.components.filter(c=>c.type==='cccs').map(c=>c.params))`)), [{gain: 2}]);
   });
+  await step('Voltage-controlled switch (S): four pins, SW model card, solved in the operating point, text round trip', async () => {
+    await resetFresh();
+    const A = (t, x, y) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}}});true`);
+    const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
+    const W = (a, b) => ev(`${H}.stack.addWire({from:${a},to:${b}});true`);
+    await A('vsource', 40, 120); await A('vsource', 40, 300); await A('switch', 260, 160); await A('resistor', 400, 280); await A('ground', 40, 420); await A('vprobe', 500, 260);
+    await ev(`${H}.stack.setParam('V2','dc',5);${H}.stack.setParam('S1','vt',2.5);${H}.stack.setParam('S1','ron',1);true`);
+    await W(P2('V1', 'plus'), P2('S1', 'p')); await W(P2('S1', 'n'), P2('R1', 'a')); await W(P2('R1', 'b'), P2('GND1', 'gnd')); await W(P2('RVP1', 'p'), P2('R1', 'a'));
+    await W(P2('V2', 'plus'), P2('S1', 'cp')); await W(P2('S1', 'cn'), P2('GND1', 'gnd'));
+    await W(P2('V1', 'minus'), P2('GND1', 'gnd')); await W(P2('V2', 'minus'), P2('GND1', 'gnd'));
+    await ev(`${H}.view.fit();true`); await sleep(200);
+    const net = await ev(`${H}.getNetlist()`);
+    assert.match(net, /^S1 \S+ \S+ \S+ 0 S1_m$/m); assert.match(net, /^\.model S1_m SW\(VT=2\.5 VH=0 RON=1 ROFF=1meg\)$/m);
+    await ev("(()=>{const s=document.querySelector('#sim-type');s.value='op';s.dispatchEvent(new Event('change'));document.querySelector('#run-op').click();true})()");
+    await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>/^11\\.99/.test(l.textContent))"), 'switch reading', 8000);   // 12 V through RON = 1 and 1 k
+    const r = await ev(`${H}.openNetlistText(${H}.getNetlist(),'rt.cir')`); assert.equal(r.ok, true);
+    assert.deepEqual(JSON.parse(await ev(`JSON.stringify(${H}.doc.state.components.filter(c=>c.type==='switch').map(c=>c.params))`)), [{vt: 2.5, vh: 0, ron: 1, roff: 1e6}]);
+  });
   await step('Labels: sources do not print the mode, the display flags rule, parameters can be shown beside the symbol', async () => {
     await resetFresh();
     await ev(`${H}.stack.addComponent({type:'vgnd',position:{x:200,y:200}});true`);

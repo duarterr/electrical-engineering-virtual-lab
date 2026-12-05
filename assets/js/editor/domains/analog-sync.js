@@ -26,12 +26,12 @@ export const PLACE_MARGIN = 20;
 export const PLACE_RADIUS = 300;
 
 const KIND_TYPES = ['vgnd', 'voltmeter', 'vprobe', 'ammeter', 'vcvs'];
-const CARD_TYPES = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'vsource', I: 'isource', D: 'diode', E: 'opamp_no_power', G: 'vccs', F: 'cccs', H: 'ccvs', M: 'n_channel_e_mosfet_transistor', Q: 'npn_bipolar_transistor', K: 'transformer'};
+const CARD_TYPES = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'vsource', I: 'isource', D: 'diode', E: 'opamp_no_power', G: 'vccs', F: 'cccs', H: 'ccvs', M: 'n_channel_e_mosfet_transistor', Q: 'npn_bipolar_transistor', K: 'transformer', S: 'switch'};
 const MOS_TYPE = {NMOS: 'n_channel_e_mosfet_transistor', PMOS: 'p_channel_e_mosfet_transistor'};
 const BJT_TYPE = {NPN: 'npn_bipolar_transistor', PNP: 'pnp_bipolar_transistor'};
 const [EBERS_MOLL, GUMMEL_POON] = BJT_MODELS;
 /** Nodes of a card in editor port order (E: out inp inn; M: d g s). */
-const cardNodes = (t) => ('EG'.includes(t[0][0].toUpperCase()) && t.length === 6 && (t[0][0].toUpperCase() === 'G' || t[2] !== '0') ? t.slice(1, 5) : t[0][0].toUpperCase() === 'E' ? [t[1], t[3], t[4]] : 'MQ'.includes(t[0][0].toUpperCase()) ? t.slice(1, 4) : t.slice(1, 3));
+const cardNodes = (t) => (t[0][0].toUpperCase() === 'S' ? t.slice(1, 5) : 'EG'.includes(t[0][0].toUpperCase()) && t.length === 6 && (t[0][0].toUpperCase() === 'G' || t[2] !== '0') ? t.slice(1, 5) : t[0][0].toUpperCase() === 'E' ? [t[1], t[3], t[4]] : 'MQ'.includes(t[0][0].toUpperCase()) ? t.slice(1, 4) : t.slice(1, 3));
 const NODE_RE = /^[A-Za-z0-9_.$:-]{1,64}$/;
 const INT_RE = /^-?\d+$/;
 const ROT_RE = /^r(0|90|180|270)$/;
@@ -209,14 +209,14 @@ function parseSource(t) {
 
 function parseModel(tokens) {
   const t = tokens.filter((x) => x !== '(' && x !== ')');
-  if (t.length < 3) throw {code: 'syntax', message: 'Expected .model <name> <D|NMOS|PMOS|NPN|PNP>(PARAM=value ...).'};
+  if (t.length < 3) throw {code: 'syntax', message: 'Expected .model <name> <D|NMOS|PMOS|NPN|PNP|SW>(PARAM=value ...).'};
   const kind = t[2].toUpperCase();
-  if (!['D', 'NMOS', 'PMOS', 'NPN', 'PNP'].includes(kind)) throw {code: 'unsupported-model', message: `Unsupported .model type "${t[2]}" (supported: D, NMOS, PMOS, NPN, PNP).`, token: t[2]};
+  if (!['D', 'NMOS', 'PMOS', 'NPN', 'PNP', 'SW'].includes(kind)) throw {code: 'unsupported-model', message: `Unsupported .model type "${t[2]}" (supported: D, NMOS, PMOS, NPN, PNP, SW).`, token: t[2]};
   const bjt = kind === 'NPN' || kind === 'PNP';
-  const allowed = kind === 'D' ? ['IS', 'N', 'CJO', 'VJ', 'M', 'TT', 'BV', 'IBV']
+  const allowed = kind === 'SW' ? ['VT', 'VH', 'RON', 'ROFF'] : kind === 'D' ? ['IS', 'N', 'CJO', 'VJ', 'M', 'TT', 'BV', 'IBV']
     : bjt ? ['LEVEL', ...Object.keys(getDescriptor(BJT_TYPE[kind]).parameterSchema).filter((k) => k !== 'bjtModel').map((k) => k.toUpperCase())]
     : ['VTO', 'KP', 'LAMBDA', 'CGS', 'CGD'];
-  const par = kind === 'D' ? {is: DIODE_DEFAULTS.Is, n: DIODE_DEFAULTS.n, cjo: 0, vj: 1, m: 0.5, tt: 0, bv: 0, ibv: 1e-3}
+  const par = kind === 'SW' ? {vt: 0, vh: 0, ron: 1, roff: 1e6} : kind === 'D' ? {is: DIODE_DEFAULTS.Is, n: DIODE_DEFAULTS.n, cjo: 0, vj: 1, m: 0.5, tt: 0, bv: 0, ibv: 1e-3}
     : bjt ? {is: BJT_DEFAULTS.is, bf: BJT_DEFAULTS.bf, br: BJT_DEFAULTS.br}
     : {vto: 0, kp: 2e-5, lambda: 0, cgs: 0, cgd: 0}, seen = new Set(), ignored = []; // SPICE level 1 defaults (as mosfet-model.js MOSFET_DEFAULTS)
   let levelNote = '';
@@ -604,12 +604,12 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
         else if (name === '.ac' || name === '.tran' || name === '.dc') {
           const {key, value} = parseAnalysis(tokens);
           if (analysis[key]) err('duplicate-analysis', `Duplicate ${name} card.`); else analysis[key] = value;
-        } else err('unsupported-directive', `Unsupported directive ${head} (supported: .model D/NMOS/PMOS/NPN/PNP, .subckt/.ends, .op, .dc, .ac, .tran, .end).`);
+        } else err('unsupported-directive', `Unsupported directive ${head} (supported: .model D/NMOS/PMOS/NPN/PNP/SW, .subckt/.ends, .op, .dc, .ac, .tran, .end).`);
       } catch (e) { if (e.code) err(e.code, e.message, e.token); else throw e; }
       continue;
     }
     const letter = head[0].toUpperCase(), type = CARD_TYPES[letter];
-    if (!type) { err('unsupported-card', `Unsupported card "${head}" (supported: R C L K V I D E G F H M Q X).`); continue; }
+    if (!type) { err('unsupported-card', `Unsupported card "${head}" (supported: R C L K V I D E G F H M Q S X).`); continue; }
     const rec = {id: head, type, kind: 'card', line: card.line, nodes: [], params: {}};
     if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(head) || head.includes('__') || !validDesignator(type, head)) { err('invalid-name', `Invalid element name "${head}" (letters, digits and _; no "__").`); continue; }
     if (letter === 'Q') {
@@ -645,6 +645,18 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       if (tokens.length !== 4) { err('syntax', 'Expected Kname L1 L2 k.'); continue; }
       const k = tryNum(tokens[3]); if (k === undefined) { err('invalid-number', `Invalid number: ${tokens[3]}`, tokens[3]); continue; }
       rec.params = {k}; rec.coupling = [tokens[1], tokens[2]];
+      if (!claim(head, card.line)) continue;
+      byId.set(lc(head), rec); recs.push(rec);
+      continue;
+    }
+    if (letter === 'S') {
+      // voltage-controlled switch: S n+ n- c+ c- model; VT/VH/RON/ROFF come from the .model
+      if (tokens.length !== 6) { err('syntax', 'Expected Sname n+ n- c+ c- modelName.'); continue; }
+      const bad = tokens.slice(1, 5).find((n) => !NODE_RE.test(n));
+      if (bad) { err('invalid-node', `Invalid node name "${bad}".`, bad); continue; }
+      rec.model = lc(tokens[5]); rec.params = {};
+      rec.nodes = tokens.slice(1, 5).map((n) => (n === '0' ? '0' : lc(n)));
+      rec.spelling = tokens.slice(1, 5);
       if (!claim(head, card.line)) continue;
       byId.set(lc(head), rec); recs.push(rec);
       continue;
@@ -752,6 +764,12 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     const m = models.get(rec.model);
     if (!m || m.kind !== 'D') { D(rec.line, 'error', m ? 'wrong-model-kind' : 'unknown-model', m ? `Model "${rec.model}" is not a diode model.` : `Unknown diode model "${rec.model}".`); byId.delete(lc(rec.id)); rec.dead = true; continue; }
     m.used = true; rec.params = m.params;
+  }
+  // switches: VT/VH/RON/ROFF come from the .model
+  for (const rec of recs.filter((r) => r.model && r.id[0].toUpperCase() === 'S')) {
+    const m = models.get(rec.model);
+    if (!m || m.kind !== 'SW') { D(rec.line, 'error', m ? 'wrong-model-kind' : 'unknown-model', m ? `Model "${rec.model}" is not a switch (SW) model.` : `Unknown switch model "${rec.model}".`); byId.delete(lc(rec.id)); rec.dead = true; continue; }
+    m.used = true; rec.params = {...m.params};
   }
   // BJTs: polarity, model selection and parameters come from the .model
   for (const rec of recs.filter((r) => r.model && r.id[0].toUpperCase() === 'Q')) {

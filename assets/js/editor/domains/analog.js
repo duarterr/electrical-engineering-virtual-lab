@@ -6,7 +6,7 @@ import {parseNumber} from '../../../vendor/spice-ts/solver/dist/parser/tokenizer
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
 import {BJT_MODELS, BJT_GP_PARAMETERS} from '../../circuits/bjt-model.js';
 import {evalWaveform} from '../../circuits/linear-transient.js';
-import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.132';
+import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.133';
 
 export const ANALOG_DOMAIN_ID='analog';
 /** Grade de simbolos do spice-ts (px). Todos os pinos dos simbolos caem em multiplos de SNAP_GRID. */
@@ -215,7 +215,7 @@ const SIMULATABLE=[
         tf:bjtCharge({unit:'s',min:0,max:1,default:0}),tr:bjtCharge({unit:'s',min:0,max:1,default:0})},
       solver:sim(['dc','ac','tran'])})),
   // Fonte de tensao aterrada ("Grounded DC"): um unico terminal, o outro lado e o terra. Cartao `V<nome> <no> 0 ...`; a figura (T ou bolinha) e o parametro `style`.
-  descriptor({id:'vgnd',nameKey:'editor.analog.vgnd',name:'Grounded DC',netlist:{kind:'card',prefix:'V',letter:'V',groundMinus:true,tag:true},
+  descriptor({id:'vgnd',nameKey:'editor.analog.vgnd',name:'Grounded voltage source',netlist:{kind:'card',prefix:'V',letter:'V',groundMinus:true,tag:true},
     ports:[port('p','+','b',10,30)],center:{x:10,y:20},
     symbol:{renderer:'vgnd',width:20,height:30},
     parameterSchema:{...sourceSchema('V',12),style:{type:'enum',values:VGND_STYLES,default:'circle'}},fixedLabel:true,solver:sim(['dc','ac','tran'])}),
@@ -258,6 +258,12 @@ const SIMULATABLE=[
     ports:[port('p1','p1','l',0,10),port('p2','p2','l',0,50),port('s1','s1','r',60,10),port('s2','s2','r',60,50)],center:{x:30,y:30},
     symbol:{renderer:'transformer',width:60,height:60},
     parameterSchema:{l1:num({unit:'H',min:1e-12,max:1e3,default:1e-2}),l2:num({unit:'H',min:1e-12,max:1e3,default:1e-2}),k:num({unit:'',min:1e-3,max:0.9999,default:0.99})},solver:sim(['dc','ac','tran'])}),
+  // Chave controlada por tensao: `S<nome> n+ n- c+ c- <nome>_m` e `.model <nome>_m SW(VT= VH= RON= ROFF=)`. A resistencia vai de ROFF a RON (interpolacao
+  // logaritmica suave) quando V(c+,c-) passa de VT; VH e a meia-largura da transicao (modelo sem memoria). Pinos: n+/n- (tracos), c+/c- (controle, a esquerda).
+  descriptor({id:'switch',nameKey:'editor.analog.switch',name:'Voltage-controlled switch',netlist:{kind:'card',prefix:'S',letter:'S',model:'SW'},
+    ports:[port('p','n+','t',30,0),port('n','n-','b',30,60),port('cp','c+','l',0,20),port('cn','c-','l',0,40)],center:{x:30,y:30},
+    symbol:{renderer:'switch',width:60,height:60},
+    parameterSchema:{vt:num({unit:'V',min:-1e6,max:1e6,default:0}),vh:num({unit:'V',min:0,max:1e6,default:0}),ron:num({unit:'Ω',min:1e-9,max:1e12,default:1}),roff:num({unit:'Ω',min:1e-9,max:1e15,default:1e6})},solver:sim(['dc','ac','tran'])}),
   // Rotulo de rede: uma porta, sem cartao SPICE. Rotulos de mesmo nome (sem distinguir maiusculas, como os nos do solver)
   // formam uma unica rede, mesmo sem fio entre eles. Nome '0' = terra. Pino em (0,0); terminal de 10 px (uma grade) ate a bandeira, que fica a direita (corpo a partir de x=10).
   descriptor({id:'netlabel',nameKey:'editor.analog.netlabel',name:'Net label',netlist:{kind:'label',prefix:null,letter:null},
@@ -561,6 +567,7 @@ export function netlistLines(typeId,name,nodes,params={},{analysis}={}){
     case 'G':return [`${name} ${nodes.join(' ')} ${f(v.gm)}`];
     case 'M':{const model=`${name}_m`;return [`${name} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${nodes[2]} ${model} W=${f(v.w)} L=${f(v.l)}`,
       `.model ${model} ${d.netlist.model}(VTO=${f(v.vto)} KP=${f(v.kp)} LAMBDA=${f(v.lambda)}${extras(v,MOS_EXTRA)})`];}
+    case 'S':{const model=`${name}_m`;return [`${name} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${nodes[3]} ${model}`,`.model ${model} SW(VT=${f(v.vt)} VH=${f(v.vh)} RON=${f(v.ron)} ROFF=${f(v.roff)})`];}
     case 'Q':{
       const model=`${name}_m`, gp=v.bjtModel===GUMMEL_POON;
       const level=gp?'LEVEL=1 ':'';

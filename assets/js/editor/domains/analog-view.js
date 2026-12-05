@@ -43,6 +43,7 @@ export function valueText(component) {
     case 'diode': return p.bv > 0 ? 'BV ' + f(p.bv) + 'V' : '';
     case 'vccs': return f(p.gm) + 'S';
     case 'transformer': return `${f(p.l1)}H:${f(p.l2)}H k=${f(p.k)}`;
+    case 'switch': return `${f(p.ron)}Ω/${f(p.roff)}Ω`;
     case 'cccs': return `×${f(p.gain)}`;
     case 'ccvs': return `${f(p.r)}Ω`;
     case 'isource': return p.mode === 'dc' ? f(p.dc) + 'A' : '';
@@ -60,6 +61,7 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
   if (d.symbol.renderer === 'vgnd') return vgndSymbol(g, component, doc);
   if (d.symbol.renderer === 'meter') return meterSymbol(g, component, d, doc);
   if (d.symbol.renderer === 'dep') return depSymbol(g, component, d, doc);
+  if (d.symbol.renderer === 'switch') return switchSymbol(g, component, doc);
   if (d.symbol.renderer === 'transformer') return transformerSymbol(g, component, doc);
   if (d.symbol.renderer === 'vector') {
     // Simulatable op-amp/MOSFET: the tscircuit geometry drawn as numeric path/circle elements (analog-vector.js); leads reach the grid pins.
@@ -182,6 +184,13 @@ function depSymbol(g, component, d, doc) {
   return {node: g, bbox: {x: 0, y: 0, w, h}, valueText: valueText(component)};
 }
 /** Two coupled coils with a core between them; dots at the first terminal (p1 / s1) of each winding. Pins at (0,10) (0,50) (60,10) (60,50). */
+function switchSymbol(g, component, doc) {
+  // contacts at (30,18) and (30,42); the blade lies open towards the right; the control pins end at a small coil box linked by a dashed line
+  g.appendChild(mkSvg(doc, 'path', {d: 'M30 0V16M30 44V60M30 42L42 24M0 20H14M0 40H14M14 20H24V40H14Z'}));
+  g.appendChild(mkSvg(doc, 'path', {d: 'M24 30H36', 'stroke-dasharray': '2 2'}));
+  for (const y of [18, 42]) g.appendChild(mkSvg(doc, 'circle', {cx: 30, cy: y, r: 2, fill: 'currentColor', stroke: 'none'}));
+  return {node: g, bbox: {x: 0, y: 0, w: 60, h: 60}, valueText: valueText(component)};
+}
 function transformerSymbol(g, component, doc) {
   const arcs = (sweep) => `a3.5 3.5 0 0 ${sweep} 0 7`.repeat(4);   // four half-turns downwards (right-bulging with sweep 1, left with 0)
   g.appendChild(mkSvg(doc, 'path', {d: `M0 10H20V16${arcs(1)}V50H0M60 10H40V16${arcs(0)}V50H60`}));
