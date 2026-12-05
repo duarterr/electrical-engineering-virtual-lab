@@ -3,16 +3,16 @@
 // createElementNS / createElement. Rendering is FULL and synchronous on every stack event (simple and always consistent;
 // cost is linear in components+wires, fine for hundreds). Stored wires are authoritative (the model keeps them
 // orthogonal with rubber-band edits); the view never re-routes at render time. See docs/API.md.
-import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf} from '../document.js?v=1.1.131';
+import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf} from '../document.js?v=1.1.136';
 import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld, worldToClient, zoomAt, panBy, fitBox, unionBox,
-  rectFromPoints, transformBBox, placementMatrix, nearestPort, marqueeSelect} from './geometry.js?v=1.1.131';
-import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize} from './interaction.js?v=1.1.131';
-import {simplifyPath, locateOnPath} from '../wire-geometry.js?v=1.1.131';
-import {keyToAction, NUDGE} from './keymap.js?v=1.1.131';
-import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js?v=1.1.131';
-import {routeOrthogonal, orthogonalizeTrace, orthogonalizeTraceWithLeads, pathBlocked} from './wire-route.js?v=1.1.131';
-import {createInspector} from './inspector.js?v=1.1.131';
-import {strokeIcon} from '../../ui/icons.js?v=1.1.131';
+  rectFromPoints, transformBBox, placementMatrix, nearestPort, marqueeSelect} from './geometry.js?v=1.1.136';
+import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize, layoutLabelLines} from './interaction.js?v=1.1.136';
+import {simplifyPath, locateOnPath} from '../wire-geometry.js?v=1.1.136';
+import {keyToAction, NUDGE} from './keymap.js?v=1.1.136';
+import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js?v=1.1.136';
+import {routeOrthogonal, orthogonalizeTrace, orthogonalizeTraceWithLeads, pathBlocked} from './wire-route.js?v=1.1.136';
+import {createInspector} from './inspector.js?v=1.1.136';
+import {strokeIcon} from '../../ui/icons.js?v=1.1.136';
 
 // Context-menu item id -> shared stroke icon name (assets/js/ui/icons.js).
 const MENU_ICONS = {rotate: 'rotate-arrows', mirror: 'mirror', 'flip-vertical': 'flip-vertical', copy: 'copy', duplicate: 'duplicate', paste: 'paste', delete: 'clear', 'delete-wire': 'clear', 'delete-segment': 'clear', 'node-probe': 'pen', params: 'pen', undo: 'undo', redo: 'redo', fit: 'fit'};
@@ -126,14 +126,21 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       // name / value text follow the component's display flags; renderers can opt out entirely (net label flags draw their own name)
       const disp = displayOf(c);
       const shownParams = Object.keys(disp.params).filter((k) => disp.params[k] && k in c.params).map((k) => `${k}=${paramText(c.params[k])}`);
-      const text = out.labelText !== undefined ? out.labelText : out.hideLabel ? '' : [disp.name ? c.id : '', disp.value ? out.valueText : '', ...shownParams].filter(Boolean).join(' ');
-      if (!text) continue;
+      const items = out.labelText !== undefined ? [out.labelText] : out.hideLabel ? [] : [disp.name ? c.id : '', disp.value ? out.valueText : '', ...shownParams];
+      const {lines, size, lineHeight} = layoutLabelLines(items, bbox, {grid});
+      if (!lines.length) continue;
       const others = comps.filter((o) => o.c !== c).map((o) => ({x: o.bbox.x, y: o.bbox.y, w: o.bbox.w, h: o.bbox.h}));
-      const pick = chooseLabelPlacement(bbox, labelSize(text), {...obstacles, rects: [...others, ...obstacles.rects]});
+      const sides = disp.pos !== 'auto' ? [disp.pos] : bbox.h > bbox.w ? ['right', 'left', 'bottom', 'top'] : ['bottom', 'top', 'right', 'left'];
+      const pick = chooseLabelPlacement(bbox, size, {...obstacles, rects: [...others, ...obstacles.rects]}, {sides});
       obstacles.rects.push({...pick.box, label: true});
-      const lab = S('text', {class: 'eev-label', x: pick.box.x + pick.box.w / 2, y: pick.box.y + pick.box.h - 3, 'text-anchor': 'middle', 'data-side': pick.side});
-      lab.textContent = text;
-      gLabels.append(lab);
+      // right: left-aligned block, left: right-aligned block, top/bottom: centred lines
+      const anchor = pick.side === 'right' ? 'start' : pick.side === 'left' ? 'end' : 'middle';
+      const x = anchor === 'start' ? pick.box.x : anchor === 'end' ? pick.box.x + pick.box.w : pick.box.x + pick.box.w / 2;
+      lines.forEach((line, i) => {
+        const lab = S('text', {class: 'eev-label', x, y: pick.box.y + (i + 1) * lineHeight - 3, 'text-anchor': anchor, 'data-side': pick.side});
+        lab.textContent = line;
+        gLabels.append(lab);
+      });
     }
     scene.labels = obstacles.rects.filter((r) => r.label);
     for (const w of wires) {

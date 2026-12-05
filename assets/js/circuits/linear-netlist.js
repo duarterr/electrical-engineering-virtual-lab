@@ -5,6 +5,8 @@
 //   F n+ n- Vname gain     CCCS  current gain I(Vname) flows n+ -> n- inside the source; I(Vname) is the branch current of V source Vname
 //   H n+ n- Vname r        CCVS  V(n+)-V(n-) = r I(Vname); branch current unknown
 // The controlling element of F/H must be a V source of the same netlist (SPICE rule). Gains are any finite real numbers.
+// Coupled inductors: `K<name> L1 L2 k` (0 < k <= 1) adds the mutual inductance M = k sqrt(L1 L2) between two L cards of the netlist
+// (the dot sits at the first terminal of each inductor). Several K cards may share an inductor.
 import {tokenizeNetlist,parseNumber} from '../../vendor/spice-ts/solver/dist/parser/tokenizer.js';
 import {endOfLineCommentStart} from '../../vendor/spice-ts/solver/dist/parser/end-of-line-comment.js';
 import {translateMicroSign} from '../../vendor/spice-ts/solver/dist/parser/micro-sign.js';
@@ -77,10 +79,10 @@ export function parseLinearNetlist(text,{firstLineIsTitle=true}={}){
     if(/^\.op$/i.test(line)){continuable=false;continue;}
     if(/^\.ac(\s|$)/i.test(line)){continuable=false;continue;}
     if(line.startsWith('+')){if(!continuable)fail('PARSE_ERROR','Continuation without a device card',i+1);continue;}
-    if(!/^[RCLVIEGFH]/i.test(line))fail('NETLIST_UNSUPPORTED','Only numeric R C L V I, dependent sources E G F H, .op, .ac and .end cards are supported',i+1);
+    if(!/^[RCLVIEGFHK]/i.test(line))fail('NETLIST_UNSUPPORTED','Only numeric R C L V I, dependent sources E G F H, coupling K, .op, .ac and .end cards are supported',i+1);
     continuable=true;
   }
-  const names=new Set(),nodes=new Map(),components=[];let acCard;
+  const names=new Set(),nodes=new Map(),components=[],couplings=[];let acCard;
   const identifier=(s,line)=>{
     if(!s||s.length>lim.maxIdentifierLength||! /^[a-z0-9_.$:-]+$/i.test(s))fail('PARSE_ERROR','Invalid identifier',line);
     return s.toLowerCase();
@@ -90,6 +92,15 @@ export function parseLinearNetlist(text,{firstLineIsTitle=true}={}){
     if(t[0]?.toUpperCase()==='.AC'){
       if(acCard)fail('PARSE_ERROR','Duplicate .ac card',card.lineNumber);
       acCard=parseACCard(t,card.lineNumber);continue;
+    }
+    if(t[0]?.[0]?.toUpperCase()==='K'){
+      if(t.length!==4)fail('NETLIST_UNSUPPORTED','Expected K<name> L1 L2 k (coupling between two inductors)',card.lineNumber);
+      const key=identifier(t[0],card.lineNumber);
+      if(names.has(key))fail('PARSE_ERROR','Duplicate device name',card.lineNumber);
+      let k;try{k=parseNumber(t[3]);}catch{fail('PARSE_ERROR','Invalid coupling coefficient: '+t[3],card.lineNumber);}
+      if(!(k>0&&k<=1))fail('PARSE_ERROR','Coupling coefficient k must satisfy 0 < k <= 1',card.lineNumber);
+      names.add(key);couplings.push({name:t[0],l1:identifier(t[1],card.lineNumber),l2:identifier(t[2],card.lineNumber),k,lineNumber:card.lineNumber});
+      continue;
     }
     const type=t[0]?.[0]?.toUpperCase(),source=type==='V'||type==='I',dependent=DEPENDENT.has(type);
     if(dependent){
@@ -122,7 +133,13 @@ export function parseLinearNetlist(text,{firstLineIsTitle=true}={}){
     if(!actual)fail('PARSE_ERROR',`Controlling source "${c.ctrl}" of ${c.name} must be a V source defined in the netlist`,c.lineNumber);
     c.ctrl=actual;
   }
-  return {nodes:[...nodes.keys()],components,...(acCard?{ac:acCard}:{})};
+  const inductors=new Map(components.filter(c=>c.type==='L').map(c=>[c.name.toLowerCase(),c]));
+  for(const k of couplings){
+    for(const l of [k.l1,k.l2])if(!inductors.has(l))fail('PARSE_ERROR',`Coupling ${k.name}: "${l}" is not an inductor (L card) of the netlist`,k.lineNumber);
+    if(k.l1===k.l2)fail('PARSE_ERROR',`Coupling ${k.name}: needs two different inductors`,k.lineNumber);
+    k.l1=inductors.get(k.l1).name;k.l2=inductors.get(k.l2).name;
+  }
+  return {nodes:[...nodes.keys()],components,...(couplings.length?{couplings}:{}),...(acCard?{ac:acCard}:{})};
 }
 
 function stampDependent(stampG,stampB,c,p,n,index,numNodes,branchIndex){
@@ -150,6 +167,11 @@ export function assembleParsedLinearNetlist(circuit){
     else if(c.type==='I')stampDCCurrent(ctx.stampB,p,n,c.value);
     else if(c.type==='V')stampDCVoltage(ctx.stampG,ctx.stampB,p,n,assembler.numNodes+branchIndex.get(c.name),c.value);
     else stampDependent(ctx.stampG,ctx.stampB,c,p,n,index,assembler.numNodes,branchIndex);
+  }
+  const L=new Map(circuit.components.filter(c=>c.type==='L').map(c=>[c.name,c.value]));
+  for(const k of circuit.couplings??[]){   // mutual inductance: branch rows v1 = L1 i1' + M i2', v2 = M i1' + L2 i2'
+    const M=k.k*Math.sqrt(L.get(k.l1)*L.get(k.l2)),b1=assembler.numNodes+branchIndex.get(k.l1),b2=assembler.numNodes+branchIndex.get(k.l2);
+    ctx.stampC(b1,b2,-M);ctx.stampC(b2,b1,-M);
   }
   assembler.lockTopology();
   const csc=values=>({format:'csc',rows:assembler.systemSize,cols:assembler.systemSize,

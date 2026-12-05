@@ -1770,7 +1770,7 @@ try {
     await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>l.textContent==='6mA')"), 'meter readings');
     const texts = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-label')].map(l=>l.textContent))"));
-    assert.ok(texts.includes('6mA') && texts.filter((t) => t === '6V').length >= 2 && texts.includes('V1 12V'), JSON.stringify(texts));   // the source shows name and value like any component
+    assert.ok(texts.includes('6mA') && texts.filter((t) => t === '6V').length >= 2 && texts.includes('V1') && texts.includes('12V'), JSON.stringify(texts));   // the source shows name and value like any component
     await ev(`${H}.stack.setParam('R1','value',2000);true`); await sleep(120);
     assert.ok(!JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-label')].map(l=>l.textContent))")).includes('6mA'), 'an edit clears the readings');
     await ev("document.querySelector('#run-op').click();true");
@@ -1808,7 +1808,7 @@ try {
     try { await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>l.textContent==='24V')"), 'VCVS reading', 6000); }
     catch (e) { throw new Error(e.message + ' :: ' + await ev("[...document.querySelectorAll('.eev-label')].map(l=>l.textContent)+' | '+document.body.innerText.slice(-400).replace(/\\n/g,' / ')")); }
     const texts = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-label')].map(l=>l.textContent))"));
-    assert.ok(texts.filter((t) => t === '12V').length >= 1 && texts.includes('V1 12V') && texts.includes('24V'), JSON.stringify(texts));   // V1 itself, the G load (12 mA x 1 k) and the E output
+    assert.ok(texts.filter((t) => t === '12V').length >= 1 && texts.includes('V1') && texts.includes('24V'), JSON.stringify(texts));   // V1 itself, the G load (12 mA x 1 k) and the E output
     // text round trip: re-applying the netlist text keeps both sources and the gain
     const r = await ev(`${H}.openNetlistText(${H}.getNetlist(),'rt.cir')`); assert.equal(r.ok, true);
     assert.deepEqual(JSON.parse(await ev(`JSON.stringify(${H}.doc.state.components.filter(c=>c.type==='vcvs'||c.type==='vccs').map(c=>[c.id,c.type,c.params]))`)), [['E1', 'vcvs', {gain: 2}], ['G1', 'vccs', {gm: 1e-3}]]);
@@ -1833,6 +1833,70 @@ try {
     // text round trip keeps the symbol and its sensing pins
     const r = await ev(`${H}.openNetlistText(${H}.getNetlist(),'rt.cir')`); assert.equal(r.ok, true);
     assert.deepEqual(JSON.parse(await ev(`JSON.stringify(${H}.doc.state.components.filter(c=>c.type==='cccs').map(c=>c.params))`)), [{gain: 2}]);
+  });
+  await step('Labels layout: a vertical component stacks name / value / shown parameters at its side, the checkboxes sit beside the fields, the position selector moves them', async () => {
+    await resetFresh();
+    await ev(`${H}.stack.addComponent({type:'capacitor',position:{x:200,y:200}});true`);
+    await ev(`${H}.stack.setParam('C1','ic','0');${H}.stack.setDisplay('C1',{params:{ic:true}});true`); await sleep(150);
+    const readLabels = async () => JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-label')].map(l=>[l.textContent,l.getAttribute('data-side'),+l.getAttribute('y')]))"));
+    const flat = await readLabels();   // horizontal: name and value share a line, the next item starts a new one
+    assert.deepEqual(flat.map((l) => l[0]), ['C1 10uF', 'ic=0']);
+    await ev(`${H}.stack.rotate('C1',90);true`); await sleep(150);
+    const lines = await readLabels();
+    assert.deepEqual(lines.map((l) => l[0]), ['C1', '10uF', 'ic=0']);
+    assert.ok(lines.length === 3 && lines[0][2] < lines[1][2] && lines[1][2] < lines[2][2] && new Set(lines.map((l) => l[1])).size === 1, JSON.stringify(lines));
+    await ev(`${H}.stack.setDisplay('C1',{pos:'left'});true`); await sleep(150);
+    assert.deepEqual(JSON.parse(await ev("JSON.stringify([...new Set([...document.querySelectorAll('.eev-label')].map(l=>l.getAttribute('data-side')))])")), ['left']);
+    await ev(`${H}.view.inspector.show('C1');true`); await sleep(200);
+    // no checkboxes at the bottom: name and value checkboxes live inside their field line
+    assert.equal(await ev("!!document.querySelector('.eev-inspector .eev-input-line [data-field=show-name]')&&!!document.querySelector('.eev-inspector .eev-input-line [data-field=show-value]')&&!document.querySelector('.eev-inspector .eev-check [data-field=show-name]')"), true);
+    assert.equal(await ev("document.querySelector('.eev-inspector [data-field=label-pos]').value"), 'left');
+  });
+  await step('Transformer: number of windings (2-6) from a list, configuration mode list, invert polarity, wires follow the conversion', async () => {
+    await resetFresh();
+    await ev(`${H}.stack.addComponent({type:'transformer',position:{x:200,y:200}});${H}.stack.addComponent({type:'resistor',position:{x:420,y:200}});true`);
+    await ev(`${H}.stack.addWire({from:{componentId:'K1',portId:'s1'},to:{componentId:'R1',portId:'a'}});true`);
+    await ev(`${H}.view.selectComponents(['K1']);${H}.view.inspector.show('K1');true`); await sleep(250);
+    const opts = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-inspector [data-field=variant] option')].map(o=>o.textContent))"));
+    assert.deepEqual(opts, ['2', '3', '4', '5', '6']);
+    // configuration mode: the leakage / magnetizing fields replace the inductances
+    assert.equal(await ev("!!document.querySelector('.eev-inspector input[data-param=l1]')&&document.querySelector('.eev-inspector input[data-param=lm]').closest('.eev-field').hidden"), true);
+    await ev("(()=>{const s=document.querySelector('.eev-inspector select[data-param=mode]');s.value='leakage';s.dispatchEvent(new Event('change'));true})()"); await sleep(150);
+    assert.equal(await ev("!document.querySelector('.eev-inspector input[data-param=lm]').closest('.eev-field').hidden&&document.querySelector('.eev-inspector input[data-param=l1]').closest('.eev-field').hidden"), true);
+    // invert polarity: the secondary dot moves to the other terminal
+    const dotY = async () => JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-comp[data-id=K1] circle')].map(c=>+c.getAttribute('cy')))"));
+    assert.deepEqual(await dotY(), [15, 15]);
+    await ev(`${H}.stack.setParam('K1','invert',true);true`); await sleep(150);
+    assert.deepEqual(await dotY(), [15, 45]);
+    // 4 windings: new type, 8 ports, the wire follows its port
+    await ev("(()=>{const s=document.querySelector('.eev-inspector [data-field=variant]');s.value='transformer4';s.dispatchEvent(new Event('change'));true})()"); await sleep(250);
+    assert.equal(await ev(`${H}.doc.getComponent('K1').type`), 'transformer4');
+    assert.equal(await ev(`${H}.doc.ports('K1').length`), 8);
+    assert.deepEqual(JSON.parse(await ev(`JSON.stringify(${H}.doc.state.wires.map(w=>w.from.portId))`)), ['w2a']);
+    assert.equal(await ev("document.querySelector('.eev-inspector [data-field=variant]').value"), 'transformer4');
+    // the netlist: 6 K cards, 4 windings, round trip through the text keeps the symbol
+    const net = await ev(`${H}.getNetlist()`);
+    assert.equal((net.match(/^K1(_\d\d)? /gm) || []).length, 6);
+    const r = await ev(`${H}.openNetlistText(${H}.getNetlist(),'rt.cir')`); assert.equal(r.ok, true);
+    assert.equal(await ev(`${H}.doc.getComponent('K1').type`), 'transformer4');
+  });
+  await step('Voltage-controlled switch (S): four pins, SW model card, solved in the operating point, text round trip', async () => {
+    await resetFresh();
+    const A = (t, x, y) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}}});true`);
+    const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
+    const W = (a, b) => ev(`${H}.stack.addWire({from:${a},to:${b}});true`);
+    await A('vsource', 40, 120); await A('vsource', 40, 300); await A('switch', 260, 160); await A('resistor', 400, 280); await A('ground', 40, 420); await A('vprobe', 500, 260);
+    await ev(`${H}.stack.setParam('V2','dc',5);${H}.stack.setParam('S1','vt',2.5);${H}.stack.setParam('S1','ron',1);true`);
+    await W(P2('V1', 'plus'), P2('S1', 'p')); await W(P2('S1', 'n'), P2('R1', 'a')); await W(P2('R1', 'b'), P2('GND1', 'gnd')); await W(P2('RVP1', 'p'), P2('R1', 'a'));
+    await W(P2('V2', 'plus'), P2('S1', 'cp')); await W(P2('S1', 'cn'), P2('GND1', 'gnd'));
+    await W(P2('V1', 'minus'), P2('GND1', 'gnd')); await W(P2('V2', 'minus'), P2('GND1', 'gnd'));
+    await ev(`${H}.view.fit();true`); await sleep(200);
+    const net = await ev(`${H}.getNetlist()`);
+    assert.match(net, /^S1 \S+ \S+ \S+ 0 S1_m$/m); assert.match(net, /^\.model S1_m SW\(VT=2\.5 VH=0 RON=1 ROFF=1meg\)$/m);
+    await ev("(()=>{const s=document.querySelector('#sim-type');s.value='op';s.dispatchEvent(new Event('change'));document.querySelector('#run-op').click();true})()");
+    await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>/^11\\.99/.test(l.textContent))"), 'switch reading', 8000);   // 12 V through RON = 1 and 1 k
+    const r = await ev(`${H}.openNetlistText(${H}.getNetlist(),'rt.cir')`); assert.equal(r.ok, true);
+    assert.deepEqual(JSON.parse(await ev(`JSON.stringify(${H}.doc.state.components.filter(c=>c.type==='switch').map(c=>c.params))`)), [{vt: 2.5, vh: 0, ron: 1, roff: 1e6}]);
   });
   await step('Labels: sources do not print the mode, the display flags rule, parameters can be shown beside the symbol', async () => {
     await resetFresh();

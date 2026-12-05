@@ -233,7 +233,7 @@ test('errors: the document is not changed and diagnostics carry line numbers', (
     [t.replace('.end', 'J1 a b c\n.end'), endLine, 'unsupported-card'],
     [t.replace('R1 N001 N002 1k', 'R1 N001 N002'), 3, 'syntax'],
     [t.replace('V1 N001 0 DC 5', 'V1 N001 0 DC 5\nR1 N001 0 5'), 4, 'duplicate-id'],
-    [t.replace('.end', '.subckt x\n.end'), endLine, 'unsupported-directive'],
+    [t.replace('.end', '.global x\n.end'), endLine, 'unsupported-directive'],
     [t.replace('R1 N001 N002 1k', 'R1 N001 N002 0'), 3, 'param-range'],
     [t.replace('D1 N002 0 D1_m', 'D1 N002 0 nomodel'), 4, 'unknown-model']
   ];
@@ -410,7 +410,11 @@ test('op-amp (E) and MOSFET (M + .model NMOS/PMOS) cards: text -> graph -> text 
   assert.deepEqual(bad('t\nE1 out x inp inn\n.end'), ['syntax']);
   assert.deepEqual(bad('t\nM1 d g 0 0 nope\n.end'), ['unknown-model']);
   assert.deepEqual(bad('t\nM1 d g 0 0 mn AD=1p\n.model mn NMOS(VTO=1)\n.end'), ['unsupported-mosfet-param']);
-  assert.equal(bad('t\nM1 d g 0 0 mn\n.model mn NMOS(VTO=1 GAMMA=0.4)\n.end')[0], 'unsupported-model-param');
+  assert.equal(bad('t\nM1 d g 0 0 mn\n.model mn NMOS(VTO=1 GAMMA=0.4)\n.end').length, 0, 'unknown manufacturer parameters are ignored with a warning');
+  const warn = (t) => applyNetlistText(setup().cs, t).diagnostics.filter((d) => d.severity === 'warning').map((d) => d.code);
+  assert.ok(warn('t\nM1 d g 0 0 mn\n.model mn NMOS(VTO=1 GAMMA=0.4 LEVEL=3)\n.end').includes('ignored-model-param'));
+  assert.ok(warn('t\nM1 d g 0 0 mn\n.model mn NMOS(VTO=1 LEVEL=3)\n.end').includes('model-level-approximated'));
+  assert.equal(bad('t\nM1 d g 0 0 mn\n.model mn NMOS(VTO=1 W-1=2)\n.end')[0], 'unsupported-model-param');   // not even a parameter name
 });
 
 test('BJT (Q + .model NPN/PNP) cards: text -> graph -> text round trip, solved, and explicit diagnostics', () => {
@@ -434,7 +438,8 @@ test('BJT (Q + .model NPN/PNP) cards: text -> graph -> text round trip, solved, 
   assert.deepEqual(bad('t\nQ1 c b e s qn\n.model qn NPN()\n.end'), ['syntax']);
   assert.deepEqual(bad('t\nQ1 c b e nope\n.end'), ['unknown-model']);
   assert.deepEqual(bad('t\nQ1 c b e d1\n.model d1 D(IS=1f)\n.end'), ['wrong-model-kind']);
-  assert.equal(bad('t\nQ1 c b e qn\n.model qn NPN(NF=1)\n.end')[0], 'unsupported-model-param');
+  assert.equal(bad('t\nQ1 c b e qn\n.model qn NPN(NF=1)\n.end').length, 0);   // manufacturer parameters the editor model lacks are ignored with a warning
+  assert.ok(applyNetlistText(setup().cs, 't\nQ1 c b e qn\n.model qn NPN(IS=1f BF=80 NF=1 XTI=3)\n.end').diagnostics.some((d) => d.code === 'ignored-model-param' && /NF, XTI/.test(d.message)));
 });
 
 test('device capacitance model parameters: parsed from .model, emitted only when not default, and the solver accepts them', () => {

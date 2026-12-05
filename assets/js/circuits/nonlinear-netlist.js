@@ -15,6 +15,7 @@ import {DIODE_DEFAULTS,validateDiodeParams} from './diode-model.js';
 import {MOSFET_DEFAULTS,validateMosfetParams} from './mosfet-model.js';
 import {BJT_DEFAULTS,validateBjtParams,hasGummelPoon} from './bjt-model.js';
 import {validateJunctionCap} from './device-charge.js';
+import {SWITCH_DEFAULTS,SWITCH_MODEL_PARAMS,validateSwitchParams} from './switch-model.js';
 
 export const DIODE_PLACEHOLDER_PREFIX='R__';
 export const SUPPORTED_DIODE_MODEL_PARAMS=Object.freeze(['IS','N','CJO','VJ','M','TT','BV','IBV']);
@@ -36,7 +37,8 @@ function parseModel(tokens,lineNumber){
   const name=tokens[1].toLowerCase(),type=tokens[2].toUpperCase();
   if(type==='NMOS'||type==='PMOS')return parseMosModel(name,type,tokens.slice(3),lineNumber);
   if(type==='NPN'||type==='PNP')return parseBjtModel(name,type,tokens.slice(3),lineNumber);
-  if(type!=='D')fail('NETLIST_UNSUPPORTED',`Unsupported .model type "${tokens[2]}" (supported: D, NMOS, PMOS, NPN, PNP)`,lineNumber);
+  if(type==='SW')return parseSwitchModel(name,tokens.slice(3),lineNumber);
+  if(type!=='D')fail('NETLIST_UNSUPPORTED',`Unsupported .model type "${tokens[2]}" (supported: D, NMOS, PMOS, NPN, PNP, SW)`,lineNumber);
   const par={Is:DIODE_DEFAULTS.Is,n:DIODE_DEFAULTS.n,...DIODE_CAP_DEFAULTS},seen=new Set();
   for(const tok of tokens.slice(3)){
     const m=/^([^=]+)=(.+)$/.exec(tok);
@@ -81,6 +83,24 @@ function parseBjtModel(name,type,tokens,lineNumber){
   try{validateBjtParams(par);validateJunctionCap({cj0:par.cje,vj:par.vje,m:par.mje});validateJunctionCap({cj0:par.cjc,vj:par.vjc,m:par.mjc});for(const k of ['tf','tr'])if(!(par[k]>=0))throw new RangeError(`BJT parameter ${k.toUpperCase()} must be >= 0`);}catch(e){fail('PARSE_ERROR',e.message,lineNumber);}
   return {name,type,bjt:par,lineNumber};
 }
+function parseSwitchModel(name,tokens,lineNumber){
+  const par={...SWITCH_DEFAULTS},seen=new Set();
+  for(const tok of tokens){
+    const m=/^([^=]+)=(.+)$/.exec(tok);
+    if(!m)fail('PARSE_ERROR',`Expected PARAM=value in .model, received "${tok}"`,lineNumber);
+    const key=m[1].toUpperCase();
+    if(!SWITCH_MODEL_PARAMS.includes(key))fail('NETLIST_UNSUPPORTED',`Unsupported switch model parameter "${m[1]}" (supported: ${SWITCH_MODEL_PARAMS.join(', ')})`,lineNumber);
+    if(seen.has(key))fail('PARSE_ERROR',`Duplicate switch model parameter ${key}`,lineNumber);
+    seen.add(key);par[key.toLowerCase()]=numberParam(m[2],key,lineNumber);
+  }
+  try{validateSwitchParams(par);}catch(e){fail('PARSE_ERROR',e.message,lineNumber);}
+  return {name,type:'SW',sw:par,lineNumber};
+}
+function parseSwitchCard(tokens,lineNumber){
+  if(tokens.length!==6)fail('NETLIST_UNSUPPORTED','Expected Sname n+ n- nc+ nc- modelName',lineNumber);
+  const [name,p,n,cp,cn,model]=tokens;
+  return {name,p,n,cp,cn,model:model.toLowerCase(),lineNumber};
+}
 function parseBjtCard(tokens,lineNumber){
   if(tokens.length!==5)fail('NETLIST_UNSUPPORTED','Expected Qname collector base emitter modelName (no substrate node, no area)',lineNumber);
   const [name,collector,base,emitter,model]=tokens;
@@ -124,21 +144,23 @@ export function parseNetlist(text,{firstLineIsTitle=true,capacitivePattern=false
     const line=clean(i);
     if(!line||line.startsWith('*')||line.startsWith(';'))continue;
     if(/^\.end$/i.test(line))ended=true;
-    const isModel=/^\.model(\s|$)/i.test(line),isDiode=/^d/i.test(line),isMos=/^m/i.test(line),isBjt=/^q/i.test(line);
-    if(!isModel&&!isDiode&&!isMos&&!isBjt&&/^[rg]__/i.test(line))fail('NETLIST_RESERVED_NAME','Element names beginning with R__ or G__ are reserved for internal diode, MOSFET and BJT placeholders',i+1);
-    if(!isModel&&!isDiode&&!isMos&&!isBjt)continue;
+    const isModel=/^\.model(\s|$)/i.test(line),isDiode=/^d/i.test(line),isMos=/^m/i.test(line),isBjt=/^q/i.test(line),isSw=/^s/i.test(line);
+    if(!isModel&&!isDiode&&!isMos&&!isBjt&&!isSw&&/^[rg]__/i.test(line))fail('NETLIST_RESERVED_NAME','Element names beginning with R__ or G__ are reserved for internal diode, MOSFET and BJT placeholders',i+1);
+    if(!isModel&&!isDiode&&!isMos&&!isBjt&&!isSw)continue;
     if(ended)fail('NETLIST_UNSUPPORTED','Cards after .end are unsupported',i+1);
     let card=line;const start=i;out[i]='*';
     while(i+1<lines.length&&clean(i+1).startsWith('+')){i++;card+=' '+clean(i).slice(1);out[i]='*';}
-    cards.push({isModel,isMos,isBjt,card,start});
+    cards.push({isModel,isMos,isBjt,isSw,card,start});
   }
-  const diodeCards=[],mosCards=[],bjtCards=[];
+  const diodeCards=[],mosCards=[],bjtCards=[],swCards=[];
   cards.forEach((c,k)=>{
     const lineNumber=c.start+1,tokens=c.card.replace(/[()]/g,' ').replace(/\s*=\s*/g,'=').split(/\s+/).filter(Boolean);
     if(c.isModel){
       const m=parseModel(tokens,lineNumber);
       if(models.has(m.name))fail('PARSE_ERROR',`Duplicate .model "${m.name}"`,lineNumber);
       models.set(m.name,m);
+    }else if(c.isSw){
+      swCards.push({...parseSwitchCard(tokens,lineNumber),start:c.start});
     }else if(c.isBjt){
       bjtCards.push({...parseBjtCard(tokens,lineNumber),start:c.start});
     }else if(c.isMos){
@@ -194,6 +216,18 @@ export function parseNetlist(text,{firstLineIsTitle=true,capacitivePattern=false
     if(!lines.length)fail('NETLIST_UNSUPPORTED','BJT with all three terminals on the same node',q.lineNumber);
     out[q.start]=lines[0];extra.push(...lines.slice(1));
   }
+  const snames=new Set();
+  for(const w of swCards){
+    if(snames.has(w.name.toLowerCase()))fail('PARSE_ERROR','Duplicate device name',w.lineNumber);
+    snames.add(w.name.toLowerCase());
+    const model=models.get(w.model);
+    if(!model)fail('PARSE_ERROR',`Unknown switch model "${w.model}"`,w.lineNumber);
+    if(!model.sw)fail('PARSE_ERROR',`Model "${w.model}" is not a switch (SW) model`,w.lineNumber);
+    if(w.cp.toLowerCase()===w.cn.toLowerCase())fail('NETLIST_UNSUPPORTED','Switch control nodes must differ',w.lineNumber);
+    w.par={...model.sw};w.placeholders={ds:`R__${w.name}`,ctl:`G__${w.name}`};
+    out[w.start]=`${w.placeholders.ds} ${w.p} ${w.n} 1`;
+    extra.push(`${w.placeholders.ctl} ${w.p} ${w.n} ${w.cp} ${w.cn} 1`);
+  }
   if(extra.length){
     let at=out.length;
     for(let i=firstLineIsTitle?1:0;i<out.length;i++){const l=out[i].trim();if(/^\.end$/i.test(l.replace(/[;].*$/,'').trim())){at=i;break;}}
@@ -205,7 +239,7 @@ export function parseNetlist(text,{firstLineIsTitle=true,capacitivePattern=false
   for(const m of mosCards){
     for(const p of Object.values(m.placeholders))if(p)mosPlaceholders.set(p.toLowerCase(),m);
   }
-  const bjtPlaceholders=new Set(bjtCards.flatMap(q=>Object.values(q.placeholders).map(x=>x.toLowerCase())));
+  const bjtPlaceholders=new Set([...bjtCards.flatMap(q=>Object.values(q.placeholders)),...swCards.flatMap(w=>Object.values(w.placeholders))].map(x=>x.toLowerCase()));
   const components=[],diodes=[];
   for(const c of lin.components){
     const owner=mosPlaceholders.get(c.name.toLowerCase());
@@ -218,5 +252,6 @@ export function parseNetlist(text,{firstLineIsTitle=true,capacitivePattern=false
   }
   const mosfets=mosCards.map(m=>({name:m.name,drain:m.drain,gate:m.gate,source:m.source,bulk:m.bulk,model:m.model,...m.par,lineNumber:m.lineNumber,placeholders:m.placeholders}));
   const bjts=bjtCards.map(q=>({name:q.name,collector:q.collector,base:q.base,emitter:q.emitter,model:q.model,...q.par,lineNumber:q.lineNumber,placeholders:q.placeholders}));
-  return {nodes:lin.nodes,components,diodes,mosfets,bjts,models,linearText,firstLineIsTitle};
+  const switches=swCards.map(w=>({name:w.name,p:w.p,n:w.n,cp:w.cp,cn:w.cn,model:w.model,...w.par,lineNumber:w.lineNumber,placeholders:w.placeholders}));
+  return {nodes:lin.nodes,components,switches,...(lin.couplings?{couplings:lin.couplings}:{}),diodes,mosfets,bjts,models,linearText,firstLineIsTitle};
 }

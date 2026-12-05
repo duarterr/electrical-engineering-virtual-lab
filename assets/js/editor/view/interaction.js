@@ -1,7 +1,7 @@
 // Pure interaction helpers of the editor view (no DOM, domain-agnostic): click/drag discrimination, hit-testing on
 // wires, wire-target snapping, label placement and ghost placement. Coordinates are document units (y down).
-import {snap, snapPoint, distToSegment, transformBBox, pointInRect} from './geometry.js?v=1.1.131';
-import {simplifyPath} from '../wire-geometry.js?v=1.1.131';
+import {snap, snapPoint, distToSegment, transformBBox, pointInRect} from './geometry.js?v=1.1.136';
+import {simplifyPath} from '../wire-geometry.js?v=1.1.136';
 
 /** Movement (screen px) after which a press counts as a drag, per pointer type. */
 export const DRAG_PX = Object.freeze({mouse: 4, pen: 5, touch: 9});
@@ -102,6 +102,24 @@ const segHitsRect = (a, b, r) => Math.max(a.x, b.x) >= r.x && Math.min(a.x, b.x)
 const rectsOverlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 /** Rough text box {w, h} of a label (font size px, average glyph width 0.58 em). */
 export const labelSize = (text, fontPx = 11) => ({w: Math.ceil(String(text).length * fontPx * 0.58) + 4, h: Math.ceil(fontPx * 1.2)});
+/**
+ * Break label items (name, value, shown parameters) into lines. Vertical component (taller than wide): one item per line, stacked.
+ * Horizontal component: items share a line while the line stays within the component width plus one grid step on each side; the next
+ * item starts a new line. Returns {lines:string[], size:{w,h}} (the block box, line height from labelSize).
+ */
+export function layoutLabelLines(items, bbox, {grid = 10, fontPx = 11} = {}) {
+  const list = items.filter(Boolean), lines = [];
+  if (bbox.h > bbox.w) lines.push(...list);
+  else {
+    const maxW = bbox.w + 2 * grid;
+    for (const it of list) {
+      const last = lines.length - 1;
+      if (last >= 0 && labelSize(`${lines[last]} ${it}`, fontPx).w <= maxW) lines[last] += ` ${it}`; else lines.push(it);
+    }
+  }
+  const lh = labelSize('x', fontPx).h;
+  return {lines, size: {w: Math.max(0, ...lines.map((l) => labelSize(l, fontPx).w)), h: lines.length * lh}, lineHeight: lh};
+}
 /**
  * Choose the side of a component box where its label overlaps the fewest things. obstacles = {segments:[[a,b]] (wires,
  * axis-aligned), points:[{x,y,r?}] (pins), rects:[{x,y,w,h}] (other bodies and labels already placed)}. Candidates in

@@ -13,6 +13,7 @@
  * backward-Euler step without error estimate.
  * Newton convergence: |dx_i| <= tol_i + reltol |x_i| (tol = vntol on nodes, abstol on branches) with no junction limiting active.
  */
+import {switchEval} from './switch-model.js';
 import {assembleLinearNetlist} from './linear-netlist.js';
 import {parseNetlist} from './nonlinear-netlist.js';
 import {solveNonlinearDC} from './nonlinear-dc.js';
@@ -41,7 +42,7 @@ export function solveNonlinearTransient(input,options={}){
   const nlDc=parseNetlist(parsed.linearText,{firstLineIsTitle:parsed.firstLineIsTitle});   // DC placeholders only (initial operating point)
   const nl=parseNetlist(parsed.linearText,{firstLineIsTitle:parsed.firstLineIsTitle,capacitivePattern:true});
   for(const q of nl.bjts)assertBjtAnalysis(q,'tran');
-  if(!nl.diodes.length&&!nl.mosfets.length&&!nl.bjts.length)return solveLinearTransient(typeof input==='string'?input:parsed,linearOptions);
+  if(!nl.diodes.length&&!nl.mosfets.length&&!nl.bjts.length&&!nl.switches.length)return solveLinearTransient(typeof input==='string'?input:parsed,linearOptions);
 
   const {tran}=parsed,{tstep,tstop,tstart,uic}=tran;
   const hmax=opt.hmax??Math.min(tran.tmax>0?tran.tmax:Infinity,(tstop-tstart)/50),hmin=opt.hmin??1e-12*tstop;
@@ -74,6 +75,11 @@ export function solveNonlinearTransient(input,options={}){
     const nodes=[c,b,e];
     return {name:q.name,c,b,e,par:{type:q.type,is:q.is,bf:q.bf,br:q.br,gmin},cap:{type:q.type,is:q.is,bf:q.bf,br:q.br,cje:q.cje,vje:q.vje,mje:q.mje,cjc:q.cjc,vjc:q.vjc,mjc:q.mjc,tf:q.tf,tr:q.tr},
       vcrit:bjtVcrit(q.is,BJT_DEFAULTS.vt),sign:q.type==='pnp'?-1:1,pos:nodes.map(r=>nodes.map(col=>at(r,col)))};
+  });
+  const switches=nl.switches.map(w=>{
+    const p=idx(w.p),n=idx(w.n),cp=idx(w.cp),cn=idx(w.cn);
+    stampRes(p,n);subtract(p,cp,1);subtract(p,cn,-1);subtract(n,cp,-1);subtract(n,cn,1);
+    return {name:w.name,p,n,cp,cn,par:{vt:w.vt,vh:w.vh,ron:w.ron,roff:w.roff},pp:at(p,p),pn:at(p,n),np:at(n,p),nn:at(n,n),pcp:at(p,cp),pcn:at(p,cn),ncp:at(n,cp),ncn:at(n,cn)};
   });
   const volt=(x,i)=>i<0?0:x[i];
 
@@ -124,7 +130,7 @@ export function solveNonlinearTransient(input,options={}){
 
   const stats={accepted:0,rejected:0,factorizations:0,restarts:0,newtonIterations:0,newtonFailures:0};
   const time=[],xs=[];
-  const baseResult={converged:false,reason:'',method:opt.method,tran,initial,breakpoints:hard.slice(),stats,devices:{diodes:diodes.length,mosfets:fets.length,bjts:bjts.length}};
+  const baseResult={converged:false,reason:'',method:opt.method,tran,initial,breakpoints:hard.slice(),stats,devices:{diodes:diodes.length,mosfets:fets.length,bjts:bjts.length,switches:switches.length}};
   const finish=(converged,reason,x)=>{
     const nodeVoltages={'0':new Float64Array(time.length)},branchCurrents={};
     sys.nodes.forEach((n,i)=>{nodeVoltages[n]=Float64Array.from(xs,v=>v[i]);});
@@ -144,6 +150,7 @@ export function solveNonlinearTransient(input,options={}){
     for(const d of diodes){const i=diodeEval(volt(x,d.p)-volt(x,d.n),d.par).i;if(d.p>=0)f[d.p]+=i;if(d.n>=0)f[d.n]-=i;}
     for(const m of fets){const e=mosfetEval(volt(x,m.g)-volt(x,m.s),volt(x,m.d)-volt(x,m.s),m.par);if(m.d>=0)f[m.d]+=e.id;if(m.s>=0)f[m.s]-=e.id;}
     for(const q of bjts){const e=bjtEval(volt(x,q.b)-volt(x,q.e),volt(x,q.b)-volt(x,q.c),q.par);if(q.c>=0)f[q.c]+=e.ic;if(q.b>=0)f[q.b]+=e.ib;if(q.e>=0)f[q.e]+=e.ie;}
+    for(const w of switches){const i=switchEval(volt(x,w.cp)-volt(x,w.cn),w.par).g*(volt(x,w.p)-volt(x,w.n));if(w.p>=0)f[w.p]+=i;if(w.n>=0)f[w.n]-=i;}
     return f;
   };
   const capCharges=x=>caps.map(cp=>cp.eval(volt(x,cp.a)-volt(x,cp.b)).q);
@@ -176,6 +183,12 @@ export function solveNonlinearTransient(input,options={}){
         if(f.dd>=0)vals[f.dd]+=e.gds;if(f.dg>=0)vals[f.dg]+=e.gm;if(f.ds>=0)vals[f.ds]-=gs;
         if(f.sd>=0)vals[f.sd]-=e.gds;if(f.sg>=0)vals[f.sg]-=e.gm;if(f.ss>=0)vals[f.ss]+=gs;
         if(f.d>=0)rhs[f.d]-=ieq;if(f.s>=0)rhs[f.s]+=ieq;
+      });
+      switches.forEach(w=>{   // switch: i = g(vc) v linearised at the previous iterate (no limiting: the conductance is a smooth function of the control voltage)
+        const v0=volt(x,w.p)-volt(x,w.n),vc0=volt(x,w.cp)-volt(x,w.cn),e=switchEval(vc0,w.par),gc=e.dg*v0,ieq=-gc*vc0;
+        if(w.pp>=0)vals[w.pp]+=e.g;if(w.pn>=0)vals[w.pn]-=e.g;if(w.np>=0)vals[w.np]-=e.g;if(w.nn>=0)vals[w.nn]+=e.g;
+        if(w.pcp>=0)vals[w.pcp]+=gc;if(w.pcn>=0)vals[w.pcn]-=gc;if(w.ncp>=0)vals[w.ncp]-=gc;if(w.ncn>=0)vals[w.ncn]+=gc;
+        if(w.p>=0)rhs[w.p]-=ieq;if(w.n>=0)rhs[w.n]+=ieq;
       });
       bjts.forEach((q,k)=>{
         const vbe=bs[2*k],vbc=bs[2*k+1],e=bjtEval(vbe,vbc,q.par);

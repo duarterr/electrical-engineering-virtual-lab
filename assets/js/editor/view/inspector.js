@@ -1,7 +1,7 @@
 // Parameter inspector generated from a type's parameter schema (domain-agnostic).
 // number/integer fields parse through `numbers.parse` (domain formatter, e.g. SPICE suffixes) when provided;
 // enum -> <select>; boolean -> checkbox; string -> text. Apply commits all changed fields in ONE undoable transaction.
-import {EditorError, checkParamValue, checkLabelName, displayOf} from '../document.js?v=1.1.131';
+import {EditorError, checkParamValue, checkLabelName, displayOf, LABEL_POSITIONS} from '../document.js?v=1.1.136';
 
 const h = (tag, props = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -48,12 +48,12 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
   const t = (k, p) => i18n.t(k, p);
   const root = h('section', {class: 'eev-inspector', 'aria-label': t('inspector.title'), hidden: true});
   container.append(root);
-  let current = null, fields = new Map(), nameField = null, showName = null, showValue = null, applying = false, rendered = null;
+  let current = null, fields = new Map(), nameField = null, showName = null, showValue = null, posField = null, applying = false, rendered = null;
 
-  const signature = (c) => JSON.stringify([c.id, c.params, displayOf(c)]);
+  const signature = (c) => JSON.stringify([c.id, c.type, c.params, displayOf(c)]);
   function render() {
     root.replaceChildren();
-    fields = new Map(); nameField = null; showName = null; showValue = null;
+    fields = new Map(); nameField = null; showName = null; showValue = null; posField = null;
     const comp = current && doc.getComponent(current);
     if (!comp) { root.hidden = true; current = null; rendered = null; return; }
     rendered = {id: comp.id, sig: signature(comp), disp: displayOf(comp)};
@@ -71,13 +71,30 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       const input = h('input', {id: nid, type: 'text', autocomplete: 'off', spellcheck: 'false', value: comp.id, 'aria-describedby': errId});
       input.dataset.field = 'designator';
       const err = h('div', {class: 'eev-field-error', id: errId, role: 'alert'});
-      form.append(h('div', {class: 'eev-field'}, h('label', {for: nid, text: t('inspector.name')}), input, err));
+      const line = h('div', {class: 'eev-input-line'}, input);
+      if (!d.fixedLabel) {   // the checkbox that shows the name sits beside the name
+        showName = h('input', {type: 'checkbox', class: 'eev-show-param', checked: displayOf(comp).name, title: t('inspector.showName'), 'aria-label': t('inspector.showName')});
+        showName.dataset.field = 'show-name';
+        line.append(showName);
+      }
+      form.append(h('div', {class: 'eev-field'}, h('label', {for: nid, text: t('inspector.name')}), line, err));
       nameField = {input, err};
       input.addEventListener('input', () => { err.textContent = ''; input.setAttribute('aria-invalid', 'false'); });
+    }
+    if (d.variants) {   // sibling types in one list (e.g. the number of windings of a transformer): choosing one converts the component, keeping its wires where the ports remain
+      const vid = `eev-variant-${comp.id}`, sel = h('select', {id: vid});
+      for (const o of d.variants.options) sel.append(h('option', {value: o.type, text: o.value, selected: o.type === comp.type}));
+      sel.dataset.field = 'variant';
+      sel.addEventListener('change', () => {
+        try { stack.convertComponentType(comp.id, sel.value); } catch (e) { onMessage(e.message, 'error'); sel.value = comp.type; }
+      });
+      form.append(h('div', {class: 'eev-field'}, h('label', {for: vid, text: t('inspector.' + d.variants.param)}), sel));
     }
     // Every field is built; visibility follows the CURRENT (unapplied) selector values, so
     // switching e.g. a source mode immediately shows that mode's fields.
     const names = Object.keys(d.params);
+    // the checkbox that shows the value sits beside the main parameter (the value of R/C/L, the DC level of a source, gm, gain...)
+    const primary = d.netLabel || d.annotation || d.fixedLabel ? null : ['value', 'dc', 'gm', 'gain', 'r', 'l1', 'vt', 'w', 'is', 'bv'].find((n) => n in d.params && !['enum', 'boolean'].includes(d.params[n].type)) ?? names.find((n) => !['enum', 'boolean'].includes(d.params[n].type));
     if (!names.length) form.append(h('p', {class: 'eev-inspector-empty', text: t('inspector.noParams')}));
     for (const name of names) {
       const s = d.params[name], id = `eev-p-${comp.id}-${name}`, errId = id + '-err';
@@ -105,9 +122,11 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
         // PSIM style: a small checkbox beside each parameter shows it next to the symbol
         const line = h('div', {class: 'eev-input-line'}, input);
         if (!d.netLabel && !d.annotation) {
-          showParam = h('input', {type: 'checkbox', class: 'eev-show-param', checked: displayOf(comp).params[name] === true, title: t('inspector.showParam'), 'aria-label': t('inspector.showParam') + ': ' + label.textContent});
-          showParam.dataset.field = 'show-param-' + name;
+          const isValue = name === primary;
+          showParam = h('input', {type: 'checkbox', class: 'eev-show-param', checked: isValue ? displayOf(comp).value : displayOf(comp).params[name] === true, title: t(isValue ? 'inspector.showValue' : 'inspector.showParam'), 'aria-label': t(isValue ? 'inspector.showValue' : 'inspector.showParam') + ': ' + label.textContent});
+          showParam.dataset.field = isValue ? 'show-value' : 'show-param-' + name;
           line.append(showParam);
+          if (isValue) { showValue = showParam; showParam = null; }
         }
         row = h('div', {class: 'eev-field'}, label, line, err);
       }
@@ -117,15 +136,12 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       if (name === d.netLabel?.param) label.textContent = t('inspector.name');
       if (s.type === 'enum' || s.type === 'boolean') input.addEventListener('change', updateVisibility);
     }
-    if (!d.netLabel && !d.annotation && !d.fixedLabel) {
-      const disp = displayOf(comp), mk = (key, field, on) => {
-        const cid = `eev-show-${field}-${comp.id}`, input = h('input', {id: cid, type: 'checkbox', checked: on});
-        input.dataset.field = field;
-        return {input, row: h('div', {class: 'eev-field eev-check'}, input, h('label', {for: cid, text: t(key)}))};
-      };
-      const a = mk('inspector.showName', 'show-name', disp.name), b = mk('inspector.showValue', 'show-value', disp.value);
-      showName = a.input; showValue = b.input;
-      form.append(a.row, b.row);
+    if (!d.netLabel && !d.annotation && !d.fixedLabel) {   // where the name / value / shown parameters go
+      const pid = `eev-labelpos-${comp.id}`, sel = h('select', {id: pid});
+      for (const o of LABEL_POSITIONS) sel.append(h('option', {value: o, text: t('inspector.pos.' + o), selected: o === displayOf(comp).pos}));
+      sel.dataset.field = 'label-pos';
+      posField = sel;
+      form.append(h('div', {class: 'eev-field'}, h('label', {for: pid, text: t('inspector.labelPos')}), sel));
     }
     const apply = h('button', {type: 'submit', class: 'eev-btn eev-primary', text: t('inspector.apply')});
     const close = h('button', {type: 'button', class: 'eev-btn', text: t('inspector.close')});
@@ -190,6 +206,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     const disp = displayOf(comp), flags = {};
     if (showName && showName.checked !== disp.name) flags.name = showName.checked;
     if (showValue && showValue.checked !== disp.value) flags.value = showValue.checked;
+    if (posField && posField.value !== disp.pos) flags.pos = posField.value;
     const shownParams = {};
     for (const [name, f] of fields) if (f.showParam && f.showParam.checked !== (disp.params[name] === true)) shownParams[name] = f.showParam.checked;
     if (Object.keys(shownParams).length) flags.params = shownParams;
@@ -250,6 +267,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       const nd = displayOf(comp);
       if (showName && showName.checked !== prev.disp.name && nd.name === prev.disp.name) kept.push(['field:show-name', showName.checked]);
       if (showValue && showValue.checked !== prev.disp.value && nd.value === prev.disp.value) kept.push(['field:show-value', showValue.checked]);
+      if (posField && posField.value !== prev.disp.pos && nd.pos === prev.disp.pos) kept.push(['field:label-pos', posField.value]);
       render();
       const find = (key) => root.querySelector(key.startsWith('param:') ? `[data-param="${key.slice(6)}"]` : `[data-field="${key.slice(6)}"]`);
       for (const [key, v] of kept) { const el = find(key); if (!el) continue; if (el.type === 'checkbox') el.checked = v === true; else el.value = v; }

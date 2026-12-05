@@ -1,0 +1,168 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {runCircuitAnalysis} from '../assets/js/circuits/analysis-core.js';
+import {parseLinearNetlist, assembleParsedLinearNetlist} from '../assets/js/circuits/linear-netlist.js';
+import {getDescriptor, netlistLines, validateParams, defaultParams, buildNetlist, analogDomain, transformerNetwork, transformerLayout, TRANSFORMER_TYPES} from '../assets/js/editor/domains/analog.js';
+import {parseNetlistText, applyNetlistText} from '../assets/js/editor/domains/analog-sync.js';
+import {createRegistry, createDocument} from '../assets/js/editor/document.js';
+import {createCommandStack} from '../assets/js/editor/commands.js';
+
+const SINE = (extra = '') => `t\nV1 p 0 SIN(0 1 1k)\nR0 p a 1\nL1 a 0 1\nL2 s 0 4\nK1 L1 L2 0.9999\nR2 s 0 1k\n${extra}.end\n`;
+
+test('engine: K couples two inductors (M = k sqrt(L1 L2)): a 1:2 transformer doubles the voltage in transient and AC', () => {
+  const tr = runCircuitAnalysis({kind: 'tran', netlist: SINE('.tran 10u 5m\n')}).result;
+  assert.ok(tr.converged !== false);
+  const peak = (v) => Math.max(...v.slice(Math.floor(v.length / 2)));
+  assert.ok(Math.abs(peak(tr.nodeVoltages.s) / peak(tr.nodeVoltages.a) - 2) < 0.05, `ratio ${peak(tr.nodeVoltages.s) / peak(tr.nodeVoltages.a)}`);
+  const ac = runCircuitAnalysis({kind: 'ac', netlist: 't\nV1 p 0 DC 0 AC 1\nR0 p a 1\nL1 a 0 1\nL2 s 0 4\nK1 L1 L2 0.9999\nR2 s 0 1k\n.ac dec 5 100 10k\n.end\n'}).result;
+  const i = ac.frequencies.findIndex((f) => f >= 1000);
+  const vs = ac.magnitude.s[i], va = ac.magnitude.a[i];
+  assert.ok(Math.abs(vs / va - 2) < 0.05);
+  // the stamp: off-diagonal C entries -M between the two branch rows
+  const sys = assembleParsedLinearNetlist(parseLinearNetlist(SINE().replace('SIN(0 1 1k)', 'DC 1')));
+  assert.ok(sys.C.values.some((v) => Math.abs(v + 2 * 0.9999) < 1e-9));
+});
+test('engine: K validation', () => {
+  const bad = (k) => { try { parseLinearNetlist(`t\nV1 a 0 1\nL1 a b 1\nL2 b 0 1\n${k}\n.end\n`); return null; } catch (e) { return e.code; } };
+  assert.equal(bad('K1 L1 L2 1.2'), 'PARSE_ERROR'); assert.equal(bad('K1 L1 L1 0.5'), 'PARSE_ERROR'); assert.equal(bad('K1 L1 L9 0.5'), 'PARSE_ERROR');
+  assert.equal(bad('K1 L1 L2'), 'NETLIST_UNSUPPORTED'); assert.equal(bad('K1 L1 L2 0.5'), null);
+});
+test('descriptor: four pins, windings l1/l2 and k', () => {
+  const d = getDescriptor('transformer');
+  assert.deepEqual(d.ports.map((p) => p.id), ['p1', 'p2', 's1', 's2']);
+  assert.deepEqual(defaultParams('transformer'), {mode: 'coupled', showDots: true, invert: false, l1: 1e-2, l2: 1e-2, k: 0.99, r1: 1e-3, r2: 1e-3, ll1: 1e-4, ll2: 1e-4, lm: 0.5, n1: 1, n2: 1});
+  assert.deepEqual(netlistLines('transformer', 'K1', ['a', 'b', 'c', 'd'], {l1: 1e-2, l2: 4e-2, k: 0.9}), ['K1 L1_K1 L2_K1 900m', 'L1_K1 a b 10m', 'L2_K1 c d 40m']);
+  assert.equal(validateParams('transformer', {k: '1.1'}).ok, false);
+});
+test('editor text: the two inductors of a K become the transformer symbol; round trip through the document keeps it', () => {
+  const r = parseNetlistText(SINE());
+  assert.ok(r.ok, JSON.stringify(r.diagnostics));
+  const t = r.state.components.find((c) => c.type === 'transformer');
+  assert.deepEqual(t.params, {...defaultParams('transformer'), l1: 1, l2: 4, k: 0.9999}); assert.equal(t.id, 'K1');
+  assert.deepEqual(r.state.components.filter((c) => c.type === 'inductor'), []);
+  const registry = createRegistry([analogDomain]), doc = createDocument({domain: 'analog', registry}), cs = createCommandStack(doc);
+  assert.ok(applyNetlistText(cs, SINE()).ok);
+  const text = buildNetlist(doc, {layout: true}).text;
+  assert.match(text, /^K1 L1_K1 L2_K1 0\.9999$/m);
+  const again = parseNetlistText(text);
+  assert.ok(again.ok, JSON.stringify(again.diagnostics));
+  assert.deepEqual(again.state.components.find((c) => c.type === 'transformer').params, {...defaultParams('transformer'), l1: 1, l2: 4, k: 0.9999});
+  const tran = runCircuitAnalysis({kind: 'tran', netlist: buildNetlist(doc).text.replace(/\n\.end\s*$/i, '\n.tran 10u 5m\n.end\n')}).result;
+  assert.ok(Math.max(...tran.nodeVoltages[Object.keys(tran.nodeVoltages).at(-1)]) > 0.5);
+});
+test('editor text: couplings that cannot be drawn are reported', () => {
+  const codes = (text) => parseNetlistText(text).diagnostics.filter((d) => d.severity === 'error').map((d) => d.code);
+  assert.ok(codes('t\nV1 a 0 1\nL1 a b 1\nL2 b 0 1\nL3 b 0 1\nK1 L1 L2 0.5\nK2 L1 L3 0.5\n.end\n').includes('unsupported-coupling'));
+  assert.ok(codes('t\nV1 a 0 1\nL1 a b 1\nL2 b 0 1 IC=1\nK1 L1 L2 0.5\n.end\n').includes('unsupported-coupling'));
+  assert.ok(codes('t\nV1 a 0 1\nR1 a b 1\nK1 R1 R1 0.5\n.end\n').includes('unsupported-coupling'));
+});
+
+
+const LEAK = {mode: 'leakage', r1: 0.5, r2: 0.25, ll1: 1e-3, ll2: 2e-3, lm: 0.4, n1: 1, n2: 2};
+test('leakage / magnetizing mode: equivalent coupled pair plus series resistances', () => {
+  const net = transformerNetwork({...LEAK}, 2);   // n = 1/2: L1 = ll1 + lm, L2 = ll2 + lm (n2/n1)^2, M = lm n2 / n1
+  assert.ok(Math.abs(net.coils[0].l - 0.401) < 1e-12 && Math.abs(net.coils[1].l - 1.602) < 1e-12);
+  assert.ok(Math.abs(net.k(1, 2) - (0.8 / Math.sqrt(0.401 * 1.602))) < 1e-12);
+  assert.equal(validateParams('transformer', LEAK).ok, true);
+  assert.equal(validateParams('transformer', {...LEAK, lm: 0}).ok, false);
+  assert.equal(validateParams('transformer', {mode: 'other'}).ok, false);
+  const lines = netlistLines('transformer', 'K1', ['a', 'b', 'c', 'd'], LEAK);
+  assert.equal(lines.length, 5); assert.match(lines[2], /^R1_K1 a K1_i1 500m$/); assert.match(lines[4], /^R2_K1 c K1_i2 250m$/);
+  assert.match(lines[1], /^L1_K1 K1_i1 b /); assert.match(lines[3], /^L2_K1 K1_i2 d /);
+  assert.equal(netlistLines('transformer', 'K1', ['a', 'b', 'c', 'd'], {...LEAK, r1: 0, r2: 0}).length, 3);
+});
+test('invert polarity (two windings): the secondary is wound the other way round', () => {
+  assert.deepEqual(netlistLines('transformer', 'K1', ['a', 'b', 'c', 'd'], {invert: true, l1: 1, l2: 4, k: 0.5}), ['K1 L1_K1 L2_K1 500m', 'L1_K1 a b 1', 'L2_K1 d c 4']);
+  const registry = createRegistry([analogDomain]), doc = createDocument({domain: 'analog', registry}), cs = createCommandStack(doc);
+  cs.addComponent({type: 'transformer', position: {x: 100, y: 100}}); cs.setParam('K1', 'invert', true);
+  const text = buildNetlist(doc, {layout: true}).text;
+  assert.match(text, /^\* @xfmr K1 windings=2 invert=1$/m);
+  const doc2 = createDocument({domain: 'analog', registry}), cs2 = createCommandStack(doc2);
+  assert.ok(applyNetlistText(cs2, text).ok);
+  assert.equal(doc2.getComponent('K1').params.invert, true);
+  assert.equal(buildNetlist(doc2, {layout: true}).text, text);
+});
+test('leakage mode: the text round trip keeps the mode, a hand edit falls back to coupled with a warning', () => {
+  const registry = createRegistry([analogDomain]), doc = createDocument({domain: 'analog', registry}), cs = createCommandStack(doc);
+  cs.addComponent({type: 'transformer', position: {x: 100, y: 100}});
+  for (const [k, v] of Object.entries({mode: 'leakage', lm: 1, n2: 2, ll1: 1e-5, ll2: 4e-5})) cs.setParam('K1', k, v);
+  const text = buildNetlist(doc, {layout: true}).text;
+  assert.match(text, /^\* @xfmr K1 windings=2 mode=leakage r1=1m r2=1m ll1=10u ll2=40u lm=1 n1=1 n2=2$/m);
+  const doc2 = createDocument({domain: 'analog', registry}), cs2 = createCommandStack(doc2);
+  assert.ok(applyNetlistText(cs2, text).ok);
+  assert.deepEqual(doc2.state.components.map((c) => c.type), ['transformer']);   // R1_/R2_ and the two inductors were absorbed
+  const a = doc2.getComponent('K1').params, b = doc.getComponent('K1').params;
+  for (const k of Object.keys(b)) assert.ok(typeof b[k] !== 'number' ? a[k] === b[k] : Math.abs(a[k] - b[k]) <= 1e-12 * Math.max(Math.abs(b[k]), 1e-30), `${k}: ${a[k]} vs ${b[k]}`);
+  const bad = parseNetlistText(text.replace(/^L1_K1 (\S+) (\S+) \S+$/m, 'L1_K1 $1 $2 2'));
+  assert.ok(bad.diagnostics.some((d) => d.code === 'bad-layout' && /xfmr/.test(d.message)), JSON.stringify(bad.diagnostics));
+  const kt = bad.state.components.find((c) => c.type === 'transformer');
+  assert.ok(kt); assert.notEqual(kt.params.mode, 'leakage');
+});
+test('engine: the leakage model steps the voltage by n2/n1', () => {
+  const net = transformerNetwork({...LEAK, ll1: 1e-5, ll2: 4e-5, lm: 1, r1: 1e-3, r2: 0}, 2), k = net.k(1, 2);
+  const text = `t\nV1 p 0 SIN(0 1 1k)\nR0 p a 1m\nL1 a 0 ${net.coils[0].l}\nL2 s 0 ${net.coils[1].l}\nK1 L1 L2 ${k}\nR2 s 0 100k\n.tran 10u 5m\n.end\n`;
+  const r = runCircuitAnalysis({kind: 'tran', netlist: text}).result;
+  const peak = (v) => Math.max(...v.slice(Math.floor(v.length / 2)));
+  assert.ok(Math.abs(peak(r.nodeVoltages.s) / peak(r.nodeVoltages.a) - 2) < 0.02, `${peak(r.nodeVoltages.s)}`);
+});
+test('windings: 2 to 6 sibling types, ports follow the left / right split, K cards per pair', () => {
+  assert.deepEqual(Object.values(TRANSFORMER_TYPES), ['transformer', 'transformer3', 'transformer4', 'transformer5', 'transformer6']);
+  for (const [N, ports] of [[3, 6], [4, 8], [5, 10], [6, 12]]) {
+    assert.equal(getDescriptor(TRANSFORMER_TYPES[N]).ports.length, ports);
+    assert.equal(getDescriptor(TRANSFORMER_TYPES[N]).hiddenByDefault, true);
+  }
+  assert.equal(transformerLayout(4).windings.filter((w) => w.left).length, 2);
+  const nodes = Array.from({length: 12}, (_, i) => 'n' + i);
+  const lines = netlistLines('transformer6', 'K1', nodes, {});
+  assert.equal(lines.filter((l) => /^K1/.test(l)).length, 15); assert.equal(lines.filter((l) => /^L\d_K1/.test(l)).length, 6);
+});
+test('windings: a 3-winding transformer survives the text round trip (coupled and leakage)', () => {
+  const registry = createRegistry([analogDomain]);
+  for (const extra of [{}, {mode: 'leakage', n2: 2, n3: 3, lm: 0.2}]) {
+    const doc = createDocument({domain: 'analog', registry}), cs = createCommandStack(doc);
+    cs.addComponent({type: 'transformer3', position: {x: 100, y: 100}});
+    for (const [k, v] of Object.entries(extra)) cs.setParam('K1', k, v);
+    const text = buildNetlist(doc, {layout: true}).text;
+    assert.match(text, /^\* @xfmr K1 windings=3/m);
+    const doc2 = createDocument({domain: 'analog', registry}), cs2 = createCommandStack(doc2);
+    const r = applyNetlistText(cs2, text); assert.ok(r.ok, JSON.stringify(r));
+    assert.deepEqual(doc2.state.components.map((c) => c.type), ['transformer3']);
+    assert.equal(buildNetlist(doc2, {layout: true}).text, text);
+  }
+  // hand edits that the symbol cannot represent are refused
+  const err = parseNetlistText('t\nV1 a 0 DC 1\nK1 L1_K1 L2_K1 0.9\nK1_13 L1_K1 L3_K1 0.9\nK1_23 L2_K1 L3_K1 0.5\nL1_K1 a 0 1\nL2_K1 b 0 1\nL3_K1 c 0 1\n* @xfmr K1 windings=3\n.end\n');
+  assert.ok(err.diagnostics.some((d) => d.code === 'unsupported-coupling'), JSON.stringify(err.diagnostics));
+});
+test('convertComponentType: another number of windings keeps the id, the common parameters and the wires of the ports that remain', () => {
+  const registry = createRegistry([analogDomain]), doc = createDocument({domain: 'analog', registry}), cs = createCommandStack(doc);
+  cs.addComponent({type: 'transformer', position: {x: 100, y: 100}}); cs.addComponent({type: 'resistor', position: {x: 300, y: 100}});
+  cs.setParam('K1', 'l1', 5e-2); cs.addWire({from: {componentId: 'K1', portId: 's1'}, to: {componentId: 'R1', portId: 'a'}});
+  cs.addWire({from: {componentId: 'K1', portId: 'p1'}, to: {componentId: 'R1', portId: 'b'}});
+  cs.convertComponentType('K1', 'transformer3');
+  const c = doc.getComponent('K1');
+  assert.equal(c.type, 'transformer3'); assert.equal(c.params.l1, 5e-2); assert.equal(c.params.l3, 1e-2);
+  assert.deepEqual(doc.state.wires.map((w) => w.from.portId).sort(), ['w1a', 'w2a']);
+  cs.convertComponentType('K1', 'transformer');   // back to 2 windings: ports w1a/w2a become p1/s1, nothing is lost
+  assert.deepEqual(doc.state.wires.map((w) => w.from.portId).sort(), ['p1', 's1']);
+  cs.convertComponentType('K1', 'transformer3'); cs.addWire({from: {componentId: 'K1', portId: 'w3a'}, to: {componentId: 'R1', portId: 'a'}});
+  cs.convertComponentType('K1', 'transformer');   // the wire on w3a disappears with the port
+  assert.equal(doc.state.wires.length, 2);
+  cs.undo(); assert.equal(doc.getComponent('K1').type, 'transformer3');
+});
+
+test('polarity dots: visible by default, an inner checkbox hides them, and the choice survives the text round trip', () => {
+  const registry = createRegistry([analogDomain]);
+  for (const type of ['transformer', 'transformer3']) {
+    const doc = createDocument({domain: 'analog', registry}), cs = createCommandStack(doc);
+    cs.addComponent({type, position: {x: 100, y: 100}});
+    assert.equal(doc.getComponent('K1').params.showDots, true);
+    assert.doesNotMatch(buildNetlist(doc, {layout: true}).text, /dots=0/);
+    cs.setParam('K1', 'showDots', false);
+    const text = buildNetlist(doc, {layout: true}).text;
+    assert.match(text, /^\* @xfmr K1 windings=\d dots=0$/m);
+    const doc2 = createDocument({domain: 'analog', registry}), cs2 = createCommandStack(doc2);
+    assert.ok(applyNetlistText(cs2, text).ok);
+    assert.equal(doc2.getComponent('K1').params.showDots, false); assert.equal(doc2.getComponent('K1').type, type);
+    assert.equal(buildNetlist(doc2, {layout: true}).text, text);
+  }
+});

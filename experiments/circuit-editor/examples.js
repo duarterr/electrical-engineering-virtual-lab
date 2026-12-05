@@ -69,6 +69,32 @@ RVP1 N002 0 1t
 * @kind RVP1 vprobe
 .end
 `},
+  {id: 'transformer', analysis: 'tran', text: `Transformer 1:2 (L1 = 1 H, L2 = 4 H, k = 0.9999) with a resistive load
+V1 N001 0 SIN(0 1 1k 0 0 0)
+R1 N001 N002 1
+K1 L1_K1 L2_K1 0.9999
+L1_K1 N002 0 1
+L2_K1 N003 0 4
+R2 N003 0 1k
+* @probe R1 v
+* @probe R2 v
+.tran 10u 5m
+.end
+`},
+  {id: 'switch', analysis: 'tran', text: `Buck converter: 12 V to about 6 V, 50 kHz, duty 50 percent, switch driven by a PULSE gate
+V1 N001 0 DC 12
+V2 N002 0 PULSE(0 5 0 100n 100n 9.9u 20u)
+S1 N001 N003 N002 0 S1_m
+.model S1_m SW(VT=2.5 VH=0.1 RON=50m ROFF=1meg)
+D1 0 N003 D1_m
+.model D1_m D(IS=1e-14 N=1 CJO=50p)
+L1 N003 N004 100u
+C1 N004 0 100u
+R1 N004 0 5
+* @probe R1 v
+.tran 100n 3m
+.end
+`},
   {id: 'dependent', analysis: 'op', text: `Dependent sources: VCVS gain 5 and CCCS sensing the current of R1
 V1 N001 0 DC 2
 R1 N001 N002 1k

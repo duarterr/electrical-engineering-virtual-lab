@@ -17,6 +17,7 @@ import {solveLinearAC} from './linear-ac.js';
 import {bjtEval,BJT_DEFAULTS,assertBjtAnalysis} from './bjt-model.js';
 import {depletion} from './device-charge.js';
 import {DIODE_DEFAULTS} from './diode-model.js';
+import {switchEval} from './switch-model.js';
 
 function fail(code,message,extra){throw Object.assign(new Error(message),{code,...extra});}
 const num=v=>String(v);
@@ -39,6 +40,12 @@ export function smallSignalCards(parsed,op,gmin=DIODE_DEFAULTS.gmin){
     cap(`${m.name}_gs`,m.gate,m.source,m.cgs);cap(`${m.name}_gd`,m.gate,m.drain,m.cgd);
     devices.push({name:m.name,type:'mosfet',gm:o.gm,gds:o.gds,cgs:m.cgs,cgd:m.cgd});
   }
+  const opSw=new Map((op.switches??[]).map(d=>[d.name,d]));
+  for(const w of parsed.switches??[]){   // i = g(vc) v  ->  di = g dv + (dg/dvc) v0 dvc
+    const o=opSw.get(w.name),e=switchEval(o.vc,w),gc=e.dg*o.v;
+    g(`${w.name}_g`,w.p,w.n,w.p,w.n,e.g);g(`${w.name}_c`,w.p,w.n,w.cp,w.cn,gc);
+    devices.push({name:w.name,type:'switch',g:e.g,gc,state:e.s});
+  }
   for(const q of parsed.bjts){
     const o=opBjt.get(q.name),p=q.type==='pnp'?-1:1,e=bjtEval(o.vbe,o.vbc,{type:q.type,is:q.is,bf:q.bf,br:q.br,gmin});
     const gf=e.dIcDvbe,gr=Math.max((-e.dIcDvbc-gmin)/(1+1/q.br),0);
@@ -55,7 +62,7 @@ export function smallSignalCards(parsed,op,gmin=DIODE_DEFAULTS.gmin){
 export function linearizeNetlist(text,{op,opOptions={},firstLineIsTitle=true}={}){
   const parsed=parseNetlist(text,{firstLineIsTitle});
   for(const q of parsed.bjts)assertBjtAnalysis(q,'ac');
-  if(!parsed.diodes.length&&!parsed.mosfets.length&&!parsed.bjts.length)return null;
+  if(!parsed.diodes.length&&!parsed.mosfets.length&&!parsed.bjts.length&&!parsed.switches.length)return null;
   const result=op??solveNonlinearDC(parsed,{...opOptions,firstLineIsTitle});
   if(!result.converged)fail('AC_OP_NOT_CONVERGED',`The operating point did not converge (${result.reason}); small-signal AC needs a converged bias point`);
   const {cards,devices}=smallSignalCards(parsed,result,opOptions.gmin??DIODE_DEFAULTS.gmin);
@@ -78,5 +85,5 @@ export function solveSmallSignalAC(text,options={}){
   if(!lin)return solveLinearAC(text,acOptions);
   const r=solveLinearAC(lin.text,acOptions);
   const o=lin.op;
-  return {...r,operatingPoint:{nodeVoltages:o.nodeVoltages,diodes:o.diodes,mosfets:o.mosfets,bjts:o.bjts,iterations:o.iterations},smallSignal:lin.devices};
+  return {...r,operatingPoint:{nodeVoltages:o.nodeVoltages,diodes:o.diodes,mosfets:o.mosfets,bjts:o.bjts,switches:o.switches,iterations:o.iterations},smallSignal:lin.devices};
 }

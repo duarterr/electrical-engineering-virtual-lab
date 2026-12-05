@@ -3,10 +3,10 @@
 // Builds SVG nodes with createElementNS; element names/attributes are checked against the whitelist of
 // schematic/render.js. tscircuit SVG files are only referenced as <image href> resources, never inlined.
 import {getSymbol, groundSymbol} from '../../../vendor/spice-ts/schematic/symbols.js';
-import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.131';
-import {transformVector} from '../document.js?v=1.1.131';
-import {getDescriptor, isParameterActive, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape} from './analog.js?v=1.1.131';
-import {vectorElements} from './analog-vector.js?v=1.1.131';
+import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.136';
+import {transformVector} from '../document.js?v=1.1.136';
+import {getDescriptor, isParameterActive, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape, transformerLayout} from './analog.js?v=1.1.136';
+import {vectorElements} from './analog-vector.js?v=1.1.136';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -42,6 +42,9 @@ export function valueText(component) {
     case 'vcvs': return f(p.gain);
     case 'diode': return p.bv > 0 ? 'BV ' + f(p.bv) + 'V' : '';
     case 'vccs': return f(p.gm) + 'S';
+    case 'transformer': case 'transformer3': case 'transformer4': case 'transformer5': case 'transformer6':
+      return p.mode === 'leakage' ? `Lm ${f(p.lm)}H` : component.type === 'transformer' ? `${f(p.l1)}H:${f(p.l2)}H k=${f(p.k)}` : `k=${f(p.k)}`;
+    case 'switch': return `${f(p.ron)}Ω/${f(p.roff)}Ω`;
     case 'cccs': return `×${f(p.gain)}`;
     case 'ccvs': return `${f(p.r)}Ω`;
     case 'isource': return p.mode === 'dc' ? f(p.dc) + 'A' : '';
@@ -59,6 +62,8 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
   if (d.symbol.renderer === 'vgnd') return vgndSymbol(g, component, doc);
   if (d.symbol.renderer === 'meter') return meterSymbol(g, component, d, doc);
   if (d.symbol.renderer === 'dep') return depSymbol(g, component, d, doc);
+  if (d.symbol.renderer === 'switch') return switchSymbol(g, component, doc);
+  if (d.symbol.renderer === 'transformer') return transformerSymbol(g, component, doc);
   if (d.symbol.renderer === 'vector') {
     // Simulatable op-amp/MOSFET: the tscircuit geometry drawn as numeric path/circle elements (analog-vector.js); leads reach the grid pins.
     const grid = Object.fromEntries(d.ports.map((q) => [q.id, q.offset]));
@@ -178,6 +183,27 @@ function depSymbol(g, component, d, doc) {
   if (d.symbol.sense) g.appendChild(mkSvg(doc, 'path', {d: 'M8 23V37M4 32L8 37L12 32'}));   // sensing branch c+ -> c-: the controlling current flows down through it
   else if (four) { text('+', 8, 12, 9); text('−', 8, 32, 9); }
   return {node: g, bbox: {x: 0, y: 0, w, h}, valueText: valueText(component)};
+}
+/** Two coupled coils with a core between them; dots at the first terminal (p1 / s1) of each winding. Pins at (0,10) (0,50) (60,10) (60,50). */
+function switchSymbol(g, component, doc) {
+  // contacts at (30,18) and (30,42); the blade lies open towards the right; the control pins end at a small coil box linked by a dashed line
+  g.appendChild(mkSvg(doc, 'path', {d: 'M30 0V16M30 44V60M30 42L42 24M0 20H14M0 40H14M14 20H24V40H14Z'}));
+  g.appendChild(mkSvg(doc, 'path', {d: 'M24 30H36', 'stroke-dasharray': '2 2'}));
+  for (const y of [18, 42]) g.appendChild(mkSvg(doc, 'circle', {cx: 30, cy: y, r: 2, fill: 'currentColor', stroke: 'none'}));
+  return {node: g, bbox: {x: 0, y: 0, w: 60, h: 60}, valueText: valueText(component)};
+}
+function transformerSymbol(g, component, doc) {
+  const N = getDescriptor(component.type).symbol.windings, lay = transformerLayout(N);
+  const arcs = (sweep) => `a3.5 3.5 0 0 ${sweep} 0 7`.repeat(4);   // four half-turns downwards (right-bulging with sweep 1, left with 0)
+  let d = '';
+  for (const w of lay.windings) d += w.left ? `M0 ${w.y}H20V${w.y + 6}${arcs(1)}V${w.y + 40}H0` : `M60 ${w.y}H40V${w.y + 6}${arcs(0)}V${w.y + 40}H60`;
+  g.appendChild(mkSvg(doc, 'path', {d}));
+  g.appendChild(mkSvg(doc, 'path', {d: `M28 14V${lay.height - 14}M32 14V${lay.height - 14}`}));
+  if (component.params.showDots !== false) for (const w of lay.windings) {   // dot at the first (dotted) terminal of every winding; "invert polarity" moves the secondary's to its other end
+    const flipped = N === 2 && w.j === 2 && component.params.invert === true;
+    g.appendChild(mkSvg(doc, 'circle', {cx: w.left ? 14 : 46, cy: w.y + (flipped ? 35 : 5), r: 1.8, fill: 'currentColor', stroke: 'none'}));
+  }
+  return {node: g, bbox: {x: 0, y: 0, w: 60, h: lay.height}, valueText: valueText(component)};
 }
 function vgndSymbol(g, component, doc) {
   if (component.params.mode !== 'dc') {
