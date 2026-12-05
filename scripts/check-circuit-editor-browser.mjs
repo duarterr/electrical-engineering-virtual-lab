@@ -144,7 +144,7 @@ try {
     await click(await client(r.x + 20, r.y + 10), {button: 'right', buttons: 2});
     await wait(() => ev("!!document.querySelector('.eev-menu')"), 'menu');
     const items = await ev("[...document.querySelectorAll('.eev-menu-item')].map(b=>b.dataset.action)");
-    assert.deepEqual(items, ['rotate', 'mirror', 'flip-vertical', 'delete', 'params']);
+    assert.deepEqual(items, ['rotate', 'mirror', 'flip-vertical', 'copy', 'duplicate', 'delete', 'params']);
     await ev("document.querySelector('.eev-menu-item[data-action=params]').click();true");
     await wait(() => ev("!!document.querySelector('.eev-inspector:not([hidden]) input[data-param=value]')"), 'inspector');
     const depth = await ev(`${H}.stack.undoDepth`);
@@ -1723,6 +1723,36 @@ try {
     await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>l.textContent==='4mA')"), 'ammeter reading from the example');
     await ev(`${H}.stack.undo();true`); assert.ok((await state()).components.some((c) => c.type === 'capacitor') && !(await state()).components.some((c) => c.type === 'ammeter'), 'undo returns to the previous example');
+  });
+  await step('Copy / paste / duplicate / cut: Ctrl+C, Ctrl+V, Ctrl+D, Ctrl+X copy components with their joining wires under fresh names, one undo entry each', async () => {
+    await resetFresh();
+    const A = (t, x, y) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}},params:{}});true`);
+    const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
+    const W = (a, b) => ev(`${H}.stack.addWire({from:${a},to:${b}});true`);
+    await A('resistor', 100, 100); await A('capacitor', 200, 100); await A('ground', 200, 200);
+    await W(P2('R1', 'b'), P2('C1', 'a')); await W(P2('C1', 'b'), P2('GND1', 'gnd'));
+    await ev(`${H}.stack.setParam('R1','value',2200);true`);
+    await ev(`${H}.view.fit();${H}.view.svg.focus();true`); await sleep(100);
+    const n = async () => { const st = await state(); return [st.components.length, st.wires.length]; };
+    assert.deepEqual(await n(), [3, 2]);
+    await key('a', 'KeyA', 65, CTRL); await key('c', 'KeyC', 67, CTRL);
+    const d0 = await ev(`${H}.stack.undoDepth`);
+    await key('v', 'KeyV', 86, CTRL); await sleep(100);
+    assert.deepEqual(await n(), [6, 4]); assert.equal(await ev(`${H}.stack.undoDepth`), d0 + 1, 'one undo entry for the paste');
+    const st = await state(); const ids = st.components.map((c) => c.id);
+    assert.equal(new Set(ids).size, 6); assert.ok(ids.includes('R2') && ids.includes('C2') && ids.includes('GND2'), ids.join());
+    assert.equal(st.components.find((c) => c.id === 'R2').params.value, 2200); assert.deepEqual(st.components.find((c) => c.id === 'R2').position, {x: st.components.find((c) => c.id === 'R1').position.x + 20, y: st.components.find((c) => c.id === 'R1').position.y + 20});
+    assert.equal(await ev(`(()=>{const w=${H}.doc.state.wires.find(w=>w.from.componentId==='R2');return !!w&&w.to.componentId==='C2'})()`), true, 'the copied wire joins the copies');
+    await key('v', 'KeyV', 86, CTRL); await sleep(100); assert.deepEqual(await n(), [9, 6]);
+    assert.equal(await ev(`${H}.doc.getComponent('R3').position.x-${H}.doc.getComponent('R1').position.x`), 40, 'each paste moves two more grid steps');
+    await key('z', 'KeyZ', 90, CTRL); assert.deepEqual(await n(), [6, 4]);
+    // duplicate the pasted selection (the copies are selected after a paste) and cut
+    await ev(`${H}.view.selectComponents(['R2','C2','GND2']);true`); await key('d', 'KeyD', 68, CTRL); await sleep(100); assert.deepEqual(await n(), [9, 6]);
+    await key('x', 'KeyX', 88, CTRL); await sleep(100); assert.deepEqual(await n(), [6, 4]);
+    await key('v', 'KeyV', 86, CTRL); await sleep(100); assert.deepEqual(await n(), [9, 6], 'cut keeps the clipboard');
+    await ev(`${H}.view.svg.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:5,clientY:5,button:2}));true`); await sleep(100);
+    assert.ok(await ev("[...document.querySelectorAll('.eev-menu-item')].some(b=>b.dataset.action==='paste'&&!b.disabled)"), 'canvas menu offers Paste once something is copied');
+    await key('Escape', 'Escape', 27);
   });
   await step('DC sweep: type in the setup window, source list, .dc card in the netlist, figure vs the swept source, errors shown on the field', async () => {
     await resetFresh();

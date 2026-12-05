@@ -15,6 +15,8 @@ export function buildContextMenu(target, state = {}) {
     items.push({id: 'rotate', labelKey: 'menu.rotate', shortcut: 'R', enabled: comps > 0});
     items.push({id: 'mirror', labelKey: 'menu.mirror', shortcut: 'M', enabled: comps > 0});
     items.push({id: 'flip-vertical', labelKey: 'menu.flipVertical', shortcut: 'Shift+M', enabled: comps > 0});
+    items.push({id: 'copy', labelKey: 'menu.copy', shortcut: 'Ctrl+C', enabled: comps > 0});
+    items.push({id: 'duplicate', labelKey: 'menu.duplicate', shortcut: 'Ctrl+D', enabled: comps > 0});
     items.push({id: 'delete', labelKey: 'menu.delete', shortcut: 'Del', enabled: true});
     if (target.kind === 'component' && comps === 1 && (target.wires ?? 0) === 0) {
       items.push({id: 'params', labelKey: 'menu.params', enabled: !!target.hasParams, separatorBefore: true});
@@ -23,6 +25,7 @@ export function buildContextMenu(target, state = {}) {
     items.push({id: 'undo', labelKey: 'menu.undo', shortcut: 'Ctrl+Z', enabled: !!state.canUndo});
     items.push({id: 'redo', labelKey: 'menu.redo', shortcut: 'Ctrl+Y', enabled: !!state.canRedo});
     items.push({id: 'fit', labelKey: 'menu.fit', shortcut: '0', enabled: true, separatorBefore: true});
+    items.push({id: 'paste', labelKey: 'menu.paste', shortcut: 'Ctrl+V', enabled: !!state.canPaste, separatorBefore: true});
   }
   return items;
 }
