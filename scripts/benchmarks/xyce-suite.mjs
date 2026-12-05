@@ -5,6 +5,8 @@ export async function loadXyceCases(mode='linear') {
   let cases;
   if(mode==='gummel-poon'){
     ({GUMMEL_POON_XYCE_CASES:cases}=await import('./xyce-gummel-poon.mjs'));
+  }else if(mode==='main-components'){
+    ({MAIN_COMPONENT_XYCE_CASES:cases}=await import('./xyce-main-components.mjs'));
   }else if(mode==='extended'||mode===true){
     cases=(await Promise.all([
       import('./xyce-extended-dc.mjs'),import('./xyce-extended-dependent.mjs'),import('./xyce-extended-waveforms.mjs')

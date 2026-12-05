@@ -4,7 +4,7 @@ import {loadXyceCases} from './xyce-suite.mjs';
 try{
   const reports=[];
   const query=new URLSearchParams(location.search);
-  const mode=query.has('gummel-poon')?'gummel-poon':query.has('extended')?'extended':'linear';
+  const mode=query.has('gummel-poon')?'gummel-poon':query.has('main-components')?'main-components':query.has('extended')?'extended':'linear';
   const versions=mode==='gummel-poon'?await navigator.userAgentData?.getHighEntropyValues(['fullVersionList']):undefined;
   for(const c of await loadXyceCases(mode)){
     window.benchmarkProgress=c.id;

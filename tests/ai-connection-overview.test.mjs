@@ -19,7 +19,7 @@ test('connection and test prompts are independently copyable',async()=>{
  assert.ok(!html.includes('id="connect-prompt"'));
  assert.ok(!html.includes('id="test-prompt"'));
  for(const lang of ['en','pt-BR','es']){assert.ok(!Object.hasOwn(locales[lang],'connectPrompt'));assert.ok(locales[lang].skillLoadError);assert.match(locales[lang].testPrompt,/Butterworth/);assert.match(locales[lang].testPrompt,/eevl-files\/1/);assert.match(locales[lang].testPrompt,/SVG/);assert.match(locales[lang].testPrompt,/t_s, x_clean, x_noisy/);assert.match(locales[lang].testPrompt,/ieee-single/);assert.ok(locales[lang].downloadCsv);}
- const csv=(await read('examples/sine-2hz-noise-200hz.csv')).trim().split('\n');assert.equal(csv[0],'t_s,x_clean,x_noisy');assert.equal(csv.length,401);assert.ok(html.includes('id="example-csv"'));
+ const csv=(await read('examples/sine-2hz-noise-200hz.csv')).trim().split(/\r?\n/);assert.equal(csv[0],'t_s,x_clean,x_noisy');assert.equal(csv.length,401);assert.ok(html.includes('id="example-csv"'));
 });
 
 test('connection field loads the complete canonical Skill without translation or truncation',async()=>{

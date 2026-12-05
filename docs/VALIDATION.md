@@ -44,6 +44,15 @@ próprios, 84 pontos, comparação real EEVL/Xyce e repetição no navegador,
 810 amostras e 135 aquecimentos válidos. Cobre Early e alta injeção do
 subconjunto DC nativo; não inclui GP AC/transiente nem validação experimental.
 
+A [validação de componentes recentes](validation/benchmarks/xyce-main-components/results.md)
+compara sete casos da `main`: transformador acoplado em transiente, chave nos
+estados firme desligado/ligado, expansão de divisor `.SUBCKT`, polarização DC
+e dois transientes de amplificador BJT. Inclui referências analíticas, Xyce
+7.10.0 real, Node e Edge, medições 5/30 e dados brutos com hashes. A chave não
+é comparada na região de transição. Um transiente BJT desativa cargas
+intrínsecas; o outro ativa CJE/CJC/TF/TR e compara Ebers–Moll com Gummel–Poon
+para esse circuito e conjunto de parâmetros.
+
 A [validação estendida EEVL/Xyce](validation/xyce-extended.md) acrescenta 22
 casos DC/Zener, fontes dependentes, ondas e sondas, dados brutos e uma correção
 de arredondamento do transiente com sonda ideal. Registra também diferença
