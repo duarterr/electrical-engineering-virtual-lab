@@ -77,7 +77,7 @@ diodo-MOS (Vgs = VTO + √(2I/β)), inversor CMOS e dispositivo invertido.
 ## BJT Ebers–Moll
 
 `.model <nome> NPN|PNP(IS BF BR)` (padrões SPICE 1e-16, 100, 1) e cartões `Q<nome> c b e <modelo>` (sem nó de
-substrato nem área; `VAF`, `NF`, `NR`, `RB`, `CJE` etc. são rejeitados explicitamente). Implementação nativa a partir das equações de
+substrato nem área; `VAF`, `NF`, `NR`, `RB` etc. são rejeitados explicitamente; as capacitâncias estão na seção seguinte). Implementação nativa a partir das equações de
 livro-texto, forma de transporte (`assets/js/circuits/bjt-model.js`): `If = Is(exp(vbe/Vt) − 1)`, `Ir = Is(exp(vbc/Vt) − 1)`,
 `ic = If − Ir(1 + 1/BR)`, `ib = If/BF + Ir/BR`, `ie = −(ic + ib)`; PNP é o dispositivo espelhado (tensões e correntes com sinal trocado,
 mesmos parâmetros); gmin em cada junção; a exponencial continua linearmente além de `DIODE_MAX_EXPONENT` (regra do diodo). Newton com
@@ -89,10 +89,27 @@ Validação analítica em `tests/bjt-ebers-moll.test.mjs` (resolução com `relt
 como no SPICE): polarização fixa (Ic = BF·Ib, vbe por bisecção independente), saturação (equações de Ebers–Moll invertidas), PNP espelhado,
 espelho de corrente (Iout = Iref/(1 + 2/BF)) e seguidor de emissor.
 
+## Capacitâncias, AC de pequenos sinais e transiente não linear
+
+Parâmetros de capacitância aceitos nos `.model` (implementação nativa de livro-texto, `assets/js/circuits/device-charge.js`): diodo `CJO VJ M TT`
+(padrões 0, 1, 0,5, 0), MOSFET `CGS CGD` (constantes, padrão 0), BJT `CJE VJE MJE CJC VJC MJC TF TR` (padrões 0, 0,75, 0,33, 0, 0,75, 0,33, 0, 0).
+Carga de depleção estilo SPICE (`FC = 0,5`, continuação linear acima de `FC·VJ`) e difusão `q = TT·i`. Valores inválidos (`CJ < 0`, `VJ ≤ 0`,
+`M` fora de (0, 1)) são rejeitados.
+
+- **AC** (`nonlinear-ac.js`): resolve o ponto de operação (`solveNonlinearDC`), monta uma netlist **linear** com condutâncias e transcondutâncias
+  de pequenos sinais (`G__ss_*`) e capacitâncias (`C__ss_*`) no lugar dos dispositivos e chama `solveLinearAC` sem alteração. O resultado traz
+  `operatingPoint` e `smallSignal`. Circuitos lineares seguem o caminho antigo. Erro `AC_OP_NOT_CONVERGED` se a polarização não converge.
+- **Transiente** (`nonlinear-transient.js`): forma orientada a carga `f(x,t) + dQ/dt = 0` (Euler implícito ou trapezoidal), Newton por passo com
+  limitação de junção, controle de passo por diferenças divididas (compartilhado com o transiente linear), ponto inicial pelo solver DC
+  (ou `UIC`). Falha de Newton reduz o passo em 4×. Circuitos lineares seguem `solveLinearTransient`.
+- Validação: `tests/nonlinear-ac.test.mjs` (ganho de pequenos sinais, polos CGS/CJE/TT, realimentação de amp-op) e
+  `tests/nonlinear-transient.test.mjs` (retificador, RC de porta, inversor CMOS, amplitude do estado estacionário do transiente contra o AC, dentro de 3 %).
+  Sem comparação com ngspice.
+
 ## Limitações
 
-Sem temperatura; sem Rs, Cj, TT ou ruptura reversa; sem JFET/IGBT, nem fontes
-comportamentais; sem AC nem transiente de dispositivos não lineares; sem
+Sem temperatura; sem Rs nem ruptura reversa; sem JFET/IGBT, nem fontes
+comportamentais; sem ruído; sem `.step`/`.measure` na engine; sem
 modelos de fabricantes, `.include`, `.lib` ou `.subckt`. Não há alegação de
 compatibilidade SPICE integral. Os módulos são armazenados quando visitados e ainda
 não pertencem ao manifesto offline de nenhum aplicativo.

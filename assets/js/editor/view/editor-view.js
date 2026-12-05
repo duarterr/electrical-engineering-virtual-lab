@@ -3,16 +3,16 @@
 // createElementNS / createElement. Rendering is FULL and synchronous on every stack event (simple and always consistent;
 // cost is linear in components+wires, fine for hundreds). Stored wires are authoritative (the model keeps them
 // orthogonal with rubber-band edits); the view never re-routes at render time. See docs/API.md.
-import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf} from '../document.js?v=1.1.111';
+import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf} from '../document.js?v=1.1.112';
 import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld, worldToClient, zoomAt, panBy, fitBox, unionBox,
-  rectFromPoints, transformBBox, placementMatrix, nearestPort, marqueeSelect} from './geometry.js?v=1.1.111';
-import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize} from './interaction.js?v=1.1.111';
-import {simplifyPath, locateOnPath} from '../wire-geometry.js?v=1.1.111';
-import {keyToAction, NUDGE} from './keymap.js?v=1.1.111';
-import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js?v=1.1.111';
-import {routeOrthogonal, orthogonalizeTrace, orthogonalizeTraceWithLeads, pathBlocked} from './wire-route.js?v=1.1.111';
-import {createInspector} from './inspector.js?v=1.1.111';
-import {strokeIcon} from '../../ui/icons.js?v=1.1.111';
+  rectFromPoints, transformBBox, placementMatrix, nearestPort, marqueeSelect} from './geometry.js?v=1.1.112';
+import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize} from './interaction.js?v=1.1.112';
+import {simplifyPath, locateOnPath} from '../wire-geometry.js?v=1.1.112';
+import {keyToAction, NUDGE} from './keymap.js?v=1.1.112';
+import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js?v=1.1.112';
+import {routeOrthogonal, orthogonalizeTrace, orthogonalizeTraceWithLeads, pathBlocked} from './wire-route.js?v=1.1.112';
+import {createInspector} from './inspector.js?v=1.1.112';
+import {strokeIcon} from '../../ui/icons.js?v=1.1.112';
 
 // Context-menu item id -> shared stroke icon name (assets/js/ui/icons.js).
 const MENU_ICONS = {rotate: 'rotate-arrows', mirror: 'mirror', 'flip-vertical': 'flip-vertical', delete: 'clear', 'delete-wire': 'clear', 'delete-segment': 'clear', params: 'pen', undo: 'undo', redo: 'redo', fit: 'fit'};
@@ -32,6 +32,7 @@ const H = (tag, attrs = {}) => {
 };
 // Routing obstacle: the component box inset by 2 so wires may run along its edge/leave from boundary pins.
 const obstacle = (b) => (b.w > 4 && b.h > 4 ? {x: b.x + 2, y: b.y + 2, width: b.w - 4, height: b.h - 4} : {x: b.x, y: b.y, width: Math.max(b.w, 1), height: Math.max(b.h, 1)});
+const TOUCH_LIFT_PX = 64;   // touch placement: the ghost is shown this far above the finger
 const keyC = (id) => 'c:' + id, keyW = (id) => 'w:' + id;
 const LONG_PRESS_MS = 550;
 
@@ -171,7 +172,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     return rects;
   }
   const dirOf = (a, b) => (a.y === b.y ? 'h' : 'v');
-  const portDir = (s) => (s?.kind === 'port' ? scene.ports.find((p) => p.componentId === s.componentId && p.portId === s.portId)?.dir ?? null : null);
+  // Every symbol already has a minimum-length pin stub, so wires are free to leave and enter a pin in any direction (no lead-axis constraint).
+  const portDir = () => null;
   function routePath(w, end) {
     const base = [w.startPos, ...w.fixed], from = base[base.length - 1];
     let preferFirst = 'h';
@@ -304,10 +306,9 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const same = valid.size === selection.size && [...valid].every((k) => selection.has(k));
     selection = valid;
     syncInspector();
-    if (!silent && !same) {
-      const nc = selectedComponents().length, nw = selectedWires().length;
-      say(valid.size ? t('status.selected', {components: nc, wires: nw}) : t('status.none'));
-      onSelection?.([...selection]);
+    if (!same) {
+      if (!silent) { const nc = selectedComponents().length, nw = selectedWires().length; say(valid.size ? t('status.selected', {components: nc, wires: nw}) : t('status.none')); }
+      onSelection?.([...selection]);   // silent only mutes the status message, never the listener (the touch nudge pad follows the selection)
     }
     render();
   }
@@ -363,7 +364,12 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (!insertType) return;
     const pos = ghostPos(world), d = registry.getType(insertType), label = !!d.netLabel;
     const params = label ? {[d.netLabel.param]: nextLabelName(d)} : undefined;
-    const cid = attempt(() => stack.addComponent({type: insertType, position: pos, rotation: ghostRot, mirror: ghostMirror, ...(params ? {params} : {})}));
+    // A pin dropped on a wire joins it (the wire is split at the pin): one undo entry for the insertion and the join.
+    const cid = attempt(() => stack.transaction(t('undo.insert'), (s) => {
+      const id = s.addComponent({type: insertType, position: pos, rotation: ghostRot, mirror: ghostMirror, ...(params ? {params} : {})});
+      s.joinPortsToWires([id]);
+      return id;
+    }));
     if (cid === undefined) return;
     say(t('status.inserted', {id: cid}));
     if (label) lastLabelName = params[d.netLabel.param];
@@ -382,7 +388,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const rects = [];
     for (const c of doc.state.components) { const o = symbolRenderer(c); const bb = transformBBox(o.bbox, c.rotation, c.mirror, c.position); rects.push(obstacle(bb)); }
     const existing = doc.state.wires.map((w) => doc.wirePoints(w.id)).filter(Boolean);
-    const {points} = routeOrthogonal(a, b, {obstacles: rects, existingWires: existing, grid, startDir: pa.dir, endDir: pb.dir});
+    const {points} = routeOrthogonal(a, b, {obstacles: rects, existingWires: existing, grid});
     const wid = attempt(() => stack.addWire({from, to, vertices: points.slice(1, -1)}));
     if (wid !== undefined) { say(t('status.wired', {from: `${from.componentId}.${from.portId}`, to: `${to.componentId}.${to.portId}`})); return true; }
     return false;
@@ -492,7 +498,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (gesture?.type === 'wire' && gesture.tracing) wiring = null;
     gesture = null;
   }
-  const tolPort = (touch) => pxToWorld(touch ? 16 : 9);
+  const tolPort = (touch) => pxToWorld(touch ? 20 : 9);
+  const lifted = (w) => ({x: w.x, y: w.y - pxToWorld(TOUCH_LIFT_PX)});
   const pickAt = (world, touch) => pickTarget(scene, world, {portRadius: tolPort(touch) * (tool === 'wire' ? 1.3 : 1), wireTol: pxToWorld(touch ? 10 : 5)});
   // Selects what a context menu is about; returns the segment under the pointer (for "Delete segment").
   function selectForMenu(hit) {
@@ -537,7 +544,12 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const touch = e.pointerType === 'touch';
     if (e.button === 1 || spaceHeld) { gesture = {type: 'pan', last: {x: e.clientX, y: e.clientY}, pointerId: e.pointerId}; svg.classList.add('eev-panning'); e.preventDefault(); return; }
     if (e.button !== 0 && e.pointerType === 'mouse') return;
-    if (tool === 'insert') { gesture = {type: 'place', pointerId: e.pointerId, startClient: clientPt(e)}; return; }
+    if (tool === 'insert') {
+      // Touch: the ghost rides TOUCH_LIFT_PX above the finger (the finger would hide it); drag to position it, lift to place.
+      gesture = {type: 'place', pointerId: e.pointerId, startClient: clientPt(e), touch};
+      if (touch) { lastWorld = lifted(world); renderOverlay(); }
+      return;
+    }
     if (tool === 'wire' || wiring) { wireDown(e, world, touch); return; }
     const hit = pickAt(world, touch);
     const longPress = () => setTimeout(() => {
@@ -617,6 +629,9 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         vb = panBy(vb, (e.clientX - g.last.x) * vb.w / r.width, (e.clientY - g.last.y) * vb.h / r.height);
         g.last = {x: e.clientX, y: e.clientY}; applyViewBox(); break;
       }
+      case 'place':
+        if (g.touch) { lastWorld = lifted(world); renderOverlay(); }
+        break;
       case 'move': {
         if (!g.started) { if (!farEnough) break; begin(); }
         const d = total(), ids = selectedComponents(), inc = {x: d.x - g.applied.x, y: d.y - g.applied.y};
@@ -668,9 +683,12 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     clearTimeout(g.timer); gesture = null; svg.classList.remove('eev-panning');
     const world = toWorld(e), touch = e.pointerType === 'touch';
     switch (g.type) {
-      case 'place': if (Math.hypot(e.clientX - g.startClient.x, e.clientY - g.startClient.y) < 12) place(world, e.shiftKey); break;
+      case 'place':
+        if (g.touch) place(lifted(world), e.shiftKey);
+        else if (Math.hypot(e.clientX - g.startClient.x, e.clientY - g.startClient.y) < 12) place(world, e.shiftKey);
+        break;
       case 'move':
-        if (g.started) { stack.breakCoalescing(); say(t('status.moved')); }
+        if (g.started) { const ids = selectedComponents(); if (ids.length) attempt(() => stack.joinPortsToWires(ids)); stack.breakCoalescing(); say(t('status.moved')); }
         else if (g.collapseTo && !e.shiftKey) setSelectionKeys([g.collapseTo]);
         break;
       case 'wireedit': case 'junction':
@@ -829,6 +847,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     getViewBox: () => ({...vb}), setViewBox(v) { vb = {...v}; applyViewBox(); },
     fit, zoomBy: (f) => zoomCentered(f), zoomAt: (f, x, y) => zoomView(f, {x, y}),
     editParams, openContextMenu, closeMenu,
+    /** Move the selected components by whole grid cells (touch nudge pad). */
+    nudge(dx, dy) { const ids = selectedComponents(); if (ids.length) attempt(() => stack.moveComponents(ids, dx * grid, dy * grid)); },
     rotate: () => (tool === 'insert' ? rotateGhost() : doRotate()), mirror: () => (tool === 'insert' ? mirrorGhost() : doMirror()),
     flipVertical: () => (tool === 'insert' ? flipGhost() : doFlipVertical()), remove: doDelete,
     /** Diagnostics: placement ghost state and whether a wire is being drawn. */

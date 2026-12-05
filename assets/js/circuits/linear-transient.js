@@ -15,6 +15,7 @@ import {endOfLineCommentStart} from '../../vendor/spice-ts/solver/dist/parser/en
 import {translateMicroSign} from '../../vendor/spice-ts/solver/dist/parser/micro-sign.js';
 import {parseLinearNetlist,assembleLinearNetlist,solveLinearDC,LINEAR_NETLIST_LIMITS} from './linear-netlist.js';
 import {createSparseFactorization} from '../core/sparse.js';
+import {parseNetlist as parseNonlinearNetlist} from './nonlinear-netlist.js';
 
 function fail(code,message,lineNumber){throw Object.assign(new Error(message),{code,...(lineNumber===undefined?{}:{lineNumber})});}
 function num(tok,what,line){
@@ -111,10 +112,12 @@ export function waveformBreakpoints(w,tstop,limit=1e6){
 /* ---------------- netlist rewrite ---------------- */
 const WAVE=/\b(pulse|sin|pwl)\s*\(([^()]*)\)/i;
 /**
+ * `nonlinear:true` keeps D/M/Q cards and .model lines in the rewritten text and validates it with the nonlinear parser (nonlinear-transient.js).
  * @returns {{tran:object,linearText:string,uicText:string,sources:object[],ics:{[name:string]:{type:'C'|'L',value:number}},
  *   firstLineIsTitle:boolean}}
  */
-export function parseTransientNetlist(text,{firstLineIsTitle=true,tran}={}){
+export function parseTransientNetlist(text,{firstLineIsTitle=true,tran,nonlinear=false}={}){
+  const validate=(t)=>nonlinear?parseNonlinearNetlist(t,{firstLineIsTitle}):parseLinearNetlist(t,{firstLineIsTitle});   // nonlinear: D/M/Q cards and .model lines stay in the text
   if(typeof text!=='string'||typeof firstLineIsTitle!=='boolean')throw new TypeError('Expected netlist text and boolean firstLineIsTitle');
   if(text.length>LINEAR_NETLIST_LIMITS.maxCharacters)fail('NETLIST_LIMIT','Netlist character limit exceeded');
   text=translateMicroSign(text,firstLineIsTitle);
@@ -169,7 +172,7 @@ export function parseTransientNetlist(text,{firstLineIsTitle=true,tran}={}){
     pending.push({name,n1:n1.toLowerCase(),n2:n2.toLowerCase(),type:first,kind:w[1],args:w[2].split(/[\s,]+/).filter(Boolean),dc,start,cont,lineNumber});
   }
   const tr=tran?validateTran(tran,undefined):tranCard;
-  if(!tr){parseLinearNetlist(out.join('\n'),{firstLineIsTitle});fail('PARSE_ERROR','Missing .tran card (or tran option)');}   // linear errors (with line numbers) take precedence
+  if(!tr){validate(out.join('\n'));fail('PARSE_ERROR','Missing .tran card (or tran option)');}   // linear errors (with line numbers) take precedence
   const sources=pending.map(p=>{
     const wave=buildWaveform(p.kind,p.args,p.lineNumber,tr,p.name),v0=evalWaveform(wave,0);
     const card=`${p.name} ${p.n1} ${p.n2} DC ${String(v0)}`;
@@ -177,13 +180,13 @@ export function parseTransientNetlist(text,{firstLineIsTitle=true,tran}={}){
     return {name:p.name,type:p.type,from:p.n1,to:p.n2,wave,dc:p.dc,lineNumber:p.lineNumber};
   });
   // validate now so that every error carries a line number
-  const linearText=out.join('\n');parseLinearNetlist(linearText,{firstLineIsTitle});
+  const linearText=out.join('\n');validate(linearText);
   return {tran:tr,linearText,uicText:uic.join('\n'),sources,ics,firstLineIsTitle};
 }
 
 /* ---------------- solver ---------------- */
 export const LINEAR_TRANSIENT_DEFAULTS=Object.freeze({method:'trap',reltol:1e-3,abstol:1e-12,vntol:1e-6,trtol:7,maxSteps:1e6,fixedStep:false});
-function normalizeOptions(o){
+export function normalizeTransientOptions(o){
   if(o===null||typeof o!=='object')throw new TypeError('options must be an object');
   const r={...LINEAR_TRANSIENT_DEFAULTS,...o};
   if(r.method!=='trap'&&r.method!=='be')throw new RangeError("options.method must be 'trap' or 'be'");
@@ -205,7 +208,7 @@ function matvecAdd(A,x,y,scale=1){   // y += scale*A*x (CSC)
  *   nodeVoltages:object,branchCurrents:object,x:Float64Array,breakpoints:number[],stats:{accepted:number,rejected:number,factorizations:number,restarts:number}}}
  */
 export function solveLinearTransient(input,options={}){
-  const opt=normalizeOptions(options);
+  const opt=normalizeTransientOptions(options);
   const parsed=typeof input==='string'?parseTransientNetlist(input,{firstLineIsTitle:options.firstLineIsTitle??true,tran:options.tran}):input;
   if(!parsed||typeof parsed.linearText!=='string'||!parsed.tran)throw new TypeError('Expected netlist text or parseTransientNetlist() result');
   const {tran}=parsed,{tstep,tstop,tstart,uic}=tran,fit=parsed.firstLineIsTitle;

@@ -32,7 +32,7 @@ if(process.env.EEVL_CHROME_NO_SANDBOX==='1')extraArgs.push('--no-sandbox');
 const child = spawn(browser, ['--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions', ...extraArgs, `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
 let launchError; child.on('error', error => { launchError = error; });
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-const json = async (path, options) => (await fetch(`http://127.0.0.1:${debugPort}${path}`, options)).json();
+const json = async (path, options) => (await fetch(`http://127.0.0.1:${debugPort}${path}`, { ...options, signal: AbortSignal.timeout(5000) })).json();
 async function wait(callback, label, timeout = 30000) {
   const until = Date.now() + timeout; let last;
   while (Date.now() < until) {
@@ -44,12 +44,36 @@ async function wait(callback, label, timeout = 30000) {
 }
 let socket, sequence = 0; const pending = new Map(), events = [];
 let cdp;
+const failPending = error => {
+  for (const task of pending.values()) { clearTimeout(task.timer); task.reject(error); }
+  pending.clear();
+};
+const watchdog = setTimeout(() => {
+  console.error('FAIL  browser test exceeded 4-minute watchdog; pending CDP: ' + [...pending.values()].map(t => t.method).join(', '));
+  child.kill('SIGKILL');
+  server.closeAllConnections();
+  process.exit(1);
+}, 240000);
 try {
   const targets = await wait(async () => json('/json/list'), 'browser');
   socket = new WebSocket(targets.find(target => target.type === 'page').webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
-  socket.onmessage = event => { const message = JSON.parse(event.data); if (message.id) { const task = pending.get(message.id); pending.delete(message.id); message.error ? task.reject(Error(message.error.message)) : task.resolve(message.result); } else events.push(message); };
-  cdp = (method, params = {}) => new Promise((resolve, reject) => { const id = ++sequence; pending.set(id, { resolve, reject }); socket.send(JSON.stringify({ id, method, params })); });
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(Error('CDP WebSocket connection timeout')), 10000);
+    socket.onopen = () => { clearTimeout(timer); resolve(); };
+    socket.onerror = () => { clearTimeout(timer); reject(Error('CDP WebSocket connection failed')); };
+    socket.onclose = () => { clearTimeout(timer); reject(Error('CDP WebSocket closed before connection')); };
+  });
+  socket.onclose = () => failPending(Error('CDP WebSocket closed'));
+  socket.onerror = () => failPending(Error('CDP WebSocket error'));
+  socket.onmessage = event => { const message = JSON.parse(event.data); if (message.id) { const task = pending.get(message.id); if (!task) return; pending.delete(message.id); clearTimeout(task.timer); message.error ? task.reject(Error(message.error.message)) : task.resolve(message.result); } else events.push(message); };
+  cdp = (method, params = {}, timeout = 30000) => new Promise((resolve, reject) => {
+    if (socket.readyState !== WebSocket.OPEN) { reject(Error('CDP socket not open: ' + method)); return; }
+    const id = ++sequence;
+    const timer = setTimeout(() => { pending.delete(id); reject(Error('CDP timeout: ' + method + (params.expression ? ' (' + params.expression.slice(0, 160) + ')' : ''))); }, timeout);
+    pending.set(id, { resolve, reject, timer, method });
+    try { socket.send(JSON.stringify({ id, method, params })); }
+    catch (error) { clearTimeout(timer); pending.delete(id); reject(error); }
+  });
   const ev = async expression => {
     const result = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true });
     if (result.exceptionDetails) throw Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
@@ -158,7 +182,7 @@ try {
 } catch (error) {
   console.error('FAIL  ' + error.message);
   if (cdp) {
-    const state = await cdp('Runtime.evaluate', { expression: "JSON.stringify({url:location.href,controlled:window.__controlledAtStart,state:document.querySelector('#state')?.textContent,error:document.querySelector('#error')?.textContent,csp:window.__csp})", returnByValue: true }).catch(() => null);
+    const state = await cdp('Runtime.evaluate', { expression: "JSON.stringify({url:location.href,controlled:window.__controlledAtStart,state:document.querySelector('#state')?.textContent,error:document.querySelector('#error')?.textContent,csp:window.__csp})", returnByValue: true }, 3000).catch(() => null);
     console.error(state?.result?.value || 'No page state');
     console.error(JSON.stringify(events.filter(e => e.method === 'Runtime.exceptionThrown').map(e => e.params.exceptionDetails.exception?.description)));
   }
@@ -166,9 +190,12 @@ try {
 }
 finally {
   offline = false;
-  if (cdp) await cdp('Browser.close').catch(() => {});
-  socket?.close(); child.kill();
-  await new Promise(resolve => server.close(resolve));
+  if (cdp) await cdp('Browser.close', {}, 3000).catch(() => {});
+  failPending(Error('CDP cleanup'));
+  socket?.close();
+  if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+  await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });
   // The profile was created by this process directly under the OS temporary dir.
   if (resolve(dirname(profile)) === resolve(tmpdir())) await rm(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 }).catch(() => {});
+  clearTimeout(watchdog);
 }
