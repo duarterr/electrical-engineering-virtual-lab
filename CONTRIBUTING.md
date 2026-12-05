@@ -16,7 +16,7 @@ LaTeX em equações e variáveis de toda a UI e limites Y estáveis durante atua
 3. Preveja **EN, PT-BR e ES** para novos aplicativos. Metadados de `languages` devem listar somente idiomas realmente implementados e revisados no aplicativo, não os idiomas disponíveis nas descrições do catálogo. Preserve aplicativos legados no idioma original e declare seus idiomas reais.
 4. Valide entradas e custos; inclua testes apropriados ao modelo: casos analíticos, convergência, limites, equilíbrio, estabilidade, resíduos e entradas inválidas, conforme aplicável. Afirmações de validação científica exigem evidência versionada e reproduzível; ver [docs/VALIDATION.md](docs/VALIDATION.md).
 5. Registre o aplicativo em `data/simulators.json` e categorias novas em `data/categories.json`. Inclua os arquivos no caminho indicado. Não altere os originais fornecidos; preserve autoria, licenças e hashes de proveniência.
-6. Atualize `VERSION` em `service-worker.js` quando mudar recursos publicados. Evite dependências de execução externas e mantenha caminhos relativos.
+6. Não edite `VERSION` em `service-worker.js`: ela é carimbada automaticamente a partir do conteúdo de todos os recursos em cache (`scripts/update-sw-version.mjs`, executado pelo workflow *Stamp service worker version* a cada push na `main`). Para conferir ou gerar localmente: `npm run sw:version`. Como a PR não toca nessa linha, não há conflito de `VERSION` entre PRs. Evite dependências de execução externas e mantenha caminhos relativos.
 
 ## TypeScript
 

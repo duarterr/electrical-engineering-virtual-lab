@@ -42,8 +42,8 @@
   não equivale a verificar tipos.
 - Evite frameworks, compiladores e dependências desnecessárias. Avalie licença,
   tamanho, manutenção e confiabilidade de bibliotecas antes de incorporá-las.
-- Preserve PWA, módulos offline e cache sob demanda. Atualize VERSION ao mudar
-  recursos publicados. Não precacheie todos os aplicativos.
+- Preserve PWA, módulos offline e cache sob demanda. Não edite VERSION à mão: o
+  workflow de carimbo (scripts/update-sw-version.mjs) a gera do conteúdo dos recursos em cache. Não precacheie todos os aplicativos.
 - Nunca use eval ou Function para executar código do usuário. O Script Studio executa
   somente JavaScript emitido pelo seu tradutor a partir de AST validada, carregado num
   Worker por Blob URL, sob CSP sem unsafe-eval, conforme
