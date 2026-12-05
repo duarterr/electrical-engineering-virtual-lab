@@ -102,6 +102,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
    one compact top bar, 40 x 44 px buttons under 400 px). The canvas is full-bleed; Components, Netlist and Operating point are
    views chosen by the tab bar (4 tabs, as in Studio) (layout[data-panel], set by mobile.js); the inspector also opens as a sheet over the canvas. */
 .ce-menu,.ce-nav{display:none}
+.ce-nudge{display:none}
 .ce-menu-pop{display:none}
 @media(max-width:900px){
   body.ce{height:100vh;height:100dvh;overflow:hidden;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
@@ -121,6 +122,9 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
   .ce-menu-pop .ce-prefs{flex-direction:column;gap:8px;margin-top:4px;padding:8px 6px 4px;border-top:1px solid var(--line);font-size:14px}
   .ce-menu-pop .ce-prefs label{display:flex;flex-direction:column;gap:3px}
   .ce-menu-pop .ce-prefs select{min-height:44px;width:100%;font-size:16px}
+  .ce-nudge:not([hidden]){display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(2,44px);gap:2px;position:absolute;right:max(8px,env(safe-area-inset-right));bottom:8px;z-index:6;padding:3px;border:1px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--paper) 88%,transparent);box-shadow:0 2px 8px #0003}
+  .ce-nudge #nudge-up{grid-column:2;grid-row:1}.ce-nudge #nudge-left{grid-column:1;grid-row:2}.ce-nudge #nudge-down{grid-column:2;grid-row:2}.ce-nudge #nudge-right{grid-column:3;grid-row:2}
+  .ce-nudge .ce-icon-btn{min-width:44px;min-height:44px;padding:4px}
   .ce-main{position:relative;flex-direction:column;gap:0;padding:0;overflow:hidden;min-height:0}
   .ce-split,.ce-collapse,.ce-foot,.ce-help{display:none!important}
   .ce-panel,.ce-dock-left{display:none}

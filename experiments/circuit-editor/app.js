@@ -196,7 +196,9 @@ async function boot() {
   addButtonIcons(); translateStatic();
 
   view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: analogViewAdapter.symbolRenderer, i18n,
-    numbers: analogViewAdapter.numbers, paramActive: analogViewAdapter.paramActive, grid: 10});
+    numbers: analogViewAdapter.numbers, paramActive: analogViewAdapter.paramActive, grid: 10,
+    onSelection: (keys) => { $('#nudge').hidden = !keys.some((k) => k[0] === 'c'); }});
+  for (const [d, v] of [['up', [0, -1]], ['down', [0, 1]], ['left', [-1, 0]], ['right', [1, 0]]]) $('#nudge-' + d).addEventListener('click', () => view.nudge(...v));
   view.svg.addEventListener('eev-tool', syncToolButtons);
   // Shell: collapsible/resizable panels. The inspector (created inside the canvas by the editor view) lives in the right dock.
   shell = initShell({layout: $('#ce-layout'), store, tr});

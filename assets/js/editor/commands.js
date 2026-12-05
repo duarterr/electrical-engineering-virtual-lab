@@ -440,6 +440,40 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         return {state: next, result: endpoint};
       });
     },
+    /**
+     * joinPortsToWires(ids) -> number of connections made. A port of one of `ids` that lies on the INTERIOR of a wire (not at its ends,
+     * not already attached to a wire / junction / another port, and the wire is not attached to the same component) splits the wire there:
+     * the new junction coincides with the port, which connects them (no extra wire). Shares the coalescing key of moveComponents, so right
+     * after a drag it merges into the same history entry.
+     */
+    joinPortsToWires(ids) {
+      let count = 0;
+      return run('mover', (s0) => {
+        const set = idList(s0, ids);
+        let s = s0;
+        for (const cid of set) {
+          const c = s.components.find((x) => x.id === cid), d = registry.getType(c.type);
+          for (const p of d.ports) {
+            const P = pos(s, {componentId: cid, portId: p.id});
+            if (!P) continue;
+            const wires = s.wires;
+            const taken = wires.some((w) => (w.from.componentId === cid && w.from.portId === p.id) || (w.to.componentId === cid && w.to.portId === p.id))
+              || wires.some((w) => [w.from, w.to].some((e) => e.componentId === undefined && samePoint(pos(s, e), P)))
+              || s.junctions.some((j) => samePoint(j.position, P))
+              || s.components.some((o) => o.id !== cid && registry.getType(o.type).ports.some((q) => samePoint(pos(s, {componentId: o.id, portId: q.id}) ?? {x: NaN, y: NaN}, P)));
+            if (taken) continue;
+            const w = wires.find((x) => {
+              if ([x.from, x.to].some((e) => e.componentId === cid)) return false;
+              const loc = locateOnPath(fullPts(s, x), P), last = x.vertices.length + 1;
+              return loc && loc.vertex !== 0 && loc.vertex !== last;
+            });
+            if (!w) continue;
+            s = resolveOnWire(s, w.id, P).state; count++;
+          }
+        }
+        return {state: s, result: count};
+      }, (() => { try { return 'move:' + [...idList(doc.state, ids)].sort().join(','); } catch { return null; } })());
+    },
     /** splitWire(wireId, point) -> junction id: cut a wire at any point of its path and create (or reuse) a junction there. */
     splitWire(wireId, point) {
       return run('dividir fio', (s) => {
