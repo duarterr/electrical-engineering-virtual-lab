@@ -207,7 +207,8 @@ export function validateTypeDescriptor(type, domainId, d) {
     // linked parameters: derive(paramsAfterChange, changedName) -> {set:{name:value}} | {error:message} | {} (pure; applied by setParam)
     ...(typeof d.derive === 'function' ? {derive: d.derive} : {}),
     // partner link drawn by the view between two components of this type: {param: name of the parameter holding the partner's id, label: name of the parameter shown on the link}
-    ...(isObj(d.link) && typeof d.link.param === 'string' ? {link: Object.freeze({param: d.link.param, label: typeof d.link.label === 'string' ? d.link.label : undefined})} : {})
+    ...(isObj(d.link) && typeof d.link.param === 'string' ? {link: Object.freeze({param: d.link.param, label: typeof d.link.label === 'string' ? d.link.label : undefined,
+      ...(isObj(d.link.group) && typeof d.link.group.typeFor === 'function' && typeof d.link.group.toVirtual === 'function' && typeof d.link.group.fromVirtual === 'function' ? {group: Object.freeze({typeFor: d.link.group.typeFor, toVirtual: d.link.group.toVirtual, fromVirtual: d.link.group.fromVirtual})} : {})})} : {})
   });
 }
 
@@ -837,4 +838,19 @@ export function fromJSON(input, registry) {
     }
   }
   return createDocument({registry, state: s});
+}
+
+/**
+ * The components tied to `id` through the type's partner link (descriptor.link.param: names separated by spaces/commas), in document order: the group of
+ * coupled inductors that the one clicked belongs to. [id] alone when it has no partners.
+ */
+export function linkedGroup(state, id, registry) {
+  const c0 = state.components.find((c) => c.id === id), d0 = c0 && registry.getType(c0.type), param = d0?.link?.param;
+  if (!param) return c0 ? [id] : [];
+  const same = state.components.filter((c) => c.type === c0.type), byName = new Map(same.map((c) => [c.id.toLowerCase(), c.id]));
+  const adj = new Map(same.map((c) => [c.id, new Set()]));
+  for (const c of same) for (const n of String(c.params[param] ?? '').split(/[\s,;]+/).filter(Boolean)) { const o = byName.get(n.toLowerCase()); if (o && o !== c.id) { adj.get(c.id).add(o); adj.get(o).add(c.id); } }
+  const seen = new Set([id]), todo = [id];
+  while (todo.length) for (const o of adj.get(todo.pop())) if (!seen.has(o)) { seen.add(o); todo.push(o); }
+  return state.components.filter((c) => seen.has(c.id)).map((c) => c.id);
 }

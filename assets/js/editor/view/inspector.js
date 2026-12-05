@@ -1,7 +1,7 @@
 // Parameter inspector generated from a type's parameter schema (domain-agnostic).
 // number/integer fields parse through `numbers.parse` (domain formatter, e.g. SPICE suffixes) when provided;
 // enum -> <select>; boolean -> checkbox; string -> text. Apply commits all changed fields in ONE undoable transaction.
-import {EditorError, checkParamValue, checkLabelName, displayOf, LABEL_POSITIONS} from '../document.js?v=1.1.136';
+import {EditorError, checkParamValue, checkLabelName, displayOf, LABEL_POSITIONS, linkedGroup} from '../document.js?v=1.1.136';
 
 const h = (tag, props = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -44,16 +44,27 @@ function fmt(numbers, v, unit) {
  * in ONE undoable transaction. onRename(from, to) is called right before a rename and onRename(null) when it is over, so the
  * host can keep its selection on the renamed component.
  */
-export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, onMessage = () => {}, onRename = () => {}, onLabelName = () => {}}) {
+export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, onMessage = () => {}, onRename = () => {}, onLabelName = () => {}, onSelect = null}) {
   const t = (k, p) => i18n.t(k, p);
   const root = h('section', {class: 'eev-inspector', 'aria-label': t('inspector.title'), hidden: true});
   container.append(root);
-  let current = null, fields = new Map(), nameField = null, showName = null, showValue = null, posField = null, applying = false, rendered = null;
+  let current = null, fields = new Map(), nameField = null, showName = null, showValue = null, posField = null, applying = false, rendered = null, placeRows = [];
 
-  const signature = (c) => JSON.stringify([c.id, c.type, c.params, displayOf(c)]);
+  const signature = (c) => { const g = groupOf(c); return JSON.stringify([c.id, c.type, c.params, displayOf(c), g ? g.members.map((m) => [m.id, m.params, m.rotation, m.mirror]) : null]); };
+  /** The coupled components tied to `comp` (descriptor.link.group), seen as the equivalent transformer: {ids, members, vd, vparams, g} or null. */
+  function groupOf(comp) {
+    const g = registry.getType(comp.type).link?.group;
+    if (!g) return null;
+    const ids = linkedGroup(doc.state, comp.id, registry);
+    if (ids.length < 2) return null;
+    const type = g.typeFor(ids.length), vd = type && registry.getType(type);
+    if (!vd) return null;
+    const members = ids.map((i) => doc.getComponent(i));
+    return {g, ids, members, vd, vparams: g.toVirtual(members.map((m) => m.params))};
+  }
   function render() {
     root.replaceChildren();
-    fields = new Map(); nameField = null; showName = null; showValue = null; posField = null;
+    fields = new Map(); nameField = null; showName = null; showValue = null; posField = null; placeRows = [];
     const comp = current && doc.getComponent(current);
     if (!comp) { root.hidden = true; current = null; rendered = null; return; }
     rendered = {id: comp.id, sig: signature(comp), disp: displayOf(comp)};
@@ -81,56 +92,24 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       nameField = {input, err};
       input.addEventListener('input', () => { err.textContent = ''; input.setAttribute('aria-invalid', 'false'); });
     }
-    if (d.variants) {   // sibling types in one list (e.g. the number of windings of a transformer): choosing one converts the component, keeping its wires where the ports remain
-      const vid = `eev-variant-${comp.id}`, sel = h('select', {id: vid});
-      for (const o of d.variants.options) sel.append(h('option', {value: o.type, text: o.value, selected: o.type === comp.type}));
-      sel.dataset.field = 'variant';
-      sel.addEventListener('change', () => {
-        try { stack.convertComponentType(comp.id, sel.value); } catch (e) { onMessage(e.message, 'error'); sel.value = comp.type; }
-      });
-      const vfield = h('div', {class: 'eev-field'}, h('label', {for: vid, text: t('inspector.' + d.variants.param)}), sel);
-      if (thumbnail) {   // a miniature of each option: buttons drive the (hidden) list, which stays the one source of truth
-        const group = h('div', {class: 'eev-variants', role: 'radiogroup', 'aria-label': t('inspector.' + d.variants.param)});
-        for (const o of d.variants.options) {
-          const b = h('button', {type: 'button', class: 'eev-variant', role: 'radio', 'aria-checked': String(o.type === comp.type), title: o.value, 'data-variant': o.type});
-          try { b.append(thumbnail(o.type)); } catch { /* no miniature: the number alone */ }
-          b.append(h('span', {class: 'eev-variant-n', text: o.value}));
-          b.addEventListener('click', () => { if (sel.value !== o.type) { sel.value = o.type; sel.dispatchEvent(new Event('change')); } });
-          group.append(b);
-        }
-        const split = d.variants.split;   // the same component as separate ones (transformer -> 2, 3 or 4 coupled inductors)
-        if (split) for (const n of split.counts) {
-          const b = h('button', {type: 'button', class: 'eev-variant eev-variant-split', role: 'radio', 'aria-checked': 'false', title: t('inspector.splitTitle', {n}), 'data-split': String(n)});
-          try { b.append(thumbnail(split.type, n)); } catch { /* text only */ }
-          b.append(h('span', {class: 'eev-variant-n', text: t('inspector.splitLabel', {n})}));
-          b.addEventListener('click', () => {
-            try { stack.splitIntoSeparate(comp.id, n); hide(); onMessage(t('inspector.splitDone', {n})); } catch (e) { onMessage(e.message, 'error'); }
-          });
-          group.append(b);
-        }
-        if (split && d.variants.split.type === 'cinductor' && d.ports.length === 4) {   // preset: common-mode choke from two separate windings with a Z
-          const b = h('button', {type: 'button', class: 'eev-variant eev-variant-split', role: 'radio', 'aria-checked': 'false', title: t('inspector.chokeTitle'), 'data-split': 'choke'});
-          b.append(h('span', {class: 'eev-variant-n', text: t('inspector.chokeLabel')}));
-          b.addEventListener('click', () => { try { stack.splitIntoSeparate(comp.id, 2, 'choke'); hide(); onMessage(t('inspector.chokeDone')); } catch (e) { onMessage(e.message, 'error'); } });
-          group.append(b);
-        }
-        sel.hidden = true;
-        vfield.append(group);
-      }
-      form.append(vfield);
-    }
+    const grp = groupOf(comp);
+    const menu = buildMenu(comp, d, grp);
+    if (menu) form.append(menu);
     // Every field is built; visibility follows the CURRENT (unapplied) selector values, so
     // switching e.g. a source mode immediately shows that mode's fields.
-    const names = Object.keys(d.params);
+    const GROUP_HIDE = new Set(['invert', 'core', 'showDots']), OWN_HIDE = new Set(['value', 'partner', 'k', 'form']);   // a group of coupled inductors edits the fields of the equivalent transformer
+    const groupNames = grp ? Object.keys(grp.vd.params).filter((n) => !GROUP_HIDE.has(n) && !/^r\d+$/.test(n)) : [];
+    const ownNames = Object.keys(d.params).filter((n) => !grp || !OWN_HIDE.has(n));
     // the checkbox that shows the value sits beside the main parameter (the value of R/C/L, the DC level of a source, gm, gain...)
-    const primary = d.netLabel || d.annotation || d.fixedLabel ? null : ['value', 'dc', 'gm', 'gain', 'r', 'l1', 'vt', 'w', 'is', 'bv'].find((n) => n in d.params && !['enum', 'boolean'].includes(d.params[n].type)) ?? names.find((n) => !['enum', 'boolean'].includes(d.params[n].type));
-    if (!names.length) form.append(h('p', {class: 'eev-inspector-empty', text: t('inspector.noParams')}));
-    for (const name of names) {
-      const s = d.params[name], id = `eev-p-${comp.id}-${name}`, errId = id + '-err';
+    const primary = d.netLabel || d.annotation || d.fixedLabel ? null : grp ? 'l1' : ['value', 'dc', 'gm', 'gain', 'r', 'l1', 'vt', 'w', 'is', 'bv'].find((n) => n in d.params && !['enum', 'boolean'].includes(d.params[n].type)) ?? ownNames.find((n) => !['enum', 'boolean'].includes(d.params[n].type));
+    if (!groupNames.length && !ownNames.length) form.append(h('p', {class: 'eev-inspector-empty', text: t('inspector.noParams')}));
+    placeRows = [];
+    function addField(sd, params, name, isGroup) {
+      const s = sd.params[name], id = `eev-p-${comp.id}-${name}`, errId = id + '-err';
       const label = h('label', {for: id, text: t('param.' + name) === 'param.' + name ? name : t('param.' + name)});
       if (s.unit) label.append(h('span', {class: 'eev-unit', text: ` (${s.unit})`}));
       let input;
-      const value = comp.params[name];
+      const value = params[name];
       if (s.type === 'enum') {
         input = h('select', {id});
         for (const o of s.options) input.append(h('option', {value: o, text: t('opt.' + o) === 'opt.' + o ? o : t('opt.' + o), selected: o === value}));
@@ -150,8 +129,8 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       } else {
         // PSIM style: a small checkbox beside each parameter shows it next to the symbol
         const line = h('div', {class: 'eev-input-line'}, input);
-        if (!d.netLabel && !d.annotation) {
-          const isValue = name === primary;
+        const isValue = name === primary;
+        if (!d.netLabel && !d.annotation && (!isGroup || isValue)) {
           showParam = h('input', {type: 'checkbox', class: 'eev-show-param', checked: isValue ? displayOf(comp).value : displayOf(comp).params[name] === true, title: t(isValue ? 'inspector.showValue' : 'inspector.showParam'), 'aria-label': t(isValue ? 'inspector.showValue' : 'inspector.showParam') + ': ' + label.textContent});
           showParam.dataset.field = isValue ? 'show-value' : 'show-param-' + name;
           line.append(showParam);
@@ -160,11 +139,15 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
         row = h('div', {class: 'eev-field'}, label, line, err);
       }
       form.append(row);
-      fields.set(name, {s, input, err, row, showParam, original: value, active: true, shown: s.type === 'boolean' ? input.checked : input.value});
-      input.addEventListener('input', () => { if (validateOne(name).ok) linkFields(name); });
+      const entry = {s, input, err, row, showParam, original: value, active: true, group: isGroup, edited: false, shown: s.type === 'boolean' ? input.checked : input.value};
+      fields.set(name, entry);
+      input.addEventListener('input', () => { if (s.type !== 'enum' && s.type !== 'boolean') entry.edited = true; if (validateOne(name).ok) linkFields(name); });
       if (name === d.netLabel?.param) label.textContent = t('inspector.name');
       if (s.type === 'enum' || s.type === 'boolean') input.addEventListener('change', () => { updateVisibility(); linkFields(name); });
     }
+    for (const name of groupNames) addField(grp.vd, grp.vparams, name, true);
+    if (grp) form.append(buildPlacement(comp, grp));
+    for (const name of ownNames) addField(d, comp.params, name, false);
     if (!d.netLabel && !d.annotation && !d.fixedLabel) {   // where the name / value / shown parameters go
       const pid = `eev-labelpos-${comp.id}`, sel = h('select', {id: pid});
       for (const o of LABEL_POSITIONS) sel.append(h('option', {value: o, text: t('inspector.pos.' + o), selected: o === displayOf(comp).pos}));
@@ -180,40 +163,118 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     root.append(form);
     updateVisibility();
   }
+  /**
+   * One menu with every kind of the family (e.g. transformer of 2 to 6 windings, 2 to 4 separate coupled inductors, common-mode choke), each with its miniature
+   * and name. It is the same menu for a transformer and for the inductors of a coupled group: choosing converts the whole thing, keeping the wires.
+   */
+  function buildMenu(comp, d, grp) {
+    const g = d.link?.group, owner = d.variants ? d : g ? registry.getType(g.typeFor(2)) : null, v = owner?.variants;
+    if (!v || (g && !grp)) return null;
+    const entries = [];
+    for (const o of v.options) entries.push({id: 't:' + o.type, kind: 'transformer', label: t('inspector.menu.windings', {n: o.value}), thumb: () => thumbnail(o.type)});
+    if (v.split) {
+      for (const n of v.split.counts) entries.push({id: 's:' + n, kind: 'coupled', label: t('inspector.menu.coupled', {n}), thumb: () => thumbnail(v.split.type, n)});
+      if (v.split.type === 'cinductor' && owner.ports.length === 4) entries.push({id: 'choke', kind: 'emi', label: t('inspector.menu.choke'), thumb: () => thumbnail(v.split.type, 2, 'choke')});
+    }
+    const now = grp ? (grp.ids.length === 2 && comp.params.linkStyle === 'z' ? 'choke' : 's:' + grp.ids.length) : 't:' + comp.type;
+    const mid = `eev-variant-${comp.id}`, wrap = h('div', {class: 'eev-field eev-kind'}), cur = entries.find((e) => e.id === now) ?? entries[0];
+    const art = (e) => { const span = h('span', {class: 'eev-kind-art'}); try { if (thumbnail) span.append(thumbnail === undefined ? '' : e.thumb()); } catch { /* name only */ } return span; };
+    const btn = h('button', {type: 'button', id: mid, class: 'eev-kind-btn', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', title: t('inspector.menu.title')}, art(cur), h('span', {class: 'eev-kind-name', text: cur.label}), h('span', {class: 'eev-kind-caret', 'aria-hidden': 'true', text: '▾'}));
+    btn.dataset.field = 'variant';
+    const list = h('ul', {class: 'eev-kind-list', role: 'listbox', 'aria-label': t('inspector.menu.title'), hidden: true}), opts = [];
+    let lastKind = null;
+    const groupLabel = {transformer: t('inspector.menu.group.transformer'), coupled: t('inspector.menu.group.coupled'), emi: t('inspector.menu.group.emi')};
+    for (const e of entries) {
+      if (e.kind !== lastKind) { list.append(h('li', {class: 'eev-kind-group', role: 'presentation', text: groupLabel[e.kind]})); lastKind = e.kind; }
+      const li = h('li', {class: 'eev-kind-item', role: 'option', tabindex: '-1', 'aria-selected': String(e.id === cur.id), 'data-choice': e.id}, art(e), h('span', {class: 'eev-kind-name', text: e.label}));
+      opts.push(li); list.append(li);
+      li.addEventListener('click', () => { open(false); btn.focus(); if (e.id !== cur.id) choose(comp, grp, e.id); });
+      li.addEventListener('keydown', (ev) => {
+        const i = opts.indexOf(li);
+        if (ev.key === 'ArrowDown') { ev.preventDefault(); opts[Math.min(opts.length - 1, i + 1)].focus(); }
+        else if (ev.key === 'ArrowUp') { ev.preventDefault(); opts[Math.max(0, i - 1)].focus(); }
+        else if (ev.key === 'Home') { ev.preventDefault(); opts[0].focus(); }
+        else if (ev.key === 'End') { ev.preventDefault(); opts[opts.length - 1].focus(); }
+        else if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); li.click(); }
+        else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); open(false); btn.focus(); }
+      });
+    }
+    function open(on) { list.hidden = !on; btn.setAttribute('aria-expanded', String(on)); if (on) (opts.find((o) => o.getAttribute('aria-selected') === 'true') ?? opts[0]).focus(); }
+    btn.addEventListener('click', () => open(list.hidden));
+    btn.addEventListener('keydown', (ev) => { if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); open(true); } else if (ev.key === 'Escape' && !list.hidden) { ev.preventDefault(); ev.stopPropagation(); open(false); } });
+    wrap.addEventListener('focusout', (ev) => { if (!list.hidden && !wrap.contains(ev.relatedTarget)) open(false); });
+    wrap.append(h('label', {for: mid, text: t('inspector.menu.label')}), btn, list);
+    return wrap;
+  }
+  /** Chosen entry of the menu: [join the group into the equivalent transformer], then convert it or split it, all in ONE undoable step; the inspector follows the result. */
+  function choose(comp, grp, key) {
+    let ids = [comp.id];
+    applying = true;
+    try {
+      stack.transaction(t('inspector.menu.undo'), (s) => {
+        let id = comp.id;
+        if (grp) id = s.joinSeparate(id);
+        const type = doc.getComponent(id).type;
+        if (key.startsWith('t:')) { if (key.slice(2) !== type) s.convertComponentType(id, key.slice(2)); ids = [id]; }
+        else if (key === 'choke') ids = s.splitIntoSeparate(id, 2, 'choke');
+        else ids = s.splitIntoSeparate(id, Number(key.slice(2)));
+      });
+    } catch (e) { applying = false; onMessage(e.message, 'error'); render(); return; }
+    applying = false;
+    onMessage(key === 'choke' ? t('inspector.chokeDone') : key.startsWith('s:') ? t('inspector.splitDone', {n: key.slice(2)}) : t('inspector.menu.done'));
+    if (onSelect) onSelect(ids); else { current = ids[0]; render(); }
+  }
+  /** Rotation and mirroring of each inductor of a coupled group: each one is placed on its own. */
+  function buildPlacement(comp, grp) {
+    const box = h('fieldset', {class: 'eev-placement'}, h('legend', {text: t('inspector.placement')}));
+    grp.members.forEach((m, j) => {
+      const rid = `eev-place-${comp.id}-${m.id}`, rot = ((m.rotation ?? 0) % 360 + 360) % 360;
+      const sel = h('select', {id: rid + '-rot', 'aria-label': t('inspector.placeRotation', {j: j + 1})});
+      for (const r of [0, 90, 180, 270]) sel.append(h('option', {value: String(r), text: `${r}°`, selected: r === rot}));
+      sel.dataset.field = 'place-rot-' + m.id;
+      const mir = h('input', {type: 'checkbox', id: rid + '-mir', checked: !!m.mirror});
+      mir.dataset.field = 'place-mirror-' + m.id;
+      box.append(h('div', {class: 'eev-place-row', 'data-current': String(m.id === comp.id)}, h('span', {class: 'eev-place-name', text: t('inspector.placeWinding', {j: j + 1, id: m.id})}), h('label', {class: 'eev-place-rot', for: rid + '-rot', text: t('inspector.rotation') + ' '}, sel),
+        h('label', {class: 'eev-place-mir', for: rid + '-mir'}, mir, ' ' + t('inspector.mirror'))));
+      placeRows.push({id: m.id, sel, mir, rot, mirror: !!m.mirror});
+    });
+    return box;
+  }
   function closeInspector() { hide(); onMessage(null); container.dispatchEvent(new CustomEvent('eev-inspector-close', {bubbles: true})); }
-  /** Component as it would be with the selectors' current values (not yet applied). */
-  function draftComponent() {
-    const comp = doc.getComponent(current);
-    const params = {...comp.params};
-    for (const [name, f] of fields) if (f.s.type === 'enum' || f.s.type === 'boolean') params[name] = rawOf(f);
-    return {...comp, params};
+  /** Component as it would be with the selectors' current values (not yet applied); `group`: the equivalent transformer of a coupled group. */
+  function draftComponent(group = false) {
+    const comp = doc.getComponent(current), grp = group ? groupOf(comp) : null;
+    const params = {...(grp ? grp.vparams : comp.params)};
+    for (const [name, f] of fields) if (!!f.group === !!grp && (f.s.type === 'enum' || f.s.type === 'boolean')) params[name] = rawOf(f);
+    return grp ? {...comp, type: grp.vd.type, params} : {...comp, params};
   }
   function updateVisibility() {
     if (!current || !paramActive) return;
-    const draft = draftComponent();
+    const draft = draftComponent(false), gdraft = fields.size && [...fields.values()].some((f) => f.group) ? draftComponent(true) : null;
     for (const [name, f] of fields) {
-      f.active = paramActive(draft, name);
+      f.active = paramActive(f.group ? gdraft : draft, name);
       f.row.hidden = !f.active;
       if (!f.active) { f.err.textContent = ''; f.input.setAttribute('aria-invalid', 'false'); }
     }
   }
   /** Linked parameters of the type (descriptor.derive): the fields that follow the one just edited are filled in right away, before Apply. */
   function linkFields(changed) {
-    const comp = current && doc.getComponent(current), d = comp && registry.getType(comp.type);
-    if (!d?.derive) return;
-    const draft = {...comp.params};
+    const comp = current && doc.getComponent(current), grp = comp && groupOf(comp), d = comp && registry.getType(comp.type);
+    const own = fields.get(changed), inGroup = !!own?.group, src = inGroup ? grp?.vd : d;
+    if (!src?.derive) return;
+    const draft = {...(inGroup ? grp.vparams : comp.params)};
     for (const [name, f] of fields) {
+      if (!!f.group !== inGroup) continue;
       if (f.s.type === 'enum' || f.s.type === 'boolean') { draft[name] = rawOf(f); continue; }
       if (f.s.type === 'string') continue;
       const r = parseField(f.s, rawOf(f), numbers);
       if (r.ok) draft[name] = r.value;
     }
-    const out = d.derive(draft, changed) ?? {};
-    const own = fields.get(changed);
+    const out = src.derive(draft, changed) ?? {};
     if (out.error) { if (own) fieldError(own, out.error); return; }
     for (const [name, v] of Object.entries(out.set ?? {})) {
       const f = fields.get(name);
-      if (!f || name === changed) continue;
+      if (!f || name === changed || !!f.group !== inGroup) continue;
       f.input.value = (() => { try { return numbers?.format ? numbers.format(v) : String(v); } catch { return String(v); } })();
       fieldError(f, '');
     }
@@ -236,8 +297,8 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
   function applyAll() {
     const comp = doc.getComponent(current);
     if (!comp) return false;
-    const d = registry.getType(comp.type);
-    const changes = [];
+    const d = registry.getType(comp.type), grp = groupOf(comp);
+    const changes = [], gvals = {};
     let bad = null;
     for (const [name, f] of fields) {
       if (!f.active) continue;
@@ -246,8 +307,18 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
         try { checkLabelName(d, r.value); } catch (e) { if (!(e instanceof EditorError)) throw e; fieldError(f, refusal(e, comp, d, r.value)); bad ??= f; continue; }
       }
       if (!r.ok) { bad ??= f; continue; }
+      if (f.group) { if (rawOf(f) !== f.shown) gvals[name] = r.value; continue; }   // only what was typed (or linked) counts: the others keep their exact stored value
       if (r.value !== comp.params[name]) changes.push([name, r.value]);
     }
+    // coupled group: the fields of the equivalent transformer become the L and k of each inductor
+    const gsets = [];
+    if (grp && Object.keys(gvals).length) {
+      // only the form switched (nothing typed): the stored L and k stay exactly as they are; the other form's numbers were just a view of them
+      const typed = [...fields.values()].some((f) => f.group && f.edited);
+      const mem = typed ? grp.g.fromVirtual({...grp.vparams, ...gvals}, grp.ids.length) : grp.ids.map(() => ({form: gvals.mode === 'leakage' ? 'leakage' : 'coupled'}));
+      grp.ids.forEach((mid, j) => { for (const [n, v] of Object.entries(mem[j])) if (doc.getComponent(mid).params[n] !== v) gsets.push([mid, n, v]); });
+    }
+    const place = placeRows.filter((r) => Number(r.sel.value) !== r.rot || r.mir.checked !== r.mirror);
     let newId = null;
     if (nameField) {
       const v = nameField.input.value.trim();
@@ -261,12 +332,19 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     for (const [name, f] of fields) if (f.showParam && f.showParam.checked !== (disp.params[name] === true)) shownParams[name] = f.showParam.checked;
     if (Object.keys(shownParams).length) flags.params = shownParams;
     if (bad) { bad.input.focus(); onMessage(t('inspector.fix'), 'error'); return false; }
-    if (!changes.length && newId === null && !Object.keys(flags).length) { onMessage(t('inspector.nochange')); return true; }
+    if (!changes.length && !gsets.length && !place.length && newId === null && !Object.keys(flags).length) { onMessage(t('inspector.nochange')); return true; }
     const was = comp.id;
     applying = true;
     try {
       stack.transaction(t('inspector.undoLabel', {id: d.netLabel ? (comp.params[d.netLabel.param] ?? was) : was}), (s) => {
         let id = was;
+        for (const [mid, n, v] of gsets) s.setParam(mid, n, v);
+        for (const r of place) {
+          let c = doc.getComponent(r.id);
+          if (r.mir.checked !== !!c.mirror) { s.mirror([r.id]); c = doc.getComponent(r.id); }
+          const delta = ((Number(r.sel.value) - (c.rotation ?? 0)) % 360 + 360) % 360;
+          if (delta) s.rotate([r.id], delta);
+        }
         if (newId !== null) { onRename(was, newId); current = newId; s.renameComponent(was, newId); id = newId; }
         for (const [n, v] of changes) s.setParam(id, n, v);
         if (Object.keys(flags).length) s.setDisplay(id, flags);
@@ -311,7 +389,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       const prev = rendered ?? {id: comp.id, disp: displayOf(comp)};
       for (const [name, f] of fields) {
         const typed = rawOf(f);
-        if (f.active && typed !== f.shown && f.original === comp.params[name]) kept.push(['param:' + name, typed]);
+        if (f.active && typed !== f.shown && f.original === (f.group ? groupOf(comp)?.vparams[name] : comp.params[name])) kept.push(['param:' + name, typed]);
       }
       if (nameField && nameField.input.value !== prev.id && comp.id === prev.id) kept.push(['field:designator', nameField.input.value]);
       const nd = displayOf(comp);

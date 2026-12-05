@@ -235,8 +235,8 @@ const SIMULATABLE=[
   // entre os dois (com o k) e desenhada pela vista a partir de `link`. O vinculo e lido do lado que o declara: o par vale uma vez so, mesmo se os dois o declararem.
   descriptor({id:'cinductor',nameKey:'editor.analog.cinductor',name:'Coupled inductor',netlist:{kind:'card',prefix:'L',letter:'L',tag:true},
     ports:[port('a','a','t',10,0),port('b','b','b',10,60)],center:{x:10,y:30},
-    symbol:{renderer:'cinductor',width:30,height:60},link:{param:'partner',label:'k'},layoutParams:['showDots','showLink','showFar','linkStyle'],
-    parameterSchema:{value:num({unit:'H',min:1e-12,max:1e3,default:1e-3}),partner:{type:'string',default:'',optional:true,since:true},k:num({unit:'',min:1e-3,max:1,default:0.9,since:true}),showDots:bool({default:true}),showLink:bool({default:true}),showFar:bool({default:true}),linkStyle:{type:'enum',values:['line','z'],default:'line',since:true}},solver:sim(['dc','ac','tran'])}),
+    symbol:{renderer:'cinductor',width:30,height:60},link:{param:'partner',label:'k',group:{typeFor:n=>TRANSFORMER_TYPES[n]??null,toVirtual:groupToVirtual,fromVirtual:groupFromVirtual}},layoutParams:['showDots','showLink','showFar','linkStyle','form'],
+    parameterSchema:{value:num({unit:'H',min:1e-12,max:1e3,default:1e-3}),partner:{type:'string',default:'',optional:true,since:true},k:num({unit:'',min:1e-3,max:1,default:0.9,since:true}),showDots:bool({default:true}),showLink:bool({default:true}),showFar:bool({default:true}),linkStyle:{type:'enum',values:['line','z'],default:'line',since:true},form:{type:'enum',values:TRANSFORMER_MODES,default:'coupled',since:true}},solver:sim(['dc','ac','tran'])}),
   descriptor({id:'vsource',nameKey:'editor.analog.vsource',name:'Voltage source',netlist:{kind:'card',prefix:'V',letter:'V'},
     // SPICE: V n+ n-. O simbolo spice-ts assume o terminal positivo no pino 0 (topo).
     ports:[port('plus','+','t',20,0),port('minus','-','b',20,60)],
@@ -763,8 +763,24 @@ const isDocument=doc=>typeof doc?.nets==='function'&&doc.state&&Array.isArray(do
 function splitTransformer(params,N,count,preset){
   const v=params.mode==='leakage'?{...params,...transformerToCoupled(params,N)}:params;
   if(preset==='choke'&&count===2)   // common-mode choke: two windings lying horizontally, one above the other, the Z between them
-    return [0,1].map(t=>({value:v['l'+(t+1)]??v.l1,k:v.k,showDots:params.showDots!==false,showFar:false,linkStyle:'z',rotation:90,mirror:t===1,offset:{x:0,y:80*t},...(t===0?{partnerIndexes:[1]}:{})}));
-  return Array.from({length:count},(_,t)=>({value:v['l'+(t+1)]??v.l1,k:v.k,showDots:params.showDots!==false,showFar:false,partnerIndexes:Array.from({length:count-t-1},(__,u)=>t+u+1)}));
+    return [0,1].map(t=>({value:v['l'+(t+1)]??v.l1,k:v.k,form:params.mode==='leakage'?'leakage':'coupled',showDots:params.showDots!==false,showFar:false,linkStyle:'z',rotation:90,mirror:t===1,offset:{x:0,y:80*t},...(t===0?{partnerIndexes:[1]}:{})}));
+  return Array.from({length:count},(_,t)=>({value:v['l'+(t+1)]??v.l1,k:v.k,form:params.mode==='leakage'?'leakage':'coupled',showDots:params.showDots!==false,showFar:false,partnerIndexes:Array.from({length:count-t-1},(__,u)=>t+u+1)}));
+}
+/**
+ * A group of coupled inductors seen as the transformer of the same number of windings (same fields, same two forms): the L of each inductor and the shared k
+ * are the coupled form; the leakage form (lm, ll_j, n_j) is computed from them, so switching form fills the other one at once. The series resistances of the
+ * leakage form do not exist in separate inductors (r_j = 0). Returns the parameters of that transformer.
+ */
+function groupToVirtual(members){
+  const N=members.length,v={mode:members[0].form==='leakage'?'leakage':'coupled',showDots:members[0].showDots!==false,k:members[0].k};
+  if(N===2){v.invert=false;v.core=members[0].linkStyle==='z'?'z':'bars';}
+  members.forEach((m,t)=>{v['l'+(t+1)]=m.value;v['r'+(t+1)]=0;});
+  return {...v,...transformerToLeakage(v,N),lm:clampTo(v.k*v.l1,1e-12,1e3)};
+}
+/** Inverse: [{value,k,form}] of each inductor from the (possibly leakage-form) parameters of the equivalent transformer. */
+function groupFromVirtual(v,N){
+  const c=v.mode==='leakage'?transformerToCoupled(v,N):v;
+  return Array.from({length:N},(_,t)=>({value:c['l'+(t+1)],k:c.k,form:v.mode==='leakage'?'leakage':'coupled'}));
 }
 /** Names listed in the `partner` field of a coupled inductor (separated by spaces or commas). */
 export const partnerNames=(text)=>String(text??'').split(/[\s,;]+/).filter(Boolean);
