@@ -31,3 +31,9 @@ export function resolveVariableLatex(name,value,mode='auto',custom){
  if(custom&&custom!=='auto')return custom;
  return mode==='none'?null:automaticVariableLatex(name,value);
 }
+
+// Use a single math expression for coordinate/value labels, with plain fallback.
+export function coordinateMath(trace,key,fallback,value,separator=': '){
+ const latex=trace?.[key+'Display'];
+ return latex?figureText(latex+'\\mathrel{'+(separator.includes('=')?'=':':')+'}'+value,'latex'):fallback+separator+value;
+}
