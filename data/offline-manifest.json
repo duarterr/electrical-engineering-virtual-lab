@@ -2047,6 +2047,7 @@
         "data/offline-manifest.json",
         "data/simulators.json",
         "experiments/ai-connection/app.js",
+        "experiments/ai-connection/examples/sine-2hz-noise-200hz.csv",
         "experiments/ai-connection/index.html",
         "experiments/ai-connection/locales.json",
         "experiments/ai-connection/render-exports.html",
