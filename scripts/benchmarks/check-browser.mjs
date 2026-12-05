@@ -10,7 +10,7 @@ import {execFileSync} from 'node:child_process';
 import {collectionMarkdown} from './aggregate.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const spice=process.argv.includes('--spice'),full=process.argv.includes('--full');
-const xyceModes=['linear','extended','gummel-poon'].filter(mode=>process.argv.includes('--xyce-'+mode));
+const xyceModes=['linear','extended','gummel-poon','main-components'].filter(mode=>process.argv.includes('--xyce-'+mode));
 if(xyceModes.length>1)throw new Error('Choose one Xyce suite');
 const [xyce]=xyceModes;
 const out=resolve(process.argv.slice(2).find(a=>!a.startsWith('--'))??(xyce==='gummel-poon'?'artifacts/xyce-gummel-poon-browser':'artifacts/benchmark'));
