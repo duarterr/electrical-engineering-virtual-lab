@@ -1,4 +1,4 @@
-import {figureText} from '../../assets/js/graphics/figure-text.js';
+import {figureText,coordinateMath} from '../../assets/js/graphics/figure-text.js';
 import {ptToPx} from '../../assets/js/graphics/figure-styles.js';
 // Script Studio · renderizador 3-D próprio (SVG), parte pura e sem DOM (testável em Node). Substitui o Plotly 3-D, que usa WebGL/regl e
 // gera código com `new Function` (exigiria `unsafe-eval`, proibido pela CSP e por AGENTS.md). Contrato da especificação: docs/SCRIPT-EXECUTION.md
@@ -532,7 +532,8 @@ export function buildScene(ax, o) {
   for (const pin of o.pins || []) {
     if (![pin.x, pin.y, pin.z].every(Number.isFinite)) continue;
     const q = project(norm(pin.x, 'x'), norm(pin.y, 'y'), norm(pin.z, 'z'));
-    const label = `x: ${fmt(pin.x)}  y: ${fmt(pin.y)}  z: ${fmt(pin.z)}`;
+    const source=ax.traces[pin.trace]??(ax.traces.length===1?ax.traces[0]:null);
+    const label = ['x','y','z'].map(k=>coordinateMath(source,k,k,fmt(pin[k]))).join('  ');
     const w = label.length * fsz * 0.6 + 10;
     const bx2 = clamp(q[0] + 8, 2, Math.max(2, W - w - 2)); const by2 = clamp(q[1] - fsz - 14, 2, Math.max(2, H - fsz - 8));
     over.push(`<g><circle cx="${r1(q[0])}" cy="${r1(q[1])}" r="5" fill="none" stroke="${th.blue}" stroke-width="2"/><path d="M${r1(q[0])} ${r1(q[1])}L${r1(bx2)} ${r1(by2 + fsz)}" stroke="${th.blue}" stroke-width="1"/><rect x="${r1(bx2)}" y="${r1(by2)}" width="${r1(w)}" height="${fsz + 8}" rx="3" fill="${th.paper}" stroke="${th.blue}"/>${textAt(bx2 + 5, by2 + fsz + 1, label, 'start')}</g>`);
