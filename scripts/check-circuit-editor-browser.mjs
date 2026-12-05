@@ -217,7 +217,7 @@ try {
   });
   await step('toolbar uses icon buttons: svg icon, aria-label, title with shortcut, aria-pressed, >=40px, menu icons', async () => {
     const info = await ev(`[...document.querySelectorAll('.ce-toolbar button')].map(b=>({id:b.id,svg:!!b.querySelector('svg.ce-icon path[d]'),label:b.getAttribute('aria-label'),title:b.title,text:b.textContent.trim(),w:b.offsetWidth,h:b.offsetHeight}))`);
-    assert.equal(info.length, 17);   // stop-sim is hidden until a simulation runs
+    assert.equal(info.length, 20);   // stop-sim is hidden until a simulation runs
     for (const b of info) { assert.ok(b.svg && b.label && b.title && b.text === '', JSON.stringify(b)); if (b.id !== 'stop-sim') assert.ok(b.w >= 40 && b.h >= 40, b.id); }
     assert.equal(info.find((b) => b.id === 'act-undo').label, 'Undo');
     assert.equal(info.find((b) => b.id === 'act-undo').title, 'Undo (Ctrl+Z)');
@@ -1564,7 +1564,7 @@ try {
     assert.equal(await vis('#ce-prefs'), true, 'language/theme back in the header');
     assert.equal(await ev("document.querySelector('#ce-prefs').parentElement.classList.contains('ce-top')"), true);
     for (const id of ['act-mirror', 'act-flip-v', 'act-zoom-out', 'act-zoom-in', 'act-example']) assert.equal(await ev(`document.querySelector('#${id}').parentElement.classList.contains('ce-toolbar')`), true, id + ' back in the toolbar');
-    assert.deepEqual(await ev('[...document.querySelectorAll(".ce-toolbar>button")].map(b=>b.id).join()'), 'tool-select,tool-wire,tool-erase,tool-text,act-undo,act-redo,act-rotate,act-mirror,act-flip-v,act-delete,act-zoom-out,act-zoom-in,act-fit,sim-config,run-op,stop-sim,act-example');
+    assert.deepEqual(await ev('[...document.querySelectorAll(".ce-toolbar>button")].map(b=>b.id).join()'), 'tool-select,tool-wire,tool-erase,tool-text,act-undo,act-redo,act-rotate,act-mirror,act-flip-v,act-delete,act-zoom-out,act-zoom-in,act-fit,sim-config,run-op,stop-sim,act-open-file,act-save-file,act-export-svg,act-example');
     for (const sel of ['#panel-components', '#panel-netlist', '#panel-op', '#split-left', '#split-right', '.ce-foot']) assert.equal(await vis(sel), true, sel + ' visible on desktop');
     assert.equal(Math.round((await rect('#panel-components')).w), deskLeft, 'saved Components width');
     assert.deepEqual(await ev(`${H}.shell.sizes()`), savedSizes);
@@ -1690,6 +1690,38 @@ try {
     assert.ok(await ev("document.querySelectorAll('#fig-host .js-plotly-plot, #fig-host svg, #fig-host canvas').length") > 0, 'figure drawn');
     // text -> diagram: editing the card in the netlist text updates the form
     await ev(`${H}.results.setType('op');true`);
+  });
+  await step('files: Save netlist (with layout), Open restores the drawing as one undo entry, a bad file changes nothing, Export gives a clean SVG', async () => {
+    await resetFresh();
+    const A = (t, x, y) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}}});true`);
+    const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
+    const W = (a, b) => ev(`${H}.stack.addWire({from:${a},to:${b}});true`);
+    await A('vsource', 60, 120); await A('resistor', 160, 60); await A('capacitor', 260, 60); await A('ground', 330, 160);
+    await W(P2('V1', 'plus'), P2('R1', 'a')); await W(P2('R1', 'b'), P2('C1', 'a')); await W(P2('C1', 'b'), P2('GND1', 'gnd')); await W(P2('V1', 'minus'), P2('GND1', 'gnd'));
+    await ev(`${H}.view.fit();true`); await sleep(150);
+    await ev("window.__dl=null;window.__blobs={};const oc=URL.createObjectURL.bind(URL);URL.createObjectURL=(b)=>{const u=oc(b);window.__blobs[u]=b;return u};const o=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(this.download){window.__dl={name:this.download,href:this.href};return}return o.call(this)};true");
+    await ev("document.querySelector('#act-save-file').click();true");
+    const dl = JSON.parse(await ev("JSON.stringify(window.__dl)"));
+    assert.equal(dl.name, 'circuit.cir'); const saved = await ev(`window.__blobs[${JSON.stringify(dl.href)}].text()`);
+    assert.match(saved, /^V1 \S+ 0 DC 12$/m); assert.match(saved, /^\* @wire /m);
+    await resetFresh();
+    assert.equal((await state()).components.length, 0);
+    await ev(`(()=>{const dt=new DataTransfer();dt.items.add(new File([${JSON.stringify(saved)}],'saved.cir',{type:'text/plain'}));const i=document.querySelector('#file-input');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));true})()`);
+    await wait(async () => (await state()).components.length === 4, 'file opened');
+    assert.equal((await state()).wires.length, 4, 'wires restored from the layout comments');
+    assert.match(await ev("document.querySelector('#canvas .eev-status').textContent"), /Opened: saved\.cir/);
+    const d1 = await ev(`${H}.stack.undoDepth`); await ev(`${H}.stack.undo();true`);
+    assert.equal((await state()).components.length, 0, 'one undo entry'); assert.equal(await ev(`${H}.stack.undoDepth`), d1 - 1);
+    await ev(`${H}.stack.redo();true`); assert.equal((await state()).components.length, 4);
+    const before = await ev(`${H}.getNetlist()`);
+    const bad = await ev(`${H}.openNetlistText('t\\nR1 a b zzz\\n.end\\n','bad.cir')`);
+    assert.equal(bad.ok, false); assert.match(await ev("document.querySelector('#canvas .eev-status').textContent"), /Could not open bad\.cir/);
+    assert.equal(await ev(`${H}.getNetlist()`), before);
+    await ev("document.querySelector('#act-export-svg').click();true");
+    const ex = JSON.parse(await ev("JSON.stringify(window.__dl)")); assert.equal(ex.name, 'circuit.svg');
+    const svg = await ev(`window.__blobs[${JSON.stringify(ex.href)}].text()`);
+    assert.match(svg, /^<\?xml/); assert.ok(!/eev-port|eev-grid|eev-sel-box|eev-overlay|<script/.test(svg)); assert.match(svg, /<style>/); assert.match(svg, /viewBox="/);
+    assert.equal(await ev(`(()=>{const d=new DOMParser().parseFromString(${JSON.stringify(svg)},'image/svg+xml');return !d.querySelector('parsererror')&&d.querySelectorAll('.eev-comp').length})()`), 4);
   });
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
 
