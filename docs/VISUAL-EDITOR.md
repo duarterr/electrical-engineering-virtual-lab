@@ -1,5 +1,14 @@
 # Editor visual genérico — arquitetura
 
+Os transistores NPN e PNP têm o campo **Modelo do transistor**, usando o mesmo
+seletor nativo do inspetor usado para escolher o tipo de fonte de tensão.
+**Ebers–Moll** é o padrão e mantém as análises existentes; **Gummel–Poon (DC)**
+habilita os parâmetros `VAF`, `VAR`, `IKF` e `IKR` para ponto de operação e
+varredura DC. O inspetor mostra os campos do modelo selecionado e conserva
+os valores inativos ao alternar, salvar e reabrir o circuito. A seleção também
+é preservada quando todos os efeitos adicionais estão desabilitados.
+Equações, domínio e limites estão em [GUMMEL-POON.md](GUMMEL-POON.md).
+
 > **Proposta, parcialmente implementada.** Existem o modelo de documento, a pilha de comandos, o pacote analógico e a vista SVG com página experimental (seção 7); sincronização netlist↔grafo (modelo, sem interface; seção 4), análises além do ponto de operação e validação descritos aqui ainda não existem. Referências: [arquitetura](../ARCHITECTURE.md), [plano analógico](ANALOG-SPICE-PLAN.md), [diagramas](SCHEMATIC.md), [Script Studio](SCRIPT-STUDIO.md) e [linguagem](LANGUAGE.md).
 
 ## 1. Objetivo

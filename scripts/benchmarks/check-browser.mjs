@@ -9,8 +9,11 @@ import os from 'node:os';
 import {execFileSync} from 'node:child_process';
 import {collectionMarkdown} from './aggregate.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url));
-const out=resolve(process.argv[2]??'artifacts/benchmark');
-const spice=process.argv.includes('--spice'),full=process.argv.includes('--full'),extended=process.argv.includes('--xyce-extended'),xyce=extended||process.argv.includes('--xyce-linear');
+const spice=process.argv.includes('--spice'),full=process.argv.includes('--full');
+const xyceModes=['linear','extended','gummel-poon'].filter(mode=>process.argv.includes('--xyce-'+mode));
+if(xyceModes.length>1)throw new Error('Choose one Xyce suite');
+const [xyce]=xyceModes;
+const out=resolve(process.argv.slice(2).find(a=>!a.startsWith('--'))??(xyce==='gummel-poon'?'artifacts/xyce-gummel-poon-browser':'artifacts/benchmark'));
 const temp=await mkdtemp(join(tmpdir(),'eevl-bench-'));
 const server=createServer(async(req,res)=>{
   try{
@@ -43,8 +46,13 @@ try{
   function call(method,params={}){return new Promise((resolve,reject)=>{const id=++seq;const timer=setTimeout(()=>{pending.delete(id);reject(Error(method+' timeout'));},10000);pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({id,method,params}));});}
   await call('Page.enable');
   await call('Page.bringToFront');
-  if(spice)await call('Page.addScriptToEvaluateOnNewDocument',{source:'window.benchmarkHost='+JSON.stringify({os:os.platform(),release:os.release(),arch:os.arch(),cpu:os.cpus()[0]?.model,logicalCpus:os.cpus().length,totalMemory:os.totalmem(),eevlRevision:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim()})});
-  await call('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/scripts/benchmarks/'+(xyce?'xyce-linear-browser.html'+(extended?'?extended=1':''):spice?'spice-browser.html'+(full?'?full=1':''):'browser.html')});
+  if(spice||xyce==='gummel-poon'){
+    const host={os:os.platform(),release:os.release(),arch:os.arch(),cpu:os.cpus()[0]?.model,logicalCpus:os.cpus().length,totalMemory:os.totalmem(),eevlRevision:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim()};
+    if(xyce==='gummel-poon')host.browser=await call('Browser.getVersion');
+    await call('Page.addScriptToEvaluateOnNewDocument',{source:'window.benchmarkHost='+JSON.stringify(host)});
+  }
+  const xyceQuery=xyce&&xyce!=='linear'?'?'+xyce+'=1':'';
+  await call('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/scripts/benchmarks/'+(xyce?'xyce-linear-browser.html'+xyceQuery:spice?'spice-browser.html'+(full?'?full=1':''):'browser.html')});
   let report,progress;
   for(let i=0;i<(spice||xyce?6000:150)&&!report;i++){
     const x=await call('Runtime.evaluate',{expression:'({report:window.benchmarkReport,error:window.benchmarkError,progress:window.benchmarkProgress})',returnByValue:true});
@@ -58,7 +66,7 @@ try{
   if(xyce){
     await writeFile(join(out,'report.md'),collectionMarkdown(report));
     const {loadXyceCases}=await import('./xyce-suite.mjs');
-    assert.equal(report.summary.reports,(await loadXyceCases(extended)).length);
+    assert.equal(report.summary.reports,(await loadXyceCases(xyce)).length);
     assert.equal(report.summary.ineligible,0);
     assert.ok(report.reports.every(r=>r.results.length===1&&r.results[0].eligible&&r.results[0].trials.length===35));
   }else if(spice){

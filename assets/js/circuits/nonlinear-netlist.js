@@ -13,14 +13,14 @@ import {endOfLineCommentStart} from '../../vendor/spice-ts/solver/dist/parser/en
 import {parseLinearNetlist,LINEAR_NETLIST_LIMITS} from './linear-netlist.js';
 import {DIODE_DEFAULTS,validateDiodeParams} from './diode-model.js';
 import {MOSFET_DEFAULTS,validateMosfetParams} from './mosfet-model.js';
-import {BJT_DEFAULTS,validateBjtParams} from './bjt-model.js';
+import {BJT_DEFAULTS,validateBjtParams,hasGummelPoon} from './bjt-model.js';
 import {validateJunctionCap} from './device-charge.js';
 
 export const DIODE_PLACEHOLDER_PREFIX='R__';
 export const SUPPORTED_DIODE_MODEL_PARAMS=Object.freeze(['IS','N','CJO','VJ','M','TT','BV','IBV']);
 export const SUPPORTED_MOSFET_MODEL_PARAMS=Object.freeze(['LEVEL','VTO','KP','LAMBDA','CGS','CGD']);
 export const SUPPORTED_MOSFET_INSTANCE_PARAMS=Object.freeze(['W','L']);
-export const SUPPORTED_BJT_MODEL_PARAMS=Object.freeze(['IS','BF','BR','CJE','VJE','MJE','CJC','VJC','MJC','TF','TR']);
+export const SUPPORTED_BJT_MODEL_PARAMS=Object.freeze(['LEVEL','IS','BF','BR','VAF','VAR','IKF','IKR','CJE','VJE','MJE','CJC','VJC','MJC','TF','TR']);
 /** Default junction/charge parameters (SPICE defaults): capacitances and transit times zero, VJ = 1 (diode) / 0.75 (BJT), M = 0.5 (diode) / 0.33 (BJT). */
 const DIODE_CAP_DEFAULTS=Object.freeze({cjo:0,vj:1,m:0.5,tt:0,bv:0,ibv:DIODE_DEFAULTS.ibv});
 const BJT_CAP_DEFAULTS=Object.freeze({cje:0,vje:0.75,mje:0.33,cjc:0,vjc:0.75,mjc:0.33,tf:0,tr:0});
@@ -67,15 +67,17 @@ function parseMosModel(name,type,tokens,lineNumber){
   return {name,type,mos:par,lineNumber};
 }
 function parseBjtModel(name,type,tokens,lineNumber){
-  const par={type:type.toLowerCase(),is:BJT_DEFAULTS.is,bf:BJT_DEFAULTS.bf,br:BJT_DEFAULTS.br,...BJT_CAP_DEFAULTS},seen=new Set();
+  const par={type:type.toLowerCase(),is:BJT_DEFAULTS.is,bf:BJT_DEFAULTS.bf,br:BJT_DEFAULTS.br,vaf:0,var:0,ikf:0,ikr:0,...BJT_CAP_DEFAULTS},seen=new Set();
   for(const tok of tokens){
     const m=/^([^=]+)=(.+)$/.exec(tok);
     if(!m)fail('PARSE_ERROR',`Expected PARAM=value in .model, received "${tok}"`,lineNumber);
     const key=m[1].toUpperCase();
-    if(!SUPPORTED_BJT_MODEL_PARAMS.includes(key))fail('NETLIST_UNSUPPORTED',`Unsupported BJT model parameter "${m[1]}" (Ebers-Moll supports: ${SUPPORTED_BJT_MODEL_PARAMS.join(', ')}; no Early effect or resistances)`,lineNumber);
+    if(!SUPPORTED_BJT_MODEL_PARAMS.includes(key))fail('NETLIST_UNSUPPORTED',`Unsupported BJT model parameter "${m[1]}" (supported: ${SUPPORTED_BJT_MODEL_PARAMS.join(', ')}; no internal series resistances)`,lineNumber);
     if(seen.has(key))fail('PARSE_ERROR',`Duplicate BJT model parameter ${key}`,lineNumber);
     seen.add(key);par[key.toLowerCase()]=numberParam(m[2],key,lineNumber);
   }
+  if(seen.has('LEVEL')&&par.level!==1)fail('NETLIST_UNSUPPORTED','Only BJT LEVEL=1 (Gummel-Poon DC) is implemented',lineNumber);
+  par.bjtModel=seen.has('LEVEL')||hasGummelPoon(par)?'gummel-poon':'ebers-moll';delete par.level;
   try{validateBjtParams(par);validateJunctionCap({cj0:par.cje,vj:par.vje,m:par.mje});validateJunctionCap({cj0:par.cjc,vj:par.vjc,m:par.mjc});for(const k of ['tf','tr'])if(!(par[k]>=0))throw new RangeError(`BJT parameter ${k.toUpperCase()} must be >= 0`);}catch(e){fail('PARSE_ERROR',e.message,lineNumber);}
   return {name,type,bjt:par,lineNumber};
 }

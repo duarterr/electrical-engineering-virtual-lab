@@ -11,8 +11,11 @@ import {loadXyceCases,compareXyceRows} from './xyce-suite.mjs';
 const exec=promisify(execFile),sha=b=>createHash('sha256').update(b).digest('hex');
 const exe=process.env.XYCE;
 if(!exe)throw new Error('Set XYCE to the external Xyce executable path');
-const extended=process.argv.includes('--extended'),cases=await loadXyceCases(extended);
-const out=resolve(process.argv.slice(2).find(a=>!a.startsWith('--'))??(extended?'artifacts/xyce-extended':'artifacts/xyce-linear'));await mkdir(out,{recursive:true});
+const extended=process.argv.includes('--extended'),gummelPoon=process.argv.includes('--gummel-poon');
+if(extended&&gummelPoon)throw new Error('Choose one Xyce suite');
+const mode=gummelPoon?'gummel-poon':extended?'extended':'linear', suite='xyce-'+mode;
+const cases=await loadXyceCases(mode);
+const out=resolve(process.argv.slice(2).find(a=>!a.startsWith('--'))??`artifacts/${suite}`);await mkdir(out,{recursive:true});
 const version=(await exec(exe,['-v'],{timeout:30000,windowsHide:true})).stdout.trim();
 const environment={node:process.version,v8:process.versions.v8,os:os.platform(),release:os.release(),arch:os.arch(),cpu:os.cpus()[0]?.model,date:new Date().toISOString(),xyce:version,
   xyceExecutableSHA256:sha(await readFile(exe)),eevlCommit:(await exec('git',['rev-parse','HEAD'])).stdout.trim(),
@@ -23,10 +26,10 @@ for(const c of cases){
   const input=join(dir,'circuit.cir'),csv=input+(c.kind==='ac'?'.FD.csv':'.csv');
   const xyceText=c.xyceNetlist;await writeFile(input,xyceText);await writeFile(join(dir,'eevl.cir'),c.eevlNetlist);
   let firstXyce,firstEEVL;
-  const report=await benchmark({id:(extended?'xyce-extended/':'xyce-linear/')+c.id,metadata:{...c.metadata,kind:c.kind,
+  const report=await benchmark({id:suite+'/'+c.id,metadata:{...c.metadata,kind:c.kind,
     eevlNetlistSHA256:sha(c.eevlNetlist),xyceNetlistSHA256:sha(xyceText),
     workload:'EEVL: in-process parse/assemble/solve/output. Xyce: process launch, netlist I/O, parse/assemble/solve/CSV read. No solver-speed ranking.',
-    grid:c.metadata?.grid??(extended?'Fixture-defined common grid and explicit adapter contracts':'Same DC point or logarithmic frequency grid; transients use common output points, explicit small Xyce seed and equal maximum steps')},
+    grid:c.metadata?.grid??(mode!=='linear'?'Fixture-defined common grid and explicit adapter contracts':'Same DC point or logarithmic frequency grid; transients use common output points, explicit small Xyce seed and equal maximum steps')},
     makeInput:()=>c,candidates:[{id:'eevl-editor-analysis',run:()=>{const r=c.runEEVL();firstEEVL??=r;return r;}},
       {id:'xyce-external',run:async()=>{
         await rm(csv,{force:true});

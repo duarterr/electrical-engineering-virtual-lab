@@ -19,7 +19,7 @@ import {solveNonlinearDC} from './nonlinear-dc.js';
 import {solveLinearTransient,parseTransientNetlist,normalizeTransientOptions,evalWaveform,waveformBreakpoints} from './linear-transient.js';
 import {diodeEval,junctionVcrit,limitJunction,limitDiodeVoltage,DIODE_DEFAULTS} from './diode-model.js';
 import {mosfetEval,limitFetVoltage} from './mosfet-model.js';
-import {bjtEval,bjtVcrit,BJT_DEFAULTS} from './bjt-model.js';
+import {bjtEval,bjtVcrit,BJT_DEFAULTS,assertBjtAnalysis} from './bjt-model.js';
 import {diodeCharge,bjtCharges} from './device-charge.js';
 import {createSparseFactorization} from '../core/sparse.js';
 
@@ -40,6 +40,7 @@ export function solveNonlinearTransient(input,options={}){
   const parsed=typeof input==='string'?parseTransientNetlist(input,{firstLineIsTitle:fit,tran:linearOptions.tran,nonlinear:true}):input;
   const nlDc=parseNetlist(parsed.linearText,{firstLineIsTitle:parsed.firstLineIsTitle});   // DC placeholders only (initial operating point)
   const nl=parseNetlist(parsed.linearText,{firstLineIsTitle:parsed.firstLineIsTitle,capacitivePattern:true});
+  for(const q of nl.bjts)assertBjtAnalysis(q,'tran');
   if(!nl.diodes.length&&!nl.mosfets.length&&!nl.bjts.length)return solveLinearTransient(typeof input==='string'?input:parsed,linearOptions);
 
   const {tran}=parsed,{tstep,tstop,tstart,uic}=tran;

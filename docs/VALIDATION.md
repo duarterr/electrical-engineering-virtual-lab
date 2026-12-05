@@ -39,6 +39,11 @@ Não transferir a evidência de um modelo a outro. API disponível em [API.md](A
 
 ### Biblioteca numérica compartilhada
 
+A [validação Gummel–Poon DC](validation/gummel-poon.md) registra nove circuitos
+próprios, 84 pontos, comparação real EEVL/Xyce e repetição no navegador,
+810 amostras e 135 aquecimentos válidos. Cobre Early e alta injeção do
+subconjunto DC nativo; não inclui GP AC/transiente nem validação experimental.
+
 A [validação estendida EEVL/Xyce](validation/xyce-extended.md) acrescenta 22
 casos DC/Zener, fontes dependentes, ondas e sondas, dados brutos e uma correção
 de arredondamento do transiente com sonda ideal. Registra também diferença

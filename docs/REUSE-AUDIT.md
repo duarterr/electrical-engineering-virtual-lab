@@ -120,3 +120,28 @@ implementação nativa das equações de livro-texto (transporte de Ebers–Moll
 `assets/vendor/tscircuit/schematic-symbols/generated/*.json` (MIT), copiada sem alteração em `analog-vector.js` e comparada por teste com os
 arquivos vendorizados. Ver [NONLINEAR-DC.md](NONLINEAR-DC.md#bjt-ebersmoll).
 
+## GP-DC-001: subconjunto Gummel–Poon nível 1 nativo
+
+Extensão nativa de `assets/js/circuits/bjt-model.js`, baseada nas equações
+publicadas do modelo GP: `VAF`/`VAR`, `IKF`/`IKR`, carga normalizada `qb`,
+corrente de transporte e Jacobiana DC. Referências técnicas: [guia oficial do
+Xyce 7.6](https://xyce.sandia.gov/files/xyce/Xyce_Reference_Guide_7.6.pdf#page=241),
+artigo original de [Gummel e Poon (1970)](https://onlinelibrary.wiley.com/doi/10.1002/j.1538-7305.1970.tb01803.x)
+e relatório Berkeley de [Nagel e Pederson (1973)](https://www2.eecs.berkeley.edu/Pubs/TechRpts/1973/ERL-m-382.pdf#page=8)
+que documenta o uso do modelo no SPICE. Nenhuma implementação externa de
+modelo BJT foi consultada ou copiada. Com os quatro parâmetros em zero, o
+caminho Ebers–Moll anterior permanece inalterado.
+
+| Campo | EEVL | Alternativa spice-ts | Situação |
+|---|---|---|---|
+| Corrente de BJT GP DC | `assets/js/circuits/bjt-model.js`, `bjtEval`; HEAD `c5df05ab44aee106fbc1817ea712b4f6c76bfe09` mais diff desta branch | `spicets/spice-ts@21159f75ea841530c8cdcaf64e5a98a844d79d47`, caminho/função do modelo BJT não inspecionados | Implementação nativa; equivalente interno anterior limitado a Ebers–Moll; verificação analítica e comparação com Xyce em [results.md](validation/benchmarks/xyce-gummel-poon/results.md) |
+| Licença e dependências do arquivo candidato | Não se aplica | Licença por arquivo, proveniência e fechamento transitivo não verificados; o manifesto de vendor EEVL não inclui esse arquivo | Não elegível para cópia/incorporação com evidência atual; licença MIT da raiz não é suficiente |
+
+O subconjunto é restrito a ponto de operação e `.dc`; AC, transiente e cargas GP
+retornam `BJT_GP_DC_ONLY`. Cartões GP podem conter metadados de capacitância
+legados, que não participam do DC. Os casos executados em Node/Xyce e Chromium
+estão em [results.md](validation/benchmarks/xyce-gummel-poon/results.md), com
+dados brutos e manifesto de hashes. Escopo, tolerâncias e limitações permanecem
+os daquele relatório; não se afirma equivalência integral de modelos.
+Especificação e limites em [GUMMEL-POON.md](GUMMEL-POON.md).
+

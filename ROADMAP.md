@@ -77,7 +77,9 @@ encerrar este plano. A classificação experimental do Studio permanece.
 
 Priorizar o [plano de incorporação MIT e SPICE](docs/ANALOG-SPICE-PLAN.md),
 com auditoria e benchmarks comparativos matemáticos e gráficos, reutilização gráfica e importação de modelos por pasta.
-Esta frente não implica motor universal nem funcionalidade já disponível.
+Esta frente não implica motor universal nem compatibilidade SPICE integral.
+
+O motor em desenvolvimento já inclui um recorte BJT Gummel–Poon nível 1 para ponto de operação e varredura DC; equações, limites e resultados da comparação estão em [GUMMEL-POON.md](docs/GUMMEL-POON.md). Esse avanço parcial não encerra a auditoria SPICE nem torna o simulador completo.
 
 ## Dependências e riscos
 

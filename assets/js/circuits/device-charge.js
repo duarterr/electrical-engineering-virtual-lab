@@ -11,7 +11,7 @@
  * MOSFET gate capacitances are constant (cgs gate-source, cgd gate-drain, farads). q(v) integrates c(v) from v = 0 (q(0) = 0).
  */
 import {diodeEval,DIODE_DEFAULTS} from './diode-model.js';
-import {bjtJunctionCurrents} from './bjt-model.js';
+import {bjtJunctionCurrents,assertBjtAnalysis} from './bjt-model.js';
 export const FORWARD_BIAS_KNEE=0.5;
 
 /** Throws RangeError unless cj0 >= 0, vj > 0 and 0 < m < 1 (all finite). */
@@ -43,7 +43,9 @@ export function diodeCharge(v,{Is=DIODE_DEFAULTS.Is,n=DIODE_DEFAULTS.n,cjo=0,vj=
  * BJT base-emitter and base-collector charges (actual-sign: dq/dv > 0 for both polarities) and capacitances:
  * q_be = s [depletion(s vbe; cje, vje, mje) + tf If(s vbe)], q_bc = s [depletion(s vbc; cjc, vjc, mjc) + tr Ir(s vbc)], s = +1 (NPN) / -1 (PNP).
  */
-export function bjtCharges(vbe,vbc,{type,is,bf,br,cje=0,vje=0.75,mje=0.33,cjc=0,vjc=0.75,mjc=0.33,tf=0,tr=0}){
+export function bjtCharges(vbe,vbc,params){
+  assertBjtAnalysis(params,'charge');
+  const {type,is,bf,br,cje=0,vje=0.75,mje=0.33,cjc=0,vjc=0.75,mjc=0.33,tf=0,tr=0}=params;
   const s=type==='pnp'?-1:1,j=bjtJunctionCurrents(s*vbe,s*vbc,{is,bf,br}),de=depletion(s*vbe,{cj0:cje,vj:vje,m:mje}),dc=depletion(s*vbc,{cj0:cjc,vj:vjc,m:mjc});
   return {qbe:s*(de.q+tf*j.If),cbe:de.c+tf*j.gf,qbc:s*(dc.q+tr*j.Ir),cbc:dc.c+tr*j.gr};
 }
