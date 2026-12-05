@@ -44,7 +44,7 @@ function fmt(numbers, v, unit) {
  * in ONE undoable transaction. onRename(from, to) is called right before a rename and onRename(null) when it is over, so the
  * host can keep its selection on the renamed component.
  */
-export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, onMessage = () => {}, onRename = () => {}, onLabelName = () => {}}) {
+export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, onMessage = () => {}, onRename = () => {}, onLabelName = () => {}}) {
   const t = (k, p) => i18n.t(k, p);
   const root = h('section', {class: 'eev-inspector', 'aria-label': t('inspector.title'), hidden: true});
   container.append(root);
@@ -88,7 +88,20 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       sel.addEventListener('change', () => {
         try { stack.convertComponentType(comp.id, sel.value); } catch (e) { onMessage(e.message, 'error'); sel.value = comp.type; }
       });
-      form.append(h('div', {class: 'eev-field'}, h('label', {for: vid, text: t('inspector.' + d.variants.param)}), sel));
+      const vfield = h('div', {class: 'eev-field'}, h('label', {for: vid, text: t('inspector.' + d.variants.param)}), sel);
+      if (thumbnail) {   // a miniature of each option: buttons drive the (hidden) list, which stays the one source of truth
+        const group = h('div', {class: 'eev-variants', role: 'radiogroup', 'aria-label': t('inspector.' + d.variants.param)});
+        for (const o of d.variants.options) {
+          const b = h('button', {type: 'button', class: 'eev-variant', role: 'radio', 'aria-checked': String(o.type === comp.type), title: o.value, 'data-variant': o.type});
+          try { b.append(thumbnail(o.type)); } catch { /* no miniature: the number alone */ }
+          b.append(h('span', {class: 'eev-variant-n', text: o.value}));
+          b.addEventListener('click', () => { if (sel.value !== o.type) { sel.value = o.type; sel.dispatchEvent(new Event('change')); } });
+          group.append(b);
+        }
+        sel.hidden = true;
+        vfield.append(group);
+      }
+      form.append(vfield);
     }
     // Every field is built; visibility follows the CURRENT (unapplied) selector values, so
     // switching e.g. a source mode immediately shows that mode's fields.

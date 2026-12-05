@@ -1861,6 +1861,15 @@ try {
     await ev(`${H}.view.selectComponents(['K1']);${H}.view.inspector.show('K1');true`); await sleep(250);
     const opts = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-inspector [data-field=variant] option')].map(o=>o.textContent))"));
     assert.deepEqual(opts, ['2', '3', '4', '5', '6']);
+    // a miniature of each option (drawn by the real symbol renderer); clicking one converts the transformer
+    const th = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-inspector .eev-variant')].map(b=>[b.dataset.variant,b.querySelectorAll('svg path,svg circle').length>0,b.getAttribute('aria-checked')]))"));
+    assert.deepEqual(th.map((x) => x[0]), ['transformer', 'transformer3', 'transformer4', 'transformer5', 'transformer6']);
+    assert.ok(th.every((x) => x[1]), 'every option has a drawn miniature'); assert.deepEqual(th.map((x) => x[2]), ['true', 'false', 'false', 'false', 'false']);
+    await ev("document.querySelector('.eev-inspector .eev-variant[data-variant=transformer3]').click();true"); await sleep(250);
+    assert.equal(await ev(`${H}.doc.getComponent('K1').type`), 'transformer3');
+    assert.equal(await ev("document.querySelector('.eev-inspector .eev-variant[data-variant=transformer3]').getAttribute('aria-checked')"), 'true');
+    await ev("document.querySelector('.eev-inspector .eev-variant[data-variant=transformer]').click();true"); await sleep(250);
+    assert.equal(await ev(`${H}.doc.getComponent('K1').type`), 'transformer');
     // configuration mode: the leakage / magnetizing fields replace the inductances
     assert.equal(await ev("!!document.querySelector('.eev-inspector input[data-param=l1]')&&document.querySelector('.eev-inspector input[data-param=lm]').closest('.eev-field').hidden"), true);
     await ev("(()=>{const s=document.querySelector('.eev-inspector select[data-param=mode]');s.value='leakage';s.dispatchEvent(new Event('change'));true})()"); await sleep(150);

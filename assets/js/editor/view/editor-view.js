@@ -58,7 +58,15 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   svg.firstChild.textContent = t('aria.canvas');
   const status = H('div', {class: 'eev-status', id: `eev-status-${id}`, role: 'status', 'aria-live': 'polite'});
   container.append(svg, status);
-  const inspector = createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, onMessage: (m, kind) => say(m, kind), onRename: (from, to) => { renameFollow = from === null ? null : {from, to}; },
+  // miniature of a type (default parameters) for pickers in the inspector: an <svg> in the symbol's own box
+  const thumbnail = (type) => {
+    const d = registry.getType(type), params = Object.fromEntries(Object.entries(d.params).map(([k, sc]) => [k, sc.default]));
+    const out = symbolRenderer({id: '?', type, params, position: {x: 0, y: 0}, rotation: 0, mirror: false});
+    const pad = 4, svgEl = S('svg', {viewBox: `${out.bbox.x - pad} ${out.bbox.y - pad} ${out.bbox.w + 2 * pad} ${out.bbox.h + 2 * pad}`, class: 'eev-thumb', 'aria-hidden': 'true', focusable: 'false'});
+    const g = S('g', {class: 'eev-comp'}); g.append(out.node); svgEl.append(g);
+    return svgEl;
+  };
+  const inspector = createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, onMessage: (m, kind) => say(m, kind), onRename: (from, to) => { renameFollow = from === null ? null : {from, to}; },
     onLabelName: (name) => { lastLabelName = name; }});
   let lastLabelName = null;   // sticky net-label placement repeats the last name used / typed
 
