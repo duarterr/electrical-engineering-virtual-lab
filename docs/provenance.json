@@ -64,6 +64,14 @@
       "changes": [
         "Removed two external Google Fonts link tags (preconnect and stylesheet); existing CSS font fallback applies. Model, interface and scripts unchanged; the original is preserved in .github/sources/fet-lab/."
       ]
+    },
+    {
+      "id": "bjt-amp",
+      "source": ".github/sources/bjt-amp/amplificador_tbj.html",
+      "sourceSha256": "b7d9c138c08a2285666f460ca5fe427e5c7735ad3907d62da703d1cce0c72a84",
+      "integrated": "simulators/analog-electronics/bjt-amp/app.html",
+      "integratedSha256": "b7d9c138c08a2285666f460ca5fe427e5c7735ad3907d62da703d1cce0c72a84",
+      "changes": []
     }
   ],
   "adaptations": [

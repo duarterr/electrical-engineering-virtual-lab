@@ -3,6 +3,7 @@ import {messages as sisoMessages, patterns as sisoPatterns} from './legacy-local
 import {messages as powerMessages, patterns as powerPatterns} from './legacy-locales/power.js';
 import {messages as opampMessages, patterns as opampPatterns} from './legacy-locales/opamp-pid.js';
 import {messages as fetMessages, patterns as fetPatterns} from './legacy-locales/fet-lab.js';
+import {messages as bjtAmpMessages, templates as bjtAmpTemplates, patterns as bjtAmpPatterns} from './legacy-locales/bjt-amp.js';
 import {installPresentationHooks, redrawPresentation} from './legacy-runtime.js';
 export function translateExact(value, original, language, translations) {
   const variants = translations[original];
@@ -151,12 +152,32 @@ export const legacyTranslations = {
   ,'Copiado!': ['Copied!', '¡Copiado!']
 };
 
-Object.assign(legacyTranslations, sisoMessages, powerMessages, opampMessages, fetMessages);
+Object.assign(legacyTranslations, sisoMessages, powerMessages, opampMessages, fetMessages, bjtAmpMessages);
 const exactMessages = Object.fromEntries(Object.entries(legacyTranslations).map(([key, values]) => [key.trim(), values.map(value => value.trim())]));
 const attributionText = new Set(Object.entries(exactMessages)
   .filter(([key]) => /Prof\. Lucas V\. Bellinaso|PythonSisoDesignApp/i.test(key))
   .flatMap(([key, values]) => [key, ...values]));
-const patterns = [...sisoPatterns, ...powerPatterns, ...opampPatterns, ...fetPatterns].map(item => ({...item, regex:new RegExp(item.source)}));
+const patterns = [...sisoPatterns, ...powerPatterns, ...opampPatterns, ...fetPatterns, ...bjtAmpPatterns].map(item => ({...item, regex:new RegExp(item.source)}));
+// Numeric templates: texts whose only variable parts are computed numbers. Each
+// number (optional sign, digits, decimal or thousands separators) is written as
+// '#' in the key and in both translations; the original numbers are put back in
+// order, so values and their formatting are never reinterpreted. One map lookup
+// replaces hundreds of anchored patterns for apps with many computed captions.
+const NUMBER_TOKEN = /[−-]?\d+(?:[.,]\d+)*/g;
+const numericTemplates = Object.fromEntries(Object.entries({...bjtAmpTemplates}).map(([key, values]) => [key.trim(), values.map(value => value.trim())]));
+export function templateKey(text) {
+  const numbers = [];
+  const key = text.replace(NUMBER_TOKEN, number => { numbers.push(number); return '#'; });
+  return {key, numbers};
+}
+function translateTemplate(text, index) {
+  if (!/\d/.test(text)) return undefined;
+  const {key, numbers} = templateKey(text);
+  const translated = numericTemplates[key]?.[index];
+  if (translated === undefined) return undefined;
+  let next = 0;
+  return translated.replace(/#/g, () => numbers[next++]);
+}
 
 export function translateText(value, language, depth = 0) {
   if (typeof value !== 'string' || language === 'pt-BR') return value;
@@ -175,6 +196,7 @@ export function translateText(value, language, depth = 0) {
       break;
     }
   }
+  if (translated === undefined) translated = translateTemplate(text, index);
   if (translated !== undefined) return value.replace(text, () => translated);
   // Appended status lines are independent messages; preserve line boundaries.
   if (value.includes('\n')) return value.split('\n').map(line => translateText(line, language)).join('\n');

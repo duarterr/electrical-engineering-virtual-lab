@@ -10,7 +10,7 @@ Nove casos, 84 pontos, 810 amostras + 135 aquecimentos Node/Edge, sem falhas.
 Diferenças máximas EEVL/Xyce: 4,050094e-13 V e 5,397158e-16 A.
 Seletor de modelo do transistor usa o padrão da fonte de tensão, preserva
 Ebers–Moll como padrão e mantém parâmetros ao salvar/reabrir. GP restrito a
-OP/DC; AC/transiente recusados explicitamente. VERSION 1.1.116.
+OP/DC; AC/transiente recusados explicitamente. VERSION 1.1.117.
 Código BJT e fixtures próprios MIT; Xyce externo, sem incorporação de GPL.
 Próximas extensões de GP dinâmico exigem contratos e validação próprios.
 
