@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRegistry, createDocument} from '../assets/js/editor/document.js';
 import {createCommandStack} from '../assets/js/editor/commands.js';
-import {analogDomain, buildNetlist, netlistLines, validateParams, waveShape, stepsToPoints, stepsFromPoints, periodicToPulse, periodicFromPulse} from '../assets/js/editor/domains/analog.js';
+import {analogDomain, buildNetlist, netlistLines, validateParams, waveShape, stepsToPoints, noiseToPoints, stepsFromPoints, periodicToPulse, periodicFromPulse} from '../assets/js/editor/domains/analog.js';
 import {applyNetlistText} from '../assets/js/editor/domains/analog-sync.js';
 import {analogSymbolRenderer} from '../assets/js/editor/domains/analog-view.js';
 import {runCircuitAnalysis} from '../assets/js/circuits/analysis-core.js';
@@ -136,4 +136,26 @@ test('grounded source: DC keeps the small T / circle, any other mode is a full-s
 });
 test('a grounded source emits the card of the common source with the second terminal on ground', () => {
   assert.deepEqual(netlistLines('vgnd', 'V1', ['a'], {mode: 'triangle', vo: 0, va: 1, freq: 1e3, td: 0, style: 'tee'}), ['V1 a 0 PULSE(-1 1 0 500u 500u 0 1m)']);
+});
+
+test('noise: seeded gaussian samples become a PWL (with continuation lines), reproducible, solved and read back', () => {
+  const p = {mode: 'noise', vo: 1, sigma: 0.5, ts: 1e-5, dur: 1e-2, seed: 7};
+  assert.equal(waveShape(p).shape, 'noise');
+  const a = noiseToPoints(p), b = noiseToPoints(p), c = noiseToPoints({...p, seed: 8});
+  assert.equal(a.length, 1001); assert.deepEqual(a, b); assert.notDeepEqual(a, c);
+  const mean = a.reduce((s, q) => s + q[1], 0) / a.length, sd = Math.sqrt(a.reduce((s, q) => s + (q[1] - mean) ** 2, 0) / a.length);
+  assert.ok(Math.abs(mean - 1) < 0.1 && Math.abs(sd - 0.5) < 0.1, `mean ${mean} sd ${sd}`);
+  assert.equal(validateParams('vsource', {mode: 'noise', dur: '1', ts: '1u'}).errors[0].code, 'range');   // more than 2000 samples
+  const registry = createRegistry([analogDomain]), doc = createDocument({domain: 'analog', registry}), cs = createCommandStack(doc);
+  const v = cs.addComponent({type: 'vsource', position: {x: 0, y: 0}, params: p}), r = cs.addComponent({type: 'resistor', position: {x: 100, y: 0}}), g = cs.addComponent({type: 'ground', position: {x: 0, y: 100}});
+  cs.addWire({from: {componentId: v, portId: 'plus'}, to: {componentId: r, portId: 'a'}}); cs.addWire({from: {componentId: r, portId: 'b'}, to: {componentId: g, portId: 'gnd'}}); cs.addWire({from: {componentId: v, portId: 'minus'}, to: {componentId: g, portId: 'gnd'}});
+  const text = buildNetlist(doc, {layout: true}).text;
+  assert.match(text, /^\+ /m, 'long PWL continues on + lines'); assert.match(text, /^\* @wave V1 noise vo=1 sigma=500m ts=10u dur=10m seed=7$/m);
+  const tr = runCircuitAnalysis({kind: 'tran', netlist: buildNetlist(doc).text.replace(/\n\.end\s*$/i, '\n.tran 10u 10m\n.end\n')}).result;
+  const vs = tr.nodeVoltages.n001;
+  assert.ok(vs.length > 100 && Math.max(...vs) - Math.min(...vs) > 0.5, 'the node follows the noise');
+  const back = createDocument({domain: 'analog', registry}), cs2 = createCommandStack(back);
+  assert.ok(applyNetlistText(cs2, text).ok);
+  assert.deepEqual(back.state.components.find((x) => x.type === 'vsource').params.mode, 'noise');
+  assert.equal(back.state.components.find((x) => x.type === 'vsource').params.seed, 7);
 });

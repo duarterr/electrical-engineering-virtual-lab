@@ -1,21 +1,21 @@
 // EEVL circuit editor (experimental page): palette + canvas + inspector + editable netlist (two-way sync) + operating point.
 // Wires the generic editor (assets/js/editor/) to the analog domain package. No eval, no innerHTML.
-import {createRegistry, createDocument} from '../../assets/js/editor/document.js?v=1.1.128';
-import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.128';
-import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.128';
-import {EXAMPLES} from './examples.js?v=1.1.128';
-import {applyNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.128';
-import {analogViewAdapter, setMeterReadings, meterReadings} from '../../assets/js/editor/domains/analog-view.js?v=1.1.128';
-import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.128';
+import {createRegistry, createDocument} from '../../assets/js/editor/document.js?v=1.1.131';
+import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.131';
+import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.131';
+import {EXAMPLES} from './examples.js?v=1.1.131';
+import {applyNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.131';
+import {analogViewAdapter, setMeterReadings, meterReadings} from '../../assets/js/editor/domains/analog-view.js?v=1.1.131';
+import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.131';
 import {createFigurePanel} from '../script-studio/figures.js?v=1.1.90';
-import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.128';
+import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.131';
 import {metersOf, meterValues, readingText} from '../../assets/js/circuits/meter-signals.js';
 import {createCircuitAnalysisExecution} from '../../assets/js/circuits/analysis-execution.js';
-import {initShell} from './shell.js?v=1.1.128';
-import {initMobile} from './mobile.js?v=1.1.128';
-import {initSimulation} from './simulation.js?v=1.1.128';
-import {initNetlistPanel} from './netlist-panel.js?v=1.1.128';
-import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.128';
+import {initShell} from './shell.js?v=1.1.131';
+import {initMobile} from './mobile.js?v=1.1.131';
+import {initSimulation} from './simulation.js?v=1.1.131';
+import {initNetlistPanel} from './netlist-panel.js?v=1.1.131';
+import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.131';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const $ = (sel) => document.querySelector(sel);
@@ -119,6 +119,9 @@ function syncNudge() {
   // The nudge pad moves the selected components, or the waiting ghost while a (phone) insertion is being positioned.
   $('#nudge').hidden = !((view?.getTool() === 'select' && selectedKeys.some((k) => k[0] === 'c')) || view?.isConfirming());
   $('#placebar').hidden = !view?.isConfirming();
+  // phone: one selected component (or net label) offers its properties right below, without a long press and the menu
+  const comps = selectedKeys.filter((k) => k[0] === 'c');
+  $('#propbar').hidden = !(view?.getTool() === 'select' && comps.length === 1 && selectedKeys.length === 1);
 }
 function syncToolButtons() {
   const tool = view.getTool();
@@ -292,6 +295,7 @@ async function boot() {
     numbers: analogViewAdapter.numbers, paramActive: analogViewAdapter.paramActive, grid: 10,
     insertParams: (type) => (type === 'vgnd' && lastVgndStyle ? {style: lastVgndStyle} : undefined),
     onSelection: (keys) => { selectedKeys = keys; syncNudge(); }});
+  $('#prop-open').addEventListener('click', () => { const k = selectedKeys.find((x) => x[0] === 'c'); if (k) { view.inspector.show(k.slice(2)); view.inspector.focus(); } });
   for (const [d, v] of [['up', [0, -1]], ['down', [0, 1]], ['left', [-1, 0]], ['right', [1, 0]]]) $('#nudge-' + d).addEventListener('click', () => view.nudge(...v));
   view.svg.addEventListener('eev-tool', syncToolButtons);
   // Shell: collapsible/resizable panels.

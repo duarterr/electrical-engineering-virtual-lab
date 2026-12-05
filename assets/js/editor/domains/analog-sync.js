@@ -11,10 +11,10 @@ import {validateTran} from '../../circuits/linear-transient.js';
 import {dcSweepValues} from '../../circuits/dc-sweep.js';
 import {LINEAR_NETLIST_LIMITS} from '../../circuits/linear-netlist.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
-import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, parseSpiceNumber, periodicFromPulse, stepsFromPoints, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.128';
-import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.128';
-import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.128';
-import {routeOrthogonal} from '../view/wire-route.js?v=1.1.128';
+import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.131';
+import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.131';
+import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.131';
+import {routeOrthogonal} from '../view/wire-route.js?v=1.1.131';
 
 /** Ports of one net closer than this (Manhattan, px) are joined by a new wire; farther clusters get net labels named after the node. */
 export const WIRE_MAX_DISTANCE = 200;
@@ -42,6 +42,7 @@ const close = (a, b) => a === b || Math.abs(a - b) <= SPICE_FORMAT_RELTOL * Math
 
 /* ============================== graph -> text ============================== */
 
+const NOISE_KEYS = ['vo', 'sigma', 'ts', 'dur', 'seed'];
 const fmtNum = (v) => { try { return formatSpiceNumber(v); } catch { return String(v); } };
 const placeText = (c) => `${nz(c.position.x)} ${nz(c.position.y)} r${c.rotation}${c.mirror ? ' m' : ''}`;
 const endText = (e) => e.componentId !== undefined ? `${e.componentId}.${e.portId}` : e.junctionId !== undefined ? e.junctionId : '-';
@@ -89,6 +90,7 @@ export function layoutLines(doc) {
   for (const c of st.components) {
     if (getDescriptor(c.type)?.netlist?.kind !== 'card') continue;
     if (c.params.mode === 'steps') out.push(`* @wave ${c.id} steps trans=${fmtNum(c.params.trans)}`);
+    else if (c.params.mode === 'noise') out.push(`* @wave ${c.id} noise ${NOISE_KEYS.map((k) => `${k}=${fmtNum(c.params[k])}`).join(' ')}`);
     else if (PERIODIC_MODES.includes(c.params.mode)) out.push(`* @wave ${c.id} ${c.params.mode}${c.params.mode === 'square' ? ' duty=' + fmtNum(c.params.duty) : ''}`);
   }
   for (const c of st.components) {
@@ -105,7 +107,7 @@ export function layoutLines(doc) {
     if (d?.netlist?.kind !== 'card') continue;
     const items = [];
     for (const [k, spec] of Object.entries(d.parameterSchema)) {
-      if (k === 'mode' || specActive(spec, c.params) || (k === 'points' && c.params.mode === 'steps') || (PULSE_KEYS.includes(k) && PERIODIC_MODES.includes(c.params.mode))) continue;
+      if (k === 'mode' || specActive(spec, c.params) || (k === 'points' && (c.params.mode === 'steps' || c.params.mode === 'noise')) || (PULSE_KEYS.includes(k) && PERIODIC_MODES.includes(c.params.mode))) continue;
       const v = c.params[k];
       if (spec.type === 'pairs') { if (typeof v === 'string' && /^[^\s,]+( [^\s,]+)*$/.test(v) && v !== defaultText(spec)) items.push(`${k}=${v.replace(/ /g, ',')}`); continue; }
       if (v !== undefined && v !== (spec.default)) items.push(`${k}=${typeof v === 'number' ? fmtNum(v) : v}`);
@@ -304,9 +306,16 @@ function parseDirectives(dirs, D) {
       }
       case 'wave': {   // `* @wave <id> steps trans=<t>` (PWL card) or `<id> square|triangle|sawtooth [duty=<d>]` (PULSE card): the source was made in that mode
         L.present = true;
-        const kind = (args[1] ?? '').toLowerCase(), kv = args[2]?.match(/^(trans|duty)=(\S+)$/), val = kv ? tryNum(kv[2]) : undefined;
+        const kind = (args[1] ?? '').toLowerCase();
+        if (kind === 'noise') {   // `* @wave <id> noise vo=<v> sigma=<v> ts=<t> dur=<t> seed=<n>` (PWL card with the samples)
+          const kvs = Object.fromEntries(args.slice(2).map((a) => a.match(/^(vo|sigma|ts|dur|seed)=(\S+)$/)).filter(Boolean).map((m) => [m[1], tryNum(m[2])]));
+          if (args.length !== 2 + NOISE_KEYS.length || NOISE_KEYS.some((k) => !(k in kvs) || kvs[k] === undefined)) D(line, 'warning', 'bad-layout', '@wave: expected <id> noise vo=<v> sigma=<v> ts=<t> dur=<t> seed=<n>.');
+          else L.waves.set(lc(args[0]), {kind, kv: kvs, line});
+          break;
+        }
+        const kv = args[2]?.match(/^(trans|duty)=(\S+)$/), val = kv ? tryNum(kv[2]) : undefined;
         const ok = (kind === 'steps' && args.length === 3 && kv?.[1] === 'trans' && val > 0) || (kind === 'square' && args.length === 3 && kv?.[1] === 'duty' && val > 0 && val < 1) || (['triangle', 'sawtooth'].includes(kind) && args.length === 2);
-        if (!ok) D(line, 'warning', 'bad-layout', '@wave: expected <id> steps trans=<time> | square duty=<d> | triangle | sawtooth.'); else L.waves.set(lc(args[0]), {kind, value: val, line});
+        if (!ok) D(line, 'warning', 'bad-layout', '@wave: expected <id> steps trans=<time> | square duty=<d> | triangle | sawtooth | noise vo=.. sigma=.. ts=.. dur=.. seed=...'); else L.waves.set(lc(args[0]), {kind, value: val, line});
         break;
       }
       case 'probe': {   // `* @probe <id> v i p`: measurement flags of a component or net label (not a layout: it does not make the text authoritative)
@@ -808,7 +817,13 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
         const t = String(params.points).split(' ').map(parseSpiceNumber), pts = Array.from({length: t.length / 2}, (_, i) => [t[2 * i], t[2 * i + 1]]);
         const st = stepsFromPoints(pts, wave.value);
         if (st) { params.mode = 'steps'; params.v0 = st.v0; params.steps = st.steps.flat().map(fmtNum).join(' '); params.trans = wave.value; params.points = base.points; }
-      } else if (wave.kind !== 'steps' && params.mode === 'pulse') {
+      } else if (wave.kind === 'noise' && params.mode === 'pwl') {
+        const t = String(params.points).split(' ').map(parseSpiceNumber), pts = Array.from({length: t.length / 2}, (_, i) => [t[2 * i], t[2 * i + 1]]);
+        let back = null;
+        try { back = noiseToPoints(wave.kv); } catch { /* invalid values: stays a plain PWL */ }
+        const near = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b), 1e-30);
+        if (back && back.length === pts.length && back.every((q, i) => near(q[0], pts[i][0]) && near(q[1], pts[i][1]))) { params.mode = 'noise'; Object.assign(params, wave.kv); params.points = base.points; }
+      } else if (wave.kind !== 'steps' && wave.kind !== 'noise' && params.mode === 'pulse') {
         const q = periodicFromPulse(wave.kind, params);
         if (q && (wave.kind !== 'square' || Math.abs(q.duty - wave.value) < 1e-6)) {
           params.mode = wave.kind; Object.assign(params, q);

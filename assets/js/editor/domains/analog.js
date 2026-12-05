@@ -5,7 +5,7 @@
 import {parseNumber} from '../../../vendor/spice-ts/solver/dist/parser/tokenizer.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
 import {evalWaveform} from '../../circuits/linear-transient.js';
-import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.128';
+import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.131';
 
 export const ANALOG_DOMAIN_ID='analog';
 /** Grade de simbolos do spice-ts (px). Todos os pinos dos simbolos caem em multiplos de SNAP_GRID. */
@@ -85,7 +85,7 @@ const bool=(o={})=>({type:'boolean',default:false,since:true,...o});
 export const PROBE_FLAGS=Object.freeze(['measureV','measureI','showPolarity']);
 const PROBE_RLC={measureV:bool(),measureI:bool(),showPolarity:bool()};
 const PROBE_VI={measureV:bool(),measureI:bool()};
-const WAVE_MODES=['dc','ac','sin','square','triangle','sawtooth','pulse','steps','pwl'];
+const WAVE_MODES=['dc','ac','sin','square','triangle','sawtooth','pulse','steps','noise','pwl'];
 export const PERIODIC_MODES=Object.freeze(['square','triangle','sawtooth']);
 function sourceSchema(unit,dcDefault){
   const big=1e9;
@@ -101,7 +101,7 @@ function sourceSchema(unit,dcDefault){
     tf:num({unit:'s',min:0,max:1e6,default:1e-6,modes:['pulse']}),
     pw:num({unit:'s',min:0,max:1e6,default:5e-4,modes:['pulse']}),
     per:num({unit:'s',min:1e-15,max:1e6,default:1e-3,modes:['pulse']}),
-    vo:num({unit,min:-big,max:big,default:0,modes:['sin','square','triangle','sawtooth']}),
+    vo:num({unit,min:-big,max:big,default:0,modes:['sin','square','triangle','sawtooth','noise']}),
     va:num({unit,min:-big,max:big,default:1,modes:['sin','square','triangle','sawtooth']}),
     freq:num({unit:'Hz',min:0,max:1e12,default:1e3,modes:['sin','square','triangle','sawtooth']}),
     duty:num({unit:'',min:0.01,max:0.99,default:0.5,modes:['square'],since:true}),
@@ -112,6 +112,12 @@ function sourceSchema(unit,dcDefault){
     v0:num({unit,min:-big,max:big,default:0,modes:['steps'],since:true}),
     steps:{type:'pairs',unit:['s',unit],default:[[1e-3,1],[2e-3,2]],minLength:1,modes:['steps'],since:true},
     trans:num({unit:'s',min:1e-15,max:1e6,default:1e-6,modes:['steps'],since:true}),
+    // Ruido aleatorio: media vo, desvio padrao sigma, uma amostra gaussiana nova a cada ts (interpolacao linear) durante dur, gerada de `seed` (mesma semente = mesmo ruido).
+    // No netlist vira um PWL com as amostras (nao ha cartao SPICE proprio); depois de dur a fonte segura o ultimo valor.
+    sigma:num({unit,min:0,max:big,default:0.1,modes:['noise'],since:true}),
+    ts:num({unit:'s',min:1e-12,max:1e3,default:1e-5,modes:['noise'],since:true}),
+    dur:num({unit:'s',min:1e-9,max:1e6,default:1e-2,modes:['noise'],since:true}),
+    seed:num({unit:'',min:0,max:1e9,default:1,modes:['noise'],since:true}),
     points:{type:'pairs',unit:['s',unit],default:[[0,0],[1e-3,1]],minLength:1,modes:['pwl']}
   };
 }
@@ -129,7 +135,7 @@ const port=(id,label,side,x,y)=>({id,kind:'electrical',domain:ANALOG_DOMAIN_ID,l
 const two=(a,b,w)=>[port(a,a,'l',0,10),port(b,b,'r',w,10)];
 const snapCenter=(w,h)=>({x:Math.floor(w/2/SNAP_GRID+0.5)*SNAP_GRID,y:Math.floor(h/2/SNAP_GRID+0.5)*SNAP_GRID});
 /** Nome da fonte V controladora de F/H: comeca por V (regra do SPICE). */
-export const VGND_STYLES=Object.freeze(['tee','circle']);
+export const VGND_STYLES=Object.freeze(['circle','tee']);
 /** Resistencia do voltimetro ideal (ohm). */
 export const METER_RESISTANCE=1e12;
 const NODE_NAME_PATTERN='^[A-Za-z0-9_.$:-]{1,64}$';
@@ -205,7 +211,7 @@ const SIMULATABLE=[
   descriptor({id:'vgnd',nameKey:'editor.analog.vgnd',name:'Grounded DC',netlist:{kind:'card',prefix:'V',letter:'V',groundMinus:true,tag:true},
     ports:[port('p','+','b',10,30)],center:{x:10,y:20},
     symbol:{renderer:'vgnd',width:20,height:30},
-    parameterSchema:{...sourceSchema('V',12),style:{type:'enum',values:VGND_STYLES,default:'tee'}},fixedLabel:true,solver:sim(['dc','ac','tran'])}),
+    parameterSchema:{...sourceSchema('V',12),style:{type:'enum',values:VGND_STYLES,default:'circle'}},fixedLabel:true,solver:sim(['dc','ac','tran'])}),
   // Medidores (estilo PSIM). Saem como cartoes SPICE comuns: o amperimetro e uma fonte de 0 V em serie (`V.. a b DC 0`, corrente de + para -);
   // os voltimetros sao uma resistencia ideal de 1 TOhm (`R.. a b 1t`; o de "terra" liga o segundo no ao no 0). `* @kind` guarda o tipo no layout.
   // O terminal + (lead vermelho) e o primeiro pino; a leitura aparece no simbolo (ponto de operacao) ou no grafico (AC/transiente).
@@ -368,6 +374,7 @@ export function validateParams(typeId,params={}){
   // degraus: cada transicao termina antes de a seguinte comecar
   if(values.mode==='steps'&&values.steps&&values.trans!==undefined&&!errors.some(e=>e.param==='steps'||e.param==='trans')&&
     values.steps.some((p,i)=>i&&!(p[0]>values.steps[i-1][0]+values.trans)))errors.push({param:'steps',code:'order'});
+  if(values.mode==='noise'&&values.dur>0&&values.ts>0&&!errors.some(e=>e.param==='dur'||e.param==='ts')&&values.dur/values.ts>NOISE_MAX_SAMPLES)errors.push({param:'dur',code:'range'});
   return {ok:errors.length===0,errors,values};
 }
 
@@ -401,6 +408,18 @@ export function stepsToPoints(v0,steps,trans){
     if(t>pts[pts.length-1][0])pts.push([t,level]);
     pts.push([t+trans,l]);level=l;
   }
+  return pts;
+}
+/** Ruido aleatorio -> pontos do PWL: amostras gaussianas (media vo, desvio sigma) a cada ts ate dur, geradas de `seed` (mulberry32 + Box-Muller): mesma semente, mesmo ruido. */
+/** Quebra um cartao longo em linhas de continuacao `+` (o analisador limita cada linha fisica a 2048 caracteres). */
+const wrapCard=(text,max=1200)=>{const out=[];let cur='';for(const w of text.split(' ')){if(cur&&cur.length+1+w.length>max){out.push(cur);cur='+';}cur+=(cur&&cur!=='+'?' ':cur==='+'?' ':'')+w;}out.push(cur);return out.join('\n');};
+export const NOISE_MAX_SAMPLES=2000;
+export function noiseToPoints({vo,sigma,ts,dur,seed}){
+  let a=(Math.floor(seed)>>>0)||1;
+  const rnd=()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296;};
+  const gauss=()=>Math.sqrt(-2*Math.log(1-rnd()))*Math.cos(2*Math.PI*rnd());
+  const n=Math.min(NOISE_MAX_SAMPLES,Math.floor(dur/ts+1e-9))+1,pts=[];
+  for(let k=0;k<n;k++)pts.push([k*ts,Number((vo+sigma*gauss()).toPrecision(6))]);
   return pts;
 }
 /** Inverso de stepsToPoints para um PWL lido do texto: {v0,steps} se os pontos tem exatamente essa forma (senao null). */
@@ -447,6 +466,7 @@ export function waveShape(p){
     case 'sin':return {shape:'sin',falling:false};
     case 'square':case 'triangle':return {shape:p.mode,falling:false};
     case 'sawtooth':return {shape:'sawtooth',falling:p.va<0};
+    case 'noise':return {shape:'noise',falling:false};
     case 'steps':{
       const s=p.steps??[];if(!s.length)return {shape:'step',falling:false};
       return {shape:s.length>1?'stairs':'step',falling:s[s.length-1][1]<(p.v0??0)};
@@ -486,6 +506,7 @@ function sourceValueAtZero(v){
   if(v.mode==='sin')return evalWaveform({kind:'SIN',vo:v.vo,va:v.va,freq:v.freq,td:v.td,theta:v.theta,phase:v.phase},0);
   if(v.mode==='pwl')return evalWaveform({kind:'PWL',t:v.points.map(p=>p[0]),v:v.points.map(p=>p[1])},0);
   if(v.mode==='steps')return v.v0;
+  if(v.mode==='noise')return noiseToPoints(v)[0][1];
   if(PERIODIC_MODES.includes(v.mode)){const q=periodicToPulse(v.mode,v);return evalWaveform({kind:'PULSE',v1:q.v1,v2:q.v2,td:q.td,tr:q.tr,tf:q.tf,pw:q.pw,per:q.per},0);}
   return v.dc;
 }
@@ -513,6 +534,7 @@ export function netlistLines(typeId,name,nodes,params={},{analysis}={}){
       if(v.mode==='sin')return [`${head} SIN(${['vo','va','freq','td','theta','phase'].map(k=>f(v[k])).join(' ')})`];
       if(PERIODIC_MODES.includes(v.mode)){const q=periodicToPulse(v.mode,v);return [`${head} PULSE(${['v1','v2','td','tr','tf','pw','per'].map(k=>f(q[k])).join(' ')})`];}
       if(v.mode==='steps')return [`${head} PWL(${stepsToPoints(v.v0,v.steps,v.trans).flatMap(p=>p.map(f)).join(' ')})`];
+      if(v.mode==='noise')return [wrapCard(`${head} PWL(${noiseToPoints(v).flatMap(p=>p.map(f)).join(' ')})`)];
       return [`${head} PWL(${v.points.flatMap(p=>p.map(f)).join(' ')})`];
     case 'D':{const model=`${name}_m`;return [`${head} ${model}`,`.model ${model} D(IS=${f(v.is)} N=${f(v.n)}${extras(v,DIODE_EXTRA)})`];}
     case 'E':if(d.netlist.ctrl)return [`${name} ${nodes.join(' ')} ${f(v.gain)}`];return [`${name} ${nodes[0]} 0 ${nodes[1]} ${nodes[2]} ${f(v.gain)}`];

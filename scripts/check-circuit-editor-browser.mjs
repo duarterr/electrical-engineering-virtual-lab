@@ -79,6 +79,9 @@ try {
     await click(await client(wx, wy));
   };
 
+  assert.equal(await ev("document.querySelector('#sim-type').value"), 'tran', 'the default simulation is in time (transient)');
+  const setSimOp = () => ev("(()=>{const s=document.querySelector('#sim-type');if(s&&s.value!=='op'){s.value='op';s.dispatchEvent(new Event('change'))}return true})()");
+  await setSimOp();   // most steps below check the operating point
   await step('palette insert R, V, ground by clicking type then canvas; Esc cancels', async () => {
     await insert('resistor', 250, 100); await insert('vsource', 100, 110); await insert('ground', 180, 220);
     const s = await state();
@@ -618,7 +621,7 @@ try {
     await selectTool();
   });
   // ---- vertical flip, centre pivot, net labels, inspector name/visibility, lead-axis routing ----
-  const resetFresh = () => ev(`(async()=>{const m=await import('/assets/js/editor/document.js');${H}.view.setTool('select');${H}.doc.replaceState(m.emptyState(${H}.doc.state.domain),{validate:false});${H}.stack.clearHistory();return true})()`);
+  const resetFresh = () => ev(`(async()=>{const m=await import('/assets/js/editor/document.js');${H}.view.setTool('select');${H}.doc.replaceState(m.emptyState(${H}.doc.state.domain),{validate:false});${H}.stack.clearHistory();return true})()`).then(setSimOp);
   const mid = async (id) => { const ps = await ev(`${H}.doc.ports(${JSON.stringify(id)}).map(p=>p.position)`); return {x: ps.reduce((a, q) => a + q.x, 0) / ps.length, y: ps.reduce((a, q) => a + q.y, 0) / ps.length}; };
   const comp = (id) => ev(`(()=>{const c=${H}.doc.getComponent(${JSON.stringify(id)});return c&&{rotation:c.rotation,mirror:c.mirror,position:c.position,display:c.display,params:c.params}})()`);
   const depth = () => ev(`${H}.stack.undoDepth`);
@@ -1492,6 +1495,18 @@ try {
     assert.equal(await attr('#ce-layout', 'data-sheet'), '');
     assert.equal(await ev("document.querySelector('#ce-layout').querySelectorAll('[data-target=inspector]').length"), 0, 'no Inspector tab');
   });
+  await step('phone: tapping a component shows a Properties button right below that opens the inspector (no long press, no menu)', async () => {
+    const R = (await state()).components.find((c) => c.type === 'resistor');
+    await ev(`${H}.view.fit();true`);
+    const p = await client(R.position.x + 20, R.position.y + 10);
+    await tapP(p);
+    await wait(() => vis('#propbar'), 'properties button');
+    const b = await rect('#prop-open'); assert.ok(b.h >= 40, 'touch size');
+    await tapSel('#prop-open');
+    await wait(() => ev("!!document.querySelector('.eev-inspector:not([hidden]) input[data-param=value]')"), 'inspector from the button');
+    assert.equal(await vis('#propbar'), false, 'the button gives way to the sheet');
+    await tapSel('.eev-actions .eev-btn:not([type=submit])');
+  });
   await step('phone: long-press a component -> Copy / Duplicate, long-press the empty canvas -> Paste (touch-sized menu items, one undo entry each)', async () => {
     await ev(`${H}.view.setTool('select');${H}.view.fit();true`); await sleep(100);
     const count = async () => (await state()).components.length;
@@ -1527,6 +1542,7 @@ try {
     await tapSel('#tab-canvas');
   });
   await step('phone overflow menu: opens (aria), zoom +, flip, example, run OP, language and theme live in it; Escape closes and restores focus', async () => {
+    await setSimOp();   // the default simulation is transient; this step reads the operating point table
     await tapSel('#ce-menu-btn');
     assert.equal(await attr('#ce-menu-btn', 'aria-expanded'), 'true');
     const pop = await rect('#ce-menu-pop'); assert.ok(pop.x >= 0 && pop.x + pop.w <= 390 && pop.y + pop.h <= 844);
@@ -1660,14 +1676,14 @@ try {
     await ev(`${H}.view.fit();true`); await sleep(200);
     const net = await ev(`${H}.getNetlist()`);
     assert.match(net, /^V1 \S+ 0 DC 12$/m); assert.match(net, /^VAM1 \S+ \S+ DC 0$/m); assert.match(net, /^RVP1 \S+ 0 1t$/m); assert.match(net, /^RVM1 \S+ \S+ 1t$/m); assert.match(net, /^\* @kind V1 vgnd$/m);
-    // T by default; the circle (chosen in the properties) is kept for the next ones
-    assert.equal(await ev("document.querySelectorAll('.eev-comp[data-type=vgnd] circle').length"), 0, 'T figure');
-    await ev(`${H}.stack.setParam('V1','style','circle');true`); await sleep(80);
+    // the small circle by default; the T (chosen in the properties) is kept for the next ones
     assert.equal(await ev("document.querySelectorAll('.eev-comp[data-type=vgnd] circle').length"), 1, 'circle figure');
-    assert.match(await ev(`${H}.getNetlist()`), /^\* @kind V1 vgnd style=circle$/m);
+    await ev(`${H}.stack.setParam('V1','style','tee');true`); await sleep(80);
+    assert.equal(await ev("document.querySelectorAll('.eev-comp[data-type=vgnd] circle').length"), 0, 'T figure');
+    assert.match(await ev(`${H}.getNetlist()`), /^\* @kind V1 vgnd style=tee$/m);
     await ev(`${H}.view.setTool('insert',{type:'vgnd',keep:false});true`); await sleep(80);
     assert.equal((await ev(`${H}.view.getGhost()`)).type, 'vgnd');
-    assert.equal(await ev("document.querySelectorAll('.eev-ghost circle').length"), 1, 'the ghost already has the chosen figure');
+    assert.equal(await ev("document.querySelectorAll('.eev-ghost circle').length"), 0, 'the ghost already has the chosen figure (T)');
     await ev(`${H}.view.setTool('select');true`);
     // readings on the meters after the operating point
     await ev("document.querySelector('#run-op').click();true");
