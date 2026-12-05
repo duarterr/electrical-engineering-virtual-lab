@@ -38,7 +38,7 @@ let socket, seq = 0; const pending = new Map(); const consoleErrors = [];
 const cdp = (method, params = {}) => new Promise((resolve, reject) => { const id = ++seq; pending.set(id, {resolve, reject}); socket.send(JSON.stringify({id, method, params})); });
 const results = [];
 const only = arg('only');   // --only=<text>: run just the steps whose name contains it (steps that need an earlier step's state may then fail)
-const step = async (name, fn) => { if (only && !name.includes(only)) return; try { await fn(); results.push([true, name]); console.log('PASS  ' + name); } catch (e) { results.push([false, name]); console.log('FAIL  ' + name + ': ' + e.message); } };
+const step = async (name, fn) => { if (only && !name.includes(only)) return; try { await fn(); results.push([true, name]); console.log('PASS  ' + name); } catch (e) { results.push([false, name]); console.log('FAIL  ' + name + ': ' + e.message + ' @' + String(e.stack).split('\n').find((l) => /check-circuit-editor-browser/.test(l))); } };
 let failed = false;
 try {
   const targets = await wait(() => json('/json/list'), 'browser');
@@ -2176,6 +2176,59 @@ try {
     assert.deepEqual([...sig].sort(), ['I(R1)', `V(${lbl.params.name})`].sort());
     await undoK(); await undoK();
   });
+  await step('folder column: tab beside Components, a folder (in-memory stand-in for the picker) feeds .include/.lib; library lists its subcircuits, a click inserts one as one undo entry, a circuit file with .include opens', async () => {
+    await cdp('Emulation.setDeviceMetricsOverride', {width: 1366, height: 900, deviceScaleFactor: 1, mobile: false});
+    await resetFresh();
+    await ev(`(()=>{
+      class FFile{constructor(n,t){this.kind='file';this.name=n;this.text=t}async getFile(){return new File([this.text],this.name)}}
+      class FDir{constructor(n,ch){this.kind='directory';this.name=n;this.c=new Map(ch.map((h)=>[h.name,h]))}async*entries(){for(const e of this.c)yield e}async queryPermission(){return 'granted'}async requestPermission(){return 'granted'}}
+      const lib='.model dfast D(IS=1e-12)\\n.subckt divider in out gnd params: rtop=1k\\nR1 in out {rtop}\\nR2 out gnd {rtop}\\n.ends\\n.subckt buffer a b\\nR1 a b 10\\n.ends\\n';
+      const circuit='bench\\nV1 vin 0 DC 10\\n.include "parts.lib"\\nX1 vin mid 0 divider rtop=2k\\nR9 mid 0 1meg\\n.end\\n';
+      window.__root=new FDir('proj',[new FFile('parts.lib',lib),new FFile('bench.cir',circuit),new FFile('notes.md','# hi'),new FDir('sub',[new FFile('more.lib','.subckt more p q\\nR1 p q 1\\n.ends\\n')])]);
+      return true})()`);
+    // the tab exists, Components is selected first, the folder body is hidden
+    assert.equal(await ev("document.querySelector('#ltab-parts').getAttribute('aria-selected')"), 'true');
+    assert.equal(await ev("document.querySelector('#folder-body').hidden"), true);
+    await ev("document.querySelector('#ltab-folder').click();true");
+    assert.equal(await ev("document.querySelector('#palette-body').hidden"), true);
+    assert.equal(await ev("document.querySelector('#folder-body').hidden"), false);
+    assert.match(await ev("document.querySelector('#palette-title').textContent"), /^(Pasta|Folder|Carpeta)$/);
+    assert.equal(await ev("document.querySelector('#folder-tree').hidden"), true);
+    await ev(`${H}.folder.adopt(window.__root)`);
+    await wait(async () => (await ev("document.querySelectorAll('#folder-tree .ce-ffile').length")) === 2, 'files listed');
+    assert.deepEqual(JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#folder-tree .ce-ffile')].map((b)=>b.dataset.path+':'+b.dataset.kind))")), ['bench.cir:circuit', 'parts.lib:library']);   // notes.md is not a netlist
+    assert.match(await ev("document.querySelector('#folder-status').textContent"), /3 (arquivo|netlist|archivo)/);
+    // the library lists its subcircuits (not the nested ones), pins in the tooltip
+    await ev("document.querySelector('#folder-tree .ce-ffile[data-path=\"parts.lib\"]').click();true");
+    await wait(async () => (await ev("document.querySelectorAll('#folder-tree .ce-fsub').length")) === 2, 'subcircuits listed');
+    if (arg('screenshot-folder')) await shot(arg('screenshot-folder'));
+    assert.match(await ev("document.querySelector('#folder-tree .ce-fsub[data-sub=divider]').title"), /(pinos|pins|pines): in out gnd.*rtop=1k/);
+    // a click inserts one instance: .include + X card applied as ONE undo entry; the diagram holds the flat subcircuit
+    const depth0 = await ev(`${H}.stack.undoDepth`);
+    await ev("document.querySelector('#folder-tree .ce-fsub[data-sub=divider]').click();true");
+    await wait(async () => (await ev(`${H}.doc.state.components.some((c)=>c.id==='R1_X1')`)), 'instance expanded');
+    assert.equal(await ev(`${H}.stack.undoDepth`), depth0 + 1);
+    assert.match(await ev("document.querySelector('#folder-status').textContent"), /X1 \(divider\)/);
+    await ev(`${H}.stack.undo();true`);
+    assert.equal(await ev(`${H}.doc.state.components.some((c)=>c.id==='R1_X1')`), false);
+    // a circuit file that .includes the library opens through the folder's files
+    await ev("document.querySelector('#folder-tree .ce-ffile[data-path=\"bench.cir\"]').click();true");
+    await wait(async () => (await ev(`${H}.doc.state.components.some((c)=>c.id==='R1_X1')`)), 'bench opened');
+    assert.equal(await ev(`${H}.doc.state.components.find((c)=>c.id==='R1_X1').params.value`), 2000);
+    assert.equal(await ev("document.querySelector('#folder-tree .ce-ffile[aria-current=true]').dataset.path"), 'bench.cir');
+    // the operating point of the opened circuit (voltage divider 2k/2k from 10 V with 1 Meg load)
+    await ev(`${H}.runOperatingPoint()`);
+    await wait(async () => (await ev("document.querySelector('#op-result')?.dataset.result")), 'op result');
+    const v = JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
+    assert.ok(Object.values(v).some((x) => x > 4.99 && x < 5.0), JSON.stringify(v));
+    // without a folder the same text is an explicit error (never silently ignored)
+    await ev(`${H}.folder.adopt({kind:'directory',name:'empty',entries:async function*(){}})`);
+    assert.deepEqual(await ev(`${H}.openNetlistText('t\\nV1 a 0 1\\n.include "zz.lib"\\nX1 a 0 foo\\n.end\\n').ok`), false);
+    await ev("document.querySelector('#ltab-parts').click();true");
+    assert.equal(await ev("document.querySelector('#palette-body').hidden"), false);
+    assert.match(await ev("document.querySelector('#palette-title').textContent"), /^(Componentes|Components|Componentes)$/);
+  });
+
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
 
   // ---- screenshots ----

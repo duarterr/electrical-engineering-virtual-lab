@@ -233,7 +233,7 @@ test('errors: the document is not changed and diagnostics carry line numbers', (
     [t.replace('.end', 'J1 a b c\n.end'), endLine, 'unsupported-card'],
     [t.replace('R1 N001 N002 1k', 'R1 N001 N002'), 3, 'syntax'],
     [t.replace('V1 N001 0 DC 5', 'V1 N001 0 DC 5\nR1 N001 0 5'), 4, 'duplicate-id'],
-    [t.replace('.end', '.global x\n.end'), endLine, 'unsupported-directive'],
+    [t.replace('.end', '.ic v(N001)=1\n.end'), endLine, 'unsupported-directive'],
     [t.replace('R1 N001 N002 1k', 'R1 N001 N002 0'), 3, 'param-range'],
     [t.replace('D1 N002 0 D1_m', 'D1 N002 0 nomodel'), 4, 'unknown-model']
   ];
