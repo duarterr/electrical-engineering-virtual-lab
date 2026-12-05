@@ -152,7 +152,7 @@ test('static labels, computed captions and canvas labels are translated, keeping
     assert.equal(translateText(pt, 'pt-BR'), pt);
   }
   // PNP: the carriers swap and the translation keeps the right roles.
-  const pnp = 'na base n esses lacunas são portadores minoritários e atravessam por difusão. Como a base é fina e pouco dopada, poucos se recombinam com as elétrons da base. Repor essas elétrons (e as poucas que a base injeta no emissor) é a corrente de base, I';
+  const pnp = 'na base n essas lacunas são portadores minoritários e atravessam por difusão. Como a base é fina e pouco dopada, poucas se recombinam com os elétrons da base. Repor esses elétrons (e os poucos que a base injeta no emissor) é a corrente de base, I';
   assert.match(translateText(pnp, 'en'), /^in the n base these holes are minority carriers .* with the base electrons/);
 });
 

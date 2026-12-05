@@ -10,9 +10,10 @@
 const UNITS = ['A', 'mA', 'µA', 'nA', 'pA'];
 const withUnits = (pt, en, es) => UNITS.map(u => [pt.replaceAll('{u}', u), [en.replaceAll('{u}', u), es.replaceAll('{u}', u)]]);
 // NPN/PNP variants of one sentence: the app swaps electrons/holes and n/p.
+// Portuguese articles follow the carrier's gender (elétrons masculine, lacunas feminine).
 const carriers = {
-  npn: {em: ['elétrons', 'electrons', 'electrones'], bm: ['lacunas', 'holes', 'huecos'], tE: 'n⁺', tB: 'p', tC: 'n'},
-  pnp: {em: ['lacunas', 'holes', 'huecos'], bm: ['elétrons', 'electrons', 'electrones'], tE: 'p⁺', tB: 'n', tC: 'p'}
+  npn: {em: ['elétrons', 'electrons', 'electrones'], bm: ['lacunas', 'holes', 'huecos'], tE: 'n⁺', tB: 'p', tC: 'n', emEsses: 'esses', emPoucos: 'poucos', bmAs: 'as', bmEssas: 'essas', bmPoucas: 'as poucas'},
+  pnp: {em: ['lacunas', 'holes', 'huecos'], bm: ['elétrons', 'electrons', 'electrones'], tE: 'p⁺', tB: 'n', tC: 'p', emEsses: 'essas', emPoucos: 'poucas', bmAs: 'os', bmEssas: 'esses', bmPoucas: 'os poucos'}
 };
 const bothTypes = make => Object.values(carriers).map(make);
 
@@ -52,9 +53,9 @@ export const messages = Object.fromEntries([
   ['na região em que se encontra. As setas nos fios indicam o sentido convencional das correntes, com espessura que cresce com a corrente. Use o menu',
     ['carrier in the region where it is. The arrows on the wires show the conventional direction of the currents, with a thickness that grows with the current. Use the',
      'en la región donde se encuentra. Las flechas en los cables indican el sentido convencional de las corrientes, con un grosor que crece con la corriente. Usa el menú']],
-  ['para percorrer a sequência da aula: primeiro cada junção sozinha, depois as duas juntas e as regiões de operação.',
-    ['menu to follow the lesson sequence: first each junction alone, then both together and the operating regions.',
-     'para recorrer la secuencia de la clase: primero cada unión sola, después las dos juntas y las regiones de operación.']],
+  ['para seguir a sequência sugerida: primeiro cada junção sozinha, depois as duas juntas e as regiões de operação.',
+    ['menu to follow the suggested sequence: first each junction alone, then both together and the operating regions.',
+     'para seguir la secuencia sugerida: primero cada unión sola, después las dos juntas y las regiones de operación.']],
   ['Portador majoritário', ['Majority carrier', 'Portador mayoritario']],
   ['O tipo de portador que a dopagem fornece em abundância: elétrons no material n, lacunas no material p.',
     ['The type of carrier that doping supplies in abundance: electrons in n material, holes in p material.',
@@ -158,8 +159,7 @@ export const messages = Object.fromEntries([
   ...bothTypes(c => [`o emissor ${c.tE}, fortemente dopado, injeta ${c.em[0]} na base através da junção diretamente polarizada.`,
     [`the heavily doped ${c.tE} emitter injects ${c.em[1]} into the base across the forward-biased junction.`,
      `el emisor ${c.tE}, fuertemente dopado, inyecta ${c.em[2]} en la base a través de la unión en polarización directa.`]]),
-  // The app writes "esses"/"as"/"essas" for both carrier types; the translations use the correct article.
-  ...bothTypes(c => [`na base ${c.tB} esses ${c.em[0]} são portadores minoritários e atravessam por difusão. Como a base é fina e pouco dopada, poucos se recombinam com as ${c.bm[0]} da base. Repor essas ${c.bm[0]} (e as poucas que a base injeta no emissor) é a corrente de base, I`,
+  ...bothTypes(c => [`na base ${c.tB} ${c.emEsses} ${c.em[0]} são portadores minoritários e atravessam por difusão. Como a base é fina e pouco dopada, ${c.emPoucos} se recombinam com ${c.bmAs} ${c.bm[0]} da base. Repor ${c.bmEssas} ${c.bm[0]} (e ${c.bmPoucas} que a base injeta no emissor) é a corrente de base, I`,
     [`in the ${c.tB} base these ${c.em[1]} are minority carriers and cross it by diffusion. Since the base is thin and lightly doped, few recombine with the base ${c.bm[1]}. Replacing those ${c.bm[1]} (and the few the base injects into the emitter) is the base current, I`,
      `en la base ${c.tB} estos ${c.em[2]} son portadores minoritarios y la atraviesan por difusión. Como la base es delgada y poco dopada, pocos se recombinan con los ${c.bm[2]} de la base. Reponer esos ${c.bm[2]} (y los pocos que la base inyecta en el emisor) es la corriente de base, I`]]),
   ['ao chegar à depleção C-B, o campo da junção reversa arrasta os minoritários para o coletor, onde voltam a ser majoritários.',
@@ -244,9 +244,9 @@ export const templates = Object.fromEntries([
   ...withUnits('= # {u}. Aumente V', '= # {u}. Increase V', '= # {u}. Aumenta V'),
   ['até cerca de # V.', ['to about # V.', 'hasta cerca de # V.']],
   ['até cerca de # V para entrar na região ativa.', ['to about # V to enter the active region.', 'hasta cerca de # V para entrar en la región activa.']],
-  ...bothTypes(c => [`= # V estreita a região de depleção e baixa a barreira de potencial, e há um fluxo intenso de portadores majoritários (${c.em[0]} do emissor ${c.tE}) para o material ${c.tB}. Na base eles passam a ser minoritários (contorno laranja) e se recombinam com as ${c.bm[0]} que entram pelo terminal da base. Sem caminho pelo coletor, I`,
-    [`= # V narrows the depletion region and lowers the potential barrier, and there is a strong flow of majority carriers (${c.em[1]} from the ${c.tE} emitter) into the ${c.tB} material. In the base they become minority carriers (orange outline) and recombine with the ${c.bm[1]} that enter through the base terminal. With no path through the collector, I`,
-     `= # V estrecha la región de agotamiento y baja la barrera de potencial, y hay un flujo intenso de portadores mayoritarios (${c.em[2]} del emisor ${c.tE}) hacia el material ${c.tB}. En la base pasan a ser minoritarios (contorno naranja) y se recombinan con los ${c.bm[2]} que entran por el terminal de la base. Sin camino por el colector, I`]]),
+  ...bothTypes(c => [`= # V estreita a região de depleção e baixa a barreira de potencial, e há um fluxo intenso de portadores majoritários (${c.em[0]} do emissor ${c.tE}) para o material ${c.tB}. Na base esses portadores passam a ser minoritários (contorno laranja) e se recombinam com ${c.bmAs} ${c.bm[0]} que entram pelo terminal da base. Sem caminho pelo coletor, I`,
+    [`= # V narrows the depletion region and lowers the potential barrier, and there is a strong flow of majority carriers (${c.em[1]} from the ${c.tE} emitter) into the ${c.tB} material. In the base these carriers become minority carriers (orange outline) and recombine with the ${c.bm[1]} that enter through the base terminal. With no path through the collector, I`,
+     `= # V estrecha la región de agotamiento y baja la barrera de potencial, y hay un flujo intenso de portadores mayoritarios (${c.em[2]} del emisor ${c.tE}) hacia el material ${c.tB}. En la base esos portadores pasan a ser minoritarios (contorno naranja) y se recombinan con los ${c.bm[2]} que entran por el terminal de la base. Sin camino por el colector, I`]]),
   ['= # e toda a corrente do emissor sai pela base: I', ['= # and all the emitter current leaves through the base: I', '= # y toda la corriente del emisor sale por la base: I']],
   ...bothTypes(c => [`= # V alarga a região de depleção, sobretudo no coletor, que é o lado menos dopado, e não há fluxo de portadores majoritários. Resta só um pequeno fluxo de portadores minoritários gerados termicamente perto da junção (${c.em[0]} da base ${c.tB} e ${c.bm[0]} do coletor ${c.tC}, clarão azul), que o campo da depleção varre para o outro lado. Essa é a corrente de fuga I`,
     [`= # V widens the depletion region, mostly into the collector, the more lightly doped side, and there is no flow of majority carriers. Only a small flow of minority carriers thermally generated near the junction remains (${c.em[1]} from the ${c.tB} base and ${c.bm[1]} from the ${c.tC} collector, blue flash), which the depletion field sweeps to the other side. This is the leakage current I`,

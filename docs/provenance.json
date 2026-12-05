@@ -76,9 +76,9 @@
     {
       "id": "bjt-lab",
       "source": ".github/sources/bjt-lab/TBJs.html",
-      "sourceSha256": "d62d55237f33b6e916c0b9a9195a9967ad89963133c54c8158153b29ea32e07f",
+      "sourceSha256": "500b55fb890eaac9978221e0f8814240aac044a73998f027eca0e64259767914",
       "integrated": "simulators/analog-electronics/bjt-lab/app.html",
-      "integratedSha256": "d62d55237f33b6e916c0b9a9195a9967ad89963133c54c8158153b29ea32e07f",
+      "integratedSha256": "500b55fb890eaac9978221e0f8814240aac044a73998f027eca0e64259767914",
       "changes": []
     }
   ],
