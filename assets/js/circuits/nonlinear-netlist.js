@@ -17,12 +17,12 @@ import {BJT_DEFAULTS,validateBjtParams} from './bjt-model.js';
 import {validateJunctionCap} from './device-charge.js';
 
 export const DIODE_PLACEHOLDER_PREFIX='R__';
-export const SUPPORTED_DIODE_MODEL_PARAMS=Object.freeze(['IS','N','CJO','VJ','M','TT']);
+export const SUPPORTED_DIODE_MODEL_PARAMS=Object.freeze(['IS','N','CJO','VJ','M','TT','BV','IBV']);
 export const SUPPORTED_MOSFET_MODEL_PARAMS=Object.freeze(['LEVEL','VTO','KP','LAMBDA','CGS','CGD']);
 export const SUPPORTED_MOSFET_INSTANCE_PARAMS=Object.freeze(['W','L']);
 export const SUPPORTED_BJT_MODEL_PARAMS=Object.freeze(['IS','BF','BR','CJE','VJE','MJE','CJC','VJC','MJC','TF','TR']);
 /** Default junction/charge parameters (SPICE defaults): capacitances and transit times zero, VJ = 1 (diode) / 0.75 (BJT), M = 0.5 (diode) / 0.33 (BJT). */
-const DIODE_CAP_DEFAULTS=Object.freeze({cjo:0,vj:1,m:0.5,tt:0});
+const DIODE_CAP_DEFAULTS=Object.freeze({cjo:0,vj:1,m:0.5,tt:0,bv:0,ibv:DIODE_DEFAULTS.ibv});
 const BJT_CAP_DEFAULTS=Object.freeze({cje:0,vje:0.75,mje:0.33,cjc:0,vjc:0.75,mjc:0.33,tf:0,tr:0});
 export const MOSFET_PLACEHOLDER_PREFIXES=Object.freeze(['R__','G__']);
 function fail(code,message,lineNumber){throw Object.assign(new Error(message),{code,...(lineNumber===undefined?{}:{lineNumber})});}
@@ -47,8 +47,8 @@ function parseModel(tokens,lineNumber){
     seen.add(key);
     par[key==='IS'?'Is':key==='N'?'n':key==='CJO'?'cjo':key.toLowerCase()]=numberParam(m[2],key,lineNumber);
   }
-  try{validateDiodeParams({...par,Vt:DIODE_DEFAULTS.Vt});validateJunctionCap({cj0:par.cjo,vj:par.vj,m:par.m});if(!(par.tt>=0))throw new RangeError('Diode parameter TT must be >= 0');}catch(e){fail('PARSE_ERROR',e.message,lineNumber);}
-  return {name,type:'D',Is:par.Is,n:par.n,cjo:par.cjo,vj:par.vj,m:par.m,tt:par.tt,lineNumber};
+  try{validateDiodeParams({...par,Vt:DIODE_DEFAULTS.Vt,bv:par.bv,ibv:par.ibv});validateJunctionCap({cj0:par.cjo,vj:par.vj,m:par.m});if(!(par.tt>=0))throw new RangeError('Diode parameter TT must be >= 0');}catch(e){fail('PARSE_ERROR',e.message,lineNumber);}
+  return {name,type:'D',Is:par.Is,n:par.n,cjo:par.cjo,vj:par.vj,m:par.m,tt:par.tt,bv:par.bv,ibv:par.ibv,lineNumber};
 }
 function parseMosModel(name,type,tokens,lineNumber){
   const par={type:type==='NMOS'?'n':'p',vto:MOSFET_DEFAULTS.vto,kp:MOSFET_DEFAULTS.kp,lambda:MOSFET_DEFAULTS.lambda,cgs:0,cgd:0},seen=new Set();
@@ -212,7 +212,7 @@ export function parseNetlist(text,{firstLineIsTitle=true,capacitivePattern=false
     const d=byPlaceholder.get(c.name.toLowerCase());
     if(!d){components.push(c);continue;}
     const m=models.get(d.model);
-    diodes.push({name:d.name,anode:c.from,cathode:c.to,model:m.name,Is:m.Is,n:m.n,cjo:m.cjo,vj:m.vj,m:m.m,tt:m.tt,lineNumber:d.lineNumber,placeholder:c.name});
+    diodes.push({name:d.name,anode:c.from,cathode:c.to,model:m.name,Is:m.Is,n:m.n,cjo:m.cjo,vj:m.vj,m:m.m,tt:m.tt,bv:m.bv,ibv:m.ibv,lineNumber:d.lineNumber,placeholder:c.name});
   }
   const mosfets=mosCards.map(m=>({name:m.name,drain:m.drain,gate:m.gate,source:m.source,bulk:m.bulk,model:m.model,...m.par,lineNumber:m.lineNumber,placeholders:m.placeholders}));
   const bjts=bjtCards.map(q=>({name:q.name,collector:q.collector,base:q.base,emitter:q.emitter,model:q.model,...q.par,lineNumber:q.lineNumber,placeholders:q.placeholders}));

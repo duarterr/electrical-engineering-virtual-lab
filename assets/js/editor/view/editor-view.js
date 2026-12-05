@@ -3,19 +3,19 @@
 // createElementNS / createElement. Rendering is FULL and synchronous on every stack event (simple and always consistent;
 // cost is linear in components+wires, fine for hundreds). Stored wires are authoritative (the model keeps them
 // orthogonal with rubber-band edits); the view never re-routes at render time. See docs/API.md.
-import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf} from '../document.js?v=1.1.113';
+import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf} from '../document.js?v=1.1.126';
 import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld, worldToClient, zoomAt, panBy, fitBox, unionBox,
-  rectFromPoints, transformBBox, placementMatrix, nearestPort, marqueeSelect} from './geometry.js?v=1.1.113';
-import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize} from './interaction.js?v=1.1.113';
-import {simplifyPath, locateOnPath} from '../wire-geometry.js?v=1.1.113';
-import {keyToAction, NUDGE} from './keymap.js?v=1.1.113';
-import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js?v=1.1.113';
-import {routeOrthogonal, orthogonalizeTrace, orthogonalizeTraceWithLeads, pathBlocked} from './wire-route.js?v=1.1.113';
-import {createInspector} from './inspector.js?v=1.1.113';
-import {strokeIcon} from '../../ui/icons.js?v=1.1.113';
+  rectFromPoints, transformBBox, placementMatrix, nearestPort, marqueeSelect} from './geometry.js?v=1.1.126';
+import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize} from './interaction.js?v=1.1.126';
+import {simplifyPath, locateOnPath} from '../wire-geometry.js?v=1.1.126';
+import {keyToAction, NUDGE} from './keymap.js?v=1.1.126';
+import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js?v=1.1.126';
+import {routeOrthogonal, orthogonalizeTrace, orthogonalizeTraceWithLeads, pathBlocked} from './wire-route.js?v=1.1.126';
+import {createInspector} from './inspector.js?v=1.1.126';
+import {strokeIcon} from '../../ui/icons.js?v=1.1.126';
 
 // Context-menu item id -> shared stroke icon name (assets/js/ui/icons.js).
-const MENU_ICONS = {rotate: 'rotate-arrows', mirror: 'mirror', 'flip-vertical': 'flip-vertical', delete: 'clear', 'delete-wire': 'clear', 'delete-segment': 'clear', params: 'pen', undo: 'undo', redo: 'redo', fit: 'fit'};
+const MENU_ICONS = {rotate: 'rotate-arrows', mirror: 'mirror', 'flip-vertical': 'flip-vertical', copy: 'copy', duplicate: 'duplicate', paste: 'paste', delete: 'clear', 'delete-wire': 'clear', 'delete-segment': 'clear', 'node-probe': 'pen', params: 'pen', undo: 'undo', redo: 'redo', fit: 'fit'};
 
 const NS = 'http://www.w3.org/2000/svg';
 let uid = 0;
@@ -68,7 +68,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   let scene = {ports: [], components: [], wires: [], junctions: []};
   let gesture = null, menu = null, spaceHeld = false, hoverPort = null, hoverComp = null, hoverTarget = null, lastWorld = null, destroyed = false;
   let insertConfirm = false;   // touch (phone) insertion: the ghost waits, highlighted, until it is confirmed (rotate / nudge meanwhile)
-  let ghostRot = 0, ghostMirror = false, wiring = null, lastFinish = null, menuSeg = null, lastClientPos = {x: 0, y: 0};
+  let ghostRot = 0, ghostMirror = false, wiring = null, lastFinish = null, menuSeg = null, menuClient = {x: 0, y: 0}, lastClientPos = {x: 0, y: 0};
   let lastPointerType = 'mouse', renameFollow = null;   // renameFollow: the inspector is renaming {from,to}: the selection follows
   const pointers = new Map();
   const rectOf = () => { const r = svg.getBoundingClientRect(); return {left: r.left, top: r.top, width: r.width || 1, height: r.height || 1}; };
@@ -114,7 +114,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     };
     for (const {c, out, bbox} of comps) {
       const d = registry.getType(c.type), sel = selection.has(keyC(c.id));
-      const g = S('g', {class: 'eev-comp' + (sel ? ' eev-selected' : ''), 'data-id': c.id, 'data-type': c.type, role: 'img',
+      const g = S('g', {class: 'eev-comp' + (sel ? ' eev-selected' : '') + (hoverComp === c.id ? ' eev-hovered' : ''), 'data-id': c.id, 'data-type': c.type, role: 'img',
         'aria-label': t('aria.component', {id: c.id, type: d.label, value: out.valueText ?? ''}),
         transform: `matrix(${placementMatrix(c.rotation, c.mirror, c.position).join(' ')})`});
       g.append(out.node);
@@ -338,6 +338,39 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   function doRotate() { const ids = selectedComponents(); if (ids.length) attempt(() => stack.rotate(ids, 90)); }
   function doMirror() { const ids = selectedComponents(); if (ids.length) attempt(() => stack.mirror(ids)); }
   function doFlipVertical() { const ids = selectedComponents(); if (ids.length) attempt(() => stack.flipVertical(ids)); }
+  // ---------- copy / cut / paste / duplicate ----------
+  // In-memory clipboard of the view: the selected components (type, placement, parameters) and the wires that join two of them.
+  // Pasting adds everything as ONE undoable entry, shifted by two grid steps more at each paste, with fresh names, and selects the copies.
+  let clip = null, pasteCount = 0;
+  function doCopy({quiet = false} = {}) {
+    const ids = selectedComponents(); if (!ids.length) return false;
+    const set = new Set(ids);
+    clip = {
+      comps: doc.state.components.filter((c) => set.has(c.id)).map((c) => ({id: c.id, type: c.type, position: {...c.position}, rotation: c.rotation, mirror: c.mirror, params: structuredClone(c.params)})),
+      wires: doc.state.wires.filter((w) => set.has(w.from.componentId) && set.has(w.to.componentId) && w.from.portId && w.to.portId)
+        .map((w) => ({from: {...w.from}, to: {...w.to}, vertices: (w.vertices ?? []).map((v) => ({...v}))})),
+    };
+    pasteCount = 0;
+    if (!quiet) say(t('status.copied', {count: clip.comps.length}));
+    return true;
+  }
+  function doPaste() {
+    if (!clip?.comps.length) return false;
+    const d = grid * 2 * ++pasteCount, made = [];
+    const ok = attempt(() => stack.transaction(t('undo.paste'), (s) => {
+      const map = new Map();
+      for (const c of clip.comps) map.set(c.id, s.addComponent({type: c.type, position: {x: c.position.x + d, y: c.position.y + d}, rotation: c.rotation, mirror: c.mirror, params: structuredClone(c.params)}));
+      for (const w of clip.wires) s.addWire({from: {componentId: map.get(w.from.componentId), portId: w.from.portId}, to: {componentId: map.get(w.to.componentId), portId: w.to.portId}, vertices: w.vertices.map((v) => ({x: v.x + d, y: v.y + d}))});
+      made.push(...map.values());
+      return true;
+    }));
+    if (ok === undefined) return false;
+    setSelectionKeys(made.map((id) => keyC(id)));
+    say(t('status.pasted', {count: made.length}));
+    return true;
+  }
+  function doCut() { if (doCopy({quiet: true})) { doDelete(); say(t('status.cut', {count: clip.comps.length})); } }
+  function doDuplicate() { if (doCopy({quiet: true})) doPaste(); }
   function doDelete() {
     const cs = selectedComponents(), ws = selectedWires();
     if (!cs.length && !ws.length) return;
@@ -350,6 +383,31 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   }
   function doUndo() { stack.undo() ? say(t('status.undone')) : say(t('status.nothingUndo')); }
   function doRedo() { stack.redo() ? say(t('status.redone')) : say(t('status.nothingRedo')); }
+  /**
+   * Name and measurement of a node: the net's net label is its properties (name + "measure voltage"). A node without a label gets one,
+   * dropped on the wire where the menu was opened, named with the first free N<k>; the inspector opens on it.
+   */
+  function doNodeProbe() {
+    const seg = menuSeg, labelType = registry.typeNames().find((ty) => registry.getType(ty).netLabel); menuSeg = null;
+    if (!seg || !labelType) return;
+    const net = doc.nets().find((n) => n.wires.includes(seg.wireId));
+    let cid = net?.labels?.[0]?.componentId;
+    if (!cid) {
+      const d = registry.getType(labelType), p = d.netLabel.param, used = new Set(doc.state.components.filter((c) => c.type === labelType).map((c) => String(c.params[p] ?? '').toLowerCase()));
+      let k = 1; while (used.has('n' + k)) k++;
+      const world = clientToWorld(vb, rectOf(), menuClient.x, menuClient.y), hit = nearestOnWires(scene.wires.filter((w) => w.id === seg.wireId), world, 1e6, grid);
+      if (!hit) return;
+      cid = attempt(() => stack.transaction(t('undo.insert'), (s) => {
+        const id = s.addComponent({type: labelType, position: hit.point, rotation: 0, mirror: false, params: {[p]: 'N' + k, measureV: true}});
+        s.joinPortsToWires([id]);
+        return id;
+      }));
+      if (cid === undefined) return;
+      say(t('status.nodeLabeled', {name: 'N' + k}));
+    }
+    setSelectionKeys([keyC(cid)], {silent: true}); render();
+    inspector.show(cid); inspector.focus();
+  }
   function doDeleteSegment() {
     if (!menuSeg || !doc.state.wires.some((w) => w.id === menuSeg.wireId)) return;
     const {wireId, segment} = menuSeg; menuSeg = null;
@@ -412,7 +470,11 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       case 'mirror': doMirror(); break;
       case 'flip-vertical': doFlipVertical(); break;
       case 'delete': case 'delete-wire': doDelete(); break;
+      case 'copy': doCopy(); break;
+      case 'duplicate': doDuplicate(); break;
+      case 'paste': doPaste(); break;
       case 'delete-segment': doDeleteSegment(); break;
+      case 'node-probe': doNodeProbe(); break;
       case 'params': { const c = selectedComponents()[0]; if (c) editParams(c); break; }
       case 'undo': doUndo(); break;
       case 'redo': doRedo(); break;
@@ -422,11 +484,11 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   }
   function openContextMenu(clientX, clientY, seg = null) {
     closeMenu({restoreFocus: false});
-    menuSeg = seg;
+    menuSeg = seg; menuClient = {x: clientX, y: clientY};
     const cs = selectedComponents(), ws = selectedWires();
     const kind = cs.length ? 'component' : ws.length ? 'wire' : 'canvas';
     const hasParams = cs.length === 1 && Object.keys(registry.getType(doc.getComponent(cs[0]).type).params).length > 0;
-    const items = buildContextMenu({kind, components: cs.length, wires: ws.length, hasParams, hasSegment: !!menuSeg && ws.length === 1 && ws[0] === menuSeg.wireId}, {canUndo: stack.canUndo, canRedo: stack.canRedo});
+    const items = buildContextMenu({kind, components: cs.length, wires: ws.length, hasParams, hasSegment: !!menuSeg && ws.length === 1 && ws[0] === menuSeg.wireId}, {canUndo: stack.canUndo, canRedo: stack.canRedo, canPaste: !!clip?.comps.length});
     const el = H('div', {class: 'eev-menu', role: 'menu', 'aria-label': t('menu.title')});
     const buttons = [];
     items.forEach((it, i) => {
@@ -852,6 +914,10 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     switch (action) {
       case 'undo': doUndo(); break;
       case 'redo': doRedo(); break;
+      case 'copy': doCopy(); break;
+      case 'cut': doCut(); break;
+      case 'paste': doPaste(); break;
+      case 'duplicate': doDuplicate(); break;
       case 'select-all': setSelectionKeys([...doc.state.components.map((c) => keyC(c.id)), ...doc.state.wires.map((w) => keyW(w.id))]); break;
       case 'delete': if (wiring) wiringBackspace(); else doDelete(); break;
       case 'rotate': if (tool === 'insert') rotateGhost(); else doRotate(); break;

@@ -8,6 +8,10 @@ export function keyToAction(ev, {tool = 'select'} = {}) {
     if (l === 'z') return ev.shiftKey ? 'redo' : 'undo';
     if (l === 'y') return 'redo';
     if (l === 'a') return 'select-all';
+    if (l === 'c') return 'copy';
+    if (l === 'x') return 'cut';
+    if (l === 'v') return 'paste';
+    if (l === 'd') return 'duplicate';
     return null;
   }
   if (ev.altKey) return null;

@@ -4,11 +4,12 @@
 import {solveNonlinearDC} from './nonlinear-dc.js';
 import {solveSmallSignalAC} from './nonlinear-ac.js';
 import {solveNonlinearTransient} from './nonlinear-transient.js';
+import {solveDCSweep} from './dc-sweep.js';
 
-export const ANALYSIS_KINDS = Object.freeze(['op', 'ac', 'tran']);
+export const ANALYSIS_KINDS = Object.freeze(['op', 'ac', 'tran', 'dc']);
 
 /**
- * @param {{kind:'op'|'ac'|'tran', netlist:string, options?:object}} request
+ * @param {{kind:'op'|'ac'|'tran'|'dc', netlist:string, options?:object}} request
  * @returns {{kind:string, result:object}}
  */
 export function runCircuitAnalysis(request) {
@@ -16,6 +17,7 @@ export function runCircuitAnalysis(request) {
   if (!ANALYSIS_KINDS.includes(kind)) throw Object.assign(new TypeError(`Unknown analysis kind: ${String(kind)}`), {code: 'ANALYSIS_KIND'});
   if (typeof netlist !== 'string') throw Object.assign(new TypeError('netlist must be a string'), {code: 'ANALYSIS_INPUT'});
   const result = kind === 'op' ? solveNonlinearDC(netlist, options)
+    : kind === 'dc' ? solveDCSweep(netlist, options)
     : kind === 'ac' ? solveSmallSignalAC(netlist, options)
     : solveNonlinearTransient(netlist, options);
   return {kind, result};

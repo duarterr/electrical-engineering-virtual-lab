@@ -43,6 +43,8 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-sep{width:1px;align-self:stretch;background:var(--line);margin:0 2px}
 .ce-btn{border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:6px;padding:7px 11px;min-height:40px;min-width:40px;font-size:13px}
 .ce-btn:hover:not(:disabled){border-color:var(--blue)}.ce-btn[aria-pressed=true]{background:var(--blue-soft);border-color:var(--blue);color:var(--blue);font-weight:600}
+.ce-example-select{min-height:40px;max-width:12rem;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:6px;padding:6px 8px;font-size:13px}
+@media(max-width:900px){.ce-example-select{display:none}}
 .ce-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
 .ce-icon-btn{padding:8px;min-width:42px;min-height:42px;color:var(--ink);background:transparent;border-color:transparent}
 .ce-icon-btn:hover:not(:disabled),.ce-icon-btn:focus-visible{color:var(--ink);background:var(--soft)}
@@ -81,6 +83,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 
 #op-result{margin-top:8px;font-size:13px}#op-result table{font-size:12px}#op-result .ce-err{color:#ba3535}
 [data-theme=dark] #op-result .ce-err{color:#ff9a9a}
+#an-status .ce-warn{color:#8a5a00}[data-theme=dark] #an-status .ce-warn{color:#ffd27a}
 #an-status{margin-top:8px;font-size:13px}#an-status .ce-err{color:#ba3535}[data-theme=dark] #an-status .ce-err{color:#ff9a9a}
 .ce-an{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}.ce-an-btns{display:flex;flex-wrap:wrap;gap:8px}.ce-an-fig{margin-top:8px}.ce-an-plot{width:100%;height:400px;min-height:260px}
 .ce-an-fig[hidden]{display:none}
@@ -175,6 +178,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .eev-grid-dot{fill:var(--muted);opacity:.45}
 .eev-comp,.eev-wire{color:var(--ink)}
 .eev-comp g,.eev-comp>g{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.eev-comp .eev-polarity{opacity:0}.eev-comp .eev-polarity[data-on="1"],.eev-comp.eev-hovered .eev-polarity,.eev-comp.eev-selected .eev-polarity{opacity:1}
 .eev-comp .eev-meter-plus{stroke:#c62828}
 .eev-comp .eev-meter-sign{fill:#c62828}
 [data-theme=dark] .eev-comp .eev-meter-plus{stroke:#ff6b6b}
@@ -246,6 +250,9 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 [data-theme=dark] #run-op:not(:disabled){color:#6fdc9b}[data-theme=dark] #stop-sim{color:#ff9a9a}
 @media(max-width:900px){
   .ce-insp-win{left:0;right:0;top:auto;bottom:0;width:auto;max-width:none;max-height:min(62%,460px);border-radius:14px 14px 0 0;border-width:2px 0 0;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+  .ce-insp-win{display:flex;flex-direction:column;overflow:hidden}
+  .ce-insp-win .eev-inspector{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
+  .ce-insp-win .eev-inspector-form{max-height:none;min-height:0;flex:1 1 auto}   /* the form scrolls inside the sheet; Apply / Close (sticky) stay in view */
   .eev-inspector-head{cursor:default}
   .eev-inspector-x,.ce-win-x{width:44px;height:44px}
   .ce-insp-win .eev-field{grid-template-columns:1fr}

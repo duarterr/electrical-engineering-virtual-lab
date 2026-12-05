@@ -1,0 +1,83 @@
+// Example circuits of the visual editor: plain SPICE netlists (title, cards, .model, analysis cards, optional `* @kind` lines) that the
+// editor opens like any other netlist file (automatic layout, one undo entry). Names live in locales.json as `ex.<id>`.
+// `* @probe <id> v|i` marks what the transient / AC figures plot (V(C1), I(R1)).
+// tests/editor-examples.test.mjs checks that each one parses without errors and that its analysis runs.
+export const EXAMPLES = Object.freeze([
+  {id: 'rc-lowpass', analysis: 'ac', text: `RC low-pass filter, fc = 1/(2 pi R C) = 1.59 kHz
+V1 N001 0 DC 0 AC 1 0
+R1 N001 N002 1k
+C1 N002 0 100n
+* @probe C1 v
+.ac dec 20 10 100k
+.end
+`},
+  {id: 'divider-meters', analysis: 'op', text: `Voltage divider with meters
+V1 N001 0 DC 12
+R1 N001 N002 2k
+R2 N002 N003 1k
+VAM1 N003 0 DC 0
+RVP1 N002 0 1t
+RVM1 N001 N002 1t
+* @kind RVP1 vprobe
+* @kind RVM1 voltmeter
+* @kind VAM1 ammeter
+.end
+`},
+  {id: 'rectifier', analysis: 'tran', text: `Half-wave rectifier with filter capacitor
+V1 N001 0 SIN(0 5 60 0 0 0)
+D1 N001 N002 D1_m
+.model D1_m D(IS=1e-14 N=1)
+C1 N002 0 100u
+R1 N002 0 1k
+* @probe C1 v
+* @probe D1 i
+.tran 100u 50m
+.end
+`},
+  {id: 'rlc-step', analysis: 'tran', text: `Series RLC driven by a pulse (underdamped ringing)
+V1 N001 0 PULSE(0 5 0 1u 1u 5m 10m)
+R1 N001 N002 50
+L1 N002 N003 10m
+C1 N003 0 1u
+* @probe C1 v
+* @probe R1 i
+.tran 2u 5m
+.end
+`},
+  {id: 'bjt-bias', analysis: 'op', text: `NPN fixed-bias stage (Ic = BF Ib)
+V1 N001 0 DC 12
+R1 N001 N002 470k
+R2 N001 N003 2.2k
+Q1 N003 N002 0 Q1_m
+.model Q1_m NPN(IS=1e-14 BF=100 BR=1)
+.end
+`},
+  {id: 'opamp-inverting', analysis: 'op', text: `Inverting amplifier, gain = -R2/R1 = -10
+V1 N001 0 DC 1
+R1 N001 N002 1k
+R2 N002 N003 10k
+E1 N003 0 0 N002 1e6
+.end
+`},
+  {id: 'zener-regulator', analysis: 'op', text: `Zener shunt regulator (BV = 5.1 V, IBV = 5 mA)
+V1 N001 0 DC 12
+R1 N001 N002 330
+D1 0 N002 DZ_m
+.model DZ_m D(IS=1e-14 N=1 BV=5.1 IBV=5m)
+R2 N002 0 1k
+RVP1 N002 0 1t
+* @kind RVP1 vprobe
+.end
+`},
+  {id: 'dependent', analysis: 'op', text: `Dependent sources: VCVS gain 5 and CCCS following an ammeter
+V1 N001 0 DC 2
+R1 N001 N002 1k
+VAM1 N002 0 DC 0
+E1 N003 0 N001 0 5
+R2 N003 0 1k
+F1 0 N004 VAM1 3
+R3 N004 0 1k
+* @kind VAM1 ammeter
+.end
+`}
+]);

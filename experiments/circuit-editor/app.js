@@ -1,19 +1,21 @@
 // EEVL circuit editor (experimental page): palette + canvas + inspector + editable netlist (two-way sync) + operating point.
 // Wires the generic editor (assets/js/editor/) to the analog domain package. No eval, no innerHTML.
-import {createRegistry, createDocument} from '../../assets/js/editor/document.js?v=1.1.113';
-import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.113';
-import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.113';
-import {analogViewAdapter, setMeterReadings, meterReadings} from '../../assets/js/editor/domains/analog-view.js?v=1.1.113';
-import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.113';
+import {createRegistry, createDocument} from '../../assets/js/editor/document.js?v=1.1.126';
+import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.126';
+import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.126';
+import {EXAMPLES} from './examples.js?v=1.1.126';
+import {applyNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.126';
+import {analogViewAdapter, setMeterReadings, meterReadings} from '../../assets/js/editor/domains/analog-view.js?v=1.1.126';
+import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.126';
 import {createFigurePanel} from '../script-studio/figures.js?v=1.1.90';
-import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.113';
+import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.126';
 import {metersOf, meterValues, readingText} from '../../assets/js/circuits/meter-signals.js';
 import {createCircuitAnalysisExecution} from '../../assets/js/circuits/analysis-execution.js';
-import {initShell} from './shell.js?v=1.1.113';
-import {initMobile} from './mobile.js?v=1.1.113';
-import {initSimulation} from './simulation.js?v=1.1.113';
-import {initNetlistPanel} from './netlist-panel.js?v=1.1.113';
-import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.113';
+import {initShell} from './shell.js?v=1.1.126';
+import {initMobile} from './mobile.js?v=1.1.126';
+import {initSimulation} from './simulation.js?v=1.1.126';
+import {initNetlistPanel} from './netlist-panel.js?v=1.1.126';
+import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.126';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const $ = (sel) => document.querySelector(sel);
@@ -191,6 +193,72 @@ async function runOperatingPoint() {
   }
 }
 
+// ---------- files: open / save the netlist, export the schematic as SVG ----------
+// Plain browser downloads and a file picker: nothing is sent anywhere. The saved netlist is the text of the Netlist panel (with the layout
+// comments), so opening it again restores the drawing; any SPICE netlist of the supported cards opens too (the layout is then automatic).
+const FILE_MAX_BYTES = 512 * 1024;
+const saying = (text) => { const st = document.querySelector('#canvas .eev-status'); if (st) st.textContent = text; };
+function download(name, mime, text) {
+  const url = URL.createObjectURL(new Blob([text], {type: mime + ';charset=utf-8'}));
+  const a = el('a', {href: url, download: name}); document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+const fileStem = () => (doc.state.meta?.title && doc.state.meta.title !== 'EEVL analog netlist' ? doc.state.meta.title : 'circuit').replace(/[^\p{L}\p{N} ._-]+/gu, '').trim().replace(/\s+/g, '-').slice(0, 60) || 'circuit';
+function saveNetlistFile() {
+  if (!doc.state.components.length) { saying(tr('fileNothing')); return; }
+  let text; try { text = buildNetlist(doc, {layout: true}).text; } catch (e) { if (e instanceof NetlistError) { saying(String(e.message)); return; } throw e; }
+  const name = fileStem() + '.cir'; download(name, 'text/plain', text); saying(tr('fileSaved', {name}));
+}
+/** Opens netlist text as ONE undoable change; with errors the circuit stays as it was. Returns {ok, message?}. */
+function openNetlistText(text, name = 'netlist.cir') {
+  if (new Blob([text]).size > FILE_MAX_BYTES) { const message = tr('fileOpenTooBig', {kb: FILE_MAX_BYTES / 1024}); saying(tr('fileOpenError', {name, message})); return {ok: false, message}; }
+  const r = applyNetlistText(stack, text, {keepNodeNames: true, label: tr('fileOpenUndo')});
+  if (!r.ok) {
+    const first = r.diagnostics.find((d) => d.severity === 'error') ?? r.diagnostics[0], message = first ? `${first.line ? tr('netlistLine', {line: first.line}) + ': ' : ''}${first.message}` : '';
+    saying(tr('fileOpenError', {name, message})); return {ok: false, message};
+  }
+  view.fit(); saying(tr('fileOpened', {name})); return {ok: true};
+}
+/** The schematic as a standalone SVG (light colours, no grid, pins or selection), fitted to its content with a margin. */
+function schematicSvg() {
+  const live = view.svg, parts = ['.eev-wires', '.eev-comps', '.eev-labels', '.eev-junctions'].map((c) => live.querySelector(c)).filter(Boolean);
+  const boxes = parts.map((g) => { try { return g.getBBox(); } catch { return null; } }).filter((b) => b && (b.width || b.height));
+  if (!boxes.length) return null;
+  const x1 = Math.min(...boxes.map((b) => b.x)) - 20, y1 = Math.min(...boxes.map((b) => b.y)) - 20, x2 = Math.max(...boxes.map((b) => b.x + b.width)) + 20, y2 = Math.max(...boxes.map((b) => b.y + b.height)) + 20;
+  const clone = live.cloneNode(true);
+  for (const sel of ['.eev-grid', '.eev-ports', '.eev-overlay', '.eev-sel-box', 'defs', 'title']) clone.querySelectorAll(sel).forEach((n) => n.remove());
+  clone.querySelectorAll('.eev-selected').forEach((n) => n.classList.remove('eev-selected'));
+  for (const a of ['tabindex', 'role', 'aria-label', 'aria-describedby', 'data-tool', 'class', 'style']) clone.removeAttribute(a);
+  const w = x2 - x1, h = y2 - y1;
+  clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); clone.setAttribute('viewBox', `${x1} ${y1} ${w} ${h}`);
+  clone.setAttribute('width', String(Math.round(w * 1.5))); clone.setAttribute('height', String(Math.round(h * 1.5)));
+  const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+  style.textContent = '.eev-comp,.eev-wire{color:#1b2a3a}.eev-comp g{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}'
+    + '.eev-wire{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}.eev-junction{fill:#1b2a3a}'
+    + '.eev-label{font:11px "Segoe UI",Arial,sans-serif;fill:#1b2a3a}.eev-note-text{font-family:"Segoe UI",Arial,sans-serif}.eev-comp .eev-meter-plus{stroke:#c62828}.eev-comp .eev-meter-sign{fill:#c62828}';
+  const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  for (const [k, v] of Object.entries({x: x1, y: y1, width: w, height: h, fill: '#ffffff'})) bg.setAttribute(k, String(v));
+  clone.prepend(style, bg);
+  return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(clone);
+}
+function exportSvgFile() {
+  const svg = schematicSvg();
+  if (!svg) { saying(tr('fileNothing')); return; }
+  const name = fileStem() + '.svg'; download(name, 'image/svg+xml', svg); saying(tr('fileExported', {name}));
+}
+
+// ---------- example library ----------
+function fillExamples() {
+  const sel = $('#example-select'); sel.replaceChildren(el('option', {value: ''}, tr('examples')), ...EXAMPLES.map((e) => el('option', {value: e.id}, tr('ex.' + e.id))));
+  sel.value = ''; sel.setAttribute('aria-label', tr('examplesTip'));
+}
+function openExample(id) {
+  const ex = EXAMPLES.find((e) => e.id === id); if (!ex) return {ok: false};
+  const r = applyNetlistText(stack, ex.text, {keepNodeNames: true, label: tr('exampleOpenUndo')});
+  if (r.ok) { view.fit(); view.svg.focus({preventScroll: true}); const t = $('#sim-type'); if (t) { t.value = ex.analysis; t.dispatchEvent(new Event('change')); } }
+  return {ok: r.ok};
+}
+
 // ---------- example ----------
 function loadExample() {
   const P = (componentId, portId) => ({componentId, portId});
@@ -218,7 +286,7 @@ async function boot() {
   $('#theme').value = theme; applyTheme(theme);
   system.addEventListener('change', () => { if (theme === 'auto') applyTheme(theme); });
   $('#theme').addEventListener('change', (e) => { theme = e.target.value; store.set('eevl-theme', theme); applyTheme(theme); results?.redraw(); });
-  addButtonIcons(); translateStatic();
+  addButtonIcons(); translateStatic(); fillExamples();
 
   view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: analogViewAdapter.symbolRenderer, i18n,
     numbers: analogViewAdapter.numbers, paramActive: analogViewAdapter.paramActive, grid: 10,
@@ -268,14 +336,15 @@ async function boot() {
   figures = createFigurePanel({layout: $('#fig-host'), nav: null});
   results = initSimulation({doc, stack, tr, analysis, root: document, runOperatingPoint, clearOperatingPoint, figures,
     onResults: () => { if (mobile.isPhone()) mobile.showPanel('op'); },
-    meters: () => { try { return metersOf(doc.state.components, buildNetlist(doc).text); } catch (e) { if (e instanceof NetlistError) return []; throw e; } },
-    buildCircuit: () => { try { return buildNetlist(doc).text; } catch (e) { if (e instanceof NetlistError) return null; throw e; } },
+    meters: () => { try { const n = buildNetlist(doc, {probes: true}); return [...metersOf(doc.state.components, n.text), ...n.probes]; } catch (e) { if (e instanceof NetlistError) return []; throw e; } },
+    sources: () => doc.state.components.filter((c) => ['vsource', 'isource', 'vgnd'].includes(c.type)).map((c) => c.id),
+    buildCircuit: (kind) => { try { return buildNetlist(doc, kind === 'dc' ? {analysis: 'op', probes: true} : {probes: true}).text; } catch (e) { if (e instanceof NetlistError) return null; throw e; } },
     nodeLabel: (node) => displayNodeName(netlistNodeNames(lastNetlist ?? ''), node)});
   $('#palette-search').addEventListener('input', filterPalette);
   stack.subscribe(() => { trackVgndStyle(); updateNetlist(); syncHistoryButtons(); clearOperatingPoint(); results.clear(); results.refresh(); });
 
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); shell.refreshLabels(); buildPalette(); view.refresh(); updateNetlist(); netlistPanel.refreshLabels(); results.redraw();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); shell.refreshLabels(); buildPalette(); view.refresh(); updateNetlist(); netlistPanel.refreshLabels(); results.redraw();
   });
   $('#show-visual').addEventListener('change', (e) => { showVisual = e.target.checked; buildPalette(); });
   $('#tool-select').addEventListener('click', () => view.setTool('select'));
@@ -296,9 +365,27 @@ async function boot() {
   $('#act-zoom-out').addEventListener('click', () => view.zoomBy(1 / 1.25));
   $('#act-fit').addEventListener('click', () => view.fit());
   $('#act-example').addEventListener('click', loadExample);
+  $('#example-select').addEventListener('change', (e) => { const id = e.target.value; e.target.value = ''; if (id) openExample(id); });
+  // Ctrl+S saves the netlist, Ctrl+O opens a file, Ctrl+Shift+E exports the SVG (the browser's own save/open dialogs are not wanted here)
+  window.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === 's' && !e.shiftKey) { e.preventDefault(); saveNetlistFile(); }
+    else if (k === 'o' && !e.shiftKey) { e.preventDefault(); $('#file-input').click(); }
+    else if (k === 'e' && e.shiftKey) { e.preventDefault(); exportSvgFile(); }
+  });
+  $('#act-save-file').addEventListener('click', saveNetlistFile);
+  $('#act-export-svg').addEventListener('click', exportSvgFile);
+  $('#act-open-file').addEventListener('click', () => $('#file-input').click());
+  $('#file-input').addEventListener('change', async (e) => {
+    const f = e.target.files?.[0]; e.target.value = '';
+    if (!f) return;
+    if (f.size > FILE_MAX_BYTES) { saying(tr('fileOpenError', {name: f.name, message: tr('fileOpenTooBig', {kb: FILE_MAX_BYTES / 1024})})); return; }
+    openNetlistText(await f.text(), f.name);
+  });
 
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__editorTestHook = {view, shell, figures, mobile, doc, stack, registry, netlist: netlistPanel, getNetlist: () => netlistPanel.getText(), loadExample, runOperatingPoint, results};
+    window.__editorTestHook = {openExample, openNetlistText, schematicSvg, view, shell, figures, mobile, doc, stack, registry, netlist: netlistPanel, getNetlist: () => netlistPanel.getText(), loadExample, runOperatingPoint, results};
   }
   document.documentElement.dataset.ready = '1';
 }

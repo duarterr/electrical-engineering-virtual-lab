@@ -1,3 +1,5 @@
+// A probe (V(R1) / I(R1) / V(N1) chosen in the properties) has the same shape as a meter: {id: 'I(R1)', kind, plus, minus} or, for a current,
+// {source: '<0 V source in series>'}; `source` names the branch whose current is read (default: the meter's own id).
 // Readings of the editor's meters (voltmeter, voltmeter to ground, ammeter) from analysis results. Pure: no DOM.
 // A meter is an ordinary SPICE card (ammeter = `VAM.. a b DC 0`, voltmeters = a 1 TOhm resistor), so the solver needs nothing special:
 // a voltmeter reads V(plus) - V(minus) (minus = ground for the probe), the ammeter reads the branch current of its 0 V source, positive
@@ -25,7 +27,7 @@ const nodeV = (map, n) => (n === '0' ? 0 : map[n] ?? 0);
 /** Operating point: Map id -> value (V or A). */
 export function meterValues(op, meters) {
   const out = new Map();
-  for (const m of meters) out.set(m.id, m.kind === 'volt' ? nodeV(op.nodeVoltages, m.plus) - nodeV(op.nodeVoltages, m.minus) : op.branchCurrents?.[m.id] ?? 0);
+  for (const m of meters) out.set(m.id, m.kind === 'volt' ? nodeV(op.nodeVoltages, m.plus) - nodeV(op.nodeVoltages, m.minus) : op.branchCurrents?.[m.source ?? m.id] ?? 0);
   return out;
 }
 /** Reading text with a few significant digits and the unit (noise below 1 pA / 1 pV reads as 0). */
@@ -39,7 +41,7 @@ export function tranSignals(tran, meters, kind) {
   const list = meters.filter((m) => m.kind === kind), nodeVoltages = {};
   const zero = new Float64Array(tran.time.length);
   for (const m of list) {
-    if (kind === 'amp') nodeVoltages[m.id] = tran.branchCurrents?.[m.id] ?? zero;
+    if (kind === 'amp') nodeVoltages[m.id] = tran.branchCurrents?.[m.source ?? m.id] ?? zero;
     else { const p = tran.nodeVoltages[m.plus] ?? zero, q = tran.nodeVoltages[m.minus] ?? zero; nodeVoltages[m.id] = Float64Array.from(p, (v, i) => v - q[i]); }
   }
   return {time: tran.time, nodes: list.map((m) => m.id), nodeVoltages};
@@ -51,7 +53,7 @@ export function acSignals(ac, meters, kind) {
   const zero = new Array(n).fill(0);
   for (const m of list) {
     let re, im;
-    if (kind === 'amp') { const b = ac.branchCurrents?.[m.id]; re = b?.re ?? zero; im = b?.im ?? zero; }
+    if (kind === 'amp') { const b = ac.branchCurrents?.[m.source ?? m.id]; re = b?.re ?? zero; im = b?.im ?? zero; }
     else {
       const p = ac.phasors[m.plus] ?? {re: zero, im: zero}, q = ac.phasors[m.minus] ?? {re: zero, im: zero};
       re = Array.from(p.re, (v, i) => v - q.re[i]); im = Array.from(p.im, (v, i) => v - q.im[i]);

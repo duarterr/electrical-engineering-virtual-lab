@@ -12,6 +12,9 @@ export const ICON_PATHS = {
   text: 'M5 4h14M12 4v16',
   eraser: 'M4 12 14 2a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3L12 20a5.7 5.7 0 0 1-8-8Zm1-1 8 8M16 3l5 5',
   undo: 'M8 7H4V3M4 7c4-5 14-3 15 3 1 6-6 10-11 7',
+  copy: 'M10.5 8.5h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM15.5 8.5V5.5a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3',
+  duplicate: 'M10.5 8.5h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM15.5 8.5V5.5a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3M14.5 11.5v6M11.5 14.5h6',
+  paste: 'M8 5H6.5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H16M9 3h6v4H9zM8.5 12h7M8.5 16h7',
   clear: 'M4 7h16M9 3h6M6 7l1 14h10l1-14M10 10v7M14 10v7',
   down: 'm6 9 6 6 6-6',
   size: 'M3 19 8 5l5 14M5 14h6M19 4v16m-3-13 3-3 3 3m-6 10 3 3 3-3',
@@ -40,6 +43,10 @@ export const ICON_PATHS = {
   stop: 'M7 7h10v10H7Z',
   // Simulation types: operating point = tangent line touching a curve; AC = Bode magnitude (flat, then roll-off) on axes; transient = clock.
   'sim-op': 'M3 21c5 0 8-3 10-8s4-8 8-9M6.5 17.5 18 8M12.5 12.7h.01',
+  'file-open': 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  'save': 'M5 3h11l4 4v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM7 3v5h8V3M7 21v-7h10v7',
+  'image': 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM3 16l5-5 5 5 3-3 5 5M9 9.5h.01',
+  'sim-dc': 'M3 3v18h18M6 17c3 0 4-1 6-5s4-5 7-5',
   'sim-ac': 'M3 3v18h18M6 8h6c2 0 3 1 4 3l3 7',
   'sim-tran': 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l3.5 2',
   // Panel layout (collapse/expand chevrons) and search.

@@ -1,7 +1,7 @@
 // Domain-agnostic document model of the generic visual editor (experimental, no app consumer yet).
 // Pure logic, no DOM. See docs/VISUAL-EDITOR.md (sections 2.1, 3, 6) and docs/API.md.
-import {indexNets} from '../schematic/connectivity.js?v=1.1.113';
-import {followEnds, isOrthogonalPath, orthogonalizePath} from './wire-geometry.js?v=1.1.113';
+import {indexNets} from '../schematic/connectivity.js?v=1.1.126';
+import {followEnds, isOrthogonalPath, orthogonalizePath} from './wire-geometry.js?v=1.1.126';
 
 export const FORMAT = 'eevl-editor-document';
 export const FORMAT_VERSION = 4;
@@ -93,6 +93,7 @@ function normalizeParamSchema(name, s, where) {
   if (s.default === undefined) fail('invalid-descriptor', `${where}.${name}: default obrigatório.`);
   out.default = s.default;
   checkParamValue(out, name, s.default, 'invalid-descriptor');
+  if (s.since === true) out.since = true;   // added after documents existed: older files take the default (fillMissingParams)
   return out;
 }
 
@@ -774,6 +775,21 @@ export function migrateToCurrent(data, registry) {
   return d;
 }
 
+/**
+ * Documents saved before a parameter existed lack it: parameters the type marks `since` (added later, e.g. the staircase of a
+ * source) take the schema default, so older files keep opening; any other missing parameter is still a validation error. Unknown types are left for the validation to report.
+ */
+function fillMissingParams(data, registry) {
+  if (!Array.isArray(data.components)) return data;
+  const components = data.components.map((c) => {
+    if (!isObj(c) || !isObj(c.params) || typeof c.type !== 'string') return c;
+    let d; try { d = registry.getType(c.type); } catch { return c; }
+    if (!d) return c;
+    const missing = Object.entries(d.params ?? {}).filter(([k, spec]) => !own(c.params, k) && spec.since === true && spec.default !== undefined);
+    return missing.length ? {...c, params: {...c.params, ...Object.fromEntries(missing.map(([k, spec]) => [k, spec.default]))}} : c;
+  });
+  return {...data, components};
+}
 /** Parse (string or object), validate and build a document. Throws EditorError with explicit reasons. */
 export function fromJSON(input, registry) {
   let data = input;
@@ -785,6 +801,7 @@ export function fromJSON(input, registry) {
   if (data.version === undefined) fail('missing-version', 'Campo version ausente.');
   if (!registry || typeof registry.getType !== 'function') fail('invalid-registry', 'registry obrigatório.');
   if (MIGRATABLE_VERSIONS.includes(data.version)) data = migrateToCurrent(data, registry);
+  data = fillMissingParams(data, registry);
   const {format, ...rest} = data;
   const state = {version: rest.version, domain: rest.domain ?? null, components: rest.components, junctions: rest.junctions ?? [],
     wires: rest.wires, meta: rest.meta ?? {}, counters: rest.counters ?? {component: {}, wire: 0, junction: 0}};

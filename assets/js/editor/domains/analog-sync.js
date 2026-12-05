@@ -8,12 +8,13 @@ import {tokenizeLine} from '../../../vendor/spice-ts/solver/dist/parser/tokenize
 import {endOfLineCommentStart} from '../../../vendor/spice-ts/solver/dist/parser/end-of-line-comment.js';
 import {translateMicroSign} from '../../../vendor/spice-ts/solver/dist/parser/micro-sign.js';
 import {validateTran} from '../../circuits/linear-transient.js';
+import {dcSweepValues} from '../../circuits/dc-sweep.js';
 import {LINEAR_NETLIST_LIMITS} from '../../circuits/linear-netlist.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
-import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, formatSpiceNumber, getDescriptor, parseSpiceNumber, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.113';
-import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.113';
-import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.113';
-import {routeOrthogonal} from '../view/wire-route.js?v=1.1.113';
+import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, parseSpiceNumber, periodicFromPulse, stepsFromPoints, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.126';
+import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.126';
+import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.126';
+import {routeOrthogonal} from '../view/wire-route.js?v=1.1.126';
 
 /** Ports of one net closer than this (Manhattan, px) are joined by a new wire; farther clusters get net labels named after the node. */
 export const WIRE_MAX_DISTANCE = 200;
@@ -22,12 +23,12 @@ export const PLACE_MARGIN = 20;
 /** Search radius (px) of the automatic placement around its target. */
 export const PLACE_RADIUS = 300;
 
-const KIND_TYPES = ['vgnd', 'voltmeter', 'vprobe', 'ammeter'];
-const CARD_TYPES = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'vsource', I: 'isource', D: 'diode', E: 'opamp_no_power', M: 'n_channel_e_mosfet_transistor', Q: 'npn_bipolar_transistor'};
+const KIND_TYPES = ['vgnd', 'voltmeter', 'vprobe', 'ammeter', 'vcvs'];
+const CARD_TYPES = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'vsource', I: 'isource', D: 'diode', E: 'opamp_no_power', G: 'vccs', F: 'cccs', H: 'ccvs', M: 'n_channel_e_mosfet_transistor', Q: 'npn_bipolar_transistor'};
 const MOS_TYPE = {NMOS: 'n_channel_e_mosfet_transistor', PMOS: 'p_channel_e_mosfet_transistor'};
 const BJT_TYPE = {NPN: 'npn_bipolar_transistor', PNP: 'pnp_bipolar_transistor'};
 /** Nodes of a card in editor port order (E: out inp inn; M: d g s). */
-const cardNodes = (t) => (t[0][0].toUpperCase() === 'E' ? [t[1], t[3], t[4]] : 'MQ'.includes(t[0][0].toUpperCase()) ? t.slice(1, 4) : t.slice(1, 3));
+const cardNodes = (t) => ('EG'.includes(t[0][0].toUpperCase()) && t.length === 6 && (t[0][0].toUpperCase() === 'G' || t[2] !== '0') ? t.slice(1, 5) : t[0][0].toUpperCase() === 'E' ? [t[1], t[3], t[4]] : 'MQ'.includes(t[0][0].toUpperCase()) ? t.slice(1, 4) : t.slice(1, 3));
 const NODE_RE = /^[A-Za-z0-9_.$:-]{1,64}$/;
 const INT_RE = /^-?\d+$/;
 const ROT_RE = /^r(0|90|180|270)$/;
@@ -44,13 +45,17 @@ const close = (a, b) => a === b || Math.abs(a - b) <= SPICE_FORMAT_RELTOL * Math
 const fmtNum = (v) => { try { return formatSpiceNumber(v); } catch { return String(v); } };
 const placeText = (c) => `${nz(c.position.x)} ${nz(c.position.y)} r${c.rotation}${c.mirror ? ' m' : ''}`;
 const endText = (e) => e.componentId !== undefined ? `${e.componentId}.${e.portId}` : e.junctionId !== undefined ? e.junctionId : '-';
+const PULSE_KEYS = ['v1', 'v2', 'tr', 'tf', 'pw', 'per'];
+/** `* @probe <id> v i p`: measure V (graph V(id)), measure I (graph I(id)), show the polarity dot. */
+const PROBE_KEYS = [['v', 'measureV'], ['i', 'measureI'], ['p', 'showPolarity']];
 const specActive = (spec, params) => !spec.modes || spec.modes.includes(params.mode);
 
-/** `.op`, `.ac`, `.tran` lines of meta.analysis ({op?:true, ac?:{sweep,points,fstart,fstop}, tran?:{tstep,tstop,tstart?,tmax?,uic?}}). */
+/** `.op`, `.dc`, `.ac`, `.tran` lines of meta.analysis ({op?:true, dc?:{source,start,stop,step}, ac?:{sweep,points,fstart,fstop}, tran?:{tstep,tstop,tstart?,tmax?,uic?}}). */
 export function analysisLines(a) {
   if (!a || typeof a !== 'object') return [];
   const out = [];
   if (a.op) out.push('.op');
+  if (a.dc) out.push(`.dc ${a.dc.source} ${fmtNum(a.dc.start)} ${fmtNum(a.dc.stop)} ${fmtNum(a.dc.step)}`);
   if (a.ac) out.push(`.ac ${a.ac.sweep} ${a.ac.points} ${fmtNum(a.ac.fstart)} ${fmtNum(a.ac.fstop)}`);
   if (a.tran) {
     const t = a.tran, parts = ['.tran', fmtNum(t.tstep), fmtNum(t.tstop)];
@@ -82,6 +87,15 @@ export function layoutLines(doc) {
     if (d?.netlist?.tag) out.push(`* @kind ${c.id} ${c.type}${c.type === 'vgnd' && c.params.style !== VGND_STYLES[0] ? ' style=' + c.params.style : ''}`);
   }
   for (const c of st.components) {
+    if (getDescriptor(c.type)?.netlist?.kind !== 'card') continue;
+    if (c.params.mode === 'steps') out.push(`* @wave ${c.id} steps trans=${fmtNum(c.params.trans)}`);
+    else if (PERIODIC_MODES.includes(c.params.mode)) out.push(`* @wave ${c.id} ${c.params.mode}${c.params.mode === 'square' ? ' duty=' + fmtNum(c.params.duty) : ''}`);
+  }
+  for (const c of st.components) {
+    const flags = PROBE_KEYS.filter(([, k]) => c.params[k] === true).map(([f]) => f);
+    if (flags.length) out.push(`* @probe ${c.id} ${flags.join(' ')}`);
+  }
+  for (const c of st.components) {
     if (!c.display) continue;
     const keys = ['name', 'value'].filter((k) => c.display[k] !== undefined);
     out.push(`* @display ${c.id} ${keys.map((k) => `${k}=${c.display[k] ? 1 : 0}`).join(' ')}`.trimEnd());
@@ -91,7 +105,7 @@ export function layoutLines(doc) {
     if (d?.netlist?.kind !== 'card') continue;
     const items = [];
     for (const [k, spec] of Object.entries(d.parameterSchema)) {
-      if (k === 'mode' || specActive(spec, c.params)) continue;
+      if (k === 'mode' || specActive(spec, c.params) || (k === 'points' && c.params.mode === 'steps') || (PULSE_KEYS.includes(k) && PERIODIC_MODES.includes(c.params.mode))) continue;
       const v = c.params[k];
       if (spec.type === 'pairs') { if (typeof v === 'string' && /^[^\s,]+( [^\s,]+)*$/.test(v) && v !== defaultText(spec)) items.push(`${k}=${v.replace(/ /g, ',')}`); continue; }
       if (v !== undefined && v !== (spec.default)) items.push(`${k}=${typeof v === 'number' ? fmtNum(v) : v}`);
@@ -191,12 +205,12 @@ function parseSource(t) {
 
 function parseModel(tokens) {
   const t = tokens.filter((x) => x !== '(' && x !== ')');
-  if (t.length < 3) throw {code: 'syntax', message: 'Expected .model <name> D(IS=.. N=.. [CJO VJ M TT]), NMOS|PMOS(VTO=.. KP=.. LAMBDA=.. [CGS CGD]) or NPN|PNP(IS=.. BF=.. BR=.. [CJE VJE MJE CJC VJC MJC TF TR]).'};
+  if (t.length < 3) throw {code: 'syntax', message: 'Expected .model <name> D(IS=.. N=.. [CJO VJ M TT BV IBV]), NMOS|PMOS(VTO=.. KP=.. LAMBDA=.. [CGS CGD]) or NPN|PNP(IS=.. BF=.. BR=.. [CJE VJE MJE CJC VJC MJC TF TR]).'};
   const kind = t[2].toUpperCase();
   if (!['D', 'NMOS', 'PMOS', 'NPN', 'PNP'].includes(kind)) throw {code: 'unsupported-model', message: `Unsupported .model type "${t[2]}" (supported: D, NMOS, PMOS, NPN, PNP).`, token: t[2]};
   const bjt = kind === 'NPN' || kind === 'PNP';
-  const allowed = kind === 'D' ? ['IS', 'N', 'CJO', 'VJ', 'M', 'TT'] : bjt ? ['IS', 'BF', 'BR', 'CJE', 'VJE', 'MJE', 'CJC', 'VJC', 'MJC', 'TF', 'TR'] : ['VTO', 'KP', 'LAMBDA', 'CGS', 'CGD'];
-  const par = kind === 'D' ? {is: DIODE_DEFAULTS.Is, n: DIODE_DEFAULTS.n, cjo: 0, vj: 1, m: 0.5, tt: 0}
+  const allowed = kind === 'D' ? ['IS', 'N', 'CJO', 'VJ', 'M', 'TT', 'BV', 'IBV'] : bjt ? ['IS', 'BF', 'BR', 'CJE', 'VJE', 'MJE', 'CJC', 'VJC', 'MJC', 'TF', 'TR'] : ['VTO', 'KP', 'LAMBDA', 'CGS', 'CGD'];
+  const par = kind === 'D' ? {is: DIODE_DEFAULTS.Is, n: DIODE_DEFAULTS.n, cjo: 0, vj: 1, m: 0.5, tt: 0, bv: 0, ibv: 1e-3}
     : bjt ? {is: 1e-16, bf: 100, br: 1, cje: 0, vje: 0.75, mje: 0.33, cjc: 0, vjc: 0.75, mjc: 0.33, tf: 0, tr: 0}
     : {vto: 0, kp: 2e-5, lambda: 0, cgs: 0, cgd: 0}, seen = new Set(); // SPICE level 1 defaults (as mosfet-model.js MOSFET_DEFAULTS)
   for (const tok of t.slice(3)) {
@@ -216,6 +230,12 @@ function parseModel(tokens) {
 function parseAnalysis(tokens) {
   const name = tokens[0].toLowerCase();
   const nums = (list) => list.map((s) => { const v = tryNum(s); if (v === undefined) throw {code: 'invalid-number', message: `Invalid number in ${name} card: ${s}`, token: s}; return v; });
+  if (name === '.dc') {
+    if (tokens.length !== 5 || !/^[VI][A-Za-z0-9_.$:-]*$/i.test(tokens[1])) throw {code: 'syntax', message: 'Expected .dc <V or I source name> <start> <stop> <step>.'};
+    const [start, stop, step] = nums(tokens.slice(2));
+    try { dcSweepValues({start, stop, step}); } catch (e) { throw {code: 'invalid-analysis', message: e.message}; }
+    return {key: 'dc', value: {source: tokens[1], start, stop, step}};
+  }
   if (name === '.ac') {
     if (tokens.length !== 5 || !['dec', 'oct', 'lin'].includes(tokens[1].toLowerCase())) throw {code: 'syntax', message: 'Expected .ac dec|oct|lin <points> <fstart> <fstop>.'};
     const [points, fstart, fstop] = nums(tokens.slice(2));
@@ -234,7 +254,7 @@ function parseAnalysis(tokens) {
 
 /** Layout directive parsing: returns warnings through D and fills `L`. */
 function parseDirectives(dirs, D) {
-  const L = {placements: new Map(), order: [], display: new Map(), params: new Map(), kinds: new Map(), junctions: [], wires: [], notes: [], present: false};
+  const L = {placements: new Map(), order: [], display: new Map(), params: new Map(), kinds: new Map(), waves: new Map(), probes: new Map(), junctions: [], wires: [], notes: [], present: false};
   const place = (a, line, what) => {
     const [xs, ys, rs, ms] = a;
     if (a.length < 3 || a.length > 4 || !INT_RE.test(xs) || !INT_RE.test(ys) || !ROT_RE.test(rs) || (ms !== undefined && ms !== 'm') || !Number.isSafeInteger(+xs) || !Number.isSafeInteger(+ys)) {
@@ -277,6 +297,18 @@ function parseDirectives(dirs, D) {
         let ok = args.length >= 2;
         for (const a of args.slice(1)) { const m = /^(name|value)=([01])$/.exec(a); if (m) disp[m[1]] = m[2] === '1'; else ok = false; }
         if (!ok) D(line, 'warning', 'bad-layout', '@display: expected <id> name=0|1 value=0|1.'); else L.display.set(lc(args[0]), disp);
+        break;
+      }
+      case 'wave': {   // `* @wave <id> steps trans=<t>` (PWL card) or `<id> square|triangle|sawtooth [duty=<d>]` (PULSE card): the source was made in that mode
+        L.present = true;
+        const kind = (args[1] ?? '').toLowerCase(), kv = args[2]?.match(/^(trans|duty)=(\S+)$/), val = kv ? tryNum(kv[2]) : undefined;
+        const ok = (kind === 'steps' && args.length === 3 && kv?.[1] === 'trans' && val > 0) || (kind === 'square' && args.length === 3 && kv?.[1] === 'duty' && val > 0 && val < 1) || (['triangle', 'sawtooth'].includes(kind) && args.length === 2);
+        if (!ok) D(line, 'warning', 'bad-layout', '@wave: expected <id> steps trans=<time> | square duty=<d> | triangle | sawtooth.'); else L.waves.set(lc(args[0]), {kind, value: val, line});
+        break;
+      }
+      case 'probe': {   // `* @probe <id> v i p`: measurement flags of a component or net label (not a layout: it does not make the text authoritative)
+        const flags = args.slice(1).map((a) => a.toLowerCase());
+        if (args.length < 2 || flags.some((f) => !PROBE_KEYS.some(([k]) => k === f))) D(line, 'warning', 'bad-layout', '@probe: expected <id> v|i|p ...'); else L.probes.set(lc(args[0]), new Set(flags));
         break;
       }
       case 'params': {
@@ -534,15 +566,15 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       try {
         if (name === '.model') { const m = parseModel(tokens); if (models.has(m.name)) err('duplicate-model', `Duplicate .model "${m.name}".`); else models.set(m.name, {...m, line: card.line, used: false}); }
         else if (name === '.op') { if (tokens.length !== 1) err('syntax', '.op takes no arguments.'); else analysis.op = true; }
-        else if (name === '.ac' || name === '.tran') {
+        else if (name === '.ac' || name === '.tran' || name === '.dc') {
           const {key, value} = parseAnalysis(tokens);
           if (analysis[key]) err('duplicate-analysis', `Duplicate ${name} card.`); else analysis[key] = value;
-        } else err('unsupported-directive', `Unsupported directive ${head} (supported: .model D/NMOS/PMOS/NPN/PNP, .op, .ac, .tran, .end).`);
+        } else err('unsupported-directive', `Unsupported directive ${head} (supported: .model D/NMOS/PMOS/NPN/PNP, .op, .dc, .ac, .tran, .end).`);
       } catch (e) { if (e.code) err(e.code, e.message, e.token); else throw e; }
       continue;
     }
     const letter = head[0].toUpperCase(), type = CARD_TYPES[letter];
-    if (!type) { err('unsupported-card', `Unsupported card "${head}" (supported: R C L V I D E M Q).`); continue; }
+    if (!type) { err('unsupported-card', `Unsupported card "${head}" (supported: R C L V I D E G F H M Q).`); continue; }
     const rec = {id: head, type, kind: 'card', line: card.line, nodes: [], params: {}};
     if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(head) || head.includes('__') || !validDesignator(type, head)) { err('invalid-name', `Invalid element name "${head}" (letters, digits and _; no "__").`); continue; }
     if (letter === 'Q') {
@@ -557,14 +589,41 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       byId.set(lc(head), rec); recs.push(rec);
       continue;
     }
+    if (letter === 'F' || letter === 'H') {
+      // current-controlled sources: `F o+ o- Vname gain` / `H o+ o- Vname r`; the controlling V card is checked once all cards are read
+      if (tokens.length !== 5) { err('syntax', `Expected ${letter}name o+ o- Vname <${letter === 'F' ? 'gain' : 'r'}>.`); continue; }
+      const bad = tokens.slice(1, 3).find((n) => !NODE_RE.test(n));
+      if (bad) { err('invalid-node', `Invalid node name "${bad}".`, bad); continue; }
+      if (!/^[Vv]\w*$/.test(tokens[3])) { err('invalid-control', `The controlling source "${tokens[3]}" must be a V source name.`, tokens[3]); continue; }
+      const g = tryNum(tokens[4]); if (g === undefined) { err('invalid-number', `Invalid number: ${tokens[4]}`, tokens[4]); continue; }
+      rec.params = letter === 'F' ? {control: tokens[3], gain: g} : {control: tokens[3], r: g};
+      rec.nodes = tokens.slice(1, 3).map((n) => (n === '0' ? '0' : lc(n)));
+      rec.spelling = tokens.slice(1, 3);
+      if (!claim(head, card.line)) continue;
+      byId.set(lc(head), rec); recs.push(rec);
+      continue;
+    }
+    if (letter === 'G' || (letter === 'E' && (tokens[2] !== '0' || L.kinds.get(lc(head))?.type === 'vcvs'))) {
+      // controlled sources with four nodes: E (VCVS, `E o+ o- c+ c- gain`) and G (VCCS, `G o+ o- c+ c- gm`); F/H are not editable yet
+      const isE = letter === 'E', synt = isE ? 'Ename o+ o- c+ c- <gain>' : 'Gname o+ o- c+ c- <gm>';
+      if (tokens.length !== 6) { err('syntax', `Expected ${synt}.`); continue; }
+      const bad = tokens.slice(1, 5).find((n) => !NODE_RE.test(n));
+      if (bad) { err('invalid-node', `Invalid node name "${bad}".`, bad); continue; }
+      const g = tryNum(tokens[5]); if (g === undefined) { err('invalid-number', `Invalid number: ${tokens[5]}`, tokens[5]); continue; }
+      rec.type = isE ? 'vcvs' : 'vccs'; rec.params = isE ? {gain: g} : {gm: g};
+      rec.nodes = tokens.slice(1, 5).map((n) => (n === '0' ? '0' : lc(n)));
+      rec.spelling = tokens.slice(1, 5);
+      if (!claim(head, card.line)) continue;
+      byId.set(lc(head), rec); recs.push(rec);
+      continue;
+    }
     if (letter === 'E' || letter === 'M') {
       // op-amp (E out 0 inp inn gain) and MOSFET (M d g s b model [W= L=]); everything else is rejected, never guessed
       if (tokens.length < 6 || (letter === 'E' && tokens.length !== 6)) { err('syntax', letter === 'E' ? 'Expected Ename out 0 inp inn <gain>.' : 'Expected Mname d g s b modelName [W=.. L=..].'); continue; }
       const nn = letter === 'E' ? [tokens[1], tokens[3], tokens[4]] : tokens.slice(1, 4);
       const bad = [...nn, tokens[2], tokens[4]].find((n) => !NODE_RE.test(n));
       if (bad) { err('invalid-node', `Invalid node name "${bad}".`, bad); continue; }
-      if (letter === 'E' && tokens[2] !== '0') { err('unsupported-controlled-source', 'Only E out 0 inp inn <gain> (output referred to ground) is editable.', tokens[2]); continue; }
-      if (letter === 'M' && lc(tokens[4]) !== lc(tokens[3])) { err('unsupported-mosfet-bulk', 'The editor MOSFET has 3 terminals: the bulk must equal the source node.', tokens[4]); continue; }
+            if (letter === 'M' && lc(tokens[4]) !== lc(tokens[3])) { err('unsupported-mosfet-bulk', 'The editor MOSFET has 3 terminals: the bulk must equal the source node.', tokens[4]); continue; }
       if (letter === 'E') {
         const g = tryNum(tokens[5]); if (g === undefined) { err('invalid-number', `Invalid number: ${tokens[5]}`, tokens[5]); continue; }
         rec.params = {gain: g};
@@ -617,11 +676,16 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     if (!claim(head, card.line)) continue;
     byId.set(lc(head), rec); recs.push(rec);
   }
+  // F/H need a V source of this netlist as their control (a SPICE rule); the editor reports the card instead of leaving it to the solver
+  for (const rec of recs.filter((r) => r.type === 'cccs' || r.type === 'ccvs')) {
+    const ctl = byId.get(lc(rec.params.control));
+    if (!ctl || ctl.id[0].toUpperCase() !== 'V') { D(rec.line, 'error', 'unknown-control', `${rec.id}: the controlling source "${rec.params.control}" is not a V source of this netlist.`); byId.delete(lc(rec.id)); rec.dead = true; }
+  }
   // diodes: parameters come from the .model
   for (const rec of recs.filter((r) => r.type === 'diode')) {
     const m = models.get(rec.model);
     if (!m || m.kind !== 'D') { D(rec.line, 'error', m ? 'wrong-model-kind' : 'unknown-model', m ? `Model "${rec.model}" is not a diode model.` : `Unknown diode model "${rec.model}".`); byId.delete(lc(rec.id)); rec.dead = true; continue; }
-    m.used = true; rec.params = {is: m.is, n: m.n, cjo: m.cjo, vj: m.vj, m: m.m, tt: m.tt};
+    m.used = true; rec.params = {is: m.is, n: m.n, cjo: m.cjo, vj: m.vj, m: m.m, tt: m.tt, bv: m.bv, ibv: m.ibv};
   }
   // BJTs: polarity and IS/BF/BR come from the .model
   for (const rec of recs.filter((r) => r.model && r.id[0].toUpperCase() === 'Q')) {
@@ -714,6 +778,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     const d = reg.getType(r.type), p = matchOf.get(r);
     const base = Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default]));
     const params = {...base, ...r.params};
+    for (const [f, k] of PROBE_KEYS) if (L.probes.get(lc(r.id))?.has(f) && k in base) params[k] = true;   // measurement flags (`* @probe`)
     // inactive source parameters stored by @params
     const extra = L.params.get(lc(r.id));
     if (extra && r.kind === 'card') {
@@ -722,6 +787,20 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
         if (!spec || k in r.params) { D(extra.line, 'warning', 'bad-layout', `@params ${r.id}: "${k}" ignored.`); continue; }
         const val = spec.type === 'number' ? tryNum(raw) : raw.replace(/,/g, ' ');
         try { if (val === undefined) throw 0; resolveParams({...d, params: {[k]: spec}}, {[k]: val}); params[k] = val; } catch { D(extra.line, 'warning', 'bad-layout', `@params ${r.id}: invalid value for "${k}".`); }
+      }
+    }
+    const wave = L.waves.get(lc(r.id));
+    if (wave && r.kind === 'card') {   // only when the card still has exactly the shape of that mode (hand edits fall back to the plain PWL / PULSE)
+      if (wave.kind === 'steps' && params.mode === 'pwl') {
+        const t = String(params.points).split(' ').map(parseSpiceNumber), pts = Array.from({length: t.length / 2}, (_, i) => [t[2 * i], t[2 * i + 1]]);
+        const st = stepsFromPoints(pts, wave.value);
+        if (st) { params.mode = 'steps'; params.v0 = st.v0; params.steps = st.steps.flat().map(fmtNum).join(' '); params.trans = wave.value; params.points = base.points; }
+      } else if (wave.kind !== 'steps' && params.mode === 'pulse') {
+        const q = periodicFromPulse(wave.kind, params);
+        if (q && (wave.kind !== 'square' || Math.abs(q.duty - wave.value) < 1e-6)) {
+          params.mode = wave.kind; Object.assign(params, q);
+          for (const k of PULSE_KEYS) params[k] = base[k];
+        }
       }
     }
     for (const [k, v] of Object.entries(params)) if (typeof v === 'number' && close(base[k], v)) params[k] = base[k]; // schema defaults are exact
@@ -899,10 +978,19 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
         const pin = [...list].sort((a, b) => b.pos.y - a.pos.y || a.pos.x - b.pos.x)[0];
         const gd = reg.getType('ground');
         let spot = null;
-        for (const off of [[0, 30], [0, 40], [0, 50], [20, 30], [-20, 30], [40, 30], [-40, 30], [20, 40], [-20, 40], [0, 60], [60, 30], [-60, 30]]) {
+        const nearOffsets = [[0, 30], [0, 40], [0, 50], [20, 30], [-20, 30], [40, 30], [-40, 30], [20, 40], [-20, 40], [0, 60], [60, 30], [-60, 30]];
+        // crowded pins: widen the search to a ring of free spots (below, beside and above), nearest first, instead of falling back onto a neighbour
+        const wide = [];
+        for (let dx = -120; dx <= 120; dx += 10) for (let dy = -90; dy <= 120; dy += 10) if (!nearOffsets.some((o) => o[0] === dx && o[1] === dy) && Math.hypot(dx, dy) >= 20) wide.push([dx, dy]);
+        wide.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+        for (const off of [...nearOffsets, ...wide]) {
           const c0 = {type: 'ground', rotation: 0, mirror: false, position: {x: pin.pos.x + off[0] - 10, y: pin.pos.y + off[1]}};
           const b = boxOf(reg, c0);
-          if (!W.comps.some((o) => rectOverlap(b, boxOf(reg, o), 4))) { spot = c0.position; break; }
+          if (W.comps.some((o) => rectOverlap(b, boxOf(reg, o), 4))) continue;
+          // the ground's pin may not coincide with another port (coincident ports join nets: a short circuit)
+          const gp = portsOf(reg, {...c0, id: '_'}).map((q) => q.position);
+          if (W.comps.some((o) => portsOf(reg, o).some((q) => gp.some((r) => samePoint(q.position, r))))) continue;
+          spot = c0.position; break;
         }
         spot ??= {x: pin.pos.x - 10, y: pin.pos.y + 30};
         const gc = addComponent(W, 'ground', spot, 0);

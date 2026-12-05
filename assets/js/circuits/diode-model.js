@@ -11,27 +11,48 @@
  * is replaced by its first-order Taylor continuation at X:
  *   exp(x) -> exp(X) (1 + x - X),
  * so i and g are continuous at x = X (C1 in i). The continuation is linear in v (constant g).
+ *
+ * Optional reverse breakdown (Zener), enabled by BV > 0 (volts, positive; BV = 0 means none):
+ *   i(v) += -IBV exp(-(v + BV) / (n Vt))      (same linear continuation beyond the exponent X)
+ * so the reverse current at v = -BV is about -IBV (SPICE meaning of BV/IBV; IBV defaults to 1 mA) and the term is negligible
+ * (e^-200 scale) near v = 0. It is smooth everywhere, so Newton needs no branch on the sign of v.
  */
-export const DIODE_DEFAULTS=Object.freeze({Is:1e-14,n:1,Vt:0.025852,gmin:1e-12});
+export const DIODE_DEFAULTS=Object.freeze({Is:1e-14,n:1,Vt:0.025852,gmin:1e-12,bv:0,ibv:1e-3});
 /** Largest exponent argument evaluated with exp(); beyond it the model is linear. */
 export const DIODE_MAX_EXPONENT=80;
 
 /** Throws RangeError unless Is, n, Vt are finite and > 0 and gmin is finite and >= 0. */
-export function validateDiodeParams({Is,n,Vt,gmin=0}){
+export function validateDiodeParams({Is,n,Vt,gmin=0,bv=0,ibv=1e-3}){
   const pos=(v,name)=>{if(typeof v!=='number'||!Number.isFinite(v)||v<=0)throw new RangeError(`Diode parameter ${name} must be a finite number > 0 (received ${v})`);};
   pos(Is,'Is');pos(n,'n');pos(Vt,'Vt');
   if(typeof gmin!=='number'||!Number.isFinite(gmin)||gmin<0)throw new RangeError(`Diode parameter gmin must be a finite number >= 0 (received ${gmin})`);
+  if(typeof bv!=='number'||!Number.isFinite(bv)||bv<0)throw new RangeError(`Diode parameter BV must be a finite number >= 0 (received ${bv})`);
+  pos(ibv,'IBV');
 }
 
 /** Current i(v) and small-signal conductance g(v)=di/dv. Throws RangeError for invalid parameters or non-finite v. */
 export function diodeEval(v,params={}){
-  const {Is,n,Vt,gmin}={...DIODE_DEFAULTS,...params};
-  validateDiodeParams({Is,n,Vt,gmin});
+  const {Is,n,Vt,gmin,bv,ibv}={...DIODE_DEFAULTS,...params};
+  validateDiodeParams({Is,n,Vt,gmin,bv,ibv});
   if(typeof v!=='number'||!Number.isFinite(v))throw new RangeError(`Diode voltage must be finite (received ${v})`);
   const nVt=n*Vt,x=v/nVt;let e,expm1;
   if(x<=DIODE_MAX_EXPONENT){e=Math.exp(x);expm1=e-1;}
   else{const e0=Math.exp(DIODE_MAX_EXPONENT);e=e0;expm1=e0*(1+x-DIODE_MAX_EXPONENT)-1;}
-  return {i:Is*expm1+gmin*v,g:Is*e/nVt+gmin};
+  let i=Is*expm1+gmin*v,g=Is*e/nVt+gmin;
+  if(bv>0){
+    const y=-(v+bv)/nVt;let er,dr;   // er = exp(y) (linear beyond DIODE_MAX_EXPONENT), dr = d er / d y
+    if(y<=DIODE_MAX_EXPONENT){er=Math.exp(y);dr=er;}
+    else{const e0=Math.exp(DIODE_MAX_EXPONENT);er=e0*(1+y-DIODE_MAX_EXPONENT);dr=e0;}
+    i-=ibv*er;g+=ibv*dr/nVt;
+  }
+  return {i,g};
+}
+/** Newton step limiter of a diode junction voltage: the forward exponential (Vcrit) and, with BV > 0, the reverse breakdown exponential (same rule mirrored). */
+export function limitDiodeVoltage(vNew,vOld,{nVt,vcrit,bv=0,vcritRev}){
+  const f=limitJunction(vNew,vOld,nVt,vcrit);
+  if(f.limited||!(bv>0))return f;
+  const r=limitJunction(-vNew-bv,-vOld-bv,nVt,vcritRev);
+  return r.limited?{v:-r.v-bv,limited:true}:f;
 }
 
 /**

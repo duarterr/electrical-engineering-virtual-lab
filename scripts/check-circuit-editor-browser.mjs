@@ -144,7 +144,7 @@ try {
     await click(await client(r.x + 20, r.y + 10), {button: 'right', buttons: 2});
     await wait(() => ev("!!document.querySelector('.eev-menu')"), 'menu');
     const items = await ev("[...document.querySelectorAll('.eev-menu-item')].map(b=>b.dataset.action)");
-    assert.deepEqual(items, ['rotate', 'mirror', 'flip-vertical', 'delete', 'params']);
+    assert.deepEqual(items, ['rotate', 'mirror', 'flip-vertical', 'copy', 'duplicate', 'delete', 'params']);
     await ev("document.querySelector('.eev-menu-item[data-action=params]').click();true");
     await wait(() => ev("!!document.querySelector('.eev-inspector:not([hidden]) input[data-param=value]')"), 'inspector');
     const depth = await ev(`${H}.stack.undoDepth`);
@@ -217,7 +217,7 @@ try {
   });
   await step('toolbar uses icon buttons: svg icon, aria-label, title with shortcut, aria-pressed, >=40px, menu icons', async () => {
     const info = await ev(`[...document.querySelectorAll('.ce-toolbar button')].map(b=>({id:b.id,svg:!!b.querySelector('svg.ce-icon path[d]'),label:b.getAttribute('aria-label'),title:b.title,text:b.textContent.trim(),w:b.offsetWidth,h:b.offsetHeight}))`);
-    assert.equal(info.length, 17);   // stop-sim is hidden until a simulation runs
+    assert.equal(info.length, 20);   // stop-sim is hidden until a simulation runs
     for (const b of info) { assert.ok(b.svg && b.label && b.title && b.text === '', JSON.stringify(b)); if (b.id !== 'stop-sim') assert.ok(b.w >= 40 && b.h >= 40, b.id); }
     assert.equal(info.find((b) => b.id === 'act-undo').label, 'Undo');
     assert.equal(info.find((b) => b.id === 'act-undo').title, 'Undo (Ctrl+Z)');
@@ -562,7 +562,7 @@ try {
     const m = await cl({x: (pts[k].x + pts[k - 1].x) / 2, y: pts[k].y});
     await click(m); assert.deepEqual(await ev(`${H}.view.getSelection()`), ['w:' + id]);
     await rightClick(m); await wait(() => ev("!!document.querySelector('.eev-menu')"), 'wire menu');
-    assert.deepEqual(await ev("[...document.querySelectorAll('.eev-menu-item')].map(b=>[b.dataset.action,!b.disabled])"), [['delete-wire', true], ['delete-segment', true]]);
+    assert.deepEqual(await ev("[...document.querySelectorAll('.eev-menu-item')].map(b=>[b.dataset.action,!b.disabled])"), [['delete-wire', true], ['delete-segment', true], ['node-probe', true]]);
     await ev("document.querySelector('.eev-menu-item[data-action=delete-segment]').click();true");
     const s1 = await state(); assert.ok(s1.wires.length >= st0.wires.length && !s1.wires.some((w) => w.id === id && same(w, st0.wires.find((q) => q.id === id))));
     await undoK(); assert.ok(same(await state(), st0));
@@ -1099,6 +1099,11 @@ try {
     await setField('#sim-ac-fstart', '10'); await setField('#sim-ac-fstop', '100k'); await setField('#sim-ac-points', '10');
     assert.equal(await ev("document.querySelector('#sim-ac-fstart').hasAttribute('aria-invalid')"), false);
     await wait(async () => /^\.ac dec 10 10 100k$/m.test(await nlText()), 'the AC fields became the .ac card');
+    // the figures hold only what is measured: nothing marked -> a warning that explains how, then V across the resistor
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("!!document.querySelector('#an-status .ce-warn')"), 'warning: nothing is measured');
+    assert.equal(await ev("document.querySelector('#an-status').dataset.result===undefined"), true, 'nothing was plotted');
+    await ev(`${H}.stack.setParam(${H}.doc.state.components.find(c=>c.type==='resistor').id,'measureV',true);true`);
     await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev(`document.querySelector('#an-status').dataset.result!==undefined&&!!${PLOT}`), 'Bode drawn', 30000);
     const bode = JSON.parse(await ev("document.querySelector('#an-status').dataset.result"));
@@ -1487,6 +1492,29 @@ try {
     assert.equal(await attr('#ce-layout', 'data-sheet'), '');
     assert.equal(await ev("document.querySelector('#ce-layout').querySelectorAll('[data-target=inspector]').length"), 0, 'no Inspector tab');
   });
+  await step('phone: long-press a component -> Copy / Duplicate, long-press the empty canvas -> Paste (touch-sized menu items, one undo entry each)', async () => {
+    await ev(`${H}.view.setTool('select');${H}.view.fit();true`); await sleep(100);
+    const count = async () => (await state()).components.length;
+    const n0 = await count(), R = (await state()).components.find((c) => c.type === 'resistor');
+    const p = await client(R.position.x + 20, R.position.y + 10);
+    await touchEv('touchStart', [p]); await sleep(750); await touchEv('touchEnd', []);
+    await wait(() => ev("!!document.querySelector('.eev-menu')"), 'long-press menu on a component');
+    const acts = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-menu-item:not([disabled])')].map(b=>b.dataset.action))"));
+    assert.ok(acts.includes('copy') && acts.includes('duplicate'), acts.join());
+    const dup = await rect('.eev-menu-item[data-action=duplicate]'); assert.ok(dup.h >= 40, 'touch size ' + dup.h);
+    const d0 = await ev(`${H}.stack.undoDepth`);
+    await tapP({x: dup.cx, y: dup.cy}); await sleep(150);
+    assert.equal(await count(), n0 + 1, 'duplicate adds the copy'); assert.equal(await ev(`${H}.stack.undoDepth`), d0 + 1);
+    // the clipboard now holds the component: the empty canvas menu offers Paste
+    const sv = await ev(`(()=>{const r=${H}.view.svg.getBoundingClientRect();return {x:r.x+10,y:r.y+10}})()`), empty = sv;
+    await touchEv('touchStart', [empty]); await sleep(750); await touchEv('touchEnd', []);
+    await wait(() => ev("!!document.querySelector('.eev-menu')"), 'long-press menu on the canvas');
+    const paste = await rect('.eev-menu-item[data-action=paste]'); assert.ok(paste.h >= 40);
+    assert.equal(await ev("document.querySelector('.eev-menu-item[data-action=paste]').disabled"), false, 'Paste enabled');
+    await tapP({x: paste.cx, y: paste.cy}); await sleep(150);
+    assert.equal(await count(), n0 + 2, 'paste adds another copy');
+    await ev(`${H}.stack.undo();${H}.stack.undo();true`); assert.equal(await count(), n0);
+  });
   await step('phone: netlist view edits the text (CodeMirror >= 16px) and the diagram follows', async () => {
     await tapSel('#tab-netlist');
     const nlBox = await rect('#netlist-editor'); assert.ok(nlBox.w >= 360 && nlBox.h >= 160, JSON.stringify(nlBox));
@@ -1564,7 +1592,7 @@ try {
     assert.equal(await vis('#ce-prefs'), true, 'language/theme back in the header');
     assert.equal(await ev("document.querySelector('#ce-prefs').parentElement.classList.contains('ce-top')"), true);
     for (const id of ['act-mirror', 'act-flip-v', 'act-zoom-out', 'act-zoom-in', 'act-example']) assert.equal(await ev(`document.querySelector('#${id}').parentElement.classList.contains('ce-toolbar')`), true, id + ' back in the toolbar');
-    assert.deepEqual(await ev('[...document.querySelectorAll(".ce-toolbar>button")].map(b=>b.id).join()'), 'tool-select,tool-wire,tool-erase,tool-text,act-undo,act-redo,act-rotate,act-mirror,act-flip-v,act-delete,act-zoom-out,act-zoom-in,act-fit,sim-config,run-op,stop-sim,act-example');
+    assert.deepEqual(await ev('[...document.querySelectorAll(".ce-toolbar>button")].map(b=>b.id).join()'), 'tool-select,tool-wire,tool-erase,tool-text,act-undo,act-redo,act-rotate,act-mirror,act-flip-v,act-delete,act-zoom-out,act-zoom-in,act-fit,sim-config,run-op,stop-sim,act-open-file,act-save-file,act-export-svg,act-example');
     for (const sel of ['#panel-components', '#panel-netlist', '#panel-op', '#split-left', '#split-right', '.ce-foot']) assert.equal(await vis(sel), true, sel + ' visible on desktop');
     assert.equal(Math.round((await rect('#panel-components')).w), deskLeft, 'saved Components width');
     assert.deepEqual(await ev(`${H}.shell.sizes()`), savedSizes);
@@ -1661,6 +1689,216 @@ try {
     const sig = JSON.parse(await ev("document.querySelector('#an-status').dataset.result")).signals;
     assert.deepEqual([...sig].sort(), ['RVM1', 'RVP1', 'VAM1'], 'signals are the meters');
     if (arg('screenshot-meters')) await shot(arg('screenshot-meters'));
+  });
+  await step('Dependent sources: VCVS (E, gain 2) and VCCS (G) drawn as diamonds with four pins, @kind in the netlist, solved with meter readings', async () => {
+    await resetFresh();
+    const A = (t, x, y, extra = '') => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}}${extra}});true`);
+    const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
+    const W = (a, b) => ev(`${H}.stack.addWire({from:${a},to:${b}});true`);
+    await A('vgnd', 40, 200); await A('vcvs', 160, 120); await A('resistor', 300, 140); await A('vccs', 160, 300); await A('resistor', 300, 330); await A('ground', 40, 420);
+    await A('vprobe', 420, 120); await A('vprobe', 420, 300);
+    const ids = JSON.parse(await ev(`JSON.stringify(${H}.doc.state.components.map(c=>c.id))`));
+    assert.deepEqual(ids.slice(0, 6), ['V1', 'E1', 'R1', 'G1', 'R2', 'GND1'], ids.join());
+    await ev(`${H}.stack.setParam('E1','gain',2);true`);
+    await W(P2('V1', 'p'), P2('E1', 'cp')); await W(P2('E1', 'cn'), P2('GND1', 'gnd')); await W(P2('E1', 'on'), P2('GND1', 'gnd')); await W(P2('E1', 'op'), P2('R1', 'a')); await W(P2('R1', 'b'), P2('GND1', 'gnd'));
+    await W(P2('V1', 'p'), P2('G1', 'cp')); await W(P2('G1', 'cn'), P2('GND1', 'gnd')); await W(P2('G1', 'op'), P2('GND1', 'gnd')); await W(P2('G1', 'on'), P2('R2', 'a')); await W(P2('R2', 'b'), P2('GND1', 'gnd'));
+    await W(P2('RVP1', 'p'), P2('E1', 'op')); await W(P2('RVP2', 'p'), P2('G1', 'on'));
+    await ev(`${H}.view.fit();true`); await sleep(200);
+    const net = await ev(`${H}.getNetlist()`);
+    assert.match(net, /^E1 \S+ 0 \S+ 0 2$/m); assert.match(net, /^G1 0 \S+ \S+ 0 1m$/m); assert.match(net, /^\* @kind E1 vcvs$/m);
+    assert.equal(await ev("document.querySelectorAll('.eev-comp[data-type=vcvs] path').length>0&&document.querySelectorAll('.eev-comp[data-type=vccs] path').length>0"), true, 'diamond symbols');
+    await ev("(()=>{const s=document.querySelector('#sim-type');s.value='op';s.dispatchEvent(new Event('change'));document.querySelector('#run-op').click();true})()");
+    try { await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>l.textContent==='24V')"), 'VCVS reading', 6000); }
+    catch (e) { throw new Error(e.message + ' :: ' + await ev("[...document.querySelectorAll('.eev-label')].map(l=>l.textContent)+' | '+document.body.innerText.slice(-400).replace(/\\n/g,' / ')")); }
+    const texts = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-label')].map(l=>l.textContent))"));
+    assert.ok(texts.filter((t) => t === '12V').length >= 2 && texts.includes('24V'), JSON.stringify(texts));   // V1 itself, the G load (12 mA x 1 k) and the E output
+    // text round trip: re-applying the netlist text keeps both sources and the gain
+    const r = await ev(`${H}.openNetlistText(${H}.getNetlist(),'rt.cir')`); assert.equal(r.ok, true);
+    assert.deepEqual(JSON.parse(await ev(`JSON.stringify(${H}.doc.state.components.filter(c=>c.type==='vcvs'||c.type==='vccs').map(c=>[c.id,c.type,c.params]))`)), [['E1', 'vcvs', {gain: 2}], ['G1', 'vccs', {gm: 1e-3}]]);
+  });
+  await step('Current-controlled sources: CCCS (F) follows the ammeter current (control by name), solved with the probe reading', async () => {
+    await resetFresh();
+    const A = (t, x, y) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}}});true`);
+    const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
+    const W = (a, b) => ev(`${H}.stack.addWire({from:${a},to:${b}});true`);
+    await A('vsource', 40, 120); await A('resistor', 140, 100); await A('ammeter', 260, 100); await A('cccs', 200, 260); await A('resistor', 330, 280); await A('ground', 40, 420); await A('vprobe', 420, 260);
+    assert.equal(await ev(`${H}.doc.getComponent('F1').params.control`), 'VAM1');
+    await ev(`${H}.stack.setParam('F1','gain',2);true`);
+    await W(P2('V1', 'plus'), P2('R1', 'a')); await W(P2('R1', 'b'), P2('VAM1', 'plus')); await W(P2('VAM1', 'minus'), P2('GND1', 'gnd')); await W(P2('V1', 'minus'), P2('GND1', 'gnd'));
+    await W(P2('F1', 'op'), P2('GND1', 'gnd')); await W(P2('F1', 'on'), P2('R2', 'a')); await W(P2('R2', 'b'), P2('GND1', 'gnd')); await W(P2('RVP1', 'p'), P2('R2', 'a'));
+    await ev(`${H}.view.fit();true`); await sleep(200);
+    assert.match(await ev(`${H}.getNetlist()`), /^F1 0 \S+ VAM1 2$/m);
+    await ev("(()=>{const s=document.querySelector('#sim-type');s.value='op';s.dispatchEvent(new Event('change'));document.querySelector('#run-op').click();true})()");
+    await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>l.textContent==='24V')"), 'CCCS reading', 8000);   // I(VAM1) = 12 mA; 2 x 12 mA through 1 k
+    // a control that is not a V source of the circuit is reported, and the netlist text is not generated from it
+    await ev(`${H}.stack.setParam('F1','control','VX9');true`); await sleep(150);
+    assert.match(await ev("document.body.innerText"), /VX9/);
+  });
+  await step('Example library: the selector opens each example as one undo entry, sets its analysis, and the circuit runs', async () => {
+    await resetFresh();
+    const opts = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#example-select option')].map(o=>o.value))"));
+    assert.ok(opts.length >= 7 && opts[0] === '', opts.join());
+    const d0 = await ev(`${H}.stack.undoDepth`);
+    await ev("(()=>{const s=document.querySelector('#example-select');s.value='rc-lowpass';s.dispatchEvent(new Event('change'));true})()");
+    await wait(async () => (await state()).components.some((c) => c.type === 'capacitor'), 'example opened');
+    assert.equal(await ev("document.querySelector('#sim-type').value"), 'ac'); assert.equal(await ev(`${H}.stack.undoDepth`), d0 + 1);
+    assert.equal(await ev("document.querySelector('#example-select').value"), '', 'the selector returns to its title');
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("JSON.parse(document.querySelector('#an-status').dataset.result||'null')?.signals?.includes('V(C1)')"), 'AC run of the example plots the marked V(C1)');
+    await ev("(()=>{const s=document.querySelector('#example-select');s.value='divider-meters';s.dispatchEvent(new Event('change'));true})()");
+    await wait(async () => (await state()).components.some((c) => c.type === 'ammeter'), 'meters example');
+    assert.equal(await ev("document.querySelector('#sim-type').value"), 'op');
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>l.textContent==='4mA')"), 'ammeter reading from the example');
+    await ev(`${H}.stack.undo();true`); assert.ok((await state()).components.some((c) => c.type === 'capacitor') && !(await state()).components.some((c) => c.type === 'ammeter'), 'undo returns to the previous example');
+  });
+  await step('Copy / paste / duplicate / cut: Ctrl+C, Ctrl+V, Ctrl+D, Ctrl+X copy components with their joining wires under fresh names, one undo entry each', async () => {
+    await resetFresh();
+    const A = (t, x, y) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}},params:{}});true`);
+    const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
+    const W = (a, b) => ev(`${H}.stack.addWire({from:${a},to:${b}});true`);
+    await A('resistor', 100, 100); await A('capacitor', 200, 100); await A('ground', 200, 200);
+    await W(P2('R1', 'b'), P2('C1', 'a')); await W(P2('C1', 'b'), P2('GND1', 'gnd'));
+    await ev(`${H}.stack.setParam('R1','value',2200);true`);
+    await ev(`${H}.view.fit();${H}.view.svg.focus();true`); await sleep(100);
+    const n = async () => { const st = await state(); return [st.components.length, st.wires.length]; };
+    assert.deepEqual(await n(), [3, 2]);
+    await key('a', 'KeyA', 65, CTRL); await key('c', 'KeyC', 67, CTRL);
+    const d0 = await ev(`${H}.stack.undoDepth`);
+    await key('v', 'KeyV', 86, CTRL); await sleep(100);
+    assert.deepEqual(await n(), [6, 4]); assert.equal(await ev(`${H}.stack.undoDepth`), d0 + 1, 'one undo entry for the paste');
+    const st = await state(); const ids = st.components.map((c) => c.id);
+    assert.equal(new Set(ids).size, 6); assert.ok(ids.includes('R2') && ids.includes('C2') && ids.includes('GND2'), ids.join());
+    assert.equal(st.components.find((c) => c.id === 'R2').params.value, 2200); assert.deepEqual(st.components.find((c) => c.id === 'R2').position, {x: st.components.find((c) => c.id === 'R1').position.x + 20, y: st.components.find((c) => c.id === 'R1').position.y + 20});
+    assert.equal(await ev(`(()=>{const w=${H}.doc.state.wires.find(w=>w.from.componentId==='R2');return !!w&&w.to.componentId==='C2'})()`), true, 'the copied wire joins the copies');
+    await key('v', 'KeyV', 86, CTRL); await sleep(100); assert.deepEqual(await n(), [9, 6]);
+    assert.equal(await ev(`${H}.doc.getComponent('R3').position.x-${H}.doc.getComponent('R1').position.x`), 40, 'each paste moves two more grid steps');
+    await key('z', 'KeyZ', 90, CTRL); assert.deepEqual(await n(), [6, 4]);
+    // duplicate the pasted selection (the copies are selected after a paste) and cut
+    await ev(`${H}.view.selectComponents(['R2','C2','GND2']);true`); await key('d', 'KeyD', 68, CTRL); await sleep(100); assert.deepEqual(await n(), [9, 6]);
+    await key('x', 'KeyX', 88, CTRL); await sleep(100); assert.deepEqual(await n(), [6, 4]);
+    await key('v', 'KeyV', 86, CTRL); await sleep(100); assert.deepEqual(await n(), [9, 6], 'cut keeps the clipboard');
+    await ev(`${H}.view.svg.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:5,clientY:5,button:2}));true`); await sleep(100);
+    assert.ok(await ev("[...document.querySelectorAll('.eev-menu-item')].some(b=>b.dataset.action==='paste'&&!b.disabled)"), 'canvas menu offers Paste once something is copied');
+    await key('Escape', 'Escape', 27);
+  });
+  await step('Zener: a diode with BV > 0 gets the bent-bar symbol, keeps BV/IBV in the netlist and clamps in the operating point', async () => {
+    await resetFresh();
+    await ev(`${H}.openExample('zener-regulator');true`); await sleep(200);
+    assert.match(await ev(`${H}.getNetlist()`), /^\.model D1_m D\(IS=10f N=1 BV=5\.1 IBV=5m\)$/m);
+    assert.equal(await ev("[...document.querySelectorAll('.eev-comp[data-type=diode] path')].some(p=>p.getAttribute('d')==='M18 0L21 3M21 17L24 20')"), true, 'Zener bar');
+    await ev("(()=>{const s=document.querySelector('#sim-type');s.value='op';s.dispatchEvent(new Event('change'));document.querySelector('#run-op').click();true})()");
+    try { await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>/^5\\.1\\d*V$/.test(l.textContent))"), 'probe reads the clamp voltage', 6000); }
+    catch (e) { throw new Error(e.message + ' :: ' + await ev("[...document.querySelectorAll('.eev-label')].map(l=>l.textContent).join('|')") + ' ## ' + await ev(`${H}.getNetlist()`) + ' ## ' + await ev("document.body.innerText.replace(/\\n/g,' / ').slice(-300)")); }
+    await ev(`${H}.stack.setParam('D1','bv',0);true`); await sleep(150);
+    assert.equal(await ev("[...document.querySelectorAll('.eev-comp[data-type=diode] path')].some(p=>p.getAttribute('d')==='M18 0L21 3M21 17L24 20')"), false, 'plain diode again');
+  });
+  await step('DC sweep: type in the setup window, source list, .dc card in the netlist, figure vs the swept source, errors shown on the field', async () => {
+    await resetFresh();
+    const A = (t, x, y) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}}});true`);
+    const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
+    const W = (a, b) => ev(`${H}.stack.addWire({from:${a},to:${b}});true`);
+    await A('vsource', 60, 120); await A('resistor', 160, 60); await A('diode', 260, 60); await A('ground', 330, 160);
+    await W(P2('V1', 'plus'), P2('R1', 'a')); await W(P2('R1', 'b'), P2('D1', 'anode')); await W(P2('D1', 'cathode'), P2('GND1', 'gnd')); await W(P2('V1', 'minus'), P2('GND1', 'gnd'));
+    await ev(`${H}.view.fit();true`); await sleep(150);
+    await ev("document.querySelector('#sim-config').click();true"); await sleep(120);
+    await ev("(()=>{const s=document.querySelector('#sim-type');s.value='dc';s.dispatchEvent(new Event('change'));true})()");
+    assert.equal(await ev("document.querySelector('#sim-dc').hidden"), false);
+    assert.deepEqual(JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#sim-dc-source option')].map(o=>o.value))")), ['V1']);
+    const set = (id, v) => ev(`(()=>{const e=document.querySelector(${JSON.stringify(id)});e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('change',{bubbles:true}));true})()`);
+    await set('#sim-dc-start', '0'); await set('#sim-dc-stop', '5'); await set('#sim-dc-step', '0');
+    await ev("document.querySelector('#sim-go').click();true"); await sleep(200);
+    assert.equal(await ev("document.querySelector('#sim-dc-step').getAttribute('aria-invalid')"), 'true', 'zero step is flagged on its field');
+    assert.equal(await ev("!!JSON.parse(document.querySelector('#an-status').dataset.result||'null')"), false, 'nothing ran');
+    await ev("document.querySelector('#sim-config').click();true"); await sleep(120);
+    await set('#sim-dc-step', '0.5');
+    await ev(`${H}.stack.setParam(${H}.doc.state.components.find(c=>c.type==='resistor').id,'measureV',true);true`);
+    await ev("document.querySelector('#sim-go').click();true");
+    await wait(() => ev("JSON.parse(document.querySelector('#an-status').dataset.result||'null')?.kind==='dc'"), 'dc sweep run');
+    const res = JSON.parse(await ev("document.querySelector('#an-status').dataset.result"));
+    assert.equal(res.points, 11); assert.equal(res.signals.length, 1, JSON.stringify(res));   // only what is marked: V across the first resistor
+    assert.match(await ev(`${H}.getNetlist()`), /^\.dc V1 0 5 500m$/m);
+    assert.match(await ev("document.querySelector('#sim-config').getAttribute('aria-label')"), /DC sweep/);
+    assert.ok(await ev("document.querySelectorAll('#fig-host .js-plotly-plot, #fig-host svg, #fig-host canvas').length") > 0, 'figure drawn');
+    // text -> diagram: editing the card in the netlist text updates the form
+    await ev(`${H}.results.setType('op');true`);
+  });
+  await step('files: Save netlist (with layout), Open restores the drawing as one undo entry, a bad file changes nothing, Export gives a clean SVG', async () => {
+    await resetFresh();
+    const A = (t, x, y) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}}});true`);
+    const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
+    const W = (a, b) => ev(`${H}.stack.addWire({from:${a},to:${b}});true`);
+    await A('vsource', 60, 120); await A('resistor', 160, 60); await A('capacitor', 260, 60); await A('ground', 330, 160);
+    await W(P2('V1', 'plus'), P2('R1', 'a')); await W(P2('R1', 'b'), P2('C1', 'a')); await W(P2('C1', 'b'), P2('GND1', 'gnd')); await W(P2('V1', 'minus'), P2('GND1', 'gnd'));
+    await ev(`${H}.view.fit();true`); await sleep(150);
+    await ev("window.__dl=null;window.__blobs={};const oc=URL.createObjectURL.bind(URL);URL.createObjectURL=(b)=>{const u=oc(b);window.__blobs[u]=b;return u};const o=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(this.download){window.__dl={name:this.download,href:this.href};return}return o.call(this)};true");
+    await ev("document.querySelector('#act-save-file').click();true");
+    const dl = JSON.parse(await ev("JSON.stringify(window.__dl)"));
+    assert.equal(dl.name, 'circuit.cir'); const saved = await ev(`window.__blobs[${JSON.stringify(dl.href)}].text()`);
+    assert.match(saved, /^V1 \S+ 0 DC 12$/m); assert.match(saved, /^\* @wire /m);
+    await resetFresh();
+    assert.equal((await state()).components.length, 0);
+    await ev(`(()=>{const dt=new DataTransfer();dt.items.add(new File([${JSON.stringify(saved)}],'saved.cir',{type:'text/plain'}));const i=document.querySelector('#file-input');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));true})()`);
+    await wait(async () => (await state()).components.length === 4, 'file opened');
+    assert.equal((await state()).wires.length, 4, 'wires restored from the layout comments');
+    assert.match(await ev("document.querySelector('#canvas .eev-status').textContent"), /Opened: saved\.cir/);
+    const d1 = await ev(`${H}.stack.undoDepth`); await ev(`${H}.stack.undo();true`);
+    assert.equal((await state()).components.length, 0, 'one undo entry'); assert.equal(await ev(`${H}.stack.undoDepth`), d1 - 1);
+    await ev(`${H}.stack.redo();true`); assert.equal((await state()).components.length, 4);
+    const before = await ev(`${H}.getNetlist()`);
+    const bad = await ev(`${H}.openNetlistText('t\\nR1 a b zzz\\n.end\\n','bad.cir')`);
+    assert.equal(bad.ok, false); assert.match(await ev("document.querySelector('#canvas .eev-status').textContent"), /Could not open bad\.cir/);
+    assert.equal(await ev(`${H}.getNetlist()`), before);
+    // keyboard shortcuts: Ctrl+S saves the same file, Ctrl+Shift+E exports (the page must not open the browser's own dialogs)
+    await ev("window.__dl=null;true"); await ev(`${H}.view.svg.focus();true`); await key('s', 'KeyS', 83, CTRL); await sleep(100);
+    assert.equal(JSON.parse(await ev("JSON.stringify(window.__dl)"))?.name, 'circuit.cir', 'Ctrl+S');
+    await ev("window.__dl=null;true"); await key('E', 'KeyE', 69, CTRL | SHIFT); await sleep(100);
+    assert.equal(JSON.parse(await ev("JSON.stringify(window.__dl)"))?.name, 'circuit.svg', 'Ctrl+Shift+E');
+    await ev("document.querySelector('#act-export-svg').click();true");
+    const ex = JSON.parse(await ev("JSON.stringify(window.__dl)")); assert.equal(ex.name, 'circuit.svg');
+    const svg = await ev(`window.__blobs[${JSON.stringify(ex.href)}].text()`);
+    assert.match(svg, /^<\?xml/); assert.ok(!/eev-port|eev-grid|eev-sel-box|eev-overlay|<script/.test(svg)); assert.match(svg, /<style>/); assert.match(svg, /viewBox="/);
+    assert.equal(await ev(`(()=>{const d=new DOMParser().parseFromString(${JSON.stringify(svg)},'image/svg+xml');return !d.querySelector('parsererror')&&d.querySelectorAll('.eev-comp').length})()`), 4);
+  });
+  await step('measurement: R/C/L properties have the three boxes; the polarity dot shows on hover or when asked; a node is measured through its label (wire menu); I(R1) and V(N1) are plotted', async () => {
+    await resetFresh();
+    await ev(`${H}.openNetlistText('t\\nV1 N001 0 PULSE(0 5 0 1u 1u 2m 4m)\\nR1 N001 N002 1k\\nC1 N002 0 1u\\n.end\\n')`);
+    await wait(async () => (await state()).components.some((c) => c.type === 'capacitor'), 'circuit opened');
+    const dotOpacity = (id) => ev(`getComputedStyle(document.querySelector('.eev-comp[data-id=${id}] .eev-polarity')).opacity`);
+    assert.equal(await dotOpacity('R1'), '0', 'the polarity dot is hidden by default');
+    await ev(`${H}.stack.setParam('R1','showPolarity',true);true`);
+    assert.equal(await dotOpacity('R1'), '1', 'Show polarity shows it all the time');
+    await ev(`${H}.stack.setParam('R1','showPolarity',false);true`);
+    // hover shows it
+    const cap = (await state()).components.find((c) => c.id === 'C1'), bb = await ev(`(()=>{const r=document.querySelector('.eev-comp[data-id=C1]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+    await mouse('mouseMoved', bb, {buttons: 0}); await sleep(150);
+    assert.equal(await dotOpacity('C1'), '1', 'hovering a component shows its polarity dot');
+    await mouse('mouseMoved', {x: 5, y: 5}, {buttons: 0});
+    // inspector: three checkboxes, off
+    await ev(`${H}.view.selectComponents(['R1']);${H}.view.editParams('R1');true`);
+    await wait(() => ev("!!document.querySelector('.eev-inspector:not([hidden]) input[data-param=measureV]')"), 'inspector with the measurement boxes');
+    assert.deepEqual(await ev("['measureV','measureI','showPolarity'].map(k=>document.querySelector('.eev-inspector input[data-param='+k+']')?.checked)"), [false, false, false]);
+    await ev("document.querySelector('.eev-inspector-x')?.click();true"); await sleep(150);
+    // wire menu -> node name and measurement: creates N1 with Measure voltage on, one undo entry
+    const depth = await ev(`${H}.stack.undoDepth`), s0 = await state();
+    const w = s0.wires.find((q) => q.from.componentId === 'R1' || q.to.componentId === 'R1');
+    const pts = await ev(`${H}.doc.wirePoints('${w.id}')`);
+    const k = pts.findIndex((p, i) => i > 0 && (p.x !== pts[i - 1].x || p.y !== pts[i - 1].y));
+    const m = await client((pts[k].x + pts[k - 1].x) / 2, (pts[k].y + pts[k - 1].y) / 2);
+    await click(m); await rightClick(m); await wait(() => ev("!!document.querySelector('.eev-menu')"), 'wire menu');
+    await ev("document.querySelector('.eev-menu-item[data-action=node-probe]').click();true");
+    await wait(async () => (await state()).components.some((c) => c.type === 'netlabel' && c.params.measureV === true), 'a labelled, measured node');
+    assert.equal(await ev(`${H}.stack.undoDepth`), depth + 1);
+    const lbl = (await state()).components.find((c) => c.type === 'netlabel' && c.params.measureV === true);
+    assert.equal(await ev(`${H}.doc.nets().filter(n=>n.labels.some(l=>l.componentId==='${lbl.id}')).length`), 1);
+    // I(R1) and V(label) are what the transient figure plots
+    await ev(`${H}.stack.setParam('R1','measureI',true);true`);
+    await ev("(()=>{const s=document.querySelector('#sim-type');s.value='tran';s.dispatchEvent(new Event('change',{bubbles:true}));true})()");
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("JSON.parse(document.querySelector('#an-status').dataset.result||'null')?.kind==='tran'"), 'transient run', 30000);
+    const sig = JSON.parse(await ev("document.querySelector('#an-status').dataset.result")).signals;
+    assert.deepEqual([...sig].sort(), ['I(R1)', `V(${lbl.params.name})`].sort());
+    await undoK(); await undoK();
   });
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
 

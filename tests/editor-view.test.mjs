@@ -80,21 +80,23 @@ test('keymap', () => {
   assert.equal(k('ArrowLeft'), 'nudge-left'); assert.equal(k('ArrowLeft', {shiftKey: true}), 'pan-left');
   assert.equal(k('Enter'), null); assert.equal(keyToAction({key: 'Enter'}, {tool: 'insert'}), 'place'); assert.equal(keyToAction({key: 'Enter'}, {tool: 'wire'}), 'wire-finish');
   assert.equal(k('r', {ctrlKey: true}), null); assert.equal(k('x'), null);
+  assert.deepEqual(['c', 'x', 'v', 'd'].map((l) => k(l, {ctrlKey: true})), ['copy', 'cut', 'paste', 'duplicate']); assert.equal(k('c', {ctrlKey: true, altKey: true}), null);
 });
 test('context menu model and navigation', () => {
   const one = buildContextMenu({kind: 'component', components: 1, wires: 0, hasParams: true});
-  assert.deepEqual(one.map((i) => i.id), ['rotate', 'mirror', 'flip-vertical', 'delete', 'params']);
+  assert.deepEqual(one.map((i) => i.id), ['rotate', 'mirror', 'flip-vertical', 'copy', 'duplicate', 'delete', 'params']);
   assert.ok(one.every((i) => i.enabled));
   assert.deepEqual(one.find((i) => i.id === 'flip-vertical'), {id: 'flip-vertical', labelKey: 'menu.flipVertical', shortcut: 'Shift+M', enabled: true});
   assert.equal(buildContextMenu({kind: 'component', components: 1, wires: 0, hasParams: false}).at(-1).enabled, false);
   const many = buildContextMenu({kind: 'component', components: 2, wires: 0, hasParams: true});
   assert.ok(!many.some((i) => i.id === 'params'));
   const wire = buildContextMenu({kind: 'wire', components: 0, wires: 1});
-  assert.deepEqual(wire.map((i) => [i.id, i.enabled]), [['delete-wire', true], ['delete-segment', false]]);
+  assert.deepEqual(wire.map((i) => [i.id, i.enabled]), [['delete-wire', true], ['delete-segment', false], ['node-probe', false]]);
   assert.equal(buildContextMenu({kind: 'wire', components: 0, wires: 1, hasSegment: true}).at(-1).enabled, true);
   const canvas = buildContextMenu({kind: 'canvas', components: 0, wires: 0}, {canUndo: true, canRedo: false});
-  assert.deepEqual(canvas.map((i) => [i.id, i.enabled]), [['undo', true], ['redo', false], ['fit', true]]);
+  assert.deepEqual(canvas.map((i) => [i.id, i.enabled]), [['undo', true], ['redo', false], ['fit', true], ['paste', false]]);
   assert.equal(menuNavigate(canvas, 0, 'ArrowDown'), 2); assert.equal(menuNavigate(canvas, 2, 'ArrowDown'), 0);
+  assert.equal(buildContextMenu({kind: 'canvas', components: 0, wires: 0}, {canPaste: true}).at(-1).enabled, true);
   assert.equal(menuNavigate(canvas, 0, 'ArrowUp'), 2); assert.equal(menuNavigate(canvas, 0, 'End'), 2); assert.equal(menuNavigate([], 0, 'Home'), -1);
   assert.deepEqual(placeMenu(790, 590, 200, 100, 800, 600), {x: 596, y: 496}); assert.deepEqual(placeMenu(-5, -5, 10, 10, 800, 600), {x: 4, y: 4});
 });
