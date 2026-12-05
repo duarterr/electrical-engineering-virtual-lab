@@ -13,7 +13,7 @@ import {splitLayout, mergeLayout, describeDiagnostic} from './netlist-text-core.
 export const DEBOUNCE_MS = 400;
 export const LAYOUT_KEY = 'eevl-circuit-editor-netlist-layout';
 
-export async function initNetlistPanel({doc, stack, tr, store, debounceMs = DEBOUNCE_MS}) {
+export async function initNetlistPanel({doc, stack, tr, store, debounceMs = DEBOUNCE_MS, getFiles = () => null}) {
   const $ = (id) => document.getElementById(id);
   const els = {host: $('netlist-editor'), layout: $('netlist-layout'), banner: $('netlist-banner'), status: $('netlist-status'), errors: $('netlist-errors'), reload: $('netlist-reload'), keep: $('netlist-keep')};
   let layoutShown = store.get(LAYOUT_KEY) !== '0';
@@ -87,7 +87,7 @@ export async function initNetlistPanel({doc, stack, tr, store, debounceMs = DEBO
     const merged = mergedNow();
     let r;
     applying = true;
-    try { r = applyNetlistText(stack, merged.text, {keepNodeNames: true, label: tr('netlistUndoLabel')}); }
+    try { r = applyNetlistText(stack, merged.text, {keepNodeNames: true, files: getFiles(), label: tr('netlistUndoLabel')}); }
     catch (e) {
       if (!(e instanceof EditorError)) throw e;
       applying = false;

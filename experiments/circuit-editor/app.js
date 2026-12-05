@@ -16,6 +16,8 @@ import {initMobile} from './mobile.js?v=1.1.136';
 import {initSimulation} from './simulation.js?v=1.1.136';
 import {initNetlistPanel} from './netlist-panel.js?v=1.1.136';
 import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.136';
+import {initFolderPanel} from './folder-panel.js?v=1.1.136';
+import {insertSubcircuitText} from './folder-core.js?v=1.1.136';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const $ = (sel) => document.querySelector(sel);
@@ -69,7 +71,9 @@ function applyTheme(v) { document.documentElement.dataset.theme = v === 'auto' ?
 const registry = createRegistry([analogDomain]);
 const doc = createDocument({domain: ANALOG_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
-let view, shell, mobile, results, figures, showVisual = false, activeType = null;
+let view, shell, mobile, results, figures, folder = null, showVisual = false, activeType = null;
+// Library files of the open folder ({path: text}) for `.include` / `.lib`; null while no folder is open.
+const libraryFiles = () => folder?.getFiles() ?? null;
 
 function typeLabel(name) { const k = 'type.' + name, s = tr(k); return s === k ? registry.getType(name).label : s; }
 // The figure chosen for a Grounded DC source is kept for the next ones placed (set when a source's style changes).
@@ -215,12 +219,19 @@ function saveNetlistFile() {
 /** Opens netlist text as ONE undoable change; with errors the circuit stays as it was. Returns {ok, message?}. */
 function openNetlistText(text, name = 'netlist.cir') {
   if (new Blob([text]).size > FILE_MAX_BYTES) { const message = tr('fileOpenTooBig', {kb: FILE_MAX_BYTES / 1024}); saying(tr('fileOpenError', {name, message})); return {ok: false, message}; }
-  const r = applyNetlistText(stack, text, {keepNodeNames: true, label: tr('fileOpenUndo')});
+  const r = applyNetlistText(stack, text, {keepNodeNames: true, files: libraryFiles(), label: tr('fileOpenUndo')});
   if (!r.ok) {
     const first = r.diagnostics.find((d) => d.severity === 'error') ?? r.diagnostics[0], message = first ? `${first.line ? tr('netlistLine', {line: first.line}) + ': ' : ''}${first.message}` : '';
     saying(tr('fileOpenError', {name, message})); return {ok: false, message};
   }
   view.fit(); saying(tr('fileOpened', {name})); return {ok: true};
+}
+/** Places an instance of a subcircuit of the folder (`.include` + X card, pins named <instance>_<port>) as ONE undoable change. */
+function insertSubcircuit(sub, file) {
+  const {text, instance} = insertSubcircuitText(netlistPanel.getFullText(), sub, file);
+  const r = applyNetlistText(stack, text, {keepNodeNames: true, files: libraryFiles(), label: tr('folder.insertUndo')});
+  if (!r.ok) { const first = r.diagnostics.find((d) => d.severity === 'error') ?? r.diagnostics[0]; return {ok: false, message: first ? first.message : ''}; }
+  netlistPanel.refreshFromDoc(); view.fit(); return {ok: true, instance};
 }
 /** The schematic as a standalone SVG (light colours, no grid, pins or selection), fitted to its content with a margin. */
 function schematicSvg() {
@@ -335,7 +346,8 @@ async function boot() {
   });
   addEventListener('resize', () => { if (win.open) placeWin(); });
   buildPalette(); syncHistoryButtons(); updateNetlist();
-  netlistPanel = await initNetlistPanel({doc, stack, tr, store});
+  netlistPanel = await initNetlistPanel({doc, stack, tr, store, getFiles: libraryFiles});
+  folder = initFolderPanel({tr, store, getLang: () => lang, onOpenCircuit: (text, name) => openNetlistText(text, name), onInsert: insertSubcircuit});
   // Figures: the Script Studio's own panel (tabs, grid, datatips, PNG/SVG, expand, separate window, context menu).
   figures = createFigurePanel({layout: $('#fig-host'), nav: null});
   results = initSimulation({doc, stack, tr, analysis, root: document, runOperatingPoint, clearOperatingPoint, figures,
@@ -348,7 +360,7 @@ async function boot() {
   stack.subscribe(() => { trackVgndStyle(); updateNetlist(); syncHistoryButtons(); clearOperatingPoint(); results.clear(); results.refresh(); });
 
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); shell.refreshLabels(); buildPalette(); view.refresh(); updateNetlist(); netlistPanel.refreshLabels(); results.redraw();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); shell.refreshLabels(); buildPalette(); view.refresh(); updateNetlist(); netlistPanel.refreshLabels(); folder.refreshLabels(); results.redraw();
   });
   $('#show-visual').addEventListener('change', (e) => { showVisual = e.target.checked; buildPalette(); });
   $('#tool-select').addEventListener('click', () => view.setTool('select'));
@@ -389,7 +401,7 @@ async function boot() {
   });
 
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__editorTestHook = {openExample, openNetlistText, schematicSvg, view, shell, figures, mobile, doc, stack, registry, netlist: netlistPanel, getNetlist: () => netlistPanel.getText(), loadExample, runOperatingPoint, results};
+    window.__editorTestHook = {folder, openExample, openNetlistText, schematicSvg, view, shell, figures, mobile, doc, stack, registry, netlist: netlistPanel, getNetlist: () => netlistPanel.getText(), loadExample, runOperatingPoint, results};
   }
   document.documentElement.dataset.ready = '1';
 }
