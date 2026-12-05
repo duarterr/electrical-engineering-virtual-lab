@@ -175,3 +175,9 @@ O seletor **Exemplos…** da barra de ferramentas (oculto em telas estreitas, on
 ## Copiar, colar, duplicar e recortar
 
 Com os componentes selecionados: **Ctrl+C** copia, **Ctrl+V** cola, **Ctrl+D** duplica e **Ctrl+X** recorta (também no menu de contexto: Copiar, Duplicar e, no fundo da folha, Colar). A área de transferência é interna ao editor: leva os componentes (tipo, posição, giro, espelho, parâmetros) e os fios que ligam dois deles; as cópias ganham nomes novos, entram deslocadas duas casas da grade a mais a cada colagem e ficam selecionadas. Cada colagem é **uma** entrada de desfazer. Rótulos de rede mantêm o nome, então um rótulo colado continua ligado à rede de mesmo nome.
+
+## Diodo Zener (ruptura reversa)
+
+O diodo ganhou os parâmetros de modelo **BV** (tensão de ruptura, V; 0 = sem ruptura) e **IBV** (corrente na ruptura, padrão 1 mA), escritos no cartão `.model D(IS= N= BV= IBV=)`. Com BV > 0 o símbolo ganha o traço dobrado do Zener e o valor mostra `BV …V`. O motor soma à corrente do diodo o termo `-IBV·exp(-(v+BV)/(n·Vt))` (contínuo, com a mesma continuação linear do expoente direto e limitação de passo de Newton espelhada), de modo que a corrente reversa em `v = -BV` é cerca de `-IBV`, como no SPICE. Vale em ponto de operação, varredura DC, AC (condutância no ponto de operação) e transitório; a capacitância de junção não inclui a ruptura. A conferência é contra a solução por bisseção da equação do circuito (`tests/zener-breakdown.test.mjs`); não houve comparação com ngspice. Como o Newton para com `reltol` 1e-3 na tensão, em grampeamentos muito íngremes (dezenas de mA) o erro é de décimos de milivolt.
+
+O exemplo *Regulador Zener em derivação* está na biblioteca de exemplos. A correção de posicionamento automático que o exemplo revelou (um terra colocado sobre o pino de outro componente unia redes) vale para qualquer netlist aberto.

@@ -53,6 +53,16 @@ R2 N002 N003 10k
 E1 N003 0 0 N002 1e6
 .end
 `},
+  {id: 'zener-regulator', analysis: 'op', text: `Zener shunt regulator (BV = 5.1 V, IBV = 5 mA)
+V1 N001 0 DC 12
+R1 N001 N002 330
+D1 0 N002 DZ_m
+.model DZ_m D(IS=1e-14 N=1 BV=5.1 IBV=5m)
+R2 N002 0 1k
+RVP1 N002 0 1t
+* @kind RVP1 vprobe
+.end
+`},
   {id: 'dependent', analysis: 'op', text: `Dependent sources: VCVS gain 5 and CCCS following an ammeter
 V1 N001 0 DC 2
 R1 N001 N002 1k

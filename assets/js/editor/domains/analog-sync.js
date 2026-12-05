@@ -11,10 +11,10 @@ import {validateTran} from '../../circuits/linear-transient.js';
 import {dcSweepValues} from '../../circuits/dc-sweep.js';
 import {LINEAR_NETLIST_LIMITS} from '../../circuits/linear-netlist.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
-import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, formatSpiceNumber, getDescriptor, parseSpiceNumber, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.120';
-import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.120';
-import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.120';
-import {routeOrthogonal} from '../view/wire-route.js?v=1.1.120';
+import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, formatSpiceNumber, getDescriptor, parseSpiceNumber, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.121';
+import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.121';
+import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.121';
+import {routeOrthogonal} from '../view/wire-route.js?v=1.1.121';
 
 /** Ports of one net closer than this (Manhattan, px) are joined by a new wire; farther clusters get net labels named after the node. */
 export const WIRE_MAX_DISTANCE = 200;
@@ -193,12 +193,12 @@ function parseSource(t) {
 
 function parseModel(tokens) {
   const t = tokens.filter((x) => x !== '(' && x !== ')');
-  if (t.length < 3) throw {code: 'syntax', message: 'Expected .model <name> D(IS=.. N=.. [CJO VJ M TT]), NMOS|PMOS(VTO=.. KP=.. LAMBDA=.. [CGS CGD]) or NPN|PNP(IS=.. BF=.. BR=.. [CJE VJE MJE CJC VJC MJC TF TR]).'};
+  if (t.length < 3) throw {code: 'syntax', message: 'Expected .model <name> D(IS=.. N=.. [CJO VJ M TT BV IBV]), NMOS|PMOS(VTO=.. KP=.. LAMBDA=.. [CGS CGD]) or NPN|PNP(IS=.. BF=.. BR=.. [CJE VJE MJE CJC VJC MJC TF TR]).'};
   const kind = t[2].toUpperCase();
   if (!['D', 'NMOS', 'PMOS', 'NPN', 'PNP'].includes(kind)) throw {code: 'unsupported-model', message: `Unsupported .model type "${t[2]}" (supported: D, NMOS, PMOS, NPN, PNP).`, token: t[2]};
   const bjt = kind === 'NPN' || kind === 'PNP';
-  const allowed = kind === 'D' ? ['IS', 'N', 'CJO', 'VJ', 'M', 'TT'] : bjt ? ['IS', 'BF', 'BR', 'CJE', 'VJE', 'MJE', 'CJC', 'VJC', 'MJC', 'TF', 'TR'] : ['VTO', 'KP', 'LAMBDA', 'CGS', 'CGD'];
-  const par = kind === 'D' ? {is: DIODE_DEFAULTS.Is, n: DIODE_DEFAULTS.n, cjo: 0, vj: 1, m: 0.5, tt: 0}
+  const allowed = kind === 'D' ? ['IS', 'N', 'CJO', 'VJ', 'M', 'TT', 'BV', 'IBV'] : bjt ? ['IS', 'BF', 'BR', 'CJE', 'VJE', 'MJE', 'CJC', 'VJC', 'MJC', 'TF', 'TR'] : ['VTO', 'KP', 'LAMBDA', 'CGS', 'CGD'];
+  const par = kind === 'D' ? {is: DIODE_DEFAULTS.Is, n: DIODE_DEFAULTS.n, cjo: 0, vj: 1, m: 0.5, tt: 0, bv: 0, ibv: 1e-3}
     : bjt ? {is: 1e-16, bf: 100, br: 1, cje: 0, vje: 0.75, mje: 0.33, cjc: 0, vjc: 0.75, mjc: 0.33, tf: 0, tr: 0}
     : {vto: 0, kp: 2e-5, lambda: 0, cgs: 0, cgd: 0}, seen = new Set(); // SPICE level 1 defaults (as mosfet-model.js MOSFET_DEFAULTS)
   for (const tok of t.slice(3)) {
@@ -661,7 +661,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   for (const rec of recs.filter((r) => r.type === 'diode')) {
     const m = models.get(rec.model);
     if (!m || m.kind !== 'D') { D(rec.line, 'error', m ? 'wrong-model-kind' : 'unknown-model', m ? `Model "${rec.model}" is not a diode model.` : `Unknown diode model "${rec.model}".`); byId.delete(lc(rec.id)); rec.dead = true; continue; }
-    m.used = true; rec.params = {is: m.is, n: m.n, cjo: m.cjo, vj: m.vj, m: m.m, tt: m.tt};
+    m.used = true; rec.params = {is: m.is, n: m.n, cjo: m.cjo, vj: m.vj, m: m.m, tt: m.tt, bv: m.bv, ibv: m.ibv};
   }
   // BJTs: polarity and IS/BF/BR come from the .model
   for (const rec of recs.filter((r) => r.model && r.id[0].toUpperCase() === 'Q')) {
@@ -939,10 +939,19 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
         const pin = [...list].sort((a, b) => b.pos.y - a.pos.y || a.pos.x - b.pos.x)[0];
         const gd = reg.getType('ground');
         let spot = null;
-        for (const off of [[0, 30], [0, 40], [0, 50], [20, 30], [-20, 30], [40, 30], [-40, 30], [20, 40], [-20, 40], [0, 60], [60, 30], [-60, 30]]) {
+        const nearOffsets = [[0, 30], [0, 40], [0, 50], [20, 30], [-20, 30], [40, 30], [-40, 30], [20, 40], [-20, 40], [0, 60], [60, 30], [-60, 30]];
+        // crowded pins: widen the search to a ring of free spots (below, beside and above), nearest first, instead of falling back onto a neighbour
+        const wide = [];
+        for (let dx = -120; dx <= 120; dx += 10) for (let dy = -90; dy <= 120; dy += 10) if (!nearOffsets.some((o) => o[0] === dx && o[1] === dy) && Math.hypot(dx, dy) >= 20) wide.push([dx, dy]);
+        wide.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+        for (const off of [...nearOffsets, ...wide]) {
           const c0 = {type: 'ground', rotation: 0, mirror: false, position: {x: pin.pos.x + off[0] - 10, y: pin.pos.y + off[1]}};
           const b = boxOf(reg, c0);
-          if (!W.comps.some((o) => rectOverlap(b, boxOf(reg, o), 4))) { spot = c0.position; break; }
+          if (W.comps.some((o) => rectOverlap(b, boxOf(reg, o), 4))) continue;
+          // the ground's pin may not coincide with another port (coincident ports join nets: a short circuit)
+          const gp = portsOf(reg, {...c0, id: '_'}).map((q) => q.position);
+          if (W.comps.some((o) => portsOf(reg, o).some((q) => gp.some((r) => samePoint(q.position, r))))) continue;
+          spot = c0.position; break;
         }
         spot ??= {x: pin.pos.x - 10, y: pin.pos.y + 30};
         const gc = addComponent(W, 'ground', spot, 0);

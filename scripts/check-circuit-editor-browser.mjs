@@ -1754,6 +1754,17 @@ try {
     assert.ok(await ev("[...document.querySelectorAll('.eev-menu-item')].some(b=>b.dataset.action==='paste'&&!b.disabled)"), 'canvas menu offers Paste once something is copied');
     await key('Escape', 'Escape', 27);
   });
+  await step('Zener: a diode with BV > 0 gets the bent-bar symbol, keeps BV/IBV in the netlist and clamps in the operating point', async () => {
+    await resetFresh();
+    await ev(`${H}.openExample('zener-regulator');true`); await sleep(200);
+    assert.match(await ev(`${H}.getNetlist()`), /^\.model D1_m D\(IS=10f N=1 BV=5\.1 IBV=5m\)$/m);
+    assert.equal(await ev("[...document.querySelectorAll('.eev-comp[data-type=diode] path')].some(p=>p.getAttribute('d')==='M18 0L21 3M21 17L24 20')"), true, 'Zener bar');
+    await ev("(()=>{const s=document.querySelector('#sim-type');s.value='op';s.dispatchEvent(new Event('change'));document.querySelector('#run-op').click();true})()");
+    try { await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>/^5\\.1\\d*V$/.test(l.textContent))"), 'probe reads the clamp voltage', 6000); }
+    catch (e) { throw new Error(e.message + ' :: ' + await ev("[...document.querySelectorAll('.eev-label')].map(l=>l.textContent).join('|')") + ' ## ' + await ev(`${H}.getNetlist()`) + ' ## ' + await ev("document.body.innerText.replace(/\\n/g,' / ').slice(-300)")); }
+    await ev(`${H}.stack.setParam('D1','bv',0);true`); await sleep(150);
+    assert.equal(await ev("[...document.querySelectorAll('.eev-comp[data-type=diode] path')].some(p=>p.getAttribute('d')==='M18 0L21 3M21 17L24 20')"), false, 'plain diode again');
+  });
   await step('DC sweep: type in the setup window, source list, .dc card in the netlist, figure vs the swept source, errors shown on the field', async () => {
     await resetFresh();
     const A = (t, x, y) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}}});true`);

@@ -17,7 +17,7 @@ import {assembleLinearNetlist} from './linear-netlist.js';
 import {parseNetlist} from './nonlinear-netlist.js';
 import {solveNonlinearDC} from './nonlinear-dc.js';
 import {solveLinearTransient,parseTransientNetlist,normalizeTransientOptions,evalWaveform,waveformBreakpoints} from './linear-transient.js';
-import {diodeEval,junctionVcrit,limitJunction,DIODE_DEFAULTS} from './diode-model.js';
+import {diodeEval,junctionVcrit,limitJunction,limitDiodeVoltage,DIODE_DEFAULTS} from './diode-model.js';
 import {mosfetEval,limitFetVoltage} from './mosfet-model.js';
 import {bjtEval,bjtVcrit,BJT_DEFAULTS} from './bjt-model.js';
 import {diodeCharge,bjtCharges} from './device-charge.js';
@@ -56,7 +56,7 @@ export function solveNonlinearTransient(input,options={}){
   const stampRes=(a,b)=>{subtract(a,a,1);subtract(b,b,1);subtract(a,b,-1);subtract(b,a,-1);};
   const diodes=nl.diodes.map(d=>{
     const p=idx(d.anode),n=idx(d.cathode);stampRes(p,n);
-    return {name:d.name,p,n,par:{Is:d.Is,n:d.n,Vt:DIODE_DEFAULTS.Vt,gmin},cap:{Is:d.Is,n:d.n,cjo:d.cjo,vj:d.vj,m:d.m,tt:d.tt},nVt:d.n*DIODE_DEFAULTS.Vt,vcrit:junctionVcrit(d.Is,d.n,DIODE_DEFAULTS.Vt),
+    return {name:d.name,p,n,par:{Is:d.Is,n:d.n,Vt:DIODE_DEFAULTS.Vt,gmin,bv:d.bv??0,ibv:d.ibv??DIODE_DEFAULTS.ibv},cap:{Is:d.Is,n:d.n,cjo:d.cjo,vj:d.vj,m:d.m,tt:d.tt},nVt:d.n*DIODE_DEFAULTS.Vt,vcrit:junctionVcrit(d.Is,d.n,DIODE_DEFAULTS.Vt),bv:d.bv??0,vcritRev:(d.bv??0)>0?junctionVcrit(d.ibv??DIODE_DEFAULTS.ibv,d.n,DIODE_DEFAULTS.Vt):undefined,
       pp:at(p,p),nn:at(n,n),pn:at(p,n),np:at(n,p)};
   });
   const fets=nl.mosfets.map(m=>{
@@ -198,7 +198,7 @@ export function solveNonlinearTransient(input,options={}){
       catch(err){return {ok:false,reason:/nonfinite|non-finite/i.test(err.message)?'non-finite':'singular'};}
       let limited=false,ok=iter>1,maxDx=0;
       const vsn=new Float64Array(vs.length),fsn=new Float64Array(fs.length),bsn=new Float64Array(bs.length);
-      diodes.forEach((d,k)=>{const r=limitJunction(volt(xn,d.p)-volt(xn,d.n),vs[k],d.nVt,d.vcrit);vsn[k]=r.v;if(r.limited)limited=true;});
+      diodes.forEach((d,k)=>{const r=limitDiodeVoltage(volt(xn,d.p)-volt(xn,d.n),vs[k],d);vsn[k]=r.v;if(r.limited)limited=true;});
       fets.forEach((f,k)=>{
         const a=limitFetVoltage(volt(xn,f.g)-volt(xn,f.s),fs[2*k]),b2=limitFetVoltage(volt(xn,f.d)-volt(xn,f.s),fs[2*k+1]);
         fsn[2*k]=a.v;fsn[2*k+1]=b2.v;if(a.limited||b2.limited)limited=true;

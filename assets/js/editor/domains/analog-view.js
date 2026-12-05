@@ -3,10 +3,10 @@
 // Builds SVG nodes with createElementNS; element names/attributes are checked against the whitelist of
 // schematic/render.js. tscircuit SVG files are only referenced as <image href> resources, never inlined.
 import {getSymbol, groundSymbol} from '../../../vendor/spice-ts/schematic/symbols.js';
-import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.120';
-import {transformVector} from '../document.js?v=1.1.120';
-import {getDescriptor, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS} from './analog.js?v=1.1.120';
-import {vectorElements} from './analog-vector.js?v=1.1.120';
+import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.121';
+import {transformVector} from '../document.js?v=1.1.121';
+import {getDescriptor, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS} from './analog.js?v=1.1.121';
+import {vectorElements} from './analog-vector.js?v=1.1.121';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -40,6 +40,7 @@ export function valueText(component) {
     case 'vgnd':
     case 'vsource': return p.mode === 'dc' ? f(p.dc) + 'V' : p.mode.toUpperCase();
     case 'vcvs': return f(p.gain);
+    case 'diode': return p.bv > 0 ? 'BV ' + f(p.bv) + 'V' : '';
     case 'vccs': return f(p.gm) + 'S';
     case 'cccs': return `${p.control}×${f(p.gain)}`;
     case 'ccvs': return `${p.control}×${f(p.r)}Ω`;
@@ -91,6 +92,8 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
   if (body !== g) { body.setAttribute('transform', `translate(${sh.x} ${sh.y})`); g.appendChild(body); }
   appendSymbolElements(body, s.elements, doc);
   appendSymbolElements(g, (d.symbol.extend ?? []).map(([x1, y1, x2, y2]) => ({tag: 'line', attrs: {x1, y1, x2, y2}})), doc);
+  // a diode with a breakdown voltage (BV > 0) is a Zener: the cathode bar gets bent ends
+  if (component.type === 'diode' && component.params.bv > 0) g.appendChild(mkSvg(doc, 'path', {d: 'M18 0L21 3M21 17L24 20'}));
   return {node: g, bbox: {x: 0, y: 0, w: d.symbol.width, h: d.symbol.height}, valueText: valueText(component)};
 }
 const mkSvg = (doc, tag, attrs) => { const n = doc.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); return n; };

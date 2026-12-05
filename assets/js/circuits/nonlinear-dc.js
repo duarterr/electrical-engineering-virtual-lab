@@ -20,7 +20,7 @@
  */
 import {assembleLinearNetlist,solveLinearDC,componentCurrent} from './linear-netlist.js';
 import {parseNetlist} from './nonlinear-netlist.js';
-import {diodeEval,junctionVcrit,limitJunction,DIODE_DEFAULTS} from './diode-model.js';
+import {diodeEval,junctionVcrit,limitJunction,limitDiodeVoltage,DIODE_DEFAULTS} from './diode-model.js';
 import {mosfetEval,limitFetVoltage} from './mosfet-model.js';
 import {bjtEval,bjtVcrit,BJT_DEFAULTS} from './bjt-model.js';
 import {createSparseFactorization} from '../core/sparse.js';
@@ -58,8 +58,8 @@ export function solveNonlinearDC(input,options={}){
   const fact=createSparseFactorization(G); // pattern of the original G (placeholder diodes = 1 S, nonsingular)
   const diodes=parsed.diodes.map(d=>{
     const p=nodeIndex.get(d.anode)??-1,n=nodeIndex.get(d.cathode)??-1;
-    const par={Is:d.Is,n:d.n,Vt:DIODE_DEFAULTS.Vt,gmin:opt.gmin};
-    const k={name:d.name,p,n,par,nVt:d.n*DIODE_DEFAULTS.Vt,vcrit:junctionVcrit(d.Is,d.n,DIODE_DEFAULTS.Vt),
+    const bv=d.bv??0,ibv=d.ibv??DIODE_DEFAULTS.ibv,par={Is:d.Is,n:d.n,Vt:DIODE_DEFAULTS.Vt,gmin:opt.gmin,bv,ibv};
+    const k={name:d.name,p,n,par,nVt:d.n*DIODE_DEFAULTS.Vt,vcrit:junctionVcrit(d.Is,d.n,DIODE_DEFAULTS.Vt),bv,vcritRev:bv>0?junctionVcrit(ibv,d.n,DIODE_DEFAULTS.Vt):undefined,
       pp:p>=0?find(G,p,p):-1,nn:n>=0?find(G,n,n):-1,pn:p>=0&&n>=0?find(G,n,p):-1,np:p>=0&&n>=0?find(G,p,n):-1};
     // remove the 1 S placeholder resistor stamp from the linear base values
     if(k.pp>=0)base[k.pp]-=1;if(k.nn>=0)base[k.nn]-=1;if(k.pn>=0)base[k.pn]+=1;if(k.np>=0)base[k.np]+=1;
@@ -127,7 +127,7 @@ export function solveNonlinearDC(input,options={}){
       let limited=false,maxDx=0,ok=iter>1;
       const vsn=new Float64Array(vs.length);
       diodes.forEach((d,k)=>{
-        const vNew=volt(xn,d.p)-volt(xn,d.n),lim=limitJunction(vNew,vs[k],d.nVt,d.vcrit);
+        const vNew=volt(xn,d.p)-volt(xn,d.n),lim=limitDiodeVoltage(vNew,vs[k],d);
         vsn[k]=lim.v;if(lim.limited)limited=true;
       });
       const fsn=new Float64Array(fs.length);
