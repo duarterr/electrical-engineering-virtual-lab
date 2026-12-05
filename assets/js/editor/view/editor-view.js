@@ -60,20 +60,28 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   container.append(svg, status);
   // miniature of a type (default parameters) for pickers in the inspector: an <svg> in the symbol's own box
   // count > 1: that many copies side by side with the dashed coupling line between their core bars (a group of separate coupled components)
-  const thumbnail = (type, count = 1) => {
+  const thumbnail = (type, count = 1, preset = null) => {
     const d = registry.getType(type), params = Object.fromEntries(Object.entries(d.params).map(([k, sc]) => [k, sc.default]));
-    const out = symbolRenderer({id: '?', type, params, position: {x: 0, y: 0}, rotation: 0, mirror: false});
+    const make = () => symbolRenderer({id: '?', type, params, position: {x: 0, y: 0}, rotation: 0, mirror: false});
+    if (preset === 'choke') {   // common-mode choke: two windings lying horizontally, bars facing each other, the Z between them
+      const svgEl = S('svg', {viewBox: '-26 14 72 72', class: 'eev-thumb', 'aria-hidden': 'true', focusable: 'false'});
+      const top = S('g', {class: 'eev-comp', transform: 'rotate(90 10 30)'}), bottom = S('g', {class: 'eev-comp', transform: 'translate(0 100) scale(1 -1) rotate(90 10 30)'});
+      top.append(make().node); bottom.append(make().node); svgEl.append(top, bottom, S('line', {class: 'eev-link', x1: 26, y1: 42, x2: -6, y2: 58, 'stroke-dasharray': '3 2'}));
+      return svgEl;
+    }
+    const out = make();
     const gap = out.bbox.w + 14, w = out.bbox.w + gap * (count - 1), pad = 4;
     const svgEl = S('svg', {viewBox: `${out.bbox.x - pad} ${out.bbox.y - pad} ${w + 2 * pad} ${out.bbox.h + 2 * pad}`, class: 'eev-thumb', 'aria-hidden': 'true', focusable: 'false'});
     for (let t = 0; t < count; t++) {
-      const o = t === 0 ? out : symbolRenderer({id: '?', type, params, position: {x: 0, y: 0}, rotation: 0, mirror: false});
+      const o = t === 0 ? out : make();
       const g = S('g', {class: 'eev-comp', transform: `translate(${gap * t} 0)`}); g.append(o.node); svgEl.append(g);
       if (t > 0 && out.barAt) svgEl.append(S('line', {class: 'eev-link', x1: out.barAt.x + gap * (t - 1), y1: out.barAt.y, x2: out.barAt.x + gap * t, y2: out.barAt.y, 'stroke-dasharray': '3 2'}));
     }
     return svgEl;
   };
   const inspector = createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, onMessage: (m, kind) => say(m, kind), onRename: (from, to) => { renameFollow = from === null ? null : {from, to}; },
-    onLabelName: (name) => { lastLabelName = name; }});
+    onLabelName: (name) => { lastLabelName = name; },
+    onSelect: (ids) => { setSelectionKeys([keyC(ids[0])], {silent: true}); render(); inspector.show(ids[0]); }});
   let lastLabelName = null;   // sticky net-label placement repeats the last name used / typed
 
   // ---------- state ----------

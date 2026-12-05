@@ -1859,16 +1859,18 @@ try {
     await ev(`${H}.stack.addComponent({type:'transformer',position:{x:200,y:200}});${H}.stack.addComponent({type:'resistor',position:{x:420,y:200}});true`);
     await ev(`${H}.stack.addWire({from:{componentId:'K1',portId:'s1'},to:{componentId:'R1',portId:'a'}});true`);
     await ev(`${H}.view.selectComponents(['K1']);${H}.view.inspector.show('K1');true`); await sleep(250);
-    const opts = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-inspector [data-field=variant] option')].map(o=>o.textContent))"));
-    assert.deepEqual(opts, ['2', '3', '4', '5', '6']);
-    // a miniature of each option (drawn by the real symbol renderer); clicking one converts the transformer
-    const th = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-inspector .eev-variant:not(.eev-variant-split)')].map(b=>[b.dataset.variant,b.querySelectorAll('svg path,svg circle').length>0,b.getAttribute('aria-checked')]))"));
-    assert.deepEqual(th.map((x) => x[0]), ['transformer', 'transformer3', 'transformer4', 'transformer5', 'transformer6']);
-    assert.ok(th.every((x) => x[1]), 'every option has a drawn miniature'); assert.deepEqual(th.map((x) => x[2]), ['true', 'false', 'false', 'false', 'false']);
-    await ev("document.querySelector('.eev-inspector .eev-variant[data-variant=transformer3]').click();true"); await sleep(250);
+    // ONE menu (button + list) with a miniature and a name per kind: transformer 2-6 windings, 2-4 separate coupled inductors, common-mode choke
+    const menu = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-inspector .eev-kind-item')].map(b=>[b.dataset.choice,b.querySelectorAll('svg path,svg circle').length>0,b.getAttribute('aria-selected'),b.textContent.trim()]))"));
+    assert.deepEqual(menu.map((x) => x[0]), ['t:transformer', 't:transformer3', 't:transformer4', 't:transformer5', 't:transformer6', 's:2', 's:3', 's:4', 'choke']);
+    assert.ok(menu.every((x) => x[1]), 'every kind has a drawn miniature'); assert.deepEqual(menu.map((x) => x[2]), ['true', 'false', 'false', 'false', 'false', 'false', 'false', 'false', 'false']);
+    assert.ok(menu.every((x) => x[3].length > 3), 'every kind has its name');
+    assert.equal(await ev("document.querySelector('.eev-inspector .eev-kind-list').hidden"), true, 'the list opens on demand');
+    await ev("document.querySelector('.eev-inspector .eev-kind-btn').click();true"); await sleep(100);
+    assert.equal(await ev("document.querySelector('.eev-inspector .eev-kind-list').hidden"), false);
+    await ev("document.querySelector('.eev-inspector .eev-kind-item[data-choice=\"t:transformer3\"]').click();true"); await sleep(250);
     assert.equal(await ev(`${H}.doc.getComponent('K1').type`), 'transformer3');
-    assert.equal(await ev("document.querySelector('.eev-inspector .eev-variant[data-variant=transformer3]').getAttribute('aria-checked')"), 'true');
-    await ev("document.querySelector('.eev-inspector .eev-variant[data-variant=transformer]').click();true"); await sleep(250);
+    assert.equal(await ev("document.querySelector('.eev-inspector .eev-kind-item[data-choice=\"t:transformer3\"]').getAttribute('aria-selected')"), 'true');
+    await ev("document.querySelector('.eev-inspector .eev-kind-item[data-choice=\"t:transformer\"]').click();true"); await sleep(250);
     assert.equal(await ev(`${H}.doc.getComponent('K1').type`), 'transformer');
     // configuration mode: the leakage / magnetizing fields replace the inductances
     const fld = (n) => `document.querySelector('.eev-inspector input[data-param=${n}]')`;
@@ -1920,11 +1922,11 @@ try {
     assert.equal(await ev("document.querySelectorAll('.eev-label[data-slot]').length"), 0);
     await ev(`${H}.stack.setDisplay('K1',{pos:'auto',value:false,params:{r1:false,r2:false}});true`); await sleep(100);
     // 4 windings: new type, 8 ports, the wire follows its port
-    await ev("(()=>{const s=document.querySelector('.eev-inspector [data-field=variant]');s.value='transformer4';s.dispatchEvent(new Event('change'));true})()"); await sleep(250);
+    await ev("document.querySelector('.eev-inspector .eev-kind-item[data-choice=\\\"t:transformer4\\\"]').click();true"); await sleep(250);
     assert.equal(await ev(`${H}.doc.getComponent('K1').type`), 'transformer4');
     assert.equal(await ev(`${H}.doc.ports('K1').length`), 8);
     assert.deepEqual(JSON.parse(await ev(`JSON.stringify(${H}.doc.state.wires.map(w=>w.from.portId))`)), ['w2a']);
-    assert.equal(await ev("document.querySelector('.eev-inspector [data-field=variant]').value"), 'transformer4');
+    assert.equal(await ev("document.querySelector('.eev-inspector .eev-kind-item[aria-selected=true]').dataset.choice"), 't:transformer4');
     // the netlist: 6 K cards, 4 windings, round trip through the text keeps the symbol
     const net = await ev(`${H}.getNetlist()`);
     assert.equal((net.match(/^K1(_\d\d)? /gm) || []).length, 6);
@@ -1936,7 +1938,7 @@ try {
     await resetFresh();
     await ev(`${H}.stack.addComponent({type:'cinductor',position:{x:200,y:200}});${H}.stack.addComponent({type:'cinductor',position:{x:420,y:260},rotation:90,mirror:true});true`);
     await ev(`${H}.stack.setParam('L1','partner','L2');${H}.stack.setParam('L1','k',0.8);true`); await sleep(200);
-    const link = () => ev("(()=>{const l=document.querySelector('.eev-link');const t=document.querySelector('.eev-link-label');return l?[l.getAttribute('d'),t&&t.textContent].join('|'):null})()");
+    const link = () => ev("(()=>{const l=document.querySelector('.eev-link:not(.eev-thumb *)');const t=document.querySelector('.eev-link-label');return l?[l.getAttribute('d'),t&&t.textContent].join('|'):null})()");
     const before = await link();
     assert.ok(before && before.endsWith('|k=800m'), 'dashed link with k: ' + before);
     // moving one winding moves one end of the link only
@@ -1944,7 +1946,7 @@ try {
     assert.match(await ev(`${H}.getNetlist()`), /^KL1_L2 L1 L2 800m$/m);
     // the checkbox of the property window hides the line and the k
     await ev(`${H}.view.selectComponents(['L1']);${H}.view.inspector.show('L1');true`); await sleep(250);
-    assert.equal(await ev("!!document.querySelector('.eev-inspector input[data-param=partner]')&&!!document.querySelector('.eev-inspector input[data-param=showLink]')"), true);
+    assert.equal(await ev("!!document.querySelector('.eev-inspector input[data-param=showLink]')&&!document.querySelector('.eev-inspector [data-param=partner]')"), true, 'the group form replaces the per-inductor L, k and partner fields');
     await ev("(()=>{const c=document.querySelector('.eev-inspector input[data-param=showLink]');c.checked=false;c.dispatchEvent(new Event('change',{bubbles:true}));true})()");
     await ev("document.querySelector('.eev-inspector button[type=submit]').click();true"); await sleep(250);
     assert.equal(await link(), null, 'line hidden');
@@ -1952,24 +1954,26 @@ try {
     // the transformer's option list also offers 2, 3 and 4 separate coupled inductors (miniature + click)
     await resetFresh();
     await ev(`${H}.stack.addComponent({type:'transformer',position:{x:200,y:200}});${H}.view.selectComponents(['K1']);${H}.view.inspector.show('K1');true`); await sleep(250);
-    assert.deepEqual(JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-inspector .eev-variant-split')].map(b=>[b.dataset.split,b.querySelectorAll('svg path').length>0,b.querySelectorAll('svg .eev-link').length]))")), [['2', true, 1], ['3', true, 2], ['4', true, 3], ['choke', false, 0]]);
+    assert.deepEqual(JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-inspector .eev-kind-item')].filter(b=>/^(s:|choke)/.test(b.dataset.choice)).map(b=>[b.dataset.choice,b.querySelectorAll('svg path').length>0,b.querySelectorAll('svg .eev-link').length]))")), [['s:2', true, 1], ['s:3', true, 2], ['s:4', true, 3], ['choke', true, 1]]);
     if (arg('screenshot-split')) await shot(arg('screenshot-split'));
-    await ev("document.querySelector('.eev-inspector .eev-variant-split[data-split=\"4\"]').click();true"); await sleep(300);
+    await ev("document.querySelector('.eev-inspector .eev-kind-item[data-choice=\"s:4\"]').click();true"); await sleep(300);
     assert.equal(await ev(`${H}.doc.state.components.filter(c=>c.type==='cinductor').length`), 4);
-    assert.equal(await ev(`${H}.doc.getComponent('K1')==null&&document.querySelectorAll('.eev-link').length`), 3, 'only the links between neighbours at first: no crossing arcs');
+    assert.equal(await ev(`${H}.doc.getComponent('K1')==null&&document.querySelectorAll('.eev-link:not(.eev-thumb *)').length`), 3, 'only the links between neighbours at first: no crossing arcs');
     if (arg('screenshot-split-after')) { await ev(`${H}.view.fit();true`); await shot(arg('screenshot-split-after')); }
     assert.equal((await ev(`${H}.getNetlist()`)).match(/^KL\d_L\d /gm).length, 6);
-    assert.equal(await ev("!document.querySelector('.ce-insp-win[open], .eev-inspector form')"), true, 'the inspector of the removed transformer closed');
+    // the inspector follows: the same menu (now on "4 coupled inductors") and the fields of the equivalent transformer, plus one placement row per inductor
+    assert.equal(await ev("document.querySelector('.eev-inspector .eev-kind-item[aria-selected=true]').dataset.choice"), 's:4');
+    assert.equal(await ev("['l1','l2','l3','l4','k','lm','mode'].every(n=>!!document.querySelector('.eev-inspector [data-param='+n+']'))&&document.querySelectorAll('.eev-inspector .eev-place-row').length"), 4);
     await ev(`${H}.stack.undo();true`); await sleep(200);
     assert.equal(await ev(`${H}.doc.getComponent('K1').type`), 'transformer');
     await ev(`${H}.stack.redo();true`); await sleep(200);
     await ev(`${H}.stack.setParam('L1','showFar',true);${H}.stack.setParam('L2','showFar',true);true`); await sleep(150);
-    assert.equal(await ev("document.querySelectorAll('.eev-link').length"), 6, 'the checkbox brings the arcs back');
+    assert.equal(await ev("document.querySelectorAll('.eev-link:not(.eev-thumb *)').length"), 6, 'the checkbox brings the arcs back');
     await ev(`${H}.stack.setParam('L1','showFar',false);${H}.stack.setParam('L2','showFar',false);true`); await sleep(150);
     // choke preset: two separate horizontal windings, the Z between their bars; winding 2 moves on its own and the Z follows
     await resetFresh();
     await ev(`${H}.stack.addComponent({type:'transformer',position:{x:200,y:200}});${H}.view.selectComponents(['K1']);${H}.view.inspector.show('K1');true`); await sleep(250);
-    await ev("document.querySelector('.eev-inspector .eev-variant-split[data-split=choke]').click();true"); await sleep(300);
+    await ev("document.querySelector('.eev-inspector .eev-kind-item[data-choice=choke]').click();true"); await sleep(300);
     assert.equal(await ev(`${H}.doc.state.components.map(c=>c.type+':'+c.rotation+':'+c.mirror+':'+c.params.linkStyle).join(',')`), 'cinductor:90:false:z,cinductor:90:true:z');
     const zPath = () => ev("document.querySelector('.eev-link-z')?.getAttribute('d')||null");
     const z0 = await zPath(); assert.match(z0, /^M[\d. -]+H[\d. -]+L[\d. -]+H[\d. -]+$/, 'a Z: ' + z0);
@@ -1978,6 +1982,51 @@ try {
     await ev(`${H}.stack.moveComponents(['L2'],-6,-4);${H}.view.setSelection([]);${H}.view.fit();true`); await sleep(200);
     if (arg('screenshot-choke2')) await shot(arg('screenshot-choke2'));
     if (arg('screenshot-cinductor')) { await ev(`${H}.stack.setParam('L1','showLink',true);${H}.view.inspector.hide();true`); await sleep(150); await shot(arg('screenshot-cinductor')); }
+  });
+  await step('Coupled group: same menu and fields as the transformer, form switch with live conversion, placement per inductor, back to a transformer', async () => {
+    await setViewport(1366, 900, false);
+    await resetFresh();
+    await ev(`${H}.stack.addComponent({type:'transformer',position:{x:200,y:200}});${H}.stack.addComponent({type:'resistor',position:{x:420,y:200}});true`);
+    await ev(`${H}.stack.addWire({from:{componentId:'K1',portId:'s1'},to:{componentId:'R1',portId:'a'}});${H}.stack.convertComponentType('K1','transformer3');true`);
+    await ev(`${H}.view.selectComponents(['K1']);${H}.view.inspector.show('K1');true`); await sleep(250);
+    await ev("document.querySelector('.eev-inspector .eev-kind-item[data-choice=\\\"s:3\\\"]').click();true"); await sleep(300);
+    const fld = (n) => `document.querySelector('.eev-inspector [data-param=${n}]')`;
+    const setField = (n, v) => ev(`(()=>{const i=${fld(n)};i.value=${JSON.stringify(v)};i.dispatchEvent(new Event('input',{bubbles:true}));true})()`);
+    const setMode = (v) => ev(`(()=>{const i=${fld('mode')};i.value=${JSON.stringify(v)};i.dispatchEvent(new Event('change',{bubbles:true}));true})()`);
+    const apply = async () => { await ev("document.querySelector('.eev-inspector button[type=submit]').click();true"); await sleep(250); };
+    const sel = async (id) => { await ev(`${H}.view.selectComponents(['${id}']);${H}.view.inspector.show('${id}');true`); await sleep(250); };
+    const cp = (id, k) => ev(`${H}.doc.getComponent('${id}').params.${k}`);
+    // the menu is the same one and now rests on "3 coupled inductors"; any of the inductors opens the same form
+    await sel('L2');
+    assert.equal(await ev("document.querySelector('.eev-inspector .eev-kind-item[aria-selected=true]').dataset.choice"), 's:3');
+    assert.equal(await ev(`${fld('l3')}.value`), '10m'); assert.equal(await ev(`${fld('mode')}.value`), 'coupled');
+    if (arg('screenshot-group')) { await ev(`${H}.view.fit();true`); await shot(arg('screenshot-group')); await ev("document.querySelector('.eev-inspector .eev-kind-btn').click();true"); await sleep(120); await shot(arg('screenshot-group').replace(/\.png$/, '-menu.png')); await ev("document.querySelector('.eev-inspector .eev-kind-btn').click();true"); }
+    // coupled -> leakage: the other form is filled at once (lm = k L1, ll = (1-k) L, n from L)
+    await setMode('leakage');
+    assert.equal(await ev(`${fld('lm')}.value+'|'+${fld('ll1')}.value+'|'+${fld('n2')}.value+'|'+${fld('l1')}.closest('.eev-field').hidden`), '9.9m|100u|1|true');
+    await setField('ll1', '200u'); await apply();
+    assert.ok(Math.abs(await cp('L1', 'value') - 0.0101) < 1e-9 && (await cp('L2', 'value')) === 0.01, 'leakage form typed: L1 = ll1 + lm');
+    assert.equal(await cp('L3', 'form'), 'leakage');
+    // leakage -> coupled with nothing typed: the stored L stays exactly as it is
+    await sel('L1'); await setMode('coupled');
+    assert.match(await ev(`${fld('l1')}.value`), /^10\.1m$/);
+    await apply(); assert.equal(await cp('L1', 'value'), 0.0101); assert.equal(await cp('L1', 'form'), 'coupled');
+    // a field typed in the coupled form reaches every inductor: k is shared, L is each one's
+    await sel('L1'); await setField('l2', '40m'); await setField('k', '0.5'); assert.equal(await ev(`${fld('lm')}.value`), '5.05m'); await apply();
+    assert.equal(await cp('L2', 'value'), 0.04); assert.equal(await cp('L3', 'k'), 0.5);
+    // each inductor has its own rotation and mirror field
+    await sel('L1');
+    await ev(`(()=>{const r=document.querySelector('[data-field="place-rot-L2"]');r.value='180';r.dispatchEvent(new Event('change',{bubbles:true}));const m=document.querySelector('[data-field="place-mirror-L3"]');m.checked=true;m.dispatchEvent(new Event('change',{bubbles:true}));true})()`);
+    await apply();
+    assert.equal(await ev(`${H}.doc.getComponent('L2').rotation+'|'+${H}.doc.getComponent('L2').mirror+'|'+${H}.doc.getComponent('L3').mirror+'|'+${H}.doc.getComponent('L1').rotation`), '180|false|true|0');
+    // back to a transformer from the same menu: one component, the wire stays on its winding, the numbers come along
+    await ev("document.querySelector('.eev-inspector .eev-kind-btn').click();true"); await sleep(100);
+    await ev("document.querySelector('.eev-inspector .eev-kind-item[data-choice=\\\"t:transformer3\\\"]').click();true"); await sleep(300);
+    assert.equal(await ev(`${H}.doc.state.components.filter(c=>c.type==='transformer3').length+'|'+${H}.doc.state.components.filter(c=>c.type==='cinductor').length`), '1|0');
+    assert.equal(await ev(`(()=>{const t=${H}.doc.state.components.find(c=>c.type==='transformer3');const w=${H}.doc.state.wires[0];return [t.params.l2,t.params.k,[w.from,w.to].some(e=>e.componentId===t.id&&e.portId==='w2a')].join('|')})()`), '0.04|0.5|true');
+    assert.equal(await ev("document.querySelector('.eev-inspector .eev-kind-item[aria-selected=true]').dataset.choice"), 't:transformer3', 'the menu is still there after joining');
+    await ev(`${H}.stack.undo();true`); await sleep(200);
+    assert.equal(await ev(`${H}.doc.state.components.filter(c=>c.type==='cinductor').length`), 3, 'one undo restores the separate inductors');
   });
   await step('Voltage-controlled switch (S): four pins, SW model card, solved in the operating point, text round trip', async () => {
     await resetFresh();

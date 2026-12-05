@@ -324,13 +324,21 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 
 /* miniature picker of the variants of a type (number of windings of the transformer) */
 .eev-link{stroke:currentColor;stroke-width:1.5;fill:none;pointer-events:none}
-.eev-variants{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
-.eev-variant{display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 6px;min-width:58px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font-size:12px;cursor:pointer}
-.eev-variant .eev-thumb{width:48px;height:48px;overflow:visible}
-.eev-variant .eev-thumb g{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.eev-variant .eev-thumb circle{fill:currentColor}
-.eev-variant[aria-checked=true]{border-color:var(--blue);box-shadow:0 0 0 2px var(--blue)}
-.eev-variant:focus-visible{outline:3px solid var(--blue);outline-offset:1px}
+/* the one menu of the kinds of transformer / coupled inductors: miniature + name per line (inline list, never clipped by the window) */
+.eev-kind-btn{display:flex;align-items:center;gap:8px;width:100%;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font-size:13px;text-align:left;cursor:pointer;min-height:36px}
+.eev-kind-btn:focus-visible,.eev-kind-item:focus-visible{outline:3px solid var(--blue);outline-offset:1px}
+.eev-kind-name{flex:1;min-width:0}.eev-kind-caret{color:var(--muted,var(--ink))}
+.eev-kind-art{flex:none;display:inline-flex;align-items:center;justify-content:center;width:56px;height:30px}
+.eev-kind-art .eev-thumb{max-width:56px;max-height:30px;width:auto;height:30px;overflow:visible}
+.eev-kind-art .eev-thumb g{fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.eev-kind-art .eev-thumb circle{fill:currentColor}
+.eev-kind-list{grid-column:1/-1;list-style:none;margin:4px 0 0;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--paper);max-height:420px;overflow:auto}
+.eev-kind-group{padding:3px 8px;font-size:11px;color:var(--muted,var(--ink));background:var(--soft);border-bottom:1px solid var(--line)}
+.eev-kind-item{display:flex;align-items:center;gap:8px;padding:3px 8px;font-size:13px;cursor:pointer;border-bottom:1px solid var(--line)}
+.eev-kind-item:hover{background:var(--blue-soft)}.eev-kind-item[aria-selected=true]{background:var(--blue-soft);color:var(--blue)}
+.eev-placement{margin:8px 0;padding:6px 8px;border:1px solid var(--line);border-radius:6px}.eev-placement legend{font-size:12px;padding:0 4px}
+.eev-place-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:3px 0;font-size:13px}.eev-place-row[data-current=true] .eev-place-name{font-weight:600}
+.eev-place-row select{margin-left:4px;min-height:30px}
 /* .meas results under the simulation status line */
 .ce-measures{margin-top:8px;overflow-x:auto}.ce-meas-title{margin:0 0 4px;font-weight:700;font-size:13px}
 .ce-measures table{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}

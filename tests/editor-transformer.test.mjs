@@ -332,3 +332,49 @@ test('choke: a winding moved alone only slides across its axis (parallel to the 
   const [cx] = at(b); cs.moveComponents([b], 10, 0);
   assert.equal(at(b)[0], cx + 10);
 });
+
+test('coupled group: linkedGroup finds the inductors tied by partners; joinSeparate gives back ONE transformer with the same numbers, wires on the right windings, one undo step', async () => {
+  const {linkedGroup} = await import('../assets/js/editor/document.js');
+  const registry = createRegistry([analogDomain]), doc = createDocument({domain: 'analog', registry}), cs = createCommandStack(doc);
+  cs.transaction('add', (s) => {
+    s.addComponent({type: 'transformer3', position: {x: 200, y: 200}, params: {l1: 1e-2, l2: 4e-2, l3: 9e-2, k: 0.8}});
+    s.addComponent({type: 'resistor', position: {x: 420, y: 200}});
+    s.addWire({from: {componentId: 'K1', portId: 'w2a'}, to: {componentId: 'R1', portId: 'a'}});
+  });
+  const ids = cs.splitIntoSeparate('K1', 3);
+  assert.deepEqual(linkedGroup(doc.state, 'L2', registry), ids);
+  assert.deepEqual(linkedGroup(doc.state, 'R1', registry), ['R1'], 'a component without a link is its own group');
+  cs.setParam('L1', 'linkStyle', 'z');
+  const before = doc.state.components.length;
+  const nid = cs.joinSeparate('L3');
+  assert.equal(doc.getComponent(nid).type, 'transformer3'); assert.equal(doc.state.components.length, before - 2);
+  assert.deepEqual([1, 2, 3].map((j) => doc.getComponent(nid).params['l' + j]), [1e-2, 4e-2, 9e-2]); assert.equal(doc.getComponent(nid).params.k, 0.8);
+  const w = doc.state.wires[0]; assert.ok([w.from, w.to].some((e) => e.componentId === nid && e.portId === 'w2a'), 'the wire stays on winding 2');
+  cs.undo(); assert.equal(doc.state.components.filter((c) => c.type === 'cinductor').length, 3);
+  assert.throws(() => cs.joinSeparate('R1'), /acoplado|link|group/i);
+});
+
+test('coupled group: the form of the group is the equivalent transformer; leakage <-> coupled both ways, joining keeps the form, a choke joins back with the Z core', () => {
+  const g = getDescriptor('cinductor').link.group;
+  const members = [{value: 1e-2, k: 0.9, form: 'coupled', showDots: true}, {value: 4e-2, k: 0.9, form: 'coupled', showDots: true}];
+  const v = g.toVirtual(members);
+  assert.equal(v.mode, 'coupled'); assert.ok(Math.abs(v.lm - 9e-3) < 1e-12 && Math.abs(v.ll1 - 1e-3) < 1e-12 && Math.abs(v.ll2 - 4e-3) < 1e-12 && Math.abs(v.n2 - 2) < 1e-9, JSON.stringify(v));
+  const back = g.fromVirtual({...v, mode: 'leakage'}, 2);
+  assert.ok(Math.abs(back[0].value - 1e-2) < 1e-12 && Math.abs(back[1].value - 4e-2) < 1e-12 && Math.abs(back[0].k - 0.9) < 1e-9 && back[0].form === 'leakage', JSON.stringify(back));
+  const typed = g.fromVirtual({...v, mode: 'leakage', ll1: 2e-3}, 2);   // a leakage field typed: L1 = ll1 + lm
+  assert.ok(Math.abs(typed[0].value - 11e-3) < 1e-12);
+  const choke = g.toVirtual([{...members[0], linkStyle: 'z'}, {...members[1], linkStyle: 'z'}]); assert.equal(choke.core, 'z');
+  assert.equal(g.toVirtual([...members, {...members[0]}]).invert, undefined, 'only the 2-winding transformer has invert / core');
+});
+
+test('coupled group: the form survives the text round trip and does not change the netlist (still L cards and K cards)', () => {
+  const registry = createRegistry([analogDomain]), doc = createDocument({domain: 'analog', registry}), cs = createCommandStack(doc);
+  cs.transaction('add', (s) => { s.addComponent({type: 'transformer', position: {x: 200, y: 200}, params: {mode: 'leakage'}}); });
+  cs.splitIntoSeparate('K1', 2);
+  assert.equal(doc.getComponent('L1').params.form, 'leakage');
+  const text = buildNetlist(doc, {layout: true}).text;
+  assert.match(text, /^KL1_L2 L1 L2 /m); assert.doesNotMatch(text, /^R/m, 'no series resistors for separate inductors');
+  const doc2 = createDocument({domain: 'analog', registry}), cs2 = createCommandStack(doc2);
+  assert.ok(applyNetlistText(cs2, text, {keepNodeNames: true}).ok);
+  assert.equal(doc2.getComponent('L1').params.form, 'leakage');
+});

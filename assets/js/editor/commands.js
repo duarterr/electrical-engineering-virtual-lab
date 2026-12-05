@@ -2,7 +2,7 @@
 // Every mutation goes through a command: a pure reducer (state) -> {state, result}. History keeps
 // immutable before/after snapshots (structurally shared), so undo restores the exact previous state.
 import {EditorError, ROTATIONS, checkComponentId, checkConnection, checkParamValue, checkPoint, nextId,
-  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector} from './document.js?v=1.1.136';
+  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector, linkedGroup} from './document.js?v=1.1.136';
 import {followEnds, locateOnPath, moveSegment, moveVertex, orthogonalizePath, samePoint, simplifyPath} from './wire-geometry.js?v=1.1.136';
 
 export const DEFAULT_LIMIT = 500;
@@ -362,6 +362,31 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         const next = {...s, counters, components: [...s.components.filter((x) => x.id !== id), ...comps],
           wires: s.wires.filter((w) => !gone.includes(w)).map((w) => (touches(w) ? {...w, from: ep(w.from), to: ep(w.to)} : w))};
         return {state: tidyJunctions(next, junctionsOf(gone)), result: ids};
+      });
+    },
+    /**
+     * joinSeparate(id): the opposite of splitIntoSeparate. The group of coupled components that `id` belongs to (descriptor.link.param partners) is replaced by ONE
+     * component of the type link.group.typeFor(size) with the parameters link.group.toVirtual gives (the first inductor's position, rotation 0). The two pins of
+     * component j go to the ports 2j-1, 2j of the new one. One undo entry. Returns the new id.
+     */
+    joinSeparate(id) {
+      return run('juntar em um componente', (s) => {
+        const c0 = s.components.find((x) => x.id === id);
+        if (!c0) fail('unknown-component', `Componente "${id}" inexistente.`, {id});
+        const d0 = registry.getType(c0.type), g = d0.link?.group, ids = linkedGroup(s, id, registry);
+        if (!g || ids.length < 2) fail('invalid-component', `${id} não está acoplado a outro componente.`, {id});
+        const type = g.typeFor(ids.length);
+        if (!type) fail('invalid-component', `Não há tipo para juntar ${ids.length} componentes.`, {id});
+        const d1 = registry.getType(type), members = ids.map((i) => s.components.find((x) => x.id === i));
+        const n = nextId(s, 'component', d1.prefix), counters = {...s.counters, component: {...s.counters.component, [d1.prefix]: n.n}};
+        const comp = {id: n.id, type, domainId: d1.domainId, position: {...members[0].position}, rotation: 0, mirror: false, params: resolveParams(d1, g.toVirtual(members.map((m) => m.params)))};
+        const map = new Map();
+        members.forEach((m, t) => d0.ports.forEach((p, i) => map.set(m.id + '\u0000' + p.id, {componentId: n.id, portId: d1.ports[2 * t + i].id})));
+        const mine = (e) => e.componentId && ids.includes(e.componentId), ep = (e) => (mine(e) ? map.get(e.componentId + '\u0000' + e.portId) : e);
+        const touches = (w) => mine(w.from) || mine(w.to);
+        const wires = s.wires.map((w) => (touches(w) ? {...w, from: ep(w.from), to: ep(w.to)} : w));
+        const next = {...s, counters, components: [...s.components.filter((x) => !ids.includes(x.id)), comp], wires};
+        return {state: tidyJunctions(next, []), result: n.id};
       });
     },
     /**
