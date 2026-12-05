@@ -125,7 +125,7 @@ export function createAxes3dView(host, o) {
     if (pointers.size < 2) pinch = null;
     if (was) {
       drag = null; root.classList.remove('is-drag');
-      if (!was.moved && e.type === 'pointerup') { const hit = hitAt(e); if (hit && o.tipOn()) o.onPin(hit.x, hit.y, hit.z); }
+      if (!was.moved && e.type === 'pointerup') { const hit = hitAt(e); if (hit && o.tipOn()) o.onPin(hit.x, hit.y, hit.z, hit.trace); }
       else if (was.moved) o.announce && o.announce(viewText());
     }
   };
