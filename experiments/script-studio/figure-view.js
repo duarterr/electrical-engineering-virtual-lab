@@ -199,6 +199,7 @@ export function createFigureView(ctx, id, spec, div) {
     if (v.bound) return;
     v.bound = true;
     v.div.on('plotly_afterplot',()=>{renderMathLabels(v.div).catch(e=>ctx.onError(e,'render'));});
+    v.div.on('plotly_hover',()=>{requestAnimationFrame(()=>{if(!v.disposed)renderMathLabels(v.div).catch(()=>{});});});
     v.div.on('plotly_click', (ev) => {
       if (!ctx.tipMode()) return; // modo datatip desligado: clicar num ponto não fixa nada
       const p = ev && ev.points && ev.points[0];
