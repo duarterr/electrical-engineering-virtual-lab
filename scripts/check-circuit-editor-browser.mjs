@@ -1770,7 +1770,7 @@ try {
     await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>l.textContent==='6mA')"), 'meter readings');
     const texts = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-label')].map(l=>l.textContent))"));
-    assert.ok(texts.includes('6mA') && texts.filter((t) => t === '6V').length >= 2 && texts.includes('V1 12V'), JSON.stringify(texts));   // the source shows name and value like any component
+    assert.ok(texts.includes('6mA') && texts.filter((t) => t === '6V').length >= 2 && texts.includes('V1') && texts.includes('12V'), JSON.stringify(texts));   // the source shows name and value like any component
     await ev(`${H}.stack.setParam('R1','value',2000);true`); await sleep(120);
     assert.ok(!JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-label')].map(l=>l.textContent))")).includes('6mA'), 'an edit clears the readings');
     await ev("document.querySelector('#run-op').click();true");
@@ -1808,7 +1808,7 @@ try {
     try { await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>l.textContent==='24V')"), 'VCVS reading', 6000); }
     catch (e) { throw new Error(e.message + ' :: ' + await ev("[...document.querySelectorAll('.eev-label')].map(l=>l.textContent)+' | '+document.body.innerText.slice(-400).replace(/\\n/g,' / ')")); }
     const texts = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-label')].map(l=>l.textContent))"));
-    assert.ok(texts.filter((t) => t === '12V').length >= 1 && texts.includes('V1 12V') && texts.includes('24V'), JSON.stringify(texts));   // V1 itself, the G load (12 mA x 1 k) and the E output
+    assert.ok(texts.filter((t) => t === '12V').length >= 1 && texts.includes('V1') && texts.includes('24V'), JSON.stringify(texts));   // V1 itself, the G load (12 mA x 1 k) and the E output
     // text round trip: re-applying the netlist text keeps both sources and the gain
     const r = await ev(`${H}.openNetlistText(${H}.getNetlist(),'rt.cir')`); assert.equal(r.ok, true);
     assert.deepEqual(JSON.parse(await ev(`JSON.stringify(${H}.doc.state.components.filter(c=>c.type==='vcvs'||c.type==='vccs').map(c=>[c.id,c.type,c.params]))`)), [['E1', 'vcvs', {gain: 2}], ['G1', 'vccs', {gm: 1e-3}]]);
@@ -1833,6 +1833,24 @@ try {
     // text round trip keeps the symbol and its sensing pins
     const r = await ev(`${H}.openNetlistText(${H}.getNetlist(),'rt.cir')`); assert.equal(r.ok, true);
     assert.deepEqual(JSON.parse(await ev(`JSON.stringify(${H}.doc.state.components.filter(c=>c.type==='cccs').map(c=>c.params))`)), [{gain: 2}]);
+  });
+  await step('Labels layout: a vertical component stacks name / value / shown parameters at its side, the checkboxes sit beside the fields, the position selector moves them', async () => {
+    await resetFresh();
+    await ev(`${H}.stack.addComponent({type:'capacitor',position:{x:200,y:200}});true`);
+    await ev(`${H}.stack.setParam('C1','ic','0');${H}.stack.setDisplay('C1',{params:{ic:true}});true`); await sleep(150);
+    const readLabels = async () => JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-label')].map(l=>[l.textContent,l.getAttribute('data-side'),+l.getAttribute('y')]))"));
+    const flat = await readLabels();   // horizontal: name and value share a line, the next item starts a new one
+    assert.deepEqual(flat.map((l) => l[0]), ['C1 10uF', 'ic=0']);
+    await ev(`${H}.stack.rotate('C1',90);true`); await sleep(150);
+    const lines = await readLabels();
+    assert.deepEqual(lines.map((l) => l[0]), ['C1', '10uF', 'ic=0']);
+    assert.ok(lines.length === 3 && lines[0][2] < lines[1][2] && lines[1][2] < lines[2][2] && new Set(lines.map((l) => l[1])).size === 1, JSON.stringify(lines));
+    await ev(`${H}.stack.setDisplay('C1',{pos:'left'});true`); await sleep(150);
+    assert.deepEqual(JSON.parse(await ev("JSON.stringify([...new Set([...document.querySelectorAll('.eev-label')].map(l=>l.getAttribute('data-side')))])")), ['left']);
+    await ev(`${H}.view.inspector.show('C1');true`); await sleep(200);
+    // no checkboxes at the bottom: name and value checkboxes live inside their field line
+    assert.equal(await ev("!!document.querySelector('.eev-inspector .eev-input-line [data-field=show-name]')&&!!document.querySelector('.eev-inspector .eev-input-line [data-field=show-value]')&&!document.querySelector('.eev-inspector .eev-check [data-field=show-name]')"), true);
+    assert.equal(await ev("document.querySelector('.eev-inspector [data-field=label-pos]').value"), 'left');
   });
   await step('Voltage-controlled switch (S): four pins, SW model card, solved in the operating point, text round trip', async () => {
     await resetFresh();

@@ -2,8 +2,8 @@
 // Every mutation goes through a command: a pure reducer (state) -> {state, result}. History keeps
 // immutable before/after snapshots (structurally shared), so undo restores the exact previous state.
 import {EditorError, ROTATIONS, checkComponentId, checkConnection, checkParamValue, checkPoint, nextId,
-  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState} from './document.js?v=1.1.133';
-import {followEnds, locateOnPath, moveSegment, moveVertex, orthogonalizePath, samePoint, simplifyPath} from './wire-geometry.js?v=1.1.133';
+  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState} from './document.js?v=1.1.134';
+import {followEnds, locateOnPath, moveSegment, moveVertex, orthogonalizePath, samePoint, simplifyPath} from './wire-geometry.js?v=1.1.134';
 
 export const DEFAULT_LIMIT = 500;
 const fail = (code, message, details) => { throw new EditorError(code, message, details); };
@@ -304,26 +304,26 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
       });
     },
     /**
-     * setDisplay(id | ids, {name?, value?, params?: {param: boolean}}): show/hide the component's name and value labels (both default to true) and choose the parameters shown beside it.
+     * setDisplay(id | ids, {name?, value?, params?: {param: boolean}, pos?: 'auto'|'right'|'left'|'top'|'bottom'}): show/hide the component's name and value labels (both default to true) and choose the parameters shown beside it.
      * The field is stored only when something is hidden, so default components keep the old JSON shape. Undoable.
      */
     setDisplay(ids, flags) {
       return run('exibir/ocultar rótulos', (s) => {
         const set = idList(s, ids);
-        checkDisplay(flags, 'setDisplay');
+        checkDisplay(flags.pos === 'auto' ? {...flags, pos: 'right'} : flags, 'setDisplay');
         if (!Object.keys(flags).length) return {state: s, result: false};
         let changed = false;
         const next = mapComponents(s, set, (c) => {
-          const cur = {name: c.display?.name !== false, value: c.display?.value !== false, params: c.display?.params ?? {}};
+          const cur = {name: c.display?.name !== false, value: c.display?.value !== false, params: c.display?.params ?? {}, pos: c.display?.pos ?? 'auto'};
           const params = {...cur.params, ...(flags.params ?? {})};
           for (const k of Object.keys(params)) if (!params[k]) delete params[k];
-          const merged = {name: flags.name ?? cur.name, value: flags.value ?? cur.value, params};
-          const same = merged.name === cur.name && merged.value === cur.value && JSON.stringify(Object.keys(params).sort()) === JSON.stringify(Object.keys(cur.params).sort());
+          const merged = {name: flags.name ?? cur.name, value: flags.value ?? cur.value, params, pos: flags.pos ?? cur.pos};
+          const same = merged.name === cur.name && merged.value === cur.value && merged.pos === cur.pos && JSON.stringify(Object.keys(params).sort()) === JSON.stringify(Object.keys(cur.params).sort());
           if (same) return c;
           changed = true;
           const {display, ...rest} = c;
-          if (merged.name && merged.value && !Object.keys(params).length) return rest;
-          return {...rest, display: {...(merged.name && merged.value ? {} : {name: merged.name, value: merged.value}), ...(Object.keys(params).length ? {params} : {})}};
+          const disp = {...(merged.name && merged.value ? {} : {name: merged.name, value: merged.value}), ...(Object.keys(params).length ? {params} : {}), ...(merged.pos !== 'auto' ? {pos: merged.pos} : {})};
+          return Object.keys(disp).length ? {...rest, display: disp} : rest;
         });
         return {state: changed ? next : s, result: changed};
       });

@@ -1,7 +1,7 @@
 // Domain-agnostic document model of the generic visual editor (experimental, no app consumer yet).
 // Pure logic, no DOM. See docs/VISUAL-EDITOR.md (sections 2.1, 3, 6) and docs/API.md.
-import {indexNets} from '../schematic/connectivity.js?v=1.1.133';
-import {followEnds, isOrthogonalPath, orthogonalizePath} from './wire-geometry.js?v=1.1.133';
+import {indexNets} from '../schematic/connectivity.js?v=1.1.134';
+import {followEnds, isOrthogonalPath, orthogonalizePath} from './wire-geometry.js?v=1.1.134';
 
 export const FORMAT = 'eevl-editor-document';
 export const FORMAT_VERSION = 4;
@@ -49,16 +49,17 @@ export function deepFreeze(v) {
 export function clone(v) { return v === undefined ? v : JSON.parse(JSON.stringify(v)); }
 
 /** Per-component label visibility {name?:boolean, value?:boolean}; missing keys mean true. Throws 'invalid-display'. */
+export const LABEL_POSITIONS = Object.freeze(['auto', 'right', 'left', 'top', 'bottom']);
 export function checkDisplay(display, what = 'componente') {
   const okParams = (v) => isObj(v) && Object.entries(v).every(([k, on]) => NAME_RE.test(k) && typeof on === 'boolean');
-  if (!isObj(display) || Object.keys(display).some((k) => k !== 'name' && k !== 'value' && k !== 'params') ||
-      Object.entries(display).some(([k, v]) => (k === 'params' ? !okParams(v) : typeof v !== 'boolean'))) {
-    fail('invalid-display', `${what}: display deve ser {name?: boolean, value?: boolean, params?: {parametro: boolean}}.`, {display});
+  if (!isObj(display) || Object.keys(display).some((k) => k !== 'name' && k !== 'value' && k !== 'params' && k !== 'pos') ||
+      Object.entries(display).some(([k, v]) => (k === 'params' ? !okParams(v) : k === 'pos' ? !LABEL_POSITIONS.includes(v) || v === 'auto' : typeof v !== 'boolean'))) {
+    fail('invalid-display', `${what}: display deve ser {name?: boolean, value?: boolean, params?: {parametro: boolean}, pos?: right|left|top|bottom}.`, {display});
   }
   return display;
 }
-/** Effective display flags of a component: name and value default to true; `params` lists the parameters shown beside the symbol (default none). */
-export const displayOf = (c) => ({name: c.display?.name !== false, value: c.display?.value !== false, params: {...(c.display?.params ?? {})}});
+/** Effective display flags of a component: name and value default to true; `params` lists the parameters shown beside the symbol (default none); `pos` is the side of the labels ('auto' = best free side). */
+export const displayOf = (c) => ({name: c.display?.name !== false, value: c.display?.value !== false, params: {...(c.display?.params ?? {})}, pos: c.display?.pos ?? 'auto'});
 
 /** Validate a point on the integer grid; returns a clean copy. */
 export function checkPoint(p, what = 'ponto') {

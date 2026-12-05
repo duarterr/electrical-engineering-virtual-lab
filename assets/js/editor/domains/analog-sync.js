@@ -102,7 +102,7 @@ export function layoutLines(doc) {
   for (const c of st.components) {
     if (!c.display) continue;
     const keys = ['name', 'value'].filter((k) => c.display[k] !== undefined), shown = Object.keys(c.display.params ?? {}).filter((k) => c.display.params[k]);
-    out.push(`* @display ${c.id} ${[...keys.map((k) => `${k}=${c.display[k] ? 1 : 0}`), ...(shown.length ? [`show=${shown.join(',')}`] : [])].join(' ')}`.trimEnd());
+    out.push(`* @display ${c.id} ${[...keys.map((k) => `${k}=${c.display[k] ? 1 : 0}`), ...(shown.length ? [`show=${shown.join(',')}`] : []), ...(c.display.pos ? [`pos=${c.display.pos}`] : [])].join(' ')}`.trimEnd());
   }
   for (const c of st.components) {
     const d = getDescriptor(c.type);
@@ -313,10 +313,10 @@ function parseDirectives(dirs, D) {
         const disp = {};
         let ok = args.length >= 2;
         for (const a of args.slice(1)) {
-          const m = /^(name|value)=([01])$/.exec(a), sh = /^show=([A-Za-z][A-Za-z0-9_]*(?:,[A-Za-z][A-Za-z0-9_]*)*)$/.exec(a);
-          if (m) disp[m[1]] = m[2] === '1'; else if (sh) disp.params = Object.fromEntries(sh[1].split(',').map((k) => [k, true])); else ok = false;
+          const m = /^(name|value)=([01])$/.exec(a), ps = /^pos=(right|left|top|bottom)$/.exec(a), sh = /^show=([A-Za-z][A-Za-z0-9_]*(?:,[A-Za-z][A-Za-z0-9_]*)*)$/.exec(a);
+          if (m) disp[m[1]] = m[2] === '1'; else if (ps) disp.pos = ps[1]; else if (sh) disp.params = Object.fromEntries(sh[1].split(',').map((k) => [k, true])); else ok = false;
         }
-        if (!ok) D(line, 'warning', 'bad-layout', '@display: expected <id> name=0|1 value=0|1 show=<param>,<param>.'); else L.display.set(lc(args[0]), disp);
+        if (!ok) D(line, 'warning', 'bad-layout', '@display: expected <id> name=0|1 value=0|1 show=<param>,<param> pos=right|left|top|bottom.'); else L.display.set(lc(args[0]), disp);
         break;
       }
       case 'wave': {   // `* @wave <id> steps trans=<t>` (PWL card) or `<id> square|triangle|sawtooth [duty=<d>]` (PULSE card): the source was made in that mode
