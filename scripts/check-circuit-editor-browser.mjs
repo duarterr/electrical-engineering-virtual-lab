@@ -1952,7 +1952,7 @@ try {
     // the transformer's option list also offers 2, 3 and 4 separate coupled inductors (miniature + click)
     await resetFresh();
     await ev(`${H}.stack.addComponent({type:'transformer',position:{x:200,y:200}});${H}.view.selectComponents(['K1']);${H}.view.inspector.show('K1');true`); await sleep(250);
-    assert.deepEqual(JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-inspector .eev-variant-split')].map(b=>[b.dataset.split,b.querySelectorAll('svg path').length>0,b.querySelectorAll('svg .eev-link').length]))")), [['2', true, 1], ['3', true, 2], ['4', true, 3]]);
+    assert.deepEqual(JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-inspector .eev-variant-split')].map(b=>[b.dataset.split,b.querySelectorAll('svg path').length>0,b.querySelectorAll('svg .eev-link').length]))")), [['2', true, 1], ['3', true, 2], ['4', true, 3], ['choke', false, 0]]);
     if (arg('screenshot-split')) await shot(arg('screenshot-split'));
     await ev("document.querySelector('.eev-inspector .eev-variant-split[data-split=\"4\"]').click();true"); await sleep(300);
     assert.equal(await ev(`${H}.doc.state.components.filter(c=>c.type==='cinductor').length`), 4);
@@ -1966,6 +1966,17 @@ try {
     await ev(`${H}.stack.setParam('L1','showFar',true);${H}.stack.setParam('L2','showFar',true);true`); await sleep(150);
     assert.equal(await ev("document.querySelectorAll('.eev-link').length"), 6, 'the checkbox brings the arcs back');
     await ev(`${H}.stack.setParam('L1','showFar',false);${H}.stack.setParam('L2','showFar',false);true`); await sleep(150);
+    // choke preset: two separate horizontal windings, the Z between their bars; winding 2 moves on its own and the Z follows
+    await resetFresh();
+    await ev(`${H}.stack.addComponent({type:'transformer',position:{x:200,y:200}});${H}.view.selectComponents(['K1']);${H}.view.inspector.show('K1');true`); await sleep(250);
+    await ev("document.querySelector('.eev-inspector .eev-variant-split[data-split=choke]').click();true"); await sleep(300);
+    assert.equal(await ev(`${H}.doc.state.components.map(c=>c.type+':'+c.rotation+':'+c.mirror+':'+c.params.linkStyle).join(',')`), 'cinductor:90:false:z,cinductor:90:true:z');
+    const zPath = () => ev("document.querySelector('.eev-link-z')?.getAttribute('d')||null");
+    const z0 = await zPath(); assert.match(z0, /^M[\d. -]+H[\d. -]+L[\d. -]+H[\d. -]+$/, 'a Z: ' + z0);
+    await ev(`${H}.stack.moveComponents(['L2'],0,4);true`); await sleep(150);
+    assert.notEqual(await zPath(), z0, 'the Z follows winding 2');
+    await ev(`${H}.stack.moveComponents(['L2'],0,-4);${H}.view.setSelection([]);${H}.view.fit();true`); await sleep(200);
+    if (arg('screenshot-choke2')) await shot(arg('screenshot-choke2'));
     if (arg('screenshot-cinductor')) { await ev(`${H}.stack.setParam('L1','showLink',true);${H}.view.inspector.hide();true`); await sleep(150); await shot(arg('screenshot-cinductor')); }
   });
   await step('Voltage-controlled switch (S): four pins, SW model card, solved in the operating point, text round trip', async () => {

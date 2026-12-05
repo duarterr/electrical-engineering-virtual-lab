@@ -301,3 +301,17 @@ test('split: a transformer becomes 2, 3 or 4 separate coupled inductors with the
   assert.throws(() => cs.splitIntoSeparate('K1', 5), /separado/);
   assert.equal(cs.splitIntoSeparate('K1', 4).length, 4);
 });
+
+test('coupled inductors: display choices (dots, lines, Z) survive the text round trip', () => {
+  const registry = createRegistry([analogDomain]), doc = createDocument({domain: 'analog', registry}), cs = createCommandStack(doc);
+  cs.transaction('add', (s) => {
+    s.addComponent({type: 'cinductor', position: {x: 100, y: 100}, rotation: 90, params: {partner: 'L2', linkStyle: 'z', showDots: false}});
+    s.addComponent({type: 'cinductor', position: {x: 100, y: 200}, rotation: 90, mirror: true, params: {showLink: false, showFar: false}});
+  });
+  const text = buildNetlist(doc, {layout: true}).text;
+  assert.match(text, /^\* @params L1 .*linkStyle=z/m); assert.match(text, /^\* @params L2 .*showLink=false/m);
+  const again = parseNetlistText(text);
+  assert.ok(again.ok, JSON.stringify(again.diagnostics));
+  const [a, b] = again.state.components.filter((c) => c.type === 'cinductor');
+  assert.deepEqual([a.params.linkStyle, a.params.showDots, a.params.partner, b.params.showLink, b.params.showFar, b.mirror], ['z', false, 'L2', false, false, true]);
+});

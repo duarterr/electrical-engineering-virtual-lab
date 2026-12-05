@@ -108,6 +108,12 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
           });
           group.append(b);
         }
+        if (split && d.variants.split.type === 'cinductor' && d.ports.length === 4) {   // preset: common-mode choke from two separate windings with a Z
+          const b = h('button', {type: 'button', class: 'eev-variant eev-variant-split', role: 'radio', 'aria-checked': 'false', title: t('inspector.chokeTitle'), 'data-split': 'choke'});
+          b.append(h('span', {class: 'eev-variant-n', text: t('inspector.chokeLabel')}));
+          b.addEventListener('click', () => { try { stack.splitIntoSeparate(comp.id, 2, 'choke'); hide(); onMessage(t('inspector.chokeDone')); } catch (e) { onMessage(e.message, 'error'); } });
+          group.append(b);
+        }
         sel.hidden = true;
         vfield.append(group);
       }

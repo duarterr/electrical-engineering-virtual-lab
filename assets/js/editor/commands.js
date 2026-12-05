@@ -332,19 +332,19 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
      * wire ends follow winding j (ports 2j-1, 2j of the old component, swapped for the secondary of an inverted 2-winding transformer) to pins a, b of component j,
      * wires on windings that have no counterpart are removed. One undo entry. Returns the new ids.
      */
-    splitIntoSeparate(id, count) {
+    splitIntoSeparate(id, count, preset) {
       return run('separar em componentes', (s) => {
         const c = s.components.find((x) => x.id === id);
         if (!c) fail('unknown-component', `Componente "${id}" inexistente.`, {id});
         const d0 = registry.getType(c.type), sp = d0.variants?.split;
         if (!sp || !sp.counts.includes(count)) fail('invalid-component', `${c.type} não pode ser separado em ${count}.`, {id});
-        const d1 = registry.getType(sp.type), made = sp.make(c.params, count), link = d1.link?.param;
+        const d1 = registry.getType(sp.type), made = sp.make(c.params, count, preset), link = d1.link?.param;
         let counters = s.counters;
         const ids = made.map(() => { const n = nextId({...s, counters}, 'component', d1.prefix); counters = {...counters, component: {...counters.component, [d1.prefix]: n.n}}; return n.id; });
         const comps = made.map((m, t) => {
-          const {partnerIndexes, ...rest} = m;
+          const {partnerIndexes, rotation = 0, mirror = false, offset, ...rest} = m;
           const raw = {...rest, ...(link && partnerIndexes ? {[link]: partnerIndexes.map((i) => ids[i]).join(' ')} : {})};
-          return {id: ids[t], type: sp.type, domainId: d1.domainId, position: {x: c.position.x + 100 * t, y: c.position.y}, rotation: 0, mirror: false, params: resolveParams(d1, raw)};
+          return {id: ids[t], type: sp.type, domainId: d1.domainId, position: {x: c.position.x + (offset ? offset.x : 100 * t), y: c.position.y + (offset ? offset.y : 0)}, rotation, mirror, params: resolveParams(d1, raw)};
         });
         const map = new Map();
         d0.ports.forEach((p, i) => { const t = Math.floor(i / 2); if (t < count) { const swapped = d0.ports.length === 4 && c.params.invert === true && t === 1; map.set(p.id, {componentId: ids[t], portId: d1.ports[swapped ? 1 - (i % 2) : i % 2].id}); } });
