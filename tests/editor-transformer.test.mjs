@@ -315,3 +315,20 @@ test('coupled inductors: display choices (dots, lines, Z) survive the text round
   const [a, b] = again.state.components.filter((c) => c.type === 'cinductor');
   assert.deepEqual([a.params.linkStyle, a.params.showDots, a.params.partner, b.params.showLink, b.params.showFar, b.mirror], ['z', false, 'L2', false, false, true]);
 });
+
+test('choke: a winding moved alone only slides across its axis (parallel to the other); moved together, or with the plain line style, it is free', () => {
+  const registry = createRegistry([analogDomain]), doc = createDocument({domain: 'analog', registry}), cs = createCommandStack(doc);
+  cs.transaction('add', (s) => s.addComponent({type: 'transformer', position: {x: 200, y: 200}}));
+  const [a, b] = cs.splitIntoSeparate('K1', 2, 'choke');
+  const at = (id) => { const p = doc.getComponent(id).position; return [p.x, p.y]; };
+  const [bx, by] = at(b);
+  cs.moveComponents([b], 20, 30);   // windings lie horizontally: only the vertical part is kept
+  assert.deepEqual(at(b), [bx, by + 30]);
+  cs.moveComponents([b], 20, 0);
+  assert.deepEqual(at(b), [bx, by + 30], 'a purely sideways drag does nothing');
+  cs.moveComponents([a, b], 20, 10);
+  assert.deepEqual([at(a)[0] - 200, at(b)[0] - bx], [20, 20]);   // both together: free
+  cs.transaction('line', (s) => s.setParam(b, 'linkStyle', 'line'));
+  const [cx] = at(b); cs.moveComponents([b], 10, 0);
+  assert.equal(at(b)[0], cx + 10);
+});

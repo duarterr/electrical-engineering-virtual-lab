@@ -1973,9 +1973,9 @@ try {
     assert.equal(await ev(`${H}.doc.state.components.map(c=>c.type+':'+c.rotation+':'+c.mirror+':'+c.params.linkStyle).join(',')`), 'cinductor:90:false:z,cinductor:90:true:z');
     const zPath = () => ev("document.querySelector('.eev-link-z')?.getAttribute('d')||null");
     const z0 = await zPath(); assert.match(z0, /^M[\d. -]+H[\d. -]+L[\d. -]+H[\d. -]+$/, 'a Z: ' + z0);
-    await ev(`${H}.stack.moveComponents(['L2'],0,4);true`); await sleep(150);
+    await ev(`${H}.stack.moveComponents(['L2'],6,4);true`); await sleep(150);
     assert.notEqual(await zPath(), z0, 'the Z follows winding 2');
-    await ev(`${H}.stack.moveComponents(['L2'],0,-4);${H}.view.setSelection([]);${H}.view.fit();true`); await sleep(200);
+    await ev(`${H}.stack.moveComponents(['L2'],-6,-4);${H}.view.setSelection([]);${H}.view.fit();true`); await sleep(200);
     if (arg('screenshot-choke2')) await shot(arg('screenshot-choke2'));
     if (arg('screenshot-cinductor')) { await ev(`${H}.stack.setParam('L1','showLink',true);${H}.view.inspector.hide();true`); await sleep(150); await shot(arg('screenshot-cinductor')); }
   });

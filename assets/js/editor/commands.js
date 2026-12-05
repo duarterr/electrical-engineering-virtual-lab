@@ -2,7 +2,7 @@
 // Every mutation goes through a command: a pure reducer (state) -> {state, result}. History keeps
 // immutable before/after snapshots (structurally shared), so undo restores the exact previous state.
 import {EditorError, ROTATIONS, checkComponentId, checkConnection, checkParamValue, checkPoint, nextId,
-  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState} from './document.js?v=1.1.136';
+  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector} from './document.js?v=1.1.136';
 import {followEnds, locateOnPath, moveSegment, moveVertex, orthogonalizePath, samePoint, simplifyPath} from './wire-geometry.js?v=1.1.136';
 
 export const DEFAULT_LIMIT = 500;
@@ -269,8 +269,16 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
       return run('mover', (s) => {
         const set = idList(s, ids);
         key = 'move:' + [...set].sort().join(',');
-        if (dx === 0 && dy === 0) return {state: s, result: false};
-        return {state: followWires(s, mapComponents(s, set, (c) => ({...c, position: {x: c.position.x + dx, y: c.position.y + dy}})), {components: set}), result: true};
+        let mx = dx, my = dy;
+        if (set.size === 1) {   // a winding of a common-mode choke (Z drawing) moved alone only slides across its axis: it stays parallel to the other winding
+          const c = s.components.find((x) => set.has(x.id));
+          if (c.params?.linkStyle === 'z' && registry.getType(c.type).link) {
+            const u = transformVector({x: 1, y: 0}, c.rotation, c.mirror), along = dx * u.x + dy * u.y;
+            mx = Math.round(along * u.x); my = Math.round(along * u.y);
+          }
+        }
+        if (mx === 0 && my === 0) return {state: s, result: false};
+        return {state: followWires(s, mapComponents(s, set, (c) => ({...c, position: {x: c.position.x + mx, y: c.position.y + my}})), {components: set}), result: true};
       }, (() => { try { return 'move:' + [...idList(doc.state, ids)].sort().join(','); } catch { return null; } })());
     },
     /**
