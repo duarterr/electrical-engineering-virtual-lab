@@ -420,9 +420,9 @@ test('BJT (Q + .model NPN/PNP) cards: text -> graph -> text round trip, solved, 
   const r = applyNetlistText(cs, text);
   assert.equal(errors(r).length, 0, JSON.stringify(r.diagnostics));
   assert.equal(doc.getComponent('Q1').type, 'npn_bipolar_transistor'); assert.equal(doc.getComponent('Q2').type, 'pnp_bipolar_transistor');
-  const close = (p, q) => Object.keys(q).every((k) => Math.abs(p[k] - q[k]) <= 1e-12 * Math.abs(q[k])) && Object.keys(p).length === Object.keys(q).length;
-  assert.ok(close(doc.getComponent('Q1').params, {is: 10e-15, bf: 120, br: 2, cje: 0, vje: 0.75, mje: 0.33, cjc: 0, vjc: 0.75, mjc: 0.33, tf: 0, tr: 0}), JSON.stringify(doc.getComponent('Q1').params));
-  assert.ok(close(doc.getComponent('Q2').params, {is: 20e-15, bf: 100, br: 1, cje: 0, vje: 0.75, mje: 0.33, cjc: 0, vjc: 0.75, mjc: 0.33, tf: 0, tr: 0}), JSON.stringify(doc.getComponent('Q2').params)); // SPICE defaults BF=100, BR=1 for omitted parameters
+  const defaults = {bjtModel: 'ebers-moll', vaf: 0, var: 0, ikf: 0, ikr: 0, cje: 0, vje: 0.75, mje: 0.33, cjc: 0, vjc: 0.75, mjc: 0.33, tf: 0, tr: 0};
+  assert.deepEqual(doc.getComponent('Q1').params, {...defaults, is: 1e-14, bf: 120, br: 2});
+  assert.deepEqual(doc.getComponent('Q2').params, {...defaults, is: parseSpiceNumber('20f'), bf: 100, br: 1}); // SPICE defaults for omitted parameters
   const again = setup();
   const r2 = applyNetlistText(again.cs, withLayout(doc));
   assert.equal(errors(r2).length, 0, JSON.stringify(r2.diagnostics));
@@ -434,7 +434,7 @@ test('BJT (Q + .model NPN/PNP) cards: text -> graph -> text round trip, solved, 
   assert.deepEqual(bad('t\nQ1 c b e s qn\n.model qn NPN()\n.end'), ['syntax']);
   assert.deepEqual(bad('t\nQ1 c b e nope\n.end'), ['unknown-model']);
   assert.deepEqual(bad('t\nQ1 c b e d1\n.model d1 D(IS=1f)\n.end'), ['wrong-model-kind']);
-  assert.equal(bad('t\nQ1 c b e qn\n.model qn NPN(VAF=50)\n.end')[0], 'unsupported-model-param');
+  assert.equal(bad('t\nQ1 c b e qn\n.model qn NPN(NF=1)\n.end')[0], 'unsupported-model-param');
 });
 
 test('device capacitance model parameters: parsed from .model, emitted only when not default, and the solver accepts them', () => {

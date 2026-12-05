@@ -82,7 +82,7 @@ parâmetros publicados), o dicionário de tradução, a ausência de URLs extern
 
 O simulador de amplificadores emissor-comum com TBJ (`bjt-amp`: polarização fixa, estável
 do emissor, por divisor de tensão e por realimentação do coletor, NPN e PNP) foi contribuído
-por Renan Duarte e disponibilizado sob a [licença MIT](../LICENSE). O conteúdo se baseia em
+por Renan Duarte (registrado como Renan Rodrigo Duarte no catálogo de contribuidores) e disponibilizado sob a [licença MIT](../LICENSE). O conteúdo se baseia em
 BOYLESTAD, R. L.; NASHELSKY, L. *Dispositivos Eletrônicos e Teoria de Circuitos*, 11ª ed.,
 Pearson, 2013, com apoio de Razavi, Sedra e Malvino (referências no catálogo e no rodapé do
 próprio app). O código, os gráficos e as animações foram gerados com auxílio de IA; conteúdo,

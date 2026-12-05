@@ -95,7 +95,7 @@ diodo-MOS (Vgs = VTO + √(2I/β)), inversor CMOS e dispositivo invertido.
 ## BJT Ebers–Moll
 
 `.model <nome> NPN|PNP(IS BF BR)` (padrões SPICE 1e-16, 100, 1) e cartões `Q<nome> c b e <modelo>` (sem nó de
-substrato nem área; `VAF`, `NF`, `NR`, `RB` etc. são rejeitados explicitamente; as capacitâncias estão na seção seguinte). Implementação nativa a partir das equações de
+substrato nem área; `NF`, `NR`, `RB` etc. são rejeitados explicitamente; as capacitâncias estão na seção seguinte). Implementação nativa a partir das equações de
 livro-texto, forma de transporte (`assets/js/circuits/bjt-model.js`): `If = Is(exp(vbe/Vt) − 1)`, `Ir = Is(exp(vbc/Vt) − 1)`,
 `ic = If − Ir(1 + 1/BR)`, `ib = If/BF + Ir/BR`, `ie = −(ic + ib)`; PNP é o dispositivo espelhado (tensões e correntes com sinal trocado,
 mesmos parâmetros); gmin em cada junção; a exponencial continua linearmente além de `DIODE_MAX_EXPONENT` (regra do diodo). Newton com
@@ -106,6 +106,32 @@ A região (corte, ativo direto, ativo reverso, saturação) é só informativa (
 Validação analítica em `tests/bjt-ebers-moll.test.mjs` (resolução com `reltol` apertado, pois a tolerância padrão de 1e-3 interrompe o Newton cedo,
 como no SPICE): polarização fixa (Ic = BF·Ib, vbe por bisecção independente), saturação (equações de Ebers–Moll invertidas), PNP espelhado,
 espelho de corrente (Iout = Iref/(1 + 2/BF)) e seguidor de emissor.
+
+## Gummel–Poon nível 1 (DC)
+
+O subconjunto GP nativo acrescenta efeito Early (`VAF`, `VAR`) e alta injeção
+(`IKF`, `IKR`) ao transporte do BJT. `.model ... NPN|PNP(LEVEL=1 ...)` seleciona
+GP explicitamente; sem `LEVEL`, qualquer parâmetro GP positivo também o seleciona.
+Sem nível nem parâmetros ativos, preserva-se Ebers–Moll. Níveis diferentes de 1
+são rejeitados. Os parâmetros adicionais são não negativos e finitos; zero
+desativa o respectivo efeito e os quatro zeros preservam exatamente o caminho
+Ebers–Moll existente. Padrões: `VAF=VAR=IKF=IKR=0`.
+
+Para as convenções, equações de carga `qb`, correntes terminais, Jacobiana,
+limites do domínio `D > 0` e `1 + 4q2 > 0`, seleção no editor e limitações
+analíticas, consulte [GUMMEL-POON.md](GUMMEL-POON.md). O Newton limita passos
+para reter o domínio GP; uma fronteira inválida retorna `BJT_GP_DOMAIN`. A
+implementação GP está restrita ao ponto de operação e à varredura `.dc`.
+AC, transiente e cálculo de cargas GP são rejeitados com `BJT_GP_DC_ONLY`.
+Campos de capacitância que apareçam em cartões GP são metadados inertes no DC;
+não constituem suporte a cargas dinâmicas GP.
+
+Registro de reuso/proveniência em [REUSE-AUDIT.md](REUSE-AUDIT.md); comparação
+analítica e externa com Xyce em
+[validation/benchmarks/xyce-gummel-poon/results.md](validation/benchmarks/xyce-gummel-poon/results.md).
+Os nove casos executados em Node/Xyce e em Chromium atenderam às tolerâncias do
+relatório; ele não demonstra equivalência integral com SPICE nem cobre recursos
+fora deste subconjunto.
 
 ## Capacitâncias, AC de pequenos sinais e transiente não linear
 

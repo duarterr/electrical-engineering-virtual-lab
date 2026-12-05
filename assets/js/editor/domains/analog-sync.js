@@ -11,7 +11,8 @@ import {validateTran} from '../../circuits/linear-transient.js';
 import {dcSweepValues} from '../../circuits/dc-sweep.js';
 import {LINEAR_NETLIST_LIMITS} from '../../circuits/linear-netlist.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
-import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.131';
+import {BJT_DEFAULTS, BJT_MODELS, hasGummelPoon} from '../../circuits/bjt-model.js';
+import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.131';
 import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.131';
 import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.131';
 import {routeOrthogonal} from '../view/wire-route.js?v=1.1.131';
@@ -27,6 +28,7 @@ const KIND_TYPES = ['vgnd', 'voltmeter', 'vprobe', 'ammeter', 'vcvs'];
 const CARD_TYPES = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'vsource', I: 'isource', D: 'diode', E: 'opamp_no_power', G: 'vccs', F: 'cccs', H: 'ccvs', M: 'n_channel_e_mosfet_transistor', Q: 'npn_bipolar_transistor'};
 const MOS_TYPE = {NMOS: 'n_channel_e_mosfet_transistor', PMOS: 'p_channel_e_mosfet_transistor'};
 const BJT_TYPE = {NPN: 'npn_bipolar_transistor', PNP: 'pnp_bipolar_transistor'};
+const [EBERS_MOLL, GUMMEL_POON] = BJT_MODELS;
 /** Nodes of a card in editor port order (E: out inp inn; M: d g s). */
 const cardNodes = (t) => ('EG'.includes(t[0][0].toUpperCase()) && t.length === 6 && (t[0][0].toUpperCase() === 'G' || t[2] !== '0') ? t.slice(1, 5) : t[0][0].toUpperCase() === 'E' ? [t[1], t[3], t[4]] : 'MQ'.includes(t[0][0].toUpperCase()) ? t.slice(1, 4) : t.slice(1, 3));
 const NODE_RE = /^[A-Za-z0-9_.$:-]{1,64}$/;
@@ -49,7 +51,6 @@ const endText = (e) => e.componentId !== undefined ? `${e.componentId}.${e.portI
 const PULSE_KEYS = ['v1', 'v2', 'tr', 'tf', 'pw', 'per'];
 /** `* @probe <id> v i p`: measure V (graph V(id)), measure I (graph I(id)), show the polarity dot. */
 const PROBE_KEYS = [['v', 'measureV'], ['i', 'measureI'], ['p', 'showPolarity']];
-const specActive = (spec, params) => !spec.modes || spec.modes.includes(params.mode);
 
 /** `.op`, `.dc`, `.ac`, `.tran` lines of meta.analysis ({op?:true, dc?:{source,start,stop,step}, ac?:{sweep,points,fstart,fstop}, tran?:{tstep,tstop,tstart?,tmax?,uic?}}). */
 export function analysisLines(a) {
@@ -107,7 +108,7 @@ export function layoutLines(doc) {
     if (d?.netlist?.kind !== 'card') continue;
     const items = [];
     for (const [k, spec] of Object.entries(d.parameterSchema)) {
-      if (k === 'mode' || specActive(spec, c.params) || (k === 'points' && (c.params.mode === 'steps' || c.params.mode === 'noise')) || (PULSE_KEYS.includes(k) && PERIODIC_MODES.includes(c.params.mode))) continue;
+      if (k === 'mode' || isParameterActive(spec, c.params) || (k === 'points' && (c.params.mode === 'steps' || c.params.mode === 'noise')) || (PULSE_KEYS.includes(k) && PERIODIC_MODES.includes(c.params.mode))) continue;
       const v = c.params[k];
       if (spec.type === 'pairs') { if (typeof v === 'string' && /^[^\s,]+( [^\s,]+)*$/.test(v) && v !== defaultText(spec)) items.push(`${k}=${v.replace(/ /g, ',')}`); continue; }
       if (v !== undefined && v !== (spec.default)) items.push(`${k}=${typeof v === 'number' ? fmtNum(v) : v}`);
@@ -207,13 +208,15 @@ function parseSource(t) {
 
 function parseModel(tokens) {
   const t = tokens.filter((x) => x !== '(' && x !== ')');
-  if (t.length < 3) throw {code: 'syntax', message: 'Expected .model <name> D(IS=.. N=.. [CJO VJ M TT BV IBV]), NMOS|PMOS(VTO=.. KP=.. LAMBDA=.. [CGS CGD]) or NPN|PNP(IS=.. BF=.. BR=.. [CJE VJE MJE CJC VJC MJC TF TR]).'};
+  if (t.length < 3) throw {code: 'syntax', message: 'Expected .model <name> <D|NMOS|PMOS|NPN|PNP>(PARAM=value ...).'};
   const kind = t[2].toUpperCase();
   if (!['D', 'NMOS', 'PMOS', 'NPN', 'PNP'].includes(kind)) throw {code: 'unsupported-model', message: `Unsupported .model type "${t[2]}" (supported: D, NMOS, PMOS, NPN, PNP).`, token: t[2]};
   const bjt = kind === 'NPN' || kind === 'PNP';
-  const allowed = kind === 'D' ? ['IS', 'N', 'CJO', 'VJ', 'M', 'TT', 'BV', 'IBV'] : bjt ? ['IS', 'BF', 'BR', 'CJE', 'VJE', 'MJE', 'CJC', 'VJC', 'MJC', 'TF', 'TR'] : ['VTO', 'KP', 'LAMBDA', 'CGS', 'CGD'];
+  const allowed = kind === 'D' ? ['IS', 'N', 'CJO', 'VJ', 'M', 'TT', 'BV', 'IBV']
+    : bjt ? ['LEVEL', ...Object.keys(getDescriptor(BJT_TYPE[kind]).parameterSchema).filter((k) => k !== 'bjtModel').map((k) => k.toUpperCase())]
+    : ['VTO', 'KP', 'LAMBDA', 'CGS', 'CGD'];
   const par = kind === 'D' ? {is: DIODE_DEFAULTS.Is, n: DIODE_DEFAULTS.n, cjo: 0, vj: 1, m: 0.5, tt: 0, bv: 0, ibv: 1e-3}
-    : bjt ? {is: 1e-16, bf: 100, br: 1, cje: 0, vje: 0.75, mje: 0.33, cjc: 0, vjc: 0.75, mjc: 0.33, tf: 0, tr: 0}
+    : bjt ? {is: BJT_DEFAULTS.is, bf: BJT_DEFAULTS.bf, br: BJT_DEFAULTS.br}
     : {vto: 0, kp: 2e-5, lambda: 0, cgs: 0, cgd: 0}, seen = new Set(); // SPICE level 1 defaults (as mosfet-model.js MOSFET_DEFAULTS)
   for (const tok of t.slice(3)) {
     const m = /^([^=]+)=(.+)$/.exec(tok);
@@ -224,9 +227,14 @@ function parseModel(tokens) {
     seen.add(key);
     const v = tryNum(m[2]);
     if (v === undefined) throw {code: 'invalid-number', message: `Invalid number for ${key}: ${m[2]}`, token: tok};
+    if (key === 'LEVEL' && v !== 1) throw {code: 'unsupported-model-param', message: `Unsupported ${kind} model LEVEL=${m[2]} (supported: LEVEL=1).`, token: tok};
     par[key.toLowerCase()] = v;
   }
-  return {name: lc(t[1]), kind, ...par};
+  if (bjt) {
+    par.bjtModel = par.level === 1 || hasGummelPoon(par) ? GUMMEL_POON : EBERS_MOLL;
+    delete par.level;
+  }
+  return {name: lc(t[1]), kind, params: par};
 }
 
 function parseAnalysis(tokens) {
@@ -707,21 +715,20 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   for (const rec of recs.filter((r) => r.type === 'diode')) {
     const m = models.get(rec.model);
     if (!m || m.kind !== 'D') { D(rec.line, 'error', m ? 'wrong-model-kind' : 'unknown-model', m ? `Model "${rec.model}" is not a diode model.` : `Unknown diode model "${rec.model}".`); byId.delete(lc(rec.id)); rec.dead = true; continue; }
-    m.used = true; rec.params = {is: m.is, n: m.n, cjo: m.cjo, vj: m.vj, m: m.m, tt: m.tt, bv: m.bv, ibv: m.ibv};
+    m.used = true; rec.params = m.params;
   }
-  // BJTs: polarity and IS/BF/BR come from the .model
+  // BJTs: polarity, model selection and parameters come from the .model
   for (const rec of recs.filter((r) => r.model && r.id[0].toUpperCase() === 'Q')) {
     const m = models.get(rec.model);
     if (!m || !BJT_TYPE[m.kind]) { D(rec.line, 'error', m ? 'wrong-model-kind' : 'unknown-model', m ? `Model "${rec.model}" is not an NPN/PNP model.` : `Unknown BJT model "${rec.model}".`); byId.delete(lc(rec.id)); rec.dead = true; continue; }
-    m.used = true; rec.type = BJT_TYPE[m.kind]; rec.params = {is: m.is, bf: m.bf, br: m.br, cje: m.cje, vje: m.vje, mje: m.mje, cjc: m.cjc, vjc: m.vjc, mjc: m.mjc, tf: m.tf, tr: m.tr};
+    m.used = true; rec.type = BJT_TYPE[m.kind]; rec.params = m.params;
   }
   // MOSFETs: polarity and VTO/KP/LAMBDA come from the .model; W/L from the card (descriptor defaults when absent)
   for (const rec of recs.filter((r) => r.model && r.id[0].toUpperCase() === 'M')) {
     const m = models.get(rec.model);
     if (!m || !MOS_TYPE[m.kind]) { D(rec.line, 'error', m ? 'wrong-model-kind' : 'unknown-model', m ? `Model "${rec.model}" is not an NMOS/PMOS model.` : `Unknown MOSFET model "${rec.model}".`); byId.delete(lc(rec.id)); rec.dead = true; continue; }
     m.used = true; rec.type = MOS_TYPE[m.kind];
-    rec.params = {w: rec.params.w, l: rec.params.l, vto: m.vto, kp: m.kp, lambda: m.lambda, cgs: m.cgs, cgd: m.cgd};
-    for (const k of ['w', 'l']) if (rec.params[k] === undefined) delete rec.params[k];
+    rec.params = {...m.params, ...rec.params};
   }
   for (const m of models.values()) if (!m.used) D(m.line, 'warning', 'unused-model', `Model "${m.name}" is not used by any component.`);
   // validate parameters with the analog schema; invalid cards are ignored
@@ -801,7 +808,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     const base = Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default]));
     const params = {...base, ...r.params};
     for (const [f, k] of PROBE_KEYS) if (L.probes.get(lc(r.id))?.has(f) && k in base) params[k] = true;   // measurement flags (`* @probe`)
-    // inactive source parameters stored by @params
+    // Inactive parameters stored by @params
     const extra = L.params.get(lc(r.id));
     if (extra && r.kind === 'card') {
       for (const [k, raw] of Object.entries(extra.kv)) {

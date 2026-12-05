@@ -4,6 +4,7 @@
 // Sem DOM, sem eval/Function. Numeros SPICE: o analisador e o do solver vendorizado (parseNumber).
 import {parseNumber} from '../../../vendor/spice-ts/solver/dist/parser/tokenizer.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
+import {BJT_MODELS, BJT_GP_PARAMETERS} from '../../circuits/bjt-model.js';
 import {evalWaveform} from '../../circuits/linear-transient.js';
 import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.131';
 
@@ -87,6 +88,9 @@ const PROBE_RLC={measureV:bool(),measureI:bool(),showPolarity:bool()};
 const PROBE_VI={measureV:bool(),measureI:bool()};
 const WAVE_MODES=['dc','ac','sin','square','triangle','sawtooth','pulse','steps','noise','pwl'];
 export const PERIODIC_MODES=Object.freeze(['square','triangle','sawtooth']);
+const [EBERS_MOLL,GUMMEL_POON]=BJT_MODELS;
+const bjtCharge=(spec)=>num({...spec,bjtModel:EBERS_MOLL});
+const bjtGp=(unit)=>num({unit,min:0,max:Number.MAX_VALUE,default:0,bjtModel:GUMMEL_POON,since:true});
 function sourceSchema(unit,dcDefault){
   const big=1e9;
   return {
@@ -197,15 +201,18 @@ const SIMULATABLE=[
         vto:num({unit:'V',min:-100,max:100,default:vto}),kp:num({unit:'A/V^2',min:1e-9,max:100,default:kp}),lambda:num({unit:'1/V',min:0,max:10,default:0}),
         cgs:num({unit:'F',min:0,max:1,default:0}),cgd:num({unit:'F',min:0,max:1,default:0})},
       solver:sim(['dc','ac','tran'])})),
-  // BJT Ebers-Moll (transporte), 3 terminais: cartao `Q c b e <nome>_m` e `.model <nome>_m NPN|PNP(IS= BF= BR=)`; sem efeito Early,
-  // resistencias ou capacitancias. Pinos do simbolo tscircuit (verificados no desenho): top1 = coletor, left1 = base, bottom1 = emissor
-  // (o terminal de baixo traz a seta). So ponto de operacao.
+  // BJT de três terminais: Ebers–Moll com capacitâncias ou Gummel–Poon para OP/DC.
+  // Pinos do símbolo tscircuit: top1 = coletor, left1 = base, bottom1 = emissor.
   ...[['npn_bipolar_transistor','NPN','NPN BJT'],['pnp_bipolar_transistor','PNP','PNP BJT']].map(([id,model,name])=>
     descriptor({id,nameKey:'editor.analog.'+model.toLowerCase(),name,netlist:{kind:'card',prefix:'Q',letter:'Q',model},
       ports:[port('top1','C','t',0,-20),port('left1','B','l',-30,0),port('bottom1','E','b',0,20)],center:{x:-10,y:0},
       symbol:{renderer:'vector',vector:id,bbox:{x:-30,y:-20,w:40,h:40}},
-      parameterSchema:{is:num({unit:'A',min:1e-30,max:1,default:1e-14}),bf:num({unit:'',min:0.1,max:1e6,default:100}),br:num({unit:'',min:0.01,max:1e6,default:1}),
-        cje:num({unit:'F',min:0,max:1,default:0}),vje:num({unit:'V',min:0.01,max:10,default:0.75}),mje:num({unit:'',min:0.01,max:0.99,default:0.33}),cjc:num({unit:'F',min:0,max:1,default:0}),vjc:num({unit:'V',min:0.01,max:10,default:0.75}),mjc:num({unit:'',min:0.01,max:0.99,default:0.33}),tf:num({unit:'s',min:0,max:1,default:0}),tr:num({unit:'s',min:0,max:1,default:0})},
+      parameterSchema:{bjtModel:{type:'enum',values:BJT_MODELS,default:EBERS_MOLL,since:true},
+        is:num({unit:'A',min:1e-30,max:1,default:1e-14}),bf:num({unit:'',min:0.1,max:1e6,default:100}),br:num({unit:'',min:0.01,max:1e6,default:1}),
+        vaf:bjtGp('V'),var:bjtGp('V'),ikf:bjtGp('A'),ikr:bjtGp('A'),
+        cje:bjtCharge({unit:'F',min:0,max:1,default:0}),vje:bjtCharge({unit:'V',min:0.01,max:10,default:0.75}),mje:bjtCharge({unit:'',min:0.01,max:0.99,default:0.33}),
+        cjc:bjtCharge({unit:'F',min:0,max:1,default:0}),vjc:bjtCharge({unit:'V',min:0.01,max:10,default:0.75}),mjc:bjtCharge({unit:'',min:0.01,max:0.99,default:0.33}),
+        tf:bjtCharge({unit:'s',min:0,max:1,default:0}),tr:bjtCharge({unit:'s',min:0,max:1,default:0})},
       solver:sim(['dc','ac','tran'])})),
   // Fonte de tensao aterrada ("Grounded DC"): um unico terminal, o outro lado e o terra. Cartao `V<nome> <no> 0 ...`; a figura (T ou bolinha) e o parametro `style`.
   descriptor({id:'vgnd',nameKey:'editor.analog.vgnd',name:'Grounded DC',netlist:{kind:'card',prefix:'V',letter:'V',groundMinus:true,tag:true},
@@ -327,7 +334,11 @@ export function symbolPinsPath(d){return d.symbol?.asset?TSCIRCUIT_DIR+'generate
 export function symbolDisplayValue(d,params={}){return d.symbol?.displayValueByMode?.[params.mode]??'';}
 
 /* ---------------- parametros ---------------- */
-const isActive=(spec,values)=>!spec.modes||spec.modes.includes(values.mode);
+/** Whether a parameter belongs to the current source mode or BJT model. */
+export function isParameterActive(spec,values){
+  return (!spec?.modes||spec.modes.includes(values.mode))
+    &&(!spec?.bjtModel||spec.bjtModel===(values.bjtModel??EBERS_MOLL));
+}
 /** Parametros padrao (somente os que tem default). */
 export function defaultParams(typeId){
   const d=BY_ID.get(typeId);if(!d)throw new RangeError('Unknown type: '+typeId);
@@ -347,7 +358,7 @@ export function validateParams(typeId,params={}){
     if(!d.parameterSchema.mode.values.includes(m))errors.push({param:'mode',code:'enum'});else values.mode=m;
   }
   for(const [k,s] of Object.entries(d.parameterSchema)){
-    if(k==='mode'||!isActive(s,values))continue;
+    if(k==='mode'||!isParameterActive(s,input))continue;
     const raw=input[k];
     if(raw===undefined||raw===''||raw===null){if(!s.optional)errors.push({param:k,code:'missing'});continue;}
     if(s.type==='boolean'){if(typeof raw!=='boolean')errors.push({param:k,code:'invalid'});else values[k]=raw;continue;}
@@ -543,8 +554,12 @@ export function netlistLines(typeId,name,nodes,params={},{analysis}={}){
     case 'G':return [`${name} ${nodes.join(' ')} ${f(v.gm)}`];
     case 'M':{const model=`${name}_m`;return [`${name} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${nodes[2]} ${model} W=${f(v.w)} L=${f(v.l)}`,
       `.model ${model} ${d.netlist.model}(VTO=${f(v.vto)} KP=${f(v.kp)} LAMBDA=${f(v.lambda)}${extras(v,MOS_EXTRA)})`];}
-    case 'Q':{const model=`${name}_m`;return [`${name} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${model}`,
-      `.model ${model} ${d.netlist.model}(IS=${f(v.is)} BF=${f(v.bf)} BR=${f(v.br)}${extras(v,BJT_EXTRA)})`];}
+    case 'Q':{
+      const model=`${name}_m`, gp=v.bjtModel===GUMMEL_POON;
+      const level=gp?'LEVEL=1 ':'';
+      const fields=extras(v,gp?BJT_GP_EXTRA:BJT_CHARGE_EXTRA);
+      return [`${head} ${model}`,`.model ${model} ${d.netlist.model}(${level}IS=${f(v.is)} BF=${f(v.bf)} BR=${f(v.br)}${fields})`];
+    }
     default:throw new RangeError('Unsupported netlist letter');
   }
 }
@@ -552,7 +567,8 @@ export function netlistLines(typeId,name,nodes,params={},{analysis}={}){
 // Parametros de capacitancia do modelo: so entram no `.model` quando diferem do padrao (netlists antigas ficam iguais).
 const DIODE_EXTRA=Object.freeze([['CJO','cjo',0],['VJ','vj',1],['M','m',0.5],['TT','tt',0],['BV','bv',0],['IBV','ibv',1e-3]]);
 const MOS_EXTRA=Object.freeze([['CGS','cgs',0],['CGD','cgd',0]]);
-const BJT_EXTRA=Object.freeze([['CJE','cje',0],['VJE','vje',0.75],['MJE','mje',0.33],['CJC','cjc',0],['VJC','vjc',0.75],['MJC','mjc',0.33],['TF','tf',0],['TR','tr',0]]);
+const BJT_CHARGE_EXTRA=Object.freeze([['CJE','cje',0],['VJE','vje',0.75],['MJE','mje',0.33],['CJC','cjc',0],['VJC','vjc',0.75],['MJC','mjc',0.33],['TF','tf',0],['TR','tr',0]]);
+const BJT_GP_EXTRA=BJT_GP_PARAMETERS.map(k=>[k.toUpperCase(),k,0]);
 function extras(v,list){return list.filter(([,k,d])=>v[k]!==undefined&&v[k]!==d).map(([K,k])=>` ${K}=${formatSpiceNumber(v[k])}`).join('');}
 
 /** Regras de conexao do contrato: eletrica<->eletrica no mesmo dominio. */

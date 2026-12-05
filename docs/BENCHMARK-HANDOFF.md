@@ -4,6 +4,16 @@ Status em 2026-12-04. Ler AGENTS.md, ARCHITECTURE.md, CONTRIBUTING.md, ROADMAP e
 
 ## Entregas
 
+Gummel–Poon em 05/12/2026: [modelo DC nativo](GUMMEL-POON.md) e
+[validação real](validation/gummel-poon.md), sobre `main` c5df05a.
+Nove casos, 84 pontos, 810 amostras + 135 aquecimentos Node/Edge, sem falhas.
+Diferenças máximas EEVL/Xyce: 4,050094e-13 V e 5,397158e-16 A.
+Seletor de modelo do transistor usa o padrão da fonte de tensão, preserva
+Ebers–Moll como padrão e mantém parâmetros ao salvar/reabrir. GP restrito a
+OP/DC; AC/transiente recusados explicitamente. VERSION 1.1.117.
+Código BJT e fixtures próprios MIT; Xyce externo, sem incorporação de GPL.
+Próximas extensões de GP dinâmico exigem contratos e validação próprios.
+
 Extensão em 05/12/2026: [DC/Zener, dependentes, ondas e sondas](validation/xyce-extended.md),
 22 casos próprios, 1.980 amostras + 330 aquecimentos Node/Chromium, todos válidos.
 Corrigida falha de passo em RL com sonda ideal pela forma incremental equivalente

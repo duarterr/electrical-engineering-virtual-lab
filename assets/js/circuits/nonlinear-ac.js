@@ -14,7 +14,7 @@
 import {parseNetlist} from './nonlinear-netlist.js';
 import {solveNonlinearDC} from './nonlinear-dc.js';
 import {solveLinearAC} from './linear-ac.js';
-import {bjtEval,BJT_DEFAULTS} from './bjt-model.js';
+import {bjtEval,BJT_DEFAULTS,assertBjtAnalysis} from './bjt-model.js';
 import {depletion} from './device-charge.js';
 import {DIODE_DEFAULTS} from './diode-model.js';
 
@@ -23,6 +23,7 @@ const num=v=>String(v);
 
 /** @returns {{cards:string[],devices:object[]}} linear cards and per-device small-signal data at the operating point */
 export function smallSignalCards(parsed,op,gmin=DIODE_DEFAULTS.gmin){
+  for(const q of parsed.bjts)assertBjtAnalysis(q,'ac');
   const cards=[],devices=[];
   const g=(name,a,b,ca,cb,val)=>{if(val!==0&&Number.isFinite(val))cards.push(`G__ss_${name} ${a} ${b} ${ca} ${cb} ${num(val)}`);};
   const cap=(name,a,b,val)=>{if(val>0&&Number.isFinite(val))cards.push(`C__ss_${name} ${a} ${b} ${num(val)}`);};
@@ -53,6 +54,7 @@ export function smallSignalCards(parsed,op,gmin=DIODE_DEFAULTS.gmin){
 /** Linear netlist text equivalent at the operating point, or null when the circuit has no nonlinear device. */
 export function linearizeNetlist(text,{op,opOptions={},firstLineIsTitle=true}={}){
   const parsed=parseNetlist(text,{firstLineIsTitle});
+  for(const q of parsed.bjts)assertBjtAnalysis(q,'ac');
   if(!parsed.diodes.length&&!parsed.mosfets.length&&!parsed.bjts.length)return null;
   const result=op??solveNonlinearDC(parsed,{...opOptions,firstLineIsTitle});
   if(!result.converged)fail('AC_OP_NOT_CONVERGED',`The operating point did not converge (${result.reason}); small-signal AC needs a converged bias point`);

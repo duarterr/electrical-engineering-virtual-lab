@@ -443,9 +443,13 @@ numéricos com extensões de terminal até os pinos da grade. `analog-sync.js` a
 [W= L=]` e `.model NMOS|PMOS`; erros: `unsupported-controlled-source`, `unsupported-mosfet-bulk`, `unsupported-mosfet-param`,
 `unknown-model`, `wrong-model-kind`, `unsupported-model-param`.
 
-BJT: `npn_bipolar_transistor` e `pnp_bipolar_transistor` também são simuláveis (só ponto de operação; portas `top1`=coletor, `left1`=base,
-`bottom1`=emissor; cartão `Q<nome> c b e <nome>_m` mais `.model <nome>_m NPN|PNP(IS= BF= BR=)`; parâmetros `is`, `bf`, `br`). `analog-sync.js`
-aceita `Q c b e modelo` (sem substrato nem área) e `.model NPN|PNP`; ausentes IS/BF/BR assumem 1e-16/100/1.
+BJT: `npn_bipolar_transistor` e `pnp_bipolar_transistor` também são simuláveis (portas `top1`=coletor, `left1`=base,
+`bottom1`=emissor; cartão `Q<nome> c b e <nome>_m` mais `.model <nome>_m NPN|PNP(IS= BF= BR=)`; parâmetros `is`, `bf`, `br`).
+Ebers–Moll oferece ponto de operação, varredura DC, AC e transiente com capacitâncias. O subconjunto
+[Gummel–Poon nível 1](GUMMEL-POON.md) cobre ponto de operação e varredura DC com `VAF`, `VAR`, `IKF` e `IKR`; AC, transiente e cargas GP
+retornam `BJT_GP_DC_ONLY`. No editor, o seletor do modelo do BJT escolhe Ebers–Moll ou Gummel–Poon (DC). `analog-sync.js`
+aceita `Q c b e modelo` (sem substrato nem área) e `.model NPN|PNP`; ausentes IS/BF/BR assumem 1e-16/100/1. Sem `LEVEL`, parâmetros GP ativos
+selecionam o subconjunto GP; `LEVEL` só aceita 1. Sem `LEVEL` e sem parâmetros GP ativos, mantém Ebers–Moll.
 
 ### Sincronização netlist ↔ grafo (experimental): assets/js/editor/domains/analog-sync.js
 

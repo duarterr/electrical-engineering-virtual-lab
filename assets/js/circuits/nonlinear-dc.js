@@ -22,7 +22,7 @@ import {assembleLinearNetlist,solveLinearDC,componentCurrent} from './linear-net
 import {parseNetlist} from './nonlinear-netlist.js';
 import {diodeEval,junctionVcrit,limitJunction,limitDiodeVoltage,DIODE_DEFAULTS} from './diode-model.js';
 import {mosfetEval,limitFetVoltage} from './mosfet-model.js';
-import {bjtEval,bjtVcrit,BJT_DEFAULTS} from './bjt-model.js';
+import {bjtEval,bjtVcrit,BJT_DEFAULTS,bjtBiasInDomain,hasGummelPoon} from './bjt-model.js';
 import {createSparseFactorization} from '../core/sparse.js';
 
 export const NONLINEAR_DC_DEFAULTS=Object.freeze({reltol:1e-3,vntol:1e-6,abstol:1e-12,gmin:1e-12,maxIter:100,gminStepping:false,sourceStepping:false});
@@ -83,7 +83,7 @@ export function solveNonlinearDC(input,options={}){
     const c=idx(q.collector),bb=idx(q.base),e=idx(q.emitter);
     for(const [a,b2] of [[bb,e],[bb,c],[c,e]]){if(a===b2)continue;subtract(a,a,1);subtract(b2,b2,1);subtract(a,b2,-1);subtract(b2,a,-1);}
     const at=(row,col)=>row>=0&&col>=0?find(G,col,row):-1,nodes=[c,bb,e];
-    return {name:q.name,c,b:bb,e,par:{type:q.type,is:q.is,bf:q.bf,br:q.br,gmin:opt.gmin},vcrit:bjtVcrit(q.is,BJT_DEFAULTS.vt),
+    return {name:q.name,c,b:bb,e,par:{type:q.type,is:q.is,bf:q.bf,br:q.br,bjtModel:q.bjtModel,vaf:q.vaf??0,var:q.var??0,ikf:q.ikf??0,ikr:q.ikr??0,gmin:opt.gmin},vcrit:bjtVcrit(q.is,BJT_DEFAULTS.vt),
       pos:nodes.map(r=>nodes.map(col=>at(r,col))),sign:q.type==='pnp'?-1:1};
   });
   const volt=(x,i)=>i<0?0:x[i];
@@ -140,7 +140,26 @@ export function solveNonlinearDC(input,options={}){
       bjtList.forEach((q,k)=>{
         const vbeNew=volt(xn,q.b)-volt(xn,q.e),vbcNew=volt(xn,q.b)-volt(xn,q.c),p=q.sign,nVt=BJT_DEFAULTS.vt;
         const a=limitJunction(p*vbeNew,p*bs[2*k],nVt,q.vcrit),b2=limitJunction(p*vbcNew,p*bs[2*k+1],nVt,q.vcrit);
-        bsn[2*k]=p*a.v;bsn[2*k+1]=p*b2.v;if(a.limited||b2.limited)limited=true;
+        let be=p*a.v,bc=p*b2.v;
+        if(hasGummelPoon(q.par)&&!bjtBiasInDomain(be,bc,q.par)){
+          // Retain moves into the Early domain and damp only components
+          // which consume its remaining positive margin. A voltage not in
+          // this constraint (e.g. vbe with VAR disabled) must still advance.
+          const oldBe=p*bs[2*k],oldBc=p*bs[2*k+1],dBe=p*be-oldBe,dBc=p*bc-oldBc;
+          const af=q.par.vaf>0?1/q.par.vaf:0,ar=q.par.var>0?1/q.par.var:0;
+          const available=1-af*oldBc-ar*oldBe-af*Math.min(dBc,0)-ar*Math.min(dBe,0);
+          const outward=af*Math.max(dBc,0)+ar*Math.max(dBe,0);
+          if(outward>=available&&outward>0){
+            const factor=0.5*available/outward;
+            be=p*(oldBe+(dBe<=0||ar===0?dBe:factor*dBe));
+            bc=p*(oldBc+(dBc<=0||af===0?dBc:factor*dBc));
+          }
+          const targetBe=be,targetBc=bc;let factor=1;
+          for(let j=0;j<60&&!bjtBiasInDomain(be,bc,q.par);j++){factor*=0.5;be=bs[2*k]+factor*(targetBe-bs[2*k]);bc=bs[2*k+1]+factor*(targetBc-bs[2*k+1]);}
+          if(!bjtBiasInDomain(be,bc,q.par))throw Object.assign(new RangeError('BJT Newton could not retain the Gummel-Poon charge domain'),{code:'BJT_GP_DOMAIN'});
+          limited=true;
+        }
+        bsn[2*k]=be;bsn[2*k+1]=bc;if(a.limited||b2.limited)limited=true;
       });
       for(let i=0;i<size;i++){
         const dx=Math.abs(xn[i]-x[i]);maxDx=Math.max(maxDx,dx);

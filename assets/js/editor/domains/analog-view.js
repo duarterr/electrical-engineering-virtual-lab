@@ -5,7 +5,7 @@
 import {getSymbol, groundSymbol} from '../../../vendor/spice-ts/schematic/symbols.js';
 import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.131';
 import {transformVector} from '../document.js?v=1.1.131';
-import {getDescriptor, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape} from './analog.js?v=1.1.131';
+import {getDescriptor, isParameterActive, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape} from './analog.js?v=1.1.131';
 import {vectorElements} from './analog-vector.js?v=1.1.131';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -260,10 +260,10 @@ function noteSymbol(g, component, doc) {
   return {node: g, bbox: box, valueText: '', hideLabel: true};
 }
 
-/** Parameters of other source modes are hidden (analog parameterSchema.modes). */
+/** Hide parameters that belong to a different waveform or BJT model. */
 export function analogParamActive(component, name) {
   const spec = getDescriptor(component.type)?.parameterSchema?.[name];
-  return !spec?.modes || spec.modes.includes(component.params.mode);
+  return isParameterActive(spec, component.params);
 }
 export const analogViewAdapter = Object.freeze({
   symbolRenderer: analogSymbolRenderer,

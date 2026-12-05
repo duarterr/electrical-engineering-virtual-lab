@@ -1,15 +1,23 @@
 // A thin fixture contract shared by Node and Chromium validation drivers.
 import {LINEAR_XYCE_CASES,eevlNetlist,xyceNetlist,runEEVL,parseXyceCSV,commonRows,validateLinearOutput} from './xyce-linear.mjs';
 
-export async function loadXyceCases(extended=false) {
-  const cases=extended?(await Promise.all([
-    import('./xyce-extended-dc.mjs'),import('./xyce-extended-dependent.mjs'),import('./xyce-extended-waveforms.mjs')
-  ])).flatMap(m=>m.EXTENDED_DC_CASES??m.EXTENDED_DEPENDENT_CASES??m.EXTENDED_WAVEFORM_CASES):
-    LINEAR_XYCE_CASES.map(c=>({id:c.id,kind:c.kind,
+export async function loadXyceCases(mode='linear') {
+  let cases;
+  if(mode==='gummel-poon'){
+    ({GUMMEL_POON_XYCE_CASES:cases}=await import('./xyce-gummel-poon.mjs'));
+  }else if(mode==='extended'||mode===true){
+    cases=(await Promise.all([
+      import('./xyce-extended-dc.mjs'),import('./xyce-extended-dependent.mjs'),import('./xyce-extended-waveforms.mjs')
+    ])).flatMap(m=>m.EXTENDED_DC_CASES??m.EXTENDED_DEPENDENT_CASES??m.EXTENDED_WAVEFORM_CASES);
+  }else if(mode==='linear'||mode===false){
+    cases=LINEAR_XYCE_CASES.map(c=>({id:c.id,kind:c.kind,
       metadata:{absoluteTolerance:c.absoluteTolerance,relativeTolerance:c.relativeTolerance},
       eevlNetlist:eevlNetlist(c),xyceNetlist:xyceNetlist(c),
       runEEVL:()=>runEEVL(c),parseXyceCSV:text=>parseXyceCSV(text,c),
       commonRows:output=>commonRows(output,c),validate:output=>validateLinearOutput(output,c)}));
+  }else{
+    throw new RangeError('Unknown Xyce fixture suite: '+mode);
+  }
   if(!cases.length||new Set(cases.map(c=>c.id)).size!==cases.length)throw new Error('Empty or duplicate Xyce fixture suite');
   for(const c of cases){
     if(!/^[a-z0-9][a-z0-9.-]*$/.test(c.id)||!['op','dc','ac','tran'].includes(c.kind)||

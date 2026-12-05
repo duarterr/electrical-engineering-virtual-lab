@@ -116,7 +116,7 @@ test('the integrated app has no external runtime dependency and is available off
   assert.ok(entry, 'bjt-amp is registered in the catalog');
   assert.equal(entry.category, 'analog-electronics');
   assert.deepEqual(entry.languages, ['pt-BR', 'en', 'es']);
-  assert.deepEqual(entry.authors, ['Renan Duarte']);
+  assert.deepEqual(entry.authors, ['Renan Rodrigo Duarte']);
   assert.match(entry.references[0].title.en, /^BOYLESTAD/);
   const worker = await read('service-worker.js');
   assert.ok(worker.includes(`'${entry.thumbnail}'`), 'catalog thumbnail is precached by the service worker');
@@ -125,6 +125,13 @@ test('the integrated app has no external runtime dependency and is available off
   const files = manifest.simulators['bjt-amp'].files;
   assert.ok(files.includes('assets/js/legacy-locales/bjt-amp.js'));
   assert.ok(files.includes('simulators/analog-electronics/bjt-amp/app.html'));
+});
+
+test('the contributor directory counts Renan Rodrigo Duarte on both cataloged contributions', async () => {
+  const catalog = JSON.parse(await read('data/simulators.json'));
+  const count = catalog.filter(item => item.status === 'available' &&
+    [...item.authors, ...item.contributors].includes('Renan Rodrigo Duarte')).length;
+  assert.equal(count, 2);
 });
 
 test('translation dictionary: every entry has English and Spanish text and templates keep the number slots', () => {

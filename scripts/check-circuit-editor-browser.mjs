@@ -1662,6 +1662,87 @@ try {
     const ib = (10 - vb) / 930000, ic = (10 - vc) / 2000;
     assert.ok(Math.abs(ic / ib - 100) < 1.5, 'Ic/Ib ~ BF: ' + ic / ib);
   });
+  await step('BJT model selector follows the source inspector and preserves values when saved and reopened', async () => {
+    await resetFresh();
+    assert.equal(await ev(`${H}.openExample('bjt-bias').ok`), true);
+    const field = (name) => `document.querySelector('.eev-inspector:not([hidden]) [data-param="${name}"]')`;
+    const model = field('bjtModel');
+    const source = field('mode');
+    const params = () => ev(`${H}.doc.getComponent('Q1').params`);
+    const apply = "document.querySelector('.eev-inspector:not([hidden]) button[type=submit]').click()";
+    const enter = (name, value) => ev(`(() => {
+      const input = ${field(name)};
+      input.value = ${JSON.stringify(value)};
+      input.dispatchEvent(new Event('input', {bubbles: true}));
+    })()`);
+    const shape = (selector) => ev(`(() => {
+      const select = ${selector};
+      return [select.tagName, select.parentElement.className, select.closest('.eev-field').className];
+    })()`);
+    const visible = (names) => ev(`[
+      ${names.map((name) => `!${field(name)}.closest('.eev-field').hidden`).join(',')}
+    ]`).then((flags) => names.filter((_, index) => flags[index]));
+    const checkFields = async (active) => {
+      assert.deepEqual(await visible(['is', 'bf', 'br']), ['is', 'bf', 'br']);
+      assert.deepEqual(await visible(['vaf', 'var', 'ikf', 'ikr', 'cje', 'tf']), active);
+    };
+
+    await ev(`${H}.view.editParams('V1')`);
+    const sourceShape = await shape(source);
+    await ev(`${H}.view.editParams('Q1')`);
+    assert.deepEqual(await shape(model), sourceShape);
+    assert.equal(await ev(`${model}.labels[0].textContent`), 'Transistor model');
+    assert.deepEqual(await ev(`[...${model}.options].map(o => o.textContent)`), ['Ebers–Moll', 'Gummel–Poon (DC)']);
+    assert.equal(await ev(`${model}.value`), 'ebers-moll');
+    await checkFields(['cje', 'tf']);
+    await enter('cje', '2p');
+    await ev(apply);
+
+    await ev(`${H}.view.editParams('Q1');${model}.focus()`);
+    assert.equal(await ev(`${model} === document.activeElement`), true);
+    await key('End', 'End', 35);
+    assert.equal(await ev(`${model}.value`), 'gummel-poon');
+    await checkFields(['vaf', 'var', 'ikf', 'ikr']);
+    assert.equal((await params()).bjtModel, 'ebers-moll', 'the draft is committed only on Apply');
+    await enter('vaf', '75');
+    await ev(apply);
+    assert.equal((await params()).bjtModel, 'gummel-poon');
+    assert.equal((await params()).vaf, 75);
+
+    const saved = await ev(`(async () => {
+      const create = URL.createObjectURL;
+      const click = HTMLAnchorElement.prototype.click;
+      let blob;
+      URL.createObjectURL = (value) => { blob = value; return create.call(URL, value); };
+      HTMLAnchorElement.prototype.click = function () { if (!this.download) click.call(this); };
+      try {
+        document.querySelector('#act-save-file').click();
+        return await blob.text();
+      } finally {
+        URL.createObjectURL = create;
+        HTMLAnchorElement.prototype.click = click;
+      }
+    })()`);
+    assert.match(saved, /^\.model Q1_m NPN\(LEVEL=1 .*VAF=75\)$/m);
+    assert.match(saved, /^\* @params Q1 cje=2p$/m);
+    await resetFresh();
+    await ev(`(() => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([${JSON.stringify(saved)}], 'bjt-model.cir', {type: 'text/plain'}));
+      const input = document.querySelector('#file-input');
+      input.files = transfer.files;
+      input.dispatchEvent(new Event('change', {bubbles: true}));
+    })()`);
+    await wait(() => ev(`${H}.doc.getComponent('Q1')?.params.bjtModel === 'gummel-poon'`), 'saved BJT opened');
+    assert.equal((await params()).vaf, 75);
+    await ev(`${H}.view.editParams('Q1');${model}.focus()`);
+    await key('Home', 'Home', 36);
+    await checkFields(['cje', 'tf']);
+    assert.equal(await ev(`${field('cje')}.value`), '2p');
+    await ev(apply);
+    assert.equal((await params()).bjtModel, 'ebers-moll');
+    assert.equal((await params()).vaf, 75);
+  });
   await step('Grounded DC + meters: one-pin source (T / circle), the circle sticks for the next ones, readings beside the meters, letters stay upright when rotated', async () => {
     await resetFresh();
     const A = (t, x, y, extra = '') => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}}${extra}});true`);
