@@ -27,7 +27,7 @@
     "testTitle": "2. Test the connection",
     "testHelp": "Copy the Butterworth filter test into the same conversation.",
     "copyExample": "Copy test example",
-    "testPrompt": "Use EEVL AI Connection (https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/ai-connection/). Script Studio uses MATLAB/Octave-like syntax. Reuse your existing MATLAB/Octave knowledge to write the script; consult EEVL documentation only for uncertain or EEVL-specific functions and contracts, not the entire help. Generate a CSV with time, a 2 Hz sine wave and the signal with additive white noise, sampled at 200 Hz for 2 seconds. Transfer the CSV via eevl-files/1 and use Script Studio to design and apply a fourth-order digital Butterworth low-pass filter with a 10 Hz cutoff. Report coefficients, poles, zeros, stability and RMSE before and after, considering delay and transients. Export the processed CSV and SVG plots of signals and frequency response (magnitude and phase). Provide resulting files, including plots; inline display is optional. Do not reimplement EEVL algorithms. Report what was actually executed and any limitations.",
+    "testPrompt": "Use EEVL AI Connection (https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/ai-connection/). Script Studio uses MATLAB/Octave-like syntax. Reuse your existing MATLAB/Octave knowledge to write the script; consult EEVL documentation only for uncertain or EEVL-specific functions and contracts, not the entire help. Use the CSV embedded at the end of this prompt (columns t_s, x_clean, x_noisy: 2 Hz sine and the same sine with additive white noise, 200 Hz, 2 s, 400 samples) instead of generating one. Transfer it via eevl-files/1 and use Script Studio to design and apply a fourth-order digital Butterworth low-pass filter with a 10 Hz cutoff. Report coefficients, poles, zeros, stability and RMSE before and after, considering delay and transients. Export the processed CSV and SVG plots of signals and frequency response (magnitude and phase). Plot the SVG figures in the IEEE single-column style (PlotStyle 'ieee-single', 83.82 mm wide, 8 pt Times). Provide resulting files, including plots; inline display is optional. Do not reimplement EEVL algorithms. Report what was actually executed and any limitations.",
     "skillLoadError": "Could not load the Skill. Open the download link and copy the file manually.",
     "compactTokens": "Potentially fewer tokens and faster workflows.",
     "compactModels": "Smaller AI models may be sufficient by delegating computation.",
@@ -35,7 +35,8 @@
     "compactFiles": "Exchange data and graphics without a dedicated server.",
     "compatibilityTitle": "Compatibility",
     "compatibilityText": "Autonomous use requires Node.js with authorized GitHub artifact access and file handoff, or an interactive browser the agent can control. Local installation is not required. Text-only and web-search-only chats cannot execute EEVL autonomously. The Skill checks these requirements first.",
-    "promptCopyError": "Copy failed. Check browser clipboard permissions and retry."
+    "promptCopyError": "Copy failed. Check browser clipboard permissions and retry.",
+    "downloadCsv": "Download the example CSV"
   },
   "pt-BR": {
     "title": "Conexão com IA",
@@ -65,7 +66,7 @@
     "testTitle": "2. Teste a conexão",
     "testHelp": "Copie o teste do filtro Butterworth na mesma conversa.",
     "copyExample": "Copiar exemplo de teste",
-    "testPrompt": "Utilize o AI Connection do EEVL (https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/ai-connection/). O Script Studio utiliza sintaxe semelhante à de MATLAB/Octave. Aproveite seu conhecimento prévio de MATLAB/Octave para escrever o script; consulte a documentação do EEVL apenas para funções ou contratos específicos ou incertos, sem ler toda a ajuda. Gere um CSV com tempo, uma senoide de 2 Hz e o sinal com ruído branco aditivo, amostrado a 200 Hz durante 2 segundos. Transfira o CSV via eevl-files/1 e utilize o Script Studio para projetar e aplicar um filtro digital Butterworth passa-baixas de quarta ordem, com frequência de corte de 10 Hz. Apresente coeficientes, polos, zeros, estabilidade e RMSE antes e depois, considerando atraso e transitório. Exporte o CSV processado e gráficos SVG dos sinais e da resposta em frequência (magnitude e fase). Disponibilize os arquivos resultantes, incluindo gráficos; a visualização direta é opcional. Não reimplemente os algoritmos do EEVL. Informe o que realmente executou e eventuais limitações.",
+    "testPrompt": "Utilize o AI Connection do EEVL (https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/ai-connection/). O Script Studio utiliza sintaxe semelhante à de MATLAB/Octave. Aproveite seu conhecimento prévio de MATLAB/Octave para escrever o script; consulte a documentação do EEVL apenas para funções ou contratos específicos ou incertos, sem ler toda a ajuda. Utilize o CSV embutido no final deste prompt (colunas t_s, x_clean, x_noisy: senoide de 2 Hz e a mesma senoide com ruído branco aditivo, 200 Hz, 2 s, 400 amostras), sem gerar outro. Transfira-o via eevl-files/1 e utilize o Script Studio para projetar e aplicar um filtro digital Butterworth passa-baixas de quarta ordem, com frequência de corte de 10 Hz. Apresente coeficientes, polos, zeros, estabilidade e RMSE antes e depois, considerando atraso e transitório. Exporte o CSV processado e gráficos SVG dos sinais e da resposta em frequência (magnitude e fase). Gere as figuras SVG no estilo IEEE de uma coluna (PlotStyle 'ieee-single', 83,82 mm de largura, Times 8 pt). Disponibilize os arquivos resultantes, incluindo gráficos; a visualização direta é opcional. Não reimplemente os algoritmos do EEVL. Informe o que realmente executou e eventuais limitações.",
     "skillLoadError": "Não foi possível carregar a Skill. Abra o link de download e copie o arquivo manualmente.",
     "compactTokens": "Potencial redução de tokens e do tempo de trabalho.",
     "compactModels": "Possibilidade de usar modelos de IA menores ao delegar cálculos.",
@@ -73,7 +74,8 @@
     "compactFiles": "Intercâmbio de dados e gráficos sem servidor dedicado.",
     "compatibilityTitle": "Compatibilidade",
     "compatibilityText": "O uso autônomo exige Node.js com acesso autorizado aos artefatos do GitHub e transferência de arquivos, ou navegador interativo controlado pelo agente. Não exige instalação local. Chats limitados a texto e pesquisa web não executam o EEVL autonomamente. A Skill verifica esses requisitos primeiro.",
-    "promptCopyError": "Falha ao copiar. Confira as permissões da área de transferência e tente novamente."
+    "promptCopyError": "Falha ao copiar. Confira as permissões da área de transferência e tente novamente.",
+    "downloadCsv": "Baixar o CSV do exemplo"
   },
   "es": {
     "title": "Conexión con IA",
@@ -103,7 +105,7 @@
     "testTitle": "2. Prueba la conexión",
     "testHelp": "Copia la prueba del filtro Butterworth en la misma conversación.",
     "copyExample": "Copiar ejemplo de prueba",
-    "testPrompt": "Utiliza AI Connection de EEVL (https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/ai-connection/). Script Studio utiliza una sintaxis similar a MATLAB/Octave. Aprovecha tus conocimientos de MATLAB/Octave para escribir el script; consulta la documentación de EEVL solo para funciones o contratos específicos o inciertos, sin leer toda la ayuda. Genera un CSV con tiempo, una senoide de 2 Hz y la señal con ruido blanco aditivo, muestreada a 200 Hz durante 2 segundos. Transfiere el CSV mediante eevl-files/1 y utiliza Script Studio para diseñar y aplicar un filtro digital Butterworth pasa-bajos de cuarto orden con frecuencia de corte de 10 Hz. Presenta coeficientes, polos, ceros, estabilidad y RMSE antes y después, considerando retardo y transitorio. Exporta el CSV procesado y gráficos SVG de las señales y respuesta en frecuencia (magnitud y fase). Proporciona los archivos resultantes, incluidos gráficos; la visualización directa es opcional. No reimplementes los algoritmos de EEVL. Informa qué ejecutaste realmente y las limitaciones.",
+    "testPrompt": "Utiliza AI Connection de EEVL (https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/ai-connection/). Script Studio utiliza una sintaxis similar a MATLAB/Octave. Aprovecha tus conocimientos de MATLAB/Octave para escribir el script; consulta la documentación de EEVL solo para funciones o contratos específicos o inciertos, sin leer toda la ayuda. Utiliza el CSV incluido al final de este prompt (columnas t_s, x_clean, x_noisy: senoide de 2 Hz y la misma senoide con ruido blanco aditivo, 200 Hz, 2 s, 400 muestras), sin generar otro. Transfiérelo mediante eevl-files/1 y utiliza Script Studio para diseñar y aplicar un filtro digital Butterworth pasa-bajos de cuarto orden con frecuencia de corte de 10 Hz. Presenta coeficientes, polos, ceros, estabilidad y RMSE antes y después, considerando retardo y transitorio. Exporta el CSV procesado y gráficos SVG de las señales y respuesta en frecuencia (magnitud y fase). Genera las figuras SVG en el estilo IEEE de una columna (PlotStyle 'ieee-single', 83,82 mm de ancho, Times 8 pt). Proporciona los archivos resultantes, incluidos gráficos; la visualización directa es opcional. No reimplementes los algoritmos de EEVL. Informa qué ejecutaste realmente y las limitaciones.",
     "skillLoadError": "No se pudo cargar la Skill. Abre el enlace de descarga y copia el archivo manualmente.",
     "compactTokens": "Posible reducción de tokens y tiempo de trabajo.",
     "compactModels": "Posibilidad de usar modelos de IA más pequeños al delegar cálculos.",
@@ -111,6 +113,7 @@
     "compactFiles": "Intercambio de datos y gráficos sin servidor dedicado.",
     "compatibilityTitle": "Compatibilidad",
     "compatibilityText": "El uso autónomo requiere Node.js con acceso autorizado a artefactos de GitHub y transferencia de archivos, o un navegador interactivo controlado por el agente. No exige instalación local. Los chats limitados a texto y búsqueda web no ejecutan EEVL de forma autónoma. La Skill verifica estos requisitos primero.",
-    "promptCopyError": "No se pudo copiar. Revisa los permisos del portapapeles e inténtalo de nuevo."
+    "promptCopyError": "No se pudo copiar. Revisa los permisos del portapapeles e inténtalo de nuevo.",
+    "downloadCsv": "Descargar el CSV del ejemplo"
   }
 }
