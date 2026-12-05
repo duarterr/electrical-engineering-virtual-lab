@@ -148,3 +148,13 @@ test('MathNotation, latexname e altura por figura, Run e Fast Run', async()=>{
  const d=await run(src,'debug');const f=await run(src,'fast');assert.deepEqual(d.specs,f.specs);
  assert.equal(d.specs[0].heightMm,100);assert.equal(d.specs[0].axes[0].xlabelDisplay,undefined);assert.equal(d.specs[0].axes[0].ylabelDisplay,'I');assert.equal(d.specs[1].axes[0].xlabelDisplay,'t');
 });
+
+ test('shared mathematical identifiers and datatip transport preserve overrides',async()=>{
+  const {resolveVariableLatex,coordinateMath,decodeFigureText}=await import('../assets/js/graphics/figure-text.js');
+  assert.equal(resolveVariableLatex('i_L',null),'i_{L}');
+  assert.equal(resolveVariableLatex('theta',null,'none'),null);
+  assert.equal(resolveVariableLatex('theta',null,'none','T'),'T');
+  assert.equal(resolveVariableLatex('theta',null,'auto','none'),null);
+  assert.equal(decodeFigureText(coordinateMath({xDisplay:'t'},'x','x','2')).value,'t\\mathrel{:}2');
+  assert.equal(coordinateMath({},'x','x','2'),'x: 2');
+ });
