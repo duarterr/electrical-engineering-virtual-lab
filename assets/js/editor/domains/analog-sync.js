@@ -101,9 +101,10 @@ export function layoutLines(doc) {
   for (const c of st.components) {   // `* @xfmr <id> windings=N [mode=leakage r1=.. ll1=.. n1=.. .. lm=..] [invert=1]`: what the cards alone cannot say
     const N = transformerWindings(c.type);
     const dotsOff = c.params.showDots === false;
-    if (!N || (N === 2 && c.params.mode !== 'leakage' && c.params.invert !== true && !dotsOff)) continue;
+    const zCore = c.params.core === 'z';
+    if (!N || (N === 2 && c.params.mode !== 'leakage' && c.params.invert !== true && !dotsOff && !zCore)) continue;
     const keys = c.params.mode === 'leakage' ? [...xfmrKeys(N)] : [];
-    out.push(`* @xfmr ${c.id} windings=${N}${c.params.mode === 'leakage' ? ' mode=leakage' : ''}${c.params.invert === true ? ' invert=1' : ''}${dotsOff ? ' dots=0' : ''}${keys.map((k) => ` ${k}=${fmtNum(c.params[k])}`).join('')}`);
+    out.push(`* @xfmr ${c.id} windings=${N}${c.params.mode === 'leakage' ? ' mode=leakage' : ''}${c.params.invert === true ? ' invert=1' : ''}${dotsOff ? ' dots=0' : ''}${zCore ? ' core=z' : ''}${keys.map((k) => ` ${k}=${fmtNum(c.params[k])}`).join('')}`);
   }
   for (const c of st.components) {
     const flags = PROBE_KEYS.filter(([, k]) => c.params[k] === true).map(([f]) => f);
@@ -322,10 +323,10 @@ function parseDirectives(dirs, D) {
         L.present = true;
         const kv = Object.fromEntries(args.slice(1).map((a) => a.split('=')).filter((x) => x.length === 2));
         const N = Number(kv.windings), num = {};
-        let ok = Number.isInteger(N) && N >= 2 && N <= 6 && (kv.mode === undefined || ['leakage', 'coupled'].includes(kv.mode)) && (kv.invert === undefined || (N === 2 && ['0', '1'].includes(kv.invert))) && (kv.dots === undefined || ['0', '1'].includes(kv.dots));
+        let ok = Number.isInteger(N) && N >= 2 && N <= 6 && (kv.mode === undefined || ['leakage', 'coupled'].includes(kv.mode)) && (kv.invert === undefined || (N === 2 && ['0', '1'].includes(kv.invert))) && (kv.dots === undefined || ['0', '1'].includes(kv.dots)) && (kv.core === undefined || (N === 2 && ['bars', 'z'].includes(kv.core)));
         if (ok && kv.mode === 'leakage') for (const k of xfmrKeys(N)) { num[k] = tryNum(kv[k]); if (num[k] === undefined) ok = false; }
-        if (!ok) D(line, 'warning', 'bad-layout', '@xfmr: expected <id> windings=<2-6> [mode=leakage r1=.. ll1=.. n1=.. .. lm=..] [invert=1] [dots=0].');
-        else L.xfmr.set(lc(args[0]), {N, mode: kv.mode === 'leakage' ? 'leakage' : 'coupled', invert: kv.invert === '1', dots: kv.dots !== '0', num, line});
+        if (!ok) D(line, 'warning', 'bad-layout', '@xfmr: expected <id> windings=<2-6> [mode=leakage r1=.. ll1=.. n1=.. .. lm=..] [invert=1] [dots=0] [core=z].');
+        else L.xfmr.set(lc(args[0]), {N, mode: kv.mode === 'leakage' ? 'leakage' : 'coupled', invert: kv.invert === '1', dots: kv.dots !== '0', core: kv.core === 'z' ? 'z' : 'bars', num, line});
         break;
       }
       case 'display': {
@@ -808,6 +809,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       spelling.push(rr ? (rr.spelling ?? rr.nodes)[0] : (l.spelling ?? l.nodes)[0], (l.spelling ?? l.nodes)[1]);
     });
     if (!h.dots) params.showDots = false;
+    if (h.core === 'z') params.core = 'z';
     if (h.invert) { [nodes[2], nodes[3]] = [nodes[3], nodes[2]]; [spelling[2], spelling[3]] = [spelling[3], spelling[2]]; params.invert = true; }
     base.type = TRANSFORMER_TYPES[N]; base.nodes = nodes; base.spelling = spelling; base.params = params; base.coupling = undefined;
     for (const r of [...ind, ...resistors.filter(Boolean), ...pairs.map((q) => q[2]).filter((k) => k !== base)]) { byId.delete(lc(r.id)); r.dead = true; }
@@ -824,7 +826,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       continue;
     }
     D(h.line, 'warning', 'bad-layout', `@xfmr ${base.id}: ${r.msg} The transformer is read in coupled-inductor mode.`);
-    base.xfmrInvert = h.invert; base.xfmrDots = h.dots;
+    base.xfmrInvert = h.invert; base.xfmrDots = h.dots; base.xfmrCore = h.core;
   }
   for (const rec of recs.filter((r) => r.type === 'transformer' && !handled.has(r) && !r.dead)) {
     const ls = rec.coupling.map((n) => byId.get(lc(n))), uses = (n) => recs.filter((r) => r.coupling?.some((x) => lc(x) === lc(n))).length;
@@ -836,6 +838,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     rec.nodes = [...ls[0].nodes, ...ls[1].nodes]; rec.spelling = [...(ls[0].spelling ?? ls[0].nodes), ...(ls[1].spelling ?? ls[1].nodes)];
     rec.params = {l1: ls[0].params.value, l2: ls[1].params.value, k: rec.params.k, lm: magnetizing(rec.params.k, ls[0].params.value)};
     if (rec.xfmrDots === false) rec.params.showDots = false;
+    if (rec.xfmrCore === 'z') rec.params.core = 'z';
     if (rec.xfmrInvert) { [rec.nodes[2], rec.nodes[3]] = [rec.nodes[3], rec.nodes[2]]; [rec.spelling[2], rec.spelling[3]] = [rec.spelling[3], rec.spelling[2]]; rec.params.invert = true; }
     for (const l of ls) { byId.delete(lc(l.id)); l.dead = true; }
   }

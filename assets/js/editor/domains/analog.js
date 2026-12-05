@@ -324,7 +324,7 @@ const SIMULATABLE=[
   ...[2,3,4,5,6].map(N=>{
     const lay=transformerLayout(N),id=TRANSFORMER_TYPES[N],schema={mode:{type:'enum',values:TRANSFORMER_MODES,default:'coupled',since:true}};
     schema.showDots=bool({default:true});
-    if(N===2)schema.invert=bool();
+    if(N===2){schema.invert=bool();schema.core={type:'enum',values:['bars','z'],default:'bars',since:true};}   // core: the two bars of the transformer or the Z of the common-mode choke (rotate the symbol 90 degrees: the windings lie horizontally and the Z stays upright)
     for(let j=1;j<=N;j++)schema['l'+j]=num({unit:'H',min:1e-12,max:1e3,default:1e-2,modes:['coupled'],...(j>2?{since:true}:{})});
     schema.k=num({unit:'',min:1e-3,max:1,default:0.99,modes:['coupled']});
     schema.lm=num({unit:'H',min:1e-12,max:1e3,default:9.9e-3,modes:['coupled','leakage'],since:true});

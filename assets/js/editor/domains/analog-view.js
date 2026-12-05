@@ -198,7 +198,13 @@ function transformerSymbol(g, component, doc) {
   let d = '';
   for (const w of lay.windings) d += w.left ? `M0 ${w.y}H20V${w.y + 6}${arcs(1)}V${w.y + 40}H0` : `M60 ${w.y}H40V${w.y + 6}${arcs(0)}V${w.y + 40}H60`;
   g.appendChild(mkSvg(doc, 'path', {d}));
-  g.appendChild(mkSvg(doc, 'path', {d: `M28 14V${lay.height - 14}M32 14V${lay.height - 14}`}));
+  if (N === 2 && component.params.core === 'z') {
+    // common-mode choke: a Z between the windings. The symbol is rotated 90 degrees to lie the windings horizontally, so the Z is drawn in the
+    // inverse of the placement (rotation / mirror) and appears upright on the sheet, as in the usual EMI-filter drawings.
+    const u = transformVector({x: 1, y: 0}, component.rotation ?? 0, !!component.mirror), v = transformVector({x: 0, y: 1}, component.rotation ?? 0, !!component.mirror);
+    const pt = ([zx, zy]) => `${+(30 + u.x * zx + u.y * zy).toFixed(3)} ${+(lay.height / 2 + v.x * zx + v.y * zy).toFixed(3)}`;
+    g.appendChild(mkSvg(doc, 'path', {d: `M${pt([-16, -5])}L${pt([16, -5])}L${pt([-16, 5])}L${pt([16, 5])}`}));
+  } else g.appendChild(mkSvg(doc, 'path', {d: `M28 14V${lay.height - 14}M32 14V${lay.height - 14}`}));
   if (component.params.showDots !== false) for (const w of lay.windings) {   // dot at the first (dotted) terminal of every winding; "invert polarity" moves the secondary's to its other end
     const flipped = N === 2 && w.j === 2 && component.params.invert === true;
     g.appendChild(mkSvg(doc, 'circle', {cx: w.left ? 14 : 46, cy: w.y + (flipped ? 35 : 5), r: 1.8, fill: 'currentColor', stroke: 'none'}));

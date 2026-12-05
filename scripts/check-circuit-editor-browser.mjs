@@ -1900,6 +1900,13 @@ try {
     assert.deepEqual(await dotY(), [15, 15]);
     await ev(`${H}.stack.setParam('K1','invert',true);true`); await sleep(150);
     assert.deepEqual(await dotY(), [15, 45]);
+    // common-mode choke: core "Z" from the list, symbol turned 90 degrees (windings horizontal), the Z stays upright on the sheet
+    await ev(`${H}.view.inspector.hide();${H}.stack.setParam('K1','core','z');${H}.stack.rotate(['K1'],90);true`); await sleep(200);
+    assert.equal(await ev(`${H}.doc.getComponent('K1').rotation`), 90);
+    const zBox = JSON.parse(await ev("JSON.stringify((()=>{const p=[...document.querySelectorAll('.eev-comp[data-id=K1] path')].find(x=>/^M[\\d. -]+L/.test(x.getAttribute('d')||''));if(!p)return null;const b=p.getBoundingClientRect();return [b.width,b.height]})())"));
+    assert.ok(zBox && zBox[0] > zBox[1], 'the Z is wider than tall on the sheet: ' + JSON.stringify(zBox));
+    if (arg('screenshot-choke')) { await ev(`${H}.view.fitAll?.();true`); await shot(arg('screenshot-choke')); }
+    await ev(`${H}.stack.rotate(['K1'],270);${H}.stack.setParam('K1','core','bars');${H}.view.selectComponents(['K1']);${H}.view.inspector.show('K1');true`); await sleep(200);
     // labels by place: winding info beside its winding, k above the bars, name below
     await ev(`${H}.stack.setParam('K1','mode','coupled');${H}.stack.setDisplay('K1',{value:true,params:{r1:true,r2:true}});true`); await sleep(200);
     const lab = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-label')].map(l=>[l.getAttribute('data-slot'),l.getAttribute('data-side'),l.textContent]))"));

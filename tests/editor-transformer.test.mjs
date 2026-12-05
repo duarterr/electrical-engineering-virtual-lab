@@ -30,7 +30,7 @@ test('engine: K validation', () => {
 test('descriptor: four pins, windings l1/l2 and k', () => {
   const d = getDescriptor('transformer');
   assert.deepEqual(d.ports.map((p) => p.id), ['p1', 'p2', 's1', 's2']);
-  assert.deepEqual(defaultParams('transformer'), {mode: 'coupled', showDots: true, invert: false, l1: 1e-2, l2: 1e-2, k: 0.99, r1: 1e-3, r2: 1e-3, ll1: 1e-4, ll2: 1e-4, lm: 9.9e-3, n1: 1, n2: 1});
+  assert.deepEqual(defaultParams('transformer'), {mode: 'coupled', showDots: true, invert: false, core: 'bars', l1: 1e-2, l2: 1e-2, k: 0.99, r1: 1e-3, r2: 1e-3, ll1: 1e-4, ll2: 1e-4, lm: 9.9e-3, n1: 1, n2: 1});
   assert.deepEqual(netlistLines('transformer', 'K1', ['a', 'b', 'c', 'd'], {l1: 1e-2, l2: 4e-2, k: 0.9}), ['K1 L1_K1 L2_K1 900m', 'L1_K1 a b 10m', 'L2_K1 c d 40m']);
   assert.equal(validateParams('transformer', {k: '1.1'}).ok, false);
 });
@@ -219,4 +219,29 @@ test('label slots: each winding\'s information beside it, k / Lm / turns ratios 
   assert.notDeepEqual(turned.map((s) => s.side), flat.map((s) => s.side));
   const mirrored = layoutLabelSlots(transformerLabelSlots(comp('transformer', {}), disp({value: true})), placementMatrix(0, true, {x: 100, y: 100}));
   assert.deepEqual(mirrored.map((s) => s.side), ['top', 'right', 'left', 'bottom']);
+});
+
+test('choke core: the Z symbol is kept by the text (@xfmr core=z) and drawn upright after rotating / mirroring the symbol', async () => {
+  const registry = createRegistry([analogDomain]), doc = createDocument({domain: 'analog', registry}), cs = createCommandStack(doc);
+  cs.transaction('add', (s) => s.addComponent({type: 'transformer', id: 'K1', position: {x: 100, y: 100}, params: {core: 'z'}}));
+  const text = buildNetlist(doc, {layout: true}).text;
+  assert.match(text, /^\* @xfmr K1 windings=2 core=z$/m);
+  const again = parseNetlistText(text);
+  assert.ok(again.ok, JSON.stringify(again.diagnostics));
+  assert.equal(again.state.components.find((c) => c.type === 'transformer').params.core, 'z');
+  assert.doesNotMatch(buildNetlist(doc).text, /core/, 'the layout comment is not part of the plain netlist');
+  assert.equal(validateParams('transformer', {core: 'x'}).ok, false);
+  // the Z is a path from the top-left to the bottom-right corner, horizontal bars: after the placement matrix its two horizontal strokes stay horizontal
+  const {analogSymbolRenderer} = await import('../assets/js/editor/domains/analog-view.js');
+  const {placementMatrix} = await import('../assets/js/editor/view/geometry.js');
+  const fake = (name) => ({createElementNS: (ns, tag) => ({tag, attrs: {}, children: [], setAttribute(k, v) { this.attrs[k] = v; }, appendChild(c) { this.children.push(c); return c; }, set textContent(v) { this.text = v; }})});
+  for (const [rotation, mirror] of [[0, false], [90, false], [180, true], [270, false]]) {
+    const out = analogSymbolRenderer({id: 'K1', type: 'transformer', rotation, mirror, position: {x: 0, y: 0}, params: {...defaultParams('transformer'), core: 'z'}}, {document: fake()});
+    const z = out.node.children.find((c) => /^M[\d. -]+L/.test(c.attrs.d ?? ''));
+    assert.ok(z, 'a Z path');
+    const pts = z.attrs.d.match(/-?[\d.]+ -?[\d.]+/g).map((p) => p.split(' ').map(Number));
+    const [a, b, c, d] = pts.map(([x, y]) => { const m = placementMatrix(rotation, mirror, {x: 0, y: 0}); return [m[0] * x + m[2] * y, m[1] * x + m[3] * y]; });
+    assert.ok(Math.abs(a[1] - b[1]) < 1e-6 && Math.abs(c[1] - d[1]) < 1e-6 && b[0] - a[0] > 20 && d[0] - c[0] > 20, `upright Z at ${rotation}/${mirror}`);
+    assert.ok(a[1] < c[1] && Math.abs(b[0] - c[0]) < 40);   // top bar above the bottom bar, diagonal from top-right to bottom-left
+  }
 });
