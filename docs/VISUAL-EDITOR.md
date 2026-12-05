@@ -167,3 +167,7 @@ Dois componentes em forma de losango, com quatro pinos (saída o+/o-, controle c
 
 Um cartão `E` de quatro nós distintos é lido como fonte controlada; o amp-op ideal continua sendo `E out 0 inp inn ganho`. Quando a fonte controlada tem o- no terra, o layout guarda `* @kind <id> vcvs` para não confundi-la com o amp-op. 
 Fontes controladas por **corrente**, losango de dois pinos: **CCCS** (`F<nome> o+ o- Vcontrole ganho`) e **CCVS** (`H<nome> o+ o- Vcontrole r`). O parâmetro *Fonte V controladora* é o nome de uma fonte de tensão do circuito (fonte, fonte aterrada ou amperímetro); a corrente controladora é a que entra por + e sai por - dentro dela. Se o nome não existir, o editor avisa (`missing-control` ao gerar o netlist, `unknown-control` ao ler o texto).
+
+## Biblioteca de exemplos
+
+O seletor **Exemplos…** da barra de ferramentas (oculto em telas estreitas, onde fica só o botão de exemplo simples) abre circuitos prontos: filtro RC (AC), divisor com medidores, retificador de meia onda, RLC com degrau, TBJ com polarização fixa, amplificador inversor com amp-op e fontes dependentes. São netlists comuns em `experiments/circuit-editor/examples.js`, abertos com posicionamento automático como **uma** alteração desfazível; o tipo de análise do exemplo já fica selecionado. `tests/editor-examples.test.mjs` confere que todos leem sem erro, rodam e batem com o cálculo à mão.

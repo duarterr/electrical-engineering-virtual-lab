@@ -1706,6 +1706,24 @@ try {
     await ev(`${H}.stack.setParam('F1','control','VX9');true`); await sleep(150);
     assert.match(await ev("document.body.innerText"), /VX9/);
   });
+  await step('Example library: the selector opens each example as one undo entry, sets its analysis, and the circuit runs', async () => {
+    await resetFresh();
+    const opts = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#example-select option')].map(o=>o.value))"));
+    assert.ok(opts.length >= 7 && opts[0] === '', opts.join());
+    const d0 = await ev(`${H}.stack.undoDepth`);
+    await ev("(()=>{const s=document.querySelector('#example-select');s.value='rc-lowpass';s.dispatchEvent(new Event('change'));true})()");
+    await wait(async () => (await state()).components.some((c) => c.type === 'capacitor'), 'example opened');
+    assert.equal(await ev("document.querySelector('#sim-type').value"), 'ac'); assert.equal(await ev(`${H}.stack.undoDepth`), d0 + 1);
+    assert.equal(await ev("document.querySelector('#example-select').value"), '', 'the selector returns to its title');
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("document.body.innerText.includes('V(N002)')||document.body.innerText.includes('N002')"), 'AC run of the example');
+    await ev("(()=>{const s=document.querySelector('#example-select');s.value='divider-meters';s.dispatchEvent(new Event('change'));true})()");
+    await wait(async () => (await state()).components.some((c) => c.type === 'ammeter'), 'meters example');
+    assert.equal(await ev("document.querySelector('#sim-type').value"), 'op');
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>l.textContent==='4mA')"), 'ammeter reading from the example');
+    await ev(`${H}.stack.undo();true`); assert.ok((await state()).components.some((c) => c.type === 'capacitor') && !(await state()).components.some((c) => c.type === 'ammeter'), 'undo returns to the previous example');
+  });
   await step('DC sweep: type in the setup window, source list, .dc card in the netlist, figure vs the swept source, errors shown on the field', async () => {
     await resetFresh();
     const A = (t, x, y) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}}});true`);

@@ -43,6 +43,8 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-sep{width:1px;align-self:stretch;background:var(--line);margin:0 2px}
 .ce-btn{border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:6px;padding:7px 11px;min-height:40px;min-width:40px;font-size:13px}
 .ce-btn:hover:not(:disabled){border-color:var(--blue)}.ce-btn[aria-pressed=true]{background:var(--blue-soft);border-color:var(--blue);color:var(--blue);font-weight:600}
+.ce-example-select{min-height:40px;max-width:12rem;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:6px;padding:6px 8px;font-size:13px}
+@media(max-width:900px){.ce-example-select{display:none}}
 .ce-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
 .ce-icon-btn{padding:8px;min-width:42px;min-height:42px;color:var(--ink);background:transparent;border-color:transparent}
 .ce-icon-btn:hover:not(:disabled),.ce-icon-btn:focus-visible{color:var(--ink);background:var(--soft)}

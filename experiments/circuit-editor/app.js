@@ -1,20 +1,21 @@
 // EEVL circuit editor (experimental page): palette + canvas + inspector + editable netlist (two-way sync) + operating point.
 // Wires the generic editor (assets/js/editor/) to the analog domain package. No eval, no innerHTML.
-import {createRegistry, createDocument} from '../../assets/js/editor/document.js?v=1.1.117';
-import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.117';
-import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.117';
-import {applyNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.117';
-import {analogViewAdapter, setMeterReadings, meterReadings} from '../../assets/js/editor/domains/analog-view.js?v=1.1.117';
-import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.117';
+import {createRegistry, createDocument} from '../../assets/js/editor/document.js?v=1.1.118';
+import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.118';
+import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.118';
+import {EXAMPLES} from './examples.js?v=1.1.118';
+import {applyNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.118';
+import {analogViewAdapter, setMeterReadings, meterReadings} from '../../assets/js/editor/domains/analog-view.js?v=1.1.118';
+import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.118';
 import {createFigurePanel} from '../script-studio/figures.js?v=1.1.90';
-import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.117';
+import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.118';
 import {metersOf, meterValues, readingText} from '../../assets/js/circuits/meter-signals.js';
 import {createCircuitAnalysisExecution} from '../../assets/js/circuits/analysis-execution.js';
-import {initShell} from './shell.js?v=1.1.117';
-import {initMobile} from './mobile.js?v=1.1.117';
-import {initSimulation} from './simulation.js?v=1.1.117';
-import {initNetlistPanel} from './netlist-panel.js?v=1.1.117';
-import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.117';
+import {initShell} from './shell.js?v=1.1.118';
+import {initMobile} from './mobile.js?v=1.1.118';
+import {initSimulation} from './simulation.js?v=1.1.118';
+import {initNetlistPanel} from './netlist-panel.js?v=1.1.118';
+import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.118';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const $ = (sel) => document.querySelector(sel);
@@ -246,6 +247,18 @@ function exportSvgFile() {
   const name = fileStem() + '.svg'; download(name, 'image/svg+xml', svg); saying(tr('fileExported', {name}));
 }
 
+// ---------- example library ----------
+function fillExamples() {
+  const sel = $('#example-select'); sel.replaceChildren(el('option', {value: ''}, tr('examples')), ...EXAMPLES.map((e) => el('option', {value: e.id}, tr('ex.' + e.id))));
+  sel.value = ''; sel.setAttribute('aria-label', tr('examplesTip'));
+}
+function openExample(id) {
+  const ex = EXAMPLES.find((e) => e.id === id); if (!ex) return {ok: false};
+  const r = applyNetlistText(stack, ex.text, {keepNodeNames: true, label: tr('exampleOpenUndo')});
+  if (r.ok) { view.fit(); view.svg.focus({preventScroll: true}); const t = $('#sim-type'); if (t) { t.value = ex.analysis; t.dispatchEvent(new Event('change')); } }
+  return {ok: r.ok};
+}
+
 // ---------- example ----------
 function loadExample() {
   const P = (componentId, portId) => ({componentId, portId});
@@ -273,7 +286,7 @@ async function boot() {
   $('#theme').value = theme; applyTheme(theme);
   system.addEventListener('change', () => { if (theme === 'auto') applyTheme(theme); });
   $('#theme').addEventListener('change', (e) => { theme = e.target.value; store.set('eevl-theme', theme); applyTheme(theme); results?.redraw(); });
-  addButtonIcons(); translateStatic();
+  addButtonIcons(); translateStatic(); fillExamples();
 
   view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: analogViewAdapter.symbolRenderer, i18n,
     numbers: analogViewAdapter.numbers, paramActive: analogViewAdapter.paramActive, grid: 10,
@@ -331,7 +344,7 @@ async function boot() {
   stack.subscribe(() => { trackVgndStyle(); updateNetlist(); syncHistoryButtons(); clearOperatingPoint(); results.clear(); results.refresh(); });
 
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); shell.refreshLabels(); buildPalette(); view.refresh(); updateNetlist(); netlistPanel.refreshLabels(); results.redraw();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); shell.refreshLabels(); buildPalette(); view.refresh(); updateNetlist(); netlistPanel.refreshLabels(); results.redraw();
   });
   $('#show-visual').addEventListener('change', (e) => { showVisual = e.target.checked; buildPalette(); });
   $('#tool-select').addEventListener('click', () => view.setTool('select'));
@@ -352,6 +365,7 @@ async function boot() {
   $('#act-zoom-out').addEventListener('click', () => view.zoomBy(1 / 1.25));
   $('#act-fit').addEventListener('click', () => view.fit());
   $('#act-example').addEventListener('click', loadExample);
+  $('#example-select').addEventListener('change', (e) => { const id = e.target.value; e.target.value = ''; if (id) openExample(id); });
   $('#act-save-file').addEventListener('click', saveNetlistFile);
   $('#act-export-svg').addEventListener('click', exportSvgFile);
   $('#act-open-file').addEventListener('click', () => $('#file-input').click());
@@ -363,7 +377,7 @@ async function boot() {
   });
 
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__editorTestHook = {openNetlistText, schematicSvg, view, shell, figures, mobile, doc, stack, registry, netlist: netlistPanel, getNetlist: () => netlistPanel.getText(), loadExample, runOperatingPoint, results};
+    window.__editorTestHook = {openExample, openNetlistText, schematicSvg, view, shell, figures, mobile, doc, stack, registry, netlist: netlistPanel, getNetlist: () => netlistPanel.getText(), loadExample, runOperatingPoint, results};
   }
   document.documentElement.dataset.ready = '1';
 }
