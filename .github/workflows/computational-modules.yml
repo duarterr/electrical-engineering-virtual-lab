@@ -3,6 +3,11 @@ on:
   push:
     branches: [main]
   pull_request:
+# Keep only the newest validation for each workflow and pull request or ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 jobs:
