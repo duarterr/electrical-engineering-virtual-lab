@@ -53,7 +53,7 @@ test('layout comments keep the netlist valid SPICE and are deterministic', () =>
 
 let checked = 0;
 test('round trip (property): parse(buildNetlist(D,{layout})) reproduces D and the text byte for byte', () => {
-  const types = ['resistor', 'capacitor', 'inductor', 'vsource', 'isource', 'diode', 'ground', 'netlabel'];
+  const types = ['resistor', 'capacitor', 'inductor', 'vsource', 'isource', 'diode', 'ground', 'netlabel', 'vcvs', 'vccs', 'cccs', 'ccvs', 'ammeter'];
   const names = ['out', 'in', 'vcc', 'a', 'b', '0'];
   const vals = [1, 4.7, 10, 22, 100, 330, 1000, 4700, 2.2e-6, 1e-9, 0.5, 3.3];
   for (let seed = 1; seed <= 60; seed++) {
@@ -70,6 +70,11 @@ test('round trip (property): parse(buildNetlist(D,{layout})) reproduces D and th
         if (rnd() < 0.5) params.points = '0 0 1m 2 2m 1';
       }
       if (type === 'netlabel') params.name = pick(names);
+      if (type === 'vcvs') params.gain = nice(pick(vals) - 5);
+      if (type === 'vccs') params.gm = nice(pick(vals) * 1e-3);
+      if (type === 'cccs') { params.gain = nice(pick(vals)); params.control = 'VAM1'; }
+      if (type === 'ccvs') { params.r = nice(pick(vals) * 10); params.control = 'VAM1'; }
+      if (type === 'diode' && rnd() < 0.4) { params.bv = nice(pick(vals)); params.ibv = nice(pick(vals) * 1e-3); }
       const id = cs.addComponent({type, position: {x: 10 * int(30), y: 10 * int(20)}, rotation: pick([0, 90, 180, 270]), mirror: rnd() < 0.3, params});
       if (rnd() < 0.3 && type !== 'netlabel') cs.setDisplay(id, pick([{name: false}, {value: false}, {name: false, value: false}]));
     }
