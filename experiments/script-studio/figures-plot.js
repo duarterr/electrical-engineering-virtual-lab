@@ -1,7 +1,7 @@
 // Script Studio · painel Figuras: especificação de figura (runtime, figures.js) -> dados e layout do Plotly. Sem DOM (testável em Node).
 // Só traços SVG (scatter e bar): nada de WebGL. Contrato da especificação: docs/SCRIPT-EXECUTION.md ("Figuras").
 
-import {figureText} from '../../assets/js/graphics/figure-text.js';
+import {figureText,coordinateMath} from '../../assets/js/graphics/figure-text.js';
 import {plotlyStyle,ptToPx} from '../../assets/js/graphics/figure-styles.js';
 import {scientificStyle,figureTheme,styledAxes} from './figure-style-adapter.js';
 import { dataTipText } from './figure-datatips.js';
@@ -235,7 +235,7 @@ export function buildPlot(spec, { theme = DEFAULT_THEME, tr = { x: 'x', y: 'y' }
     const extra = source?.x[p.index] === p.x && source?.y[p.index] === p.y ? dataTipText(source, p.index) : '';
     layout.annotations.push({
       name: `pin:${k}`, x: ax.xscale === 'log' ? Math.log10(p.x) : p.x, y: (p.side === 'right' && ax.yright ? ax.yright.yscale : ax.yscale) === 'log' ? Math.log10(p.y) : p.y, xref: `x${n}`, yref: p.side === 'right' && ax.yright ? `y${17 + p.axes}` : `y${n}`,
-      text: `${tr.x} = ${fmt(p.x)}<br>${tr.y} = ${fmt(p.y)}${extra ? `<br>${extra}` : ''}`, showarrow: true, arrowhead: 2, arrowcolor: theme.blue, ax: 36, ay: -36,
+      text: `${coordinateMath(source,'x',tr.x,fmt(p.x),' = ')}<br>${coordinateMath(source,'y',tr.y,fmt(p.y),' = ')}${extra ? `<br>${extra}` : ''}`, showarrow: true, arrowhead: 2, arrowcolor: theme.blue, ax: 36, ay: -36,
       bgcolor: theme.paper, bordercolor: theme.blue, borderwidth: 1, borderpad: 3, font: { color: theme.ink, size: 11 }, captureevents: true, align: 'left',
     });
   });
