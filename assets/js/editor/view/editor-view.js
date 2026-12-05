@@ -141,7 +141,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       for (const {c, out} of comps) {
         const link = registry.getType(c.type).link, partners = link ? String(c.params[link.param] ?? '').split(/[\s,;]+/).filter(Boolean) : [];
         if (!partners.length || !out.barAt || c.params.showLink === false) continue;
-        for (const partner of partners) {
+        for (const [pi, partner] of partners.entries()) {
         const o = byId.get(partner.toLowerCase());
         if (!o || o.c === c || o.c.type !== c.type || !o.out.barAt) continue;
         const key = [c.id, o.c.id].sort().join('\u0000');
@@ -149,10 +149,15 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         done.add(key);
         const at = (x) => { const m = placementMatrix(x.c.rotation, x.c.mirror, x.c.position); return {x: m[0] * x.out.barAt.x + m[2] * x.out.barAt.y + m[4], y: m[1] * x.out.barAt.x + m[3] * x.out.barAt.y + m[5]}; };
         const p = at({c, out}), q = at(o);
+        // the first partner of a component is linked by a straight line; the next ones by arcs that rise higher each time, so links between aligned windings never run over each other
+        const len = Math.hypot(q.x - p.x, q.y - p.y) || 1, rise = 18 * pi;
+        let nx = (q.y - p.y) / len, ny = -(q.x - p.x) / len;
+        if (ny > 0 || (ny === 0 && nx > 0)) { nx = -nx; ny = -ny; }
+        const mx = (p.x + q.x) / 2 + nx * rise, my = (p.y + q.y) / 2 + ny * rise;   // apex of the arc
         obstacles.segments.push([p, q]);   // labels of the symbols keep away from the link
-        gComps.append(S('line', {class: 'eev-link', x1: p.x, y1: p.y, x2: q.x, y2: q.y, 'stroke-dasharray': '4 3'}));
-        if (link.label) {
-          const t = S('text', {class: 'eev-label eev-link-label', x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 - 4, 'text-anchor': 'middle', 'data-slot': 'link'});
+        gComps.append(S('path', {class: 'eev-link', d: pi ? `M${p.x} ${p.y}Q${2 * mx - (p.x + q.x) / 2} ${2 * my - (p.y + q.y) / 2} ${q.x} ${q.y}` : `M${p.x} ${p.y}L${q.x} ${q.y}`, 'stroke-dasharray': '4 3'}));
+        if (link.label && pi === 0) {   // one coefficient per component: its first link carries it
+          const t = S('text', {class: 'eev-label eev-link-label', x: mx, y: my - 8, 'text-anchor': 'middle', 'data-slot': 'link'});
           t.textContent = `${link.label}=${paramText(c.params[link.label])}`;
           gLabels.append(t);
         }

@@ -1905,7 +1905,7 @@ try {
     assert.equal(await ev(`${H}.doc.getComponent('K1').rotation`), 90);
     const zBox = JSON.parse(await ev("JSON.stringify((()=>{const p=[...document.querySelectorAll('.eev-comp[data-id=K1] path')].find(x=>/^M[\\d. -]+L/.test(x.getAttribute('d')||''));if(!p)return null;const b=p.getBoundingClientRect();return [b.width,b.height]})())"));
     assert.ok(zBox && zBox[0] > zBox[1], 'the Z is wider than tall on the sheet: ' + JSON.stringify(zBox));
-    if (arg('screenshot-choke')) { await ev(`${H}.view.fitAll?.();true`); await shot(arg('screenshot-choke')); }
+    if (arg('screenshot-choke')) { await ev(`${H}.view.fit();true`); await shot(arg('screenshot-choke')); }
     await ev(`${H}.stack.rotate(['K1'],270);${H}.stack.setParam('K1','core','bars');${H}.view.selectComponents(['K1']);${H}.view.inspector.show('K1');true`); await sleep(200);
     // labels by place: winding info beside its winding, k above the bars, name below
     await ev(`${H}.stack.setParam('K1','mode','coupled');${H}.stack.setDisplay('K1',{value:true,params:{r1:true,r2:true}});true`); await sleep(200);
@@ -1936,7 +1936,7 @@ try {
     await resetFresh();
     await ev(`${H}.stack.addComponent({type:'cinductor',position:{x:200,y:200}});${H}.stack.addComponent({type:'cinductor',position:{x:420,y:260},rotation:90,mirror:true});true`);
     await ev(`${H}.stack.setParam('L1','partner','L2');${H}.stack.setParam('L1','k',0.8);true`); await sleep(200);
-    const link = () => ev("(()=>{const l=document.querySelector('.eev-link');const t=document.querySelector('.eev-link-label');return l?[l.getAttribute('x1'),l.getAttribute('y1'),l.getAttribute('x2'),l.getAttribute('y2'),t&&t.textContent].join('|'):null})()");
+    const link = () => ev("(()=>{const l=document.querySelector('.eev-link');const t=document.querySelector('.eev-link-label');return l?[l.getAttribute('d'),t&&t.textContent].join('|'):null})()");
     const before = await link();
     assert.ok(before && before.endsWith('|k=800m'), 'dashed link with k: ' + before);
     // moving one winding moves one end of the link only
@@ -1957,6 +1957,7 @@ try {
     await ev("document.querySelector('.eev-inspector .eev-variant-split[data-split=\"4\"]').click();true"); await sleep(300);
     assert.equal(await ev(`${H}.doc.state.components.filter(c=>c.type==='cinductor').length`), 4);
     assert.equal(await ev(`${H}.doc.getComponent('K1')==null&&document.querySelectorAll('.eev-link').length`), 6);
+    if (arg('screenshot-split-after')) { await ev(`${H}.view.fit();true`); await shot(arg('screenshot-split-after')); }
     assert.equal((await ev(`${H}.getNetlist()`)).match(/^KL\d_L\d /gm).length, 6);
     assert.equal(await ev("!document.querySelector('.ce-insp-win[open], .eev-inspector form')"), true, 'the inspector of the removed transformer closed');
     await ev(`${H}.stack.undo();true`); await sleep(200);

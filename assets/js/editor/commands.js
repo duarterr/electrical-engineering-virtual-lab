@@ -344,7 +344,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         const comps = made.map((m, t) => {
           const {partnerIndexes, ...rest} = m;
           const raw = {...rest, ...(link && partnerIndexes ? {[link]: partnerIndexes.map((i) => ids[i]).join(' ')} : {})};
-          return {id: ids[t], type: sp.type, domainId: d1.domainId, position: {x: c.position.x + 60 * t, y: c.position.y}, rotation: 0, mirror: false, params: resolveParams(d1, raw)};
+          return {id: ids[t], type: sp.type, domainId: d1.domainId, position: {x: c.position.x + 100 * t, y: c.position.y}, rotation: 0, mirror: false, params: resolveParams(d1, raw)};
         });
         const map = new Map();
         d0.ports.forEach((p, i) => { const t = Math.floor(i / 2); if (t < count) { const swapped = d0.ports.length === 4 && c.params.invert === true && t === 1; map.set(p.id, {componentId: ids[t], portId: d1.ports[swapped ? 1 - (i % 2) : i % 2].id}); } });
