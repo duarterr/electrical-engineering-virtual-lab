@@ -150,3 +150,28 @@ checkout Windows para a comparação byte a byte; sem alteração semântica.
 (5.771 testes, Node 26.13.1 / npm 11.20.0). A verificação de integridade do
 portal também passou. A suíte funciona sem Xyce instalado; a execução externa
 é opcional e separada dos testes determinísticos de CI.
+
+## Revalidação após o merge da PR #168
+
+Ainda em 05/12/2026, a branch de validação foi atualizada sem conflitos sobre
+`main` **9ecf1ae**, após a incorporação da PR #168. Essa base acrescentou
+varredura DC, Zener e recursos do editor, incluindo alterações em
+`analysis-core.js`, parser e rotinas não lineares.
+
+Os sete casos foram repetidos contra o Xyce como **smoke de correção**:
+zero aquecimentos e uma execução por motor/caso (14 tentativas), todas válidas.
+As diferenças EEVL/Xyce foram idênticas às registradas na tabela anterior.
+O navegador repetiu 30 amostras e cinco aquecimentos por caso (245 tentativas),
+também sem falhas. Os tempos desse smoke Node não são uma nova campanha de
+desempenho. Os 735 registros originais e seus hashes de fontes foram preservados.
+
+[Evidência separada da revalidação](benchmarks/xyce-linear/recheck-main-9ecf1ae.json.gz)
+inclui os relatórios completos, a revisão executada e os hashes atuais de fontes;
+o manifesto acrescenta somente a entrada desse novo arquivo. Para repetir o
+smoke Node, use `WARMUPS=0` e `SAMPLES=1` nos comandos de reprodução; para a
+campanha completa, remova essas variáveis ou use 5/30.
+
+`npm.cmd test` nessa base: **5.795 aprovados, zero falhas, 2 ignorados e
+12 TODO**, total de 5.809 testes (Node 26.13.1). Os recursos novos têm a
+regressão da suíte, mas a comparação externa descrita aqui continua restrita
+aos sete casos lineares: ela não valida externamente Zener ou a varredura DC.
