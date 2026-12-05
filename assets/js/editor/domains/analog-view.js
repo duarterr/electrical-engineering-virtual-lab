@@ -37,6 +37,7 @@ export function valueText(component) {
     case 'resistor': return f(p.value) + 'Ω';
     case 'capacitor': return f(p.value) + 'F';
     case 'inductor': return f(p.value) + 'H';
+    case 'vgnd':
     case 'vsource': return p.mode === 'dc' ? f(p.dc) + 'V' : p.mode.toUpperCase();
     case 'isource': return p.mode === 'dc' ? f(p.dc) + 'A' : p.mode.toUpperCase();
     case 'n_channel_e_mosfet_transistor':
@@ -49,6 +50,9 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
   const d = getDescriptor(component.type);
   if (!d) throw new RangeError('Unknown analog type: ' + component.type);
   const g = doc.createElementNS(NS, 'g');
+  if (d.annotation) return noteSymbol(g, component, doc);
+  if (d.symbol.renderer === 'vgnd') return vgndSymbol(g, component, doc);
+  if (d.symbol.renderer === 'meter') return meterSymbol(g, component, d, doc);
   if (d.symbol.renderer === 'vector') {
     // Simulatable op-amp/MOSFET: the tscircuit geometry drawn as numeric path/circle elements (analog-vector.js); leads reach the grid pins.
     const grid = Object.fromEntries(d.ports.map((q) => [q.id, q.offset]));
@@ -84,6 +88,51 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
   appendSymbolElements(g, (d.symbol.extend ?? []).map(([x1, y1, x2, y2]) => ({tag: 'line', attrs: {x1, y1, x2, y2}})), doc);
   return {node: g, bbox: {x: 0, y: 0, w: d.symbol.width, h: d.symbol.height}, valueText: valueText(component)};
 }
+const mkSvg = (doc, tag, attrs) => { const n = doc.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); return n; };
+/** Readings shown next to the meters (id -> text), set by the app after a run and cleared on any edit. */
+let METER_READINGS = new Map();
+export function setMeterReadings(map) { METER_READINGS = new Map(map ?? []); }
+export function meterReadings() { return METER_READINGS; }
+/**
+ * Transform that keeps text upright (never rotated or mirrored) at local point (cx, cy) whatever the placement of the component:
+ * the inverse of the linear part of the placement.
+ */
+function uprightTransform(component, cx, cy) {
+  const u = transformVector({x: 1, y: 0}, component.rotation ?? 0, !!component.mirror), v = transformVector({x: 0, y: 1}, component.rotation ?? 0, !!component.mirror);
+  const det = u.x * v.y - v.x * u.y;
+  const T = [v.y / det, -u.y / det, -v.x / det, u.x / det].map((n) => (Object.is(n, -0) ? 0 : Math.round(n * 1e6) / 1e6));
+  return `translate(${cx} ${cy}) matrix(${T.join(' ')} 0 0)`;
+}
+/**
+ * Grounded DC source: one terminal (local (10,30), at the bottom); the other side of the source is ground. The figure is the `style`
+ * parameter: a T (a bar across the lead, the default) or a circle. The value is the label (as in PSIM), not a separate name.
+ */
+function vgndSymbol(g, component, doc) {
+  const circle = component.params.style === 'circle';
+  if (circle) { g.appendChild(mkSvg(doc, 'circle', {cx: 10, cy: 10, r: 9})); g.appendChild(mkSvg(doc, 'path', {d: 'M10 30V19'})); }
+  else g.appendChild(mkSvg(doc, 'path', {d: 'M10 30V10M0 10H20'}));
+  return {node: g, bbox: {x: 0, y: 0, w: 20, h: 30}, valueText: valueText(component), labelText: valueText(component)};
+}
+/**
+ * PSIM-style meter: a circle with V or A, a RED lead on the + terminal (and a small +), the other lead plain. A voltmeter reads
+ * V(+) - V(-); the voltmeter to ground reads V(+); the ammeter reads the current that enters + and leaves through - (the arrow of the
+ * SPICE convention). The reading (after a run) is the label.
+ */
+function meterSymbol(g, component, d, doc) {
+  const {width: w, height: h, letter, horizontal, single} = d.symbol, plus = d.ports[0].offset, minus = d.ports[1]?.offset;
+  const cx = horizontal ? w / 2 : w / 2, cy = horizontal ? h / 2 : single ? 25 : h / 2, r = horizontal ? 10 : 15;
+  g.appendChild(mkSvg(doc, 'circle', {cx, cy, r}));
+  const lead = (a, b, cls) => g.appendChild(mkSvg(doc, 'line', {x1: a.x, y1: a.y, x2: b.x, y2: b.y, ...(cls ? {class: cls} : {})}));
+  if (horizontal) { lead(plus, {x: cx - r, y: cy}, 'eev-meter-plus'); lead({x: cx + r, y: cy}, minus); }
+  else { lead(plus, {x: cx, y: cy - r}, 'eev-meter-plus'); if (minus) lead({x: cx, y: cy + r}, minus); }
+  const text = (t, x, y, size, cls) => { const n = mkSvg(doc, 'text', {x: 0, y: 0, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': size, 'font-weight': 600,
+    fill: 'currentColor', stroke: 'none', transform: uprightTransform(component, x, y), ...(cls ? {class: cls} : {})}); n.textContent = t; g.appendChild(n); };
+  text(letter, cx, cy, horizontal ? 12 : 16);
+  if (horizontal) text('+', plus.x + 6, plus.y - 6, 10, 'eev-meter-sign');
+  else { text('+', plus.x + 8, plus.y + 6, 10, 'eev-meter-sign'); if (minus) text('−', minus.x + 8, minus.y - 6, 10); }
+  return {node: g, bbox: {x: 0, y: 0, w, h}, valueText: '', labelText: METER_READINGS.get(component.id) ?? ''};
+}
+
 /**
  * Net label (PSIM / KiCad global-label style): an elongated pentagon whose FLAT short side is joined to the pin (local
  * (0,0), outward direction -x) by a 10 px (one grid) lead line, the far end chamfered at 45 degrees into a blunt point; the name is drawn inside, centred.
@@ -109,6 +158,26 @@ function netLabelSymbol(g, component, doc) {
   text.textContent = name;
   g.appendChild(text);
   return {node: g, bbox: {x: 0, y: -h / 2, w: w + lead, h}, valueText: '', hideLabel: true};   // the internal id (LBLn) is never drawn
+}
+
+/**
+ * Text note: free text with its top-left corner at the component origin. It turns with the component (vertical notes are fine) but is
+ * never mirrored. Several lines are allowed (`\n`); the box is an estimate from the font size (average glyph 0.6 em) used for picking.
+ */
+export function noteBox(text, size) {
+  const lines = String(text ?? '').split('\n'), longest = Math.max(1, ...lines.map((l) => l.length));
+  return {x: 0, y: 0, w: Math.ceil(longest * size * 0.6 + 8), h: Math.ceil(lines.length * size * 1.25 + 6)};
+}
+function noteSymbol(g, component, doc) {
+  const size = Number(component.params.size) || 16, text = String(component.params.text ?? ''), lines = text.split('\n');
+  const box = noteBox(text, size);
+  const mk = (tag, attrs) => { const n = doc.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); return n; };
+  const t = mk('text', {x: 4, y: 3 + size, 'font-size': size, fill: 'currentColor', stroke: 'none', class: 'eev-note-text'});
+  if (component.mirror) t.setAttribute('transform', `translate(${box.w / 2} 0) scale(-1 1) translate(${-box.w / 2} 0)`);
+  lines.forEach((ln, i) => { const sp = mk('tspan', {x: 4, dy: i === 0 ? 0 : size * 1.25}); sp.textContent = ln === '' ? ' ' : ln; sp.setAttribute('xml:space', 'preserve'); t.appendChild(sp); });
+  g.appendChild(mk('rect', {x: 0, y: 0, width: box.w, height: box.h, fill: 'none', stroke: 'none', class: 'eev-note-hit', 'pointer-events': 'all'}));
+  g.appendChild(t);
+  return {node: g, bbox: box, valueText: '', hideLabel: true};
 }
 
 /** Parameters of other source modes are hidden (analog parameterSchema.modes). */

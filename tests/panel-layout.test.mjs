@@ -28,11 +28,11 @@ test('panel-layout-core: bounds, clamp and keyboard for a left panel (sign +1) a
 test('panel-layout-core: stored state is validated per field and falls back to defaults', () => {
   const def = parsePanelState(null, SPEC);
   assert.deepEqual(def.sizes, { left: 248, right: 320, netlist: 300 });
-  assert.deepEqual(def.collapsed, { left: false, netlist: false, op: false, inspector: false });
+  assert.deepEqual(def.collapsed, { left: false, netlist: false, op: false });
   for (const bad of ['', 'x', '[]', '{"sizes":{"left":"9"}}', '{"sizes":{"left":1}}']) assert.deepEqual(parsePanelState(bad, SPEC).sizes, def.sizes, bad);
   const ok = parsePanelState('{"sizes":{"left":300,"right":9999,"netlist":120},"collapsed":{"op":true,"x":true,"left":"yes"}}', SPEC);
   assert.deepEqual(ok.sizes, { left: 300, right: 320, netlist: 120 });
-  assert.deepEqual(ok.collapsed, { left: false, netlist: false, op: true, inspector: false });
+  assert.deepEqual(ok.collapsed, { left: false, netlist: false, op: true });
   assert.deepEqual(parsePanelState(serializePanelState(ok), SPEC), ok);
   assert.equal(STORAGE_KEY, 'eevl-circuit-editor-layout');
 });

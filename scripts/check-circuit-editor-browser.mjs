@@ -37,7 +37,8 @@ async function wait(fn, label, timeout = 20000) {
 let socket, seq = 0; const pending = new Map(); const consoleErrors = [];
 const cdp = (method, params = {}) => new Promise((resolve, reject) => { const id = ++seq; pending.set(id, {resolve, reject}); socket.send(JSON.stringify({id, method, params})); });
 const results = [];
-const step = async (name, fn) => { try { await fn(); results.push([true, name]); console.log('PASS  ' + name); } catch (e) { results.push([false, name]); console.log('FAIL  ' + name + ': ' + e.message); } };
+const only = arg('only');   // --only=<text>: run just the steps whose name contains it (steps that need an earlier step's state may then fail)
+const step = async (name, fn) => { if (only && !name.includes(only)) return; try { await fn(); results.push([true, name]); console.log('PASS  ' + name); } catch (e) { results.push([false, name]); console.log('FAIL  ' + name + ': ' + e.message); } };
 let failed = false;
 try {
   const targets = await wait(() => json('/json/list'), 'browser');
@@ -103,7 +104,7 @@ try {
   const netlist = () => ev(`${H}.getNetlist()`);
   await step('netlist pane reflects connections', async () => {
     const n = await netlist();
-    assert.match(n, /^V1 N001 0 DC 0$/m, n); assert.match(n, /^R1 N001 0 1k$/m, n);
+    assert.match(n, /^V1 N001 0 DC 12$/m, n); assert.match(n, /^R1 N001 0 1k$/m, n);
   });
   await step('select, rotate (R), undo (Ctrl+Z), redo (Ctrl+Y)', async () => {
     const r = await ev(`${H}.doc.getComponent('R1').position`);
@@ -216,15 +217,15 @@ try {
   });
   await step('toolbar uses icon buttons: svg icon, aria-label, title with shortcut, aria-pressed, >=40px, menu icons', async () => {
     const info = await ev(`[...document.querySelectorAll('.ce-toolbar button')].map(b=>({id:b.id,svg:!!b.querySelector('svg.ce-icon path[d]'),label:b.getAttribute('aria-label'),title:b.title,text:b.textContent.trim(),w:b.offsetWidth,h:b.offsetHeight}))`);
-    assert.equal(info.length, 12);
-    for (const b of info) { assert.ok(b.svg && b.label && b.title && b.text === '', JSON.stringify(b)); assert.ok(b.w >= 40 && b.h >= 40, b.id); }
+    assert.equal(info.length, 17);   // stop-sim is hidden until a simulation runs
+    for (const b of info) { assert.ok(b.svg && b.label && b.title && b.text === '', JSON.stringify(b)); if (b.id !== 'stop-sim') assert.ok(b.w >= 40 && b.h >= 40, b.id); }
     assert.equal(info.find((b) => b.id === 'act-undo').label, 'Undo');
     assert.equal(info.find((b) => b.id === 'act-undo').title, 'Undo (Ctrl+Z)');
     assert.equal(await ev("document.querySelector('#tool-select').getAttribute('aria-pressed')"), 'true');
     await ev("document.querySelector('#tool-wire').click();true");
     assert.equal(await ev("document.querySelector('#tool-wire').getAttribute('aria-pressed')+document.querySelector('#tool-select').getAttribute('aria-pressed')"), 'truefalse');
     await ev("document.querySelector('#tool-select').click();true");
-    assert.equal(await ev("document.querySelector('#run-op svg.ce-icon')!==null&&document.querySelector('#run-op').textContent.trim().length>0"), true);
+    assert.equal(await ev("document.querySelector('#run-op svg.ce-icon')!==null&&document.querySelector('#run-op').getAttribute('aria-label').length>0"), true);
     await ev(`${H}.view.svg.focus();true`); await key('F10', 'F10', 121, SHIFT);
     await wait(() => ev("!!document.querySelector('.eev-menu')"), 'menu');
     assert.equal(await ev("document.querySelectorAll('.eev-menu-item svg.eev-menu-icon').length===document.querySelectorAll('.eev-menu-item').length"), true);
@@ -237,7 +238,7 @@ try {
   const focusEl = (sel) => ev(`document.querySelector(${JSON.stringify(sel)}).focus();true`);
   const cols = () => ev("getComputedStyle(document.querySelector('#palette')).gridTemplateColumns.split(' ').length");
   await step('shell: regions, separators with ARIA, collapse buttons with icon + aria-expanded + translated name', async () => {
-    for (const id of ['panel-components', 'panel-netlist', 'panel-op', 'panel-inspector']) assert.ok(await rect('#' + id), id);
+    for (const id of ['panel-components', 'panel-netlist', 'panel-op']) assert.ok(await rect('#' + id), id);
     for (const id of ['split-left', 'split-right', 'split-netlist']) {
       assert.equal(await attr('#' + id, 'role'), 'separator');
       assert.equal(await attr('#' + id, 'tabindex'), '0');
@@ -248,7 +249,7 @@ try {
     assert.equal(await attr('#split-left', 'aria-orientation'), 'vertical');
     assert.equal(await attr('#split-netlist', 'aria-orientation'), 'horizontal');
     const btns = await ev("[...document.querySelectorAll('.ce-collapse')].map(b=>({e:b.getAttribute('aria-expanded'),svg:!!b.querySelector('svg path[d]'),l:b.getAttribute('aria-label'),c:document.getElementById(b.getAttribute('aria-controls'))!==null}))");
-    assert.equal(btns.length, 4);
+    assert.equal(btns.length, 3);
     for (const b of btns) assert.ok(b.e === 'true' && b.svg && /^Collapse /.test(b.l) && b.c, JSON.stringify(b));
     assert.equal(await attr('#split-left', 'aria-label'), 'Components panel width');
   });
@@ -313,25 +314,33 @@ try {
     assert.ok(await ev("document.querySelectorAll('.ce-pal:not([hidden])').length") >= 7);
     assert.equal(await ev("document.querySelector('#palette-none').hidden"), true);
   });
-  await step('shell: inspector lives in the right dock; context menu expands and focuses it; closing returns focus to the canvas', async () => {
-    assert.equal(await ev("document.querySelector('.eev-inspector').parentElement.id"), 'inspector-body');
-    assert.equal(await ev("document.querySelector('#inspector-empty').hidden"), false);
-    await ev("document.querySelector('#collapse-inspector').click();true");
-    assert.equal(await ev("getComputedStyle(document.querySelector('#inspector-body')).display"), 'none');
+  await step('inspector is a floating window: opens from the context menu with the field focused, title bar drags it, Esc and the X close it and return focus to the canvas', async () => {
+    assert.equal(await ev("document.querySelector('.eev-inspector').parentElement.matches('dialog.ce-insp-win')"), true);
+    assert.equal(await ev("document.querySelector('.ce-insp-win').open"), false);
+    assert.equal(await ev("document.getElementById('panel-inspector')"), null, 'no Inspector panel in the dock');
     const r = await ev(`${H}.doc.getComponent('R1').position`);
     await click(await client(r.x + 20, r.y + 10), {button: 'right', buttons: 2});
     await wait(() => ev("!!document.querySelector('.eev-menu')"), 'menu');
     await ev("document.querySelector('.eev-menu-item[data-action=params]').click();true");
     await wait(() => ev("!!document.querySelector('.eev-inspector:not([hidden]) input[data-param=value]')"), 'inspector');
-    assert.equal(await attr('#collapse-inspector', 'aria-expanded'), 'true');
-    assert.equal(await ev("document.activeElement.matches('#inspector-body input')"), true, 'parameter field focused');
-    assert.equal(await ev("document.querySelector('#inspector-empty').hidden"), true);
-    const ib = await rect('.eev-inspector'), cv = await rect('#canvas'), dk = await rect('#dock-right');
-    assert.ok(ib.x >= dk.x && ib.x + ib.w <= dk.x + dk.w + 1, 'inside right dock');
-    assert.ok(ib.x >= cv.x + cv.w - 1, 'not floating over the canvas');
-    await ev("document.querySelector('.eev-inspector button[type=button]').click();true");
+    assert.equal(await ev("document.querySelector('.ce-insp-win').open"), true);
+    assert.equal(await ev("document.activeElement.matches('.ce-insp-win input')"), true, 'parameter field focused');
+    assert.equal(await ev("getComputedStyle(document.querySelector('.ce-insp-win')).position"), 'fixed');
+    assert.match(await ev("document.querySelector('.ce-insp-win .eev-inspector-title').textContent"), /^R1 · /);
+    const w0 = await rect('.ce-insp-win'), cv = await rect('#canvas');
+    assert.ok(w0.x + w0.w <= cv.x + cv.w + 1 && w0.x >= cv.x, 'opens over the canvas, inside its right edge');
+    const bar = await rect('.ce-insp-win .eev-inspector-head');
+    await drag({x: bar.x + 40, y: bar.cy}, {x: bar.x + 40 - 220, y: bar.cy + 90});
+    const w1 = await rect('.ce-insp-win');
+    assert.ok(Math.abs(w1.x - (w0.x - 220)) <= 3 && Math.abs(w1.y - (w0.y + 90)) <= 3, 'dragged by the title bar ' + JSON.stringify([w0, w1]));
+    await key('Escape', 'Escape', 27);
+    assert.equal(await ev("document.querySelector('.ce-insp-win').open"), false, 'Esc closes');
+    await ev(`${H}.view.editParams('R1');true`);
+    await wait(() => ev("document.querySelector('.ce-insp-win').open"), 'reopened');
+    const w2 = await rect('.ce-insp-win'); assert.ok(Math.abs(w2.x - w1.x) <= 3, 'keeps the place the person gave it');
+    await ev("document.querySelector('.eev-inspector-x').click();true");
+    assert.equal(await ev("document.querySelector('.ce-insp-win').open"), false);
     assert.equal(await ev("document.activeElement.classList.contains('eev-svg')"), true);
-    assert.equal(await ev("document.querySelector('#inspector-empty').hidden"), false);
   });
   await step('shell: sizes and collapsed state persist across reload', async () => {
     await focusEl('#split-left'); await key('End', 'End', 35); await key('ArrowLeft', 'ArrowLeft', 37, SHIFT);
@@ -374,7 +383,7 @@ try {
     await sleep(150);
   });
   // ---- wiring interaction: ghost rotation, click-click, trace, T junctions, pins, edits (real mouse) ----
-  const palBtn = (type) => ev(`(()=>{const r=document.querySelector('.ce-pal[data-type=${type}]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+  const palBtn = (type) => ev(`(()=>{const b=document.querySelector('.ce-pal[data-type=${type}]');b.scrollIntoView({block:'nearest'});const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
   const rightClick = (p) => click(p, {button: 'right', buttons: 2});
   const resetDoc = () => ev(`(()=>{const h=${H};const ids=h.doc.state.components.map(c=>c.id);if(ids.length)h.stack.removeComponent(ids);h.stack.clearHistory();h.view.setTool('select');return true})()`);
   const focusSvg = () => ev(`${H}.view.svg.focus();true`);
@@ -831,6 +840,84 @@ try {
     await key('z', 'KeyZ', 90, CTRL);
     const u = await state(); assert.equal(u.components.length, 2); assert.equal(u.wires.length, 1); assert.equal(u.junctions.length, 0);
   });
+  await step('text tool (T): a tap writes a note in place, Enter turns it into a component, a double-click edits it, Esc cancels, empty text removes it, the eraser erases it, cards are untouched', async () => {
+    await resetFresh();
+    const R1 = await addC({type: 'resistor', position: {x: 100, y: 100}});
+    const cards = async () => (await netlist()).split('\n').filter((l) => !l.startsWith('*') && !l.startsWith('.') && l.trim() && !/^EEVL/.test(l)).join('\n');
+    const dbl = async (p) => { await click(p); await ev(`${H}.view.svg.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,clientX:${p.x},clientY:${p.y}}));true`); };   // CDP does not synthesise dblclick
+    const notes = async () => (await state()).components.filter((c) => c.type === 'note');
+    const before = await cards();
+    await focusSvg(); await key('t', 'KeyT', 84, 0, 't');
+    assert.equal(await ev(`${H}.view.getTool()`), 'text'); assert.equal(await attr('#tool-text', 'aria-pressed'), 'true');
+    await click(await client(200, 180));
+    await wait(() => ev("!!document.querySelector('.eev-note-editor')"), 'inline editor');
+    assert.equal(await ev("document.activeElement.classList.contains('eev-note-editor')"), true, 'editor focused');
+    await cdp('Input.insertText', {text: 'Vout = 2,5 V'});
+    await key('Enter', 'Enter', 13, 0, '\r');
+    await wait(async () => (await notes()).length === 1, 'note created');
+    let note = (await notes())[0];
+    assert.deepEqual([note.params.text, note.position], ['Vout = 2,5 V', {x: 200, y: 180}]);
+    assert.equal(await ev("!!document.querySelector('.eev-note-editor')"), false, 'editor closed');
+    assert.equal(await ev(`${H}.view.getTool()`), 'select', 'text tool is one-shot');
+    assert.deepEqual(await ev(`${H}.view.getSelection()`), ['c:' + note.id], 'new note selected');
+    assert.equal(await ev("[...document.querySelectorAll('.eev-comp[data-type=note] text')].some(t=>t.textContent.includes('Vout = 2,5 V'))"), true, 'drawn');
+    assert.equal(await cards(), before, 'the note adds no card');
+    assert.match(await netlist(), new RegExp('^\\* @note ' + note.id + ' 200 180 r0 16 \\S+$', 'm'));
+    assert.equal(await ev("document.querySelector('#palette [data-type=note]')"), null, 'not in the palette');
+    // double-click edits in place; the whole text is selected, so typing replaces it
+    const at = await client(206, 190);
+    await dbl(at);
+    await wait(() => ev("!!document.querySelector('.eev-note-editor')"), 'editor on double-click');
+    assert.equal(await ev("document.querySelector('.eev-note-editor').value"), 'Vout = 2,5 V');
+    await cdp('Input.insertText', {text: 'Filtro RC'}); await key('Enter', 'Enter', 13, 0, '\r');
+    assert.equal((await notes())[0].params.text, 'Filtro RC');
+    await key('z', 'KeyZ', 90, CTRL); assert.equal((await notes())[0].params.text, 'Vout = 2,5 V', 'one undo entry');
+    // moves like a component
+    await focusSvg(); await sleep(150);
+    await drag(at, await client(246, 220));
+    note = (await notes())[0];
+    assert.deepEqual(note.position, {x: 240, y: 210});
+    // Escape cancels a new note; Shift+Enter makes a second line
+    await focusSvg(); await key('t', 'KeyT', 84, 0, 't');
+    await click(await client(120, 240));
+    await wait(() => ev("!!document.querySelector('.eev-note-editor')"), 'editor 2');
+    await cdp('Input.insertText', {text: 'x'}); await key('Escape', 'Escape', 27);
+    assert.equal((await notes()).length, 1, 'Esc cancelled');
+    await focusSvg(); await key('t', 'KeyT', 84, 0, 't'); await click(await client(120, 240));
+    await wait(() => ev("!!document.querySelector('.eev-note-editor')"), 'editor 3');
+    await cdp('Input.insertText', {text: 'linha 1'}); await cdp('Input.insertText', {text: '\nlinha 2'});   // (Shift+Enter = a new line in the editor)
+    await key('Enter', 'Enter', 13, 0, '\r');
+    const two = (await notes()).find((c) => c.id !== note.id);
+    assert.equal(two.params.text, 'linha 1\nlinha 2');
+    assert.equal(await cards(), before);
+    // emptying the text removes the note; the eraser erases the other one
+    await dbl(await client(126, 250));
+    await wait(() => ev("!!document.querySelector('.eev-note-editor')"), 'editor 4');
+    await ev("(()=>{const e=document.querySelector('.eev-note-editor');e.value='';e.dispatchEvent(new Event('input'));return true})()"); await key('Enter', 'Enter', 13, 0, '\r');
+    assert.equal((await notes()).length, 1, 'empty text removed the note');
+    await focusSvg(); await key('e', 'KeyE', 69, 0, 'e'); const at3 = await client(246, 220); await mouse('mouseMoved', at3, {buttons: 0}); await click(at3);
+    assert.equal((await notes()).length, 0, 'eraser erased the note');
+    void R1;
+    await key('v', 'KeyV', 86, 0, 'v');
+  });
+  await step('eraser tool (E): tap a wire or a component to erase it, the tool stays active, undo restores, Escape/V returns to Select', async () => {
+    await resetFresh();
+    const R1 = await addC({type: 'resistor', position: {x: 100, y: 100}}), R2 = await addC({type: 'resistor', position: {x: 300, y: 100}});
+    assert.ok(await ev(`${H}.view.connect({componentId:'${R1}',portId:'b'},{componentId:'${R2}',portId:'a'})`));
+    await focusSvg(); await key('e', 'KeyE', 69, 0, 'e');
+    assert.equal(await ev(`${H}.view.getTool()`), 'erase'); assert.equal(await attr('#tool-erase', 'aria-pressed'), 'true');
+    const w = (await state()).wires[0], pts = await wpts(w.id);
+    const mid = await client((pts[0].x + pts.at(-1).x) / 2, pts[0].y);
+    await mouse('mouseMoved', mid, {buttons: 0}); await click(mid);
+    assert.equal((await state()).wires.length, 0, 'wire erased');
+    const bb = await ev(`(()=>{const c=${H}.view.getScene().components.find(c=>c.id==='${R2}');return {x:c.bbox.x+c.bbox.w/2,y:c.bbox.y+c.bbox.h/2}})()`);
+    const at = await client(bb.x, bb.y); await mouse('mouseMoved', at, {buttons: 0}); await click(at);
+    assert.deepEqual((await state()).components.map((c) => c.id), [R1], 'component erased');
+    assert.equal(await ev(`${H}.view.getTool()`), 'erase');
+    await key('z', 'KeyZ', 90, CTRL); await key('z', 'KeyZ', 90, CTRL);
+    const u = await state(); assert.equal(u.components.length, 2); assert.equal(u.wires.length, 1);
+    await key('v', 'KeyV', 86, 0, 'v'); assert.equal(await ev(`${H}.view.getTool()`), 'select');
+  });
   await step('sticky net label placement: two labels with the same name join the nets; focus stays on the canvas', async () => {
     await resetFresh();
     const R = await addC({type: 'resistor', position: {x: 100, y: 100}}), R2b = await addC({type: 'resistor', position: {x: 100, y: 200}});
@@ -992,6 +1079,7 @@ try {
     assert.equal(await compCount(), n);       // R9 and the ground the text implied (node 0) go in one step
     assert.doesNotMatch(await nlText(), /R9/);
   });
+  const PLOT = "[...document.querySelectorAll('#fig-host .js-plotly-plot')].find(p=>p.offsetParent)";
   await step('simulation panel: type list + fields + Play (AC Bode, transient waveforms), fields saved as netlist cards both ways, invalid fields flagged, an edit clears the figure', async () => {
     await resetExample();
     const setField = (id, v) => ev(`(()=>{const e=document.querySelector('${id}');e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
@@ -1012,24 +1100,35 @@ try {
     assert.equal(await ev("document.querySelector('#sim-ac-fstart').hasAttribute('aria-invalid')"), false);
     await wait(async () => /^\.ac dec 10 10 100k$/m.test(await nlText()), 'the AC fields became the .ac card');
     await ev("document.querySelector('#run-op').click();true");
-    await wait(() => ev("document.querySelector('#an-status').dataset.result!==undefined&&document.querySelector('#an-fig').dataset.drawn==='1'"), 'Bode drawn', 30000);
+    await wait(() => ev(`document.querySelector('#an-status').dataset.result!==undefined&&!!${PLOT}`), 'Bode drawn', 30000);
     const bode = JSON.parse(await ev("document.querySelector('#an-status').dataset.result"));
     assert.equal(bode.kind, 'ac'); assert.ok(bode.points >= 40, JSON.stringify(bode));
-    assert.equal(await ev("document.querySelectorAll('#an-fig .js-plotly-plot .scatterlayer .trace').length>=2"), true, 'magnitude and phase traces');
-    assert.equal(await ev("document.querySelector('#an-fig .js-plotly-plot').layout.xaxis.type"), 'log');
+    assert.equal(await ev(`${PLOT}.querySelectorAll('.scatterlayer .trace').length>=2`), true, 'magnitude and phase traces');
+    assert.equal(await ev(`${PLOT}.layout.xaxis.type`), 'log');
     if (arg('screenshot-bode')) { const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(arg('screenshot-bode'), Buffer.from(r.data, 'base64')); }
+    assert.equal(await ev("document.querySelector('#sim-config').getAttribute('aria-label')"), 'Set up the simulation (type and parameters): Frequency response (AC)', 'toolbar names the chosen type');
+    assert.equal(await ev("document.querySelector('#sim-config').dataset.shown"), 'ac');
     await setType('tran');
     await setField('#sim-tran-tstop', '1m'); await setField('#sim-tran-tstep', '10u');
     await wait(async () => /^\.tran 10u 1m$/m.test(await nlText()), 'the transient fields became the .tran card');
     await ev("document.querySelector('#run-op').click();true");
-    await wait(() => ev("JSON.parse(document.querySelector('#an-status').dataset.result||'{}').kind==='tran'&&document.querySelector('#an-fig').dataset.drawn==='1'"), 'waveforms drawn', 30000);
-    assert.equal(await ev("document.querySelector('#an-fig .js-plotly-plot').layout.xaxis.type"), 'linear');
+    await wait(() => ev(`JSON.parse(document.querySelector('#an-status').dataset.result||'{}').kind==='tran'&&${PLOT}.layout.xaxis.type==='linear'`), 'waveforms drawn', 30000);
+    assert.equal(await ev(`${PLOT}.layout.xaxis.type`), 'linear');
     if (arg('screenshot-tran')) { const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(arg('screenshot-tran'), Buffer.from(r.data, 'base64')); }
     // text -> fields: typing a card in the netlist updates the form
     await nlReplace(/^\.tran /, '10u 1m', '20u 2m');
     await wait(() => ev("document.querySelector('#sim-tran-tstop').value==='2m'&&document.querySelector('#sim-tran-tstep').value==='20u'"), 'the .tran card typed in the netlist filled the fields');
     await ev(`${H}.stack.setParam('${RA}','value',2200);true`);
-    assert.equal(await ev("document.querySelector('#an-fig').hidden&&document.querySelector('#an-status').childElementCount===0"), true, 'edit clears the figure');
+    assert.equal(await ev("document.querySelector('#an-status').childElementCount===0"), true, 'an edit clears the status');
+    assert.equal(await ev("document.querySelectorAll('#fig-host .s-fig-tab').length"), 2, 'figures stay as tabs (Bode and waveforms), like the Studio');
+    // the figure tools are the Studio's: expand to the full window, then back
+    await ev("document.querySelector('#fig-expand').click();true");
+    await wait(() => ev("!!document.querySelector('.s-fig-overlay .s-figs-panel')"), 'figure expanded');
+    assert.equal(await ev("document.querySelector('#fig-expand').getAttribute('aria-expanded')"), 'true');
+    const ov = await ev("(()=>{const p=[...document.querySelectorAll('.s-fig-overlay .s-fig-plot')].find(e=>e.offsetParent);const r=p.getBoundingClientRect();return {w:r.width,h:r.height}})()"); assert.ok(ov.w > 600 && ov.h > 300, 'expanded figure is large ' + JSON.stringify(ov));
+    assert.ok(await ev("document.querySelectorAll('.s-fig-overlay .s-fig-tools .s-fig-btn').length")>=4, 'Studio toolbar in the expanded view');
+    await ev("document.querySelector('#fig-expand').click();true");
+    await wait(() => ev("!document.querySelector('.s-fig-overlay')"), 'figure restored');
     // the operating point is still the default Play
     await setType('op'); await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result table')"), 'operating point computed', 30000);
@@ -1206,12 +1305,12 @@ try {
     assert.equal(await ev('getComputedStyle(document.body).overflow'), 'hidden');
     assert.equal(await ev("Math.round(document.body.getBoundingClientRect().height)"), 844, '100dvh');
     assert.equal(await panelOf(), 'canvas');
-    for (const sel of ['.ce-foot', '.ce-help', '#split-left', '#collapse-left', '#panel-components', '#panel-netlist', '#panel-op', '#panel-inspector', '#ce-prefs']) assert.equal(await vis(sel), false, sel + ' hidden in the canvas view');
+    for (const sel of ['.ce-foot', '.ce-help', '#split-left', '#collapse-left', '#panel-components', '#panel-netlist', '#panel-op', '#ce-prefs']) assert.equal(await vis(sel), false, sel + ' hidden in the canvas view');
     assert.equal(await ev('getComputedStyle(document.querySelector("#canvas .eev-svg")).touchAction'), 'none');
     assert.match(await ev('document.querySelector("meta[name=viewport]").content'), /viewport-fit=cover/);
   });
-  await step('phone toolbar: essentials (Select, Wire, Undo, Redo, Rotate, Delete, Fit) at >=40x44 px; secondary tools only in the overflow menu', async () => {
-    for (const id of ['tool-select', 'tool-wire', 'act-undo', 'act-redo', 'act-rotate', 'act-delete', 'act-fit']) {
+  await step('phone toolbar: essentials (Select, Wire, Eraser, Undo, Redo, Rotate, Fit; the trash is desktop only) at >=40x44 px; secondary tools only in the overflow menu', async () => {
+    for (const id of ['tool-select', 'tool-wire', 'act-undo', 'act-redo', 'act-rotate', 'tool-erase', 'act-fit']) {
       const r = await rect('#' + id);
       assert.ok(r.w >= 40 && r.h >= 44, `${id} ${r.w}x${r.h}`);
       assert.ok(r.x >= 0 && r.x + r.w <= 390, id + ' inside the viewport');
@@ -1250,6 +1349,12 @@ try {
     await tapSel('#tab-parts');
     const r = await rect('.ce-pal[data-type=resistor]'); await tapP({x: r.cx, y: r.cy});
     assert.equal(await ev(`${H}.view.getTool()`), 'insert');
+    {   // the waiting ghost starts high and centred, bold (highlight box), with the Place bar and the pad on screen
+      const gb = await ev("(()=>{const r=document.querySelector('.eev-ghost').getBoundingClientRect();return {cx:r.x+r.width/2,cy:r.y+r.height/2}})()"), cv = await rect('#canvas');
+      assert.ok(Math.abs(gb.cx - cv.cx) < 24 && gb.cy < cv.y + cv.h * 0.45 && gb.cy > cv.y, 'ghost high and centred: ' + JSON.stringify([gb, cv]));
+      assert.equal(await ev("document.querySelector('.eev-ghost').classList.contains('eev-ghost-hot')&&!!document.querySelector('.eev-ghost-box')"), true, 'highlighted');
+      assert.equal(await ev("document.querySelector('#placebar').hidden"), false);
+    }
     const p0 = await client(200, 200), p1 = await client(300, 200);
     await touchEv('touchStart', [{x: p0.x, y: p0.y + 64}]);
     await touchEv('touchMove', [{x: p1.x, y: p1.y + 64}]);
@@ -1257,7 +1362,16 @@ try {
     assert.ok(Math.abs(g.pivot.x - 300) <= 10 && Math.abs(g.pivot.y - 200) <= 10, 'ghost follows the finger, lifted: ' + JSON.stringify(g));
     assert.equal((await state()).components.length, 0, 'nothing placed until the finger lifts');
     await touchEv('touchEnd', []); await sleep(80);
-    const s = await state(); assert.equal(s.components.length, 1);
+    assert.equal((await state()).components.length, 0, 'lifting only positions the ghost; Place confirms');
+    await sleep(400); { const f = await rect('#placebar'); await tapP({x: f.x + 2, y: f.y + 2}); const n = await rect('#nudge'); await tapP({x: n.x + 2, y: n.y + 2}); }   // first touch after new UI shows is swallowed under CDP
+    await tapSel('#place-rotate');
+    assert.equal((await ev(`${H}.view.getGhost()`)).rotation, 90, 'rotated while still a ghost');
+    const gp = (await ev(`${H}.view.getGhost()`)).pivot; await tapSel('#nudge-right');
+    assert.equal((await ev(`${H}.view.getGhost()`)).pivot.x, gp.x + 10, 'the pad nudges the ghost one cell');
+    assert.equal((await state()).components.length, 0);
+    await tapSel('#place-ok'); await sleep(80);
+    const s = await state(); assert.equal(s.components.length, 1); assert.equal(s.components[0].rotation, 90, 'placed rotated');
+    assert.equal(await ev("document.querySelector('#placebar').hidden"), true, 'bar gone after placing');
     const id = s.components[0].id, pos0 = s.components[0].position;
     assert.equal(await ev("document.querySelector('#nudge').hidden"), false, 'nudge pad visible on the phone with a selected component');
     for (const sel of ['#nudge-up', '#nudge-down', '#nudge-left', '#nudge-right']) { const b = await rect(sel); assert.ok(b.w >= 44 && b.h >= 44, sel); }
@@ -1268,6 +1382,20 @@ try {
     const pos1 = (await state()).components.find((c) => c.id === id).position;
     assert.deepEqual({x: pos1.x - pos0.x, y: pos1.y - pos0.y}, {x: 10, y: 10});
     assert.ok(await noOverflow(), 'no horizontal overflow with the pad');
+    assert.equal(await ev(`${H}.view.getTool()`), 'select', 'on the phone a part is armed for ONE placement only');
+    // eraser: the trash is replaced by a tool; pick it, then tap components (and wires) to erase them
+    assert.equal(await vis('#act-delete'), false, 'no trash button on the phone');
+    await tapSel('#tool-erase');
+    assert.equal(await ev(`${H}.view.getTool()`), 'erase'); assert.equal(await attr('#tool-erase', 'aria-pressed'), 'true');
+    assert.equal(await ev("document.querySelector('#nudge').hidden"), true, 'nudge pad hidden outside the Select tool');
+    const cc = await state(), pc = cc.components[0].position;
+    const body = await ev(`(()=>{const c=${H}.view.getScene().components.find(c=>c.id==='${id}');return {x:c.bbox.x+c.bbox.w/2,y:c.bbox.y+c.bbox.h/2}})()`);
+    void pc; await tapP(await client(body.x, body.y));
+    assert.equal((await state()).components.length, 0, 'tapping the component with the eraser removes it');
+    assert.equal(await ev(`${H}.view.getTool()`), 'erase', 'the eraser stays active');
+    await key('z', 'KeyZ', 90, CTRL);
+    assert.equal((await state()).components.length, 1, 'undo restores it');
+    await tapSel('#tool-select'); assert.equal(await ev(`${H}.view.getTool()`), 'select');
   });
   await step('phone: palette strip filters; tapping a component arms placement and returns to the canvas; tap places R, V and ground', async () => {
     await resetExampleEmpty();
@@ -1280,6 +1408,8 @@ try {
       assert.equal(await ev(`${H}.view.getTool()`), 'insert');
       // touch placement: the ghost rides 64 px above the finger, so the finger is put 64 px below the wanted spot
       const c0 = await client(x, y); await tapP({x: c0.x, y: c0.y + 64});
+      await sleep(450); { const f = await rect('#placebar'); await tapP({x: f.x + 2, y: f.y + 2}); }
+      await tapSel('#place-ok');
     }
     const s = await state(); assert.deepEqual(s.components.map((c) => c.type), ['resistor', 'vsource', 'ground']);
     assert.ok(s.components.every((c) => c.position.x % 10 === 0 && c.position.y % 10 === 0));
@@ -1337,8 +1467,8 @@ try {
     await wait(() => ev("!!document.querySelector('.eev-inspector:not([hidden]) input[data-param=value]')"), 'inspector');
     assert.equal(await panelOf(), 'canvas', 'sheet stays over the canvas');
     assert.equal(await attr('#ce-layout', 'data-sheet'), 'open');
-    const sheet = await rect('#panel-inspector'), nav = await rect('.ce-nav'), field = await rect('input[data-param=value]');
-    assert.equal(await ev("getComputedStyle(document.querySelector('#panel-inspector')).position"), 'absolute');
+    const sheet = await rect('.ce-insp-win'), nav = await rect('.ce-nav'), field = await rect('input[data-param=value]');
+    assert.equal(await ev("getComputedStyle(document.querySelector('.ce-insp-win')).position"), 'fixed');
     assert.ok(sheet.y + sheet.h <= nav.y + 1 && sheet.h < 844 * 0.7 && sheet.y > 100, 'sheet above the tab bar, canvas still visible above it');
     for (const sel of ['.eev-inspector button[type=submit]', '.eev-actions .eev-btn:not([type=submit])', 'input[data-param=value]']) {
       const r = await rect(sel); assert.ok(r.y >= sheet.y - 1 && r.y + r.h <= sheet.y + sheet.h + 1 && r.h >= 44 - 1, sel + ' inside the sheet without scrolling ' + JSON.stringify(r));
@@ -1353,7 +1483,7 @@ try {
     assert.equal(await ev(`${H}.doc.getComponent('${R.id}').params.value`), 4700);
     assert.equal(await ev(`${H}.stack.undoDepth`), depth + 1);
     await tapSel('.eev-actions .eev-btn:not([type=submit])');
-    assert.equal(await vis('#panel-inspector'), false, 'sheet closed');
+    assert.equal(await vis('.ce-insp-win'), false, 'sheet closed');
     assert.equal(await attr('#ce-layout', 'data-sheet'), '');
     assert.equal(await ev("document.querySelector('#ce-layout').querySelectorAll('[data-target=inspector]').length"), 0, 'no Inspector tab');
   });
@@ -1417,14 +1547,14 @@ try {
     assert.ok(Math.abs(nav.y + nav.h - 390) <= 1 && nav.h <= 48, 'tab bar at the bottom');
     assert.ok(c.w >= 843 && c.h >= 170, 'canvas ' + c.w + 'x' + c.h);
     assert.ok(top.h <= 52);
-    for (const id of ['tool-select', 'tool-wire', 'act-undo', 'act-redo', 'act-rotate', 'act-delete', 'act-fit']) { const r = await rect('#' + id); assert.ok(r.w >= 40 && r.h >= 44 && r.y + r.h <= 390, id); }
+    for (const id of ['tool-select', 'tool-wire', 'act-undo', 'act-redo', 'act-rotate', 'tool-erase', 'act-fit']) { const r = await rect('#' + id); assert.ok(r.w >= 40 && r.h >= 44 && r.y + r.h <= 390, id); }
     await ev(`${H}.view.fit();${H}.view.editParams('${(await state()).components.find((x) => x.type === 'resistor').id}');true`);
     await wait(() => ev("!!document.querySelector('.eev-inspector:not([hidden]) input[data-param=value]')"), 'inspector (landscape)');
-    const sh = await rect('#panel-inspector'); assert.ok(sh.x >= 844 * 0.4 && sh.x + sh.w <= 845 && sh.h >= 300, 'docked right: ' + JSON.stringify(sh));
+    const sh = await rect('.ce-insp-win'); assert.ok(sh.x >= 844 * 0.4 && sh.x + sh.w <= 845 && sh.h >= 300, 'docked right: ' + JSON.stringify(sh));
     for (const sel of ['.eev-inspector button[type=submit]', '.eev-actions .eev-btn:not([type=submit])']) { const r = await rect(sel); assert.ok(r.y >= sh.y && r.y + r.h <= sh.y + sh.h + 1 && r.x >= sh.x, sel + ' reachable: ' + JSON.stringify(r)); }
     await mshot('editor-mobile-landscape');
     await tapSel('.eev-actions .eev-btn:not([type=submit])');
-    assert.equal(await vis('#panel-inspector'), false);
+    assert.equal(await vis('.ce-insp-win'), false);
     for (const t of ['parts', 'netlist', 'op']) { await tapSel('#tab-' + t); assert.equal(await panelOf(), t); assert.ok(await noOverflow(), t); }
     await tapSel('#tab-canvas');
   });
@@ -1434,8 +1564,8 @@ try {
     assert.equal(await vis('#ce-prefs'), true, 'language/theme back in the header');
     assert.equal(await ev("document.querySelector('#ce-prefs').parentElement.classList.contains('ce-top')"), true);
     for (const id of ['act-mirror', 'act-flip-v', 'act-zoom-out', 'act-zoom-in', 'act-example']) assert.equal(await ev(`document.querySelector('#${id}').parentElement.classList.contains('ce-toolbar')`), true, id + ' back in the toolbar');
-    assert.deepEqual(await ev('[...document.querySelectorAll(".ce-toolbar>button")].map(b=>b.id).join()'), 'tool-select,tool-wire,act-undo,act-redo,act-rotate,act-mirror,act-flip-v,act-delete,act-zoom-out,act-zoom-in,act-fit,act-example');
-    for (const sel of ['#panel-components', '#panel-netlist', '#panel-op', '#panel-inspector', '#split-left', '#split-right', '.ce-foot']) assert.equal(await vis(sel), true, sel + ' visible on desktop');
+    assert.deepEqual(await ev('[...document.querySelectorAll(".ce-toolbar>button")].map(b=>b.id).join()'), 'tool-select,tool-wire,tool-erase,tool-text,act-undo,act-redo,act-rotate,act-mirror,act-flip-v,act-delete,act-zoom-out,act-zoom-in,act-fit,sim-config,run-op,stop-sim,act-example');
+    for (const sel of ['#panel-components', '#panel-netlist', '#panel-op', '#split-left', '#split-right', '.ce-foot']) assert.equal(await vis(sel), true, sel + ' visible on desktop');
     assert.equal(Math.round((await rect('#panel-components')).w), deskLeft, 'saved Components width');
     assert.deepEqual(await ev(`${H}.shell.sizes()`), savedSizes);
     const r = await rect('#panel-components'), c = await rect('#canvas'), d = await rect('#dock-right');
@@ -1487,6 +1617,50 @@ try {
     assert.ok(vb !== undefined && vc !== undefined, JSON.stringify(v));
     const ib = (10 - vb) / 930000, ic = (10 - vc) / 2000;
     assert.ok(Math.abs(ic / ib - 100) < 1.5, 'Ic/Ib ~ BF: ' + ic / ib);
+  });
+  await step('Grounded DC + meters: one-pin source (T / circle), the circle sticks for the next ones, readings beside the meters, letters stay upright when rotated', async () => {
+    await resetFresh();
+    const A = (t, x, y, extra = '') => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}}${extra}});true`);
+    const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
+    const W = (a, b) => ev(`${H}.stack.addWire({from:${a},to:${b}});true`);
+    await A('vgnd', 60, 160); await A('resistor', 140, 160); await A('ammeter', 240, 160); await A('resistor', 340, 160); await A('ground', 420, 220);
+    await A('vprobe', 200, 60); await A('voltmeter', 380, 60, ',rotation:90');
+    const ids = JSON.parse(await ev(`JSON.stringify(${H}.doc.state.components.map(c=>c.id))`));
+    assert.deepEqual(ids.slice(0, 3), ['V1', 'R1', 'VAM1'], 'meters get their own name series: ' + ids);
+    await W(P2('V1', 'p'), P2('R1', 'a')); await W(P2('R1', 'b'), P2('VAM1', 'plus')); await W(P2('VAM1', 'minus'), P2('R2', 'a')); await W(P2('R2', 'b'), P2('GND1', 'gnd'));
+    await W(P2('RVP1', 'p'), P2('R1', 'b')); await W(P2('RVM1', 'plus'), P2('R2', 'a')); await W(P2('RVM1', 'minus'), P2('R2', 'b'));
+    await ev(`${H}.view.fit();true`); await sleep(200);
+    const net = await ev(`${H}.getNetlist()`);
+    assert.match(net, /^V1 \S+ 0 DC 12$/m); assert.match(net, /^VAM1 \S+ \S+ DC 0$/m); assert.match(net, /^RVP1 \S+ 0 1t$/m); assert.match(net, /^RVM1 \S+ \S+ 1t$/m); assert.match(net, /^\* @kind V1 vgnd$/m);
+    // T by default; the circle (chosen in the properties) is kept for the next ones
+    assert.equal(await ev("document.querySelectorAll('.eev-comp[data-type=vgnd] circle').length"), 0, 'T figure');
+    await ev(`${H}.stack.setParam('V1','style','circle');true`); await sleep(80);
+    assert.equal(await ev("document.querySelectorAll('.eev-comp[data-type=vgnd] circle').length"), 1, 'circle figure');
+    assert.match(await ev(`${H}.getNetlist()`), /^\* @kind V1 vgnd style=circle$/m);
+    await ev(`${H}.view.setTool('insert',{type:'vgnd',keep:false});true`); await sleep(80);
+    assert.equal((await ev(`${H}.view.getGhost()`)).type, 'vgnd');
+    assert.equal(await ev("document.querySelectorAll('.eev-ghost circle').length"), 1, 'the ghost already has the chosen figure');
+    await ev(`${H}.view.setTool('select');true`);
+    // readings on the meters after the operating point
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>l.textContent==='6mA')"), 'meter readings');
+    const texts = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-label')].map(l=>l.textContent))"));
+    assert.ok(texts.includes('6mA') && texts.filter((t) => t === '6V').length >= 2 && texts.includes('12V'), JSON.stringify(texts));
+    await ev(`${H}.stack.setParam('R1','value',2000);true`); await sleep(120);
+    assert.ok(!JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-label')].map(l=>l.textContent))")).includes('6mA'), 'an edit clears the readings');
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>l.textContent==='4mA')"), 'new readings');
+    // the letters never rotate: the voltmeter is turned 90 degrees and its V keeps an identity-like screen matrix
+    const m = JSON.parse(await ev("(()=>{const t=document.querySelector('.eev-comp[data-id=RVM1] text:not(.eev-meter-sign)');const c=t.getScreenCTM();return JSON.stringify({a:c.a,b:c.b,c:c.c,d:c.d})})()"));
+    assert.ok(m.a > 0 && m.d > 0 && Math.abs(m.b) < 1e-6 && Math.abs(m.c) < 1e-6, 'upright letter: ' + JSON.stringify(m));
+    // AC / transient: the figure holds the meters' signals, voltages and currents in separate figures
+    await ev("document.querySelector('#sim-config').click();true"); await sleep(120);
+    await ev("(()=>{const s=document.querySelector('#sim-type');s.value='tran';s.dispatchEvent(new Event('change'));true})()");
+    await ev("document.querySelector('#sim-go').click();true");
+    await wait(() => ev("JSON.parse(document.querySelector('#an-status').dataset.result||'null')?.signals?.length>0"), 'transient run');
+    const sig = JSON.parse(await ev("document.querySelector('#an-status').dataset.result")).signals;
+    assert.deepEqual([...sig].sort(), ['RVM1', 'RVP1', 'VAM1'], 'signals are the meters');
+    if (arg('screenshot-meters')) await shot(arg('screenshot-meters'));
   });
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
 

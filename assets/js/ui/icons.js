@@ -35,6 +35,13 @@ export const ICON_PATHS = {
   fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
   example: 'M6 3h9l4 4v14H6ZM15 3v4h4M9 16h1.5l1-3 2 5 1-2H16',
   'operating-point': 'M7 4l13 8-13 8Z',
+  play: 'M7 4l13 8-13 8Z',
+  check: 'm5 12.5 4.5 4.5L19 7',
+  stop: 'M7 7h10v10H7Z',
+  // Simulation types: operating point = tangent line touching a curve; AC = Bode magnitude (flat, then roll-off) on axes; transient = clock.
+  'sim-op': 'M3 21c5 0 8-3 10-8s4-8 8-9M6.5 17.5 18 8M12.5 12.7h.01',
+  'sim-ac': 'M3 3v18h18M6 8h6c2 0 3 1 4 3l3 7',
+  'sim-tran': 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l3.5 2',
   // Panel layout (collapse/expand chevrons) and search.
   'chevron-left': 'm15 6-6 6 6 6',
   'chevron-right': 'm9 6 6 6-6 6',

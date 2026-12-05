@@ -62,8 +62,11 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     const form = h('form', {class: 'eev-inspector-form', novalidate: true});
     const typeLabel = t('type.' + comp.type) === 'type.' + comp.type ? d.label : t('type.' + comp.type);
     // A net label's id (LBLn) is internal bookkeeping: it is never shown, the label text is its name.
-    form.append(h('h2', {class: 'eev-inspector-title', text: d.netLabel ? typeLabel : `${comp.id} · ${typeLabel}`}));
-    if (!d.netLabel) {
+    // Title bar (the host may turn the inspector into a window: the bar is its drag handle) with a close button.
+    const x = h('button', {type: 'button', class: 'eev-inspector-x', 'aria-label': t('inspector.close'), title: t('inspector.close'), text: '×'});
+    x.addEventListener('click', () => closeInspector());
+    form.append(h('div', {class: 'eev-inspector-head'}, h('h2', {class: 'eev-inspector-title', text: (d.netLabel || d.annotation) ? typeLabel : `${comp.id} · ${typeLabel}`}), x));
+    if (!d.netLabel && !d.annotation) {
       const nid = `eev-name-${comp.id}`, errId = nid + '-err';
       const input = h('input', {id: nid, type: 'text', autocomplete: 'off', spellcheck: 'false', value: comp.id, 'aria-describedby': errId});
       input.dataset.field = 'designator';
@@ -101,7 +104,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       if (name === d.netLabel?.param) label.textContent = t('inspector.name');
       if (s.type === 'enum' || s.type === 'boolean') input.addEventListener('change', updateVisibility);
     }
-    if (!d.netLabel) {
+    if (!d.netLabel && !d.annotation && !d.fixedLabel) {
       const disp = displayOf(comp), mk = (key, field, on) => {
         const cid = `eev-show-${field}-${comp.id}`, input = h('input', {id: cid, type: 'checkbox', checked: on});
         input.dataset.field = field;
@@ -113,12 +116,13 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     }
     const apply = h('button', {type: 'submit', class: 'eev-btn eev-primary', text: t('inspector.apply')});
     const close = h('button', {type: 'button', class: 'eev-btn', text: t('inspector.close')});
-    close.addEventListener('click', () => { hide(); onMessage(null); container.dispatchEvent(new CustomEvent('eev-inspector-close', {bubbles: true})); });
+    close.addEventListener('click', () => closeInspector());
     form.append(h('div', {class: 'eev-actions'}, apply, close));
     form.addEventListener('submit', (e) => { e.preventDefault(); applyAll(); });
     root.append(form);
     updateVisibility();
   }
+  function closeInspector() { hide(); onMessage(null); container.dispatchEvent(new CustomEvent('eev-inspector-close', {bubbles: true})); }
   /** Component as it would be with the selectors' current values (not yet applied). */
   function draftComponent() {
     const comp = doc.getComponent(current);
