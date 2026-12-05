@@ -236,7 +236,7 @@ const SIMULATABLE=[
   descriptor({id:'cinductor',nameKey:'editor.analog.cinductor',name:'Coupled inductor',netlist:{kind:'card',prefix:'L',letter:'L',tag:true},
     ports:[port('a','a','t',10,0),port('b','b','b',10,60)],center:{x:10,y:30},
     symbol:{renderer:'cinductor',width:30,height:60},link:{param:'partner',label:'k'},
-    parameterSchema:{value:num({unit:'H',min:1e-12,max:1e3,default:1e-3}),partner:{type:'string',default:'',optional:true,since:true},k:num({unit:'',min:1e-3,max:1,default:0.9,since:true}),showDots:bool({default:true}),showLink:bool({default:true})},solver:sim(['dc','ac','tran'])}),
+    parameterSchema:{value:num({unit:'H',min:1e-12,max:1e3,default:1e-3}),partner:{type:'string',default:'',optional:true,since:true},k:num({unit:'',min:1e-3,max:1,default:0.9,since:true}),showDots:bool({default:true}),showLink:bool({default:true}),showFar:bool({default:true})},solver:sim(['dc','ac','tran'])}),
   descriptor({id:'vsource',nameKey:'editor.analog.vsource',name:'Voltage source',netlist:{kind:'card',prefix:'V',letter:'V'},
     // SPICE: V n+ n-. O simbolo spice-ts assume o terminal positivo no pino 0 (topo).
     ports:[port('plus','+','t',20,0),port('minus','-','b',20,60)],
@@ -755,7 +755,7 @@ const isDocument=doc=>typeof doc?.nets==='function'&&doc.state&&Array.isArray(do
  */
 function splitTransformer(params,N,count){
   const v=params.mode==='leakage'?{...params,...transformerToCoupled(params,N)}:params;
-  return Array.from({length:count},(_,t)=>({value:v['l'+(t+1)]??v.l1,k:v.k,showDots:params.showDots!==false,partnerIndexes:Array.from({length:count-t-1},(__,u)=>t+u+1)}));
+  return Array.from({length:count},(_,t)=>({value:v['l'+(t+1)]??v.l1,k:v.k,showDots:params.showDots!==false,showFar:false,partnerIndexes:Array.from({length:count-t-1},(__,u)=>t+u+1)}));
 }
 /** Names listed in the `partner` field of a coupled inductor (separated by spaces or commas). */
 export const partnerNames=(text)=>String(text??'').split(/[\s,;]+/).filter(Boolean);

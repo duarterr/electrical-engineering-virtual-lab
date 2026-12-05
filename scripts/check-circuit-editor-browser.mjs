@@ -1956,13 +1956,16 @@ try {
     if (arg('screenshot-split')) await shot(arg('screenshot-split'));
     await ev("document.querySelector('.eev-inspector .eev-variant-split[data-split=\"4\"]').click();true"); await sleep(300);
     assert.equal(await ev(`${H}.doc.state.components.filter(c=>c.type==='cinductor').length`), 4);
-    assert.equal(await ev(`${H}.doc.getComponent('K1')==null&&document.querySelectorAll('.eev-link').length`), 6);
+    assert.equal(await ev(`${H}.doc.getComponent('K1')==null&&document.querySelectorAll('.eev-link').length`), 3, 'only the links between neighbours at first: no crossing arcs');
     if (arg('screenshot-split-after')) { await ev(`${H}.view.fit();true`); await shot(arg('screenshot-split-after')); }
     assert.equal((await ev(`${H}.getNetlist()`)).match(/^KL\d_L\d /gm).length, 6);
     assert.equal(await ev("!document.querySelector('.ce-insp-win[open], .eev-inspector form')"), true, 'the inspector of the removed transformer closed');
     await ev(`${H}.stack.undo();true`); await sleep(200);
     assert.equal(await ev(`${H}.doc.getComponent('K1').type`), 'transformer');
     await ev(`${H}.stack.redo();true`); await sleep(200);
+    await ev(`${H}.stack.setParam('L1','showFar',true);${H}.stack.setParam('L2','showFar',true);true`); await sleep(150);
+    assert.equal(await ev("document.querySelectorAll('.eev-link').length"), 6, 'the checkbox brings the arcs back');
+    await ev(`${H}.stack.setParam('L1','showFar',false);${H}.stack.setParam('L2','showFar',false);true`); await sleep(150);
     if (arg('screenshot-cinductor')) { await ev(`${H}.stack.setParam('L1','showLink',true);${H}.view.inspector.hide();true`); await sleep(150); await shot(arg('screenshot-cinductor')); }
   });
   await step('Voltage-controlled switch (S): four pins, SW model card, solved in the operating point, text round trip', async () => {

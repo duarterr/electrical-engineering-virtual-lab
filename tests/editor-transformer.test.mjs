@@ -287,6 +287,7 @@ test('split: a transformer becomes 2, 3 or 4 separate coupled inductors with the
   const ids = cs.splitIntoSeparate('K1', 3);
   assert.deepEqual(ids, ['L1', 'L2', 'L3']);
   assert.ok(!doc.getComponent('K1'));
+  assert.ok(doc.state.components.filter((c) => c.type === 'cinductor').every((c) => c.params.showFar === false), 'arcs to the non-adjacent inductors start hidden');
   assert.deepEqual(doc.state.components.filter((c) => c.type === 'cinductor').map((c) => [c.id, c.params.value, c.params.k, c.params.partner]),
     [['L1', 2e-3, 0.7, 'L2 L3'], ['L2', 8e-3, 0.7, 'L3'], ['L3', 2e-3, 0.7, '']]);   // winding 3 did not exist: first winding's inductance
   assert.deepEqual(doc.state.wires.map((w) => [w.from.componentId + '.' + w.from.portId, w.to.componentId + '.' + w.to.portId]), [['L2.a', 'R1.a'], ['L2.b', 'R2.a']]);

@@ -142,6 +142,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         const link = registry.getType(c.type).link, partners = link ? String(c.params[link.param] ?? '').split(/[\s,;]+/).filter(Boolean) : [];
         if (!partners.length || !out.barAt || c.params.showLink === false) continue;
         for (const [pi, partner] of partners.entries()) {
+        if (pi > 0 && c.params.showFar === false) continue;   // the arcs to the other partners can be hidden apart from the first link
         const o = byId.get(partner.toLowerCase());
         if (!o || o.c === c || o.c.type !== c.type || !o.out.barAt) continue;
         const key = [c.id, o.c.id].sort().join('\u0000');
