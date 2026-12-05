@@ -562,7 +562,7 @@ try {
     const m = await cl({x: (pts[k].x + pts[k - 1].x) / 2, y: pts[k].y});
     await click(m); assert.deepEqual(await ev(`${H}.view.getSelection()`), ['w:' + id]);
     await rightClick(m); await wait(() => ev("!!document.querySelector('.eev-menu')"), 'wire menu');
-    assert.deepEqual(await ev("[...document.querySelectorAll('.eev-menu-item')].map(b=>[b.dataset.action,!b.disabled])"), [['delete-wire', true], ['delete-segment', true]]);
+    assert.deepEqual(await ev("[...document.querySelectorAll('.eev-menu-item')].map(b=>[b.dataset.action,!b.disabled])"), [['delete-wire', true], ['delete-segment', true], ['node-probe', true]]);
     await ev("document.querySelector('.eev-menu-item[data-action=delete-segment]').click();true");
     const s1 = await state(); assert.ok(s1.wires.length >= st0.wires.length && !s1.wires.some((w) => w.id === id && same(w, st0.wires.find((q) => q.id === id))));
     await undoK(); assert.ok(same(await state(), st0));
@@ -1099,6 +1099,11 @@ try {
     await setField('#sim-ac-fstart', '10'); await setField('#sim-ac-fstop', '100k'); await setField('#sim-ac-points', '10');
     assert.equal(await ev("document.querySelector('#sim-ac-fstart').hasAttribute('aria-invalid')"), false);
     await wait(async () => /^\.ac dec 10 10 100k$/m.test(await nlText()), 'the AC fields became the .ac card');
+    // the figures hold only what is measured: nothing marked -> a warning that explains how, then V across the resistor
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("!!document.querySelector('#an-status .ce-warn')"), 'warning: nothing is measured');
+    assert.equal(await ev("document.querySelector('#an-status').dataset.result===undefined"), true, 'nothing was plotted');
+    await ev(`${H}.stack.setParam(${H}.doc.state.components.find(c=>c.type==='resistor').id,'measureV',true);true`);
     await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev(`document.querySelector('#an-status').dataset.result!==undefined&&!!${PLOT}`), 'Bode drawn', 30000);
     const bode = JSON.parse(await ev("document.querySelector('#an-status').dataset.result"));
@@ -1739,7 +1744,7 @@ try {
     assert.equal(await ev("document.querySelector('#sim-type').value"), 'ac'); assert.equal(await ev(`${H}.stack.undoDepth`), d0 + 1);
     assert.equal(await ev("document.querySelector('#example-select').value"), '', 'the selector returns to its title');
     await ev("document.querySelector('#run-op').click();true");
-    await wait(() => ev("document.body.innerText.includes('V(N002)')||document.body.innerText.includes('N002')"), 'AC run of the example');
+    await wait(() => ev("JSON.parse(document.querySelector('#an-status').dataset.result||'null')?.signals?.includes('V(C1)')"), 'AC run of the example plots the marked V(C1)');
     await ev("(()=>{const s=document.querySelector('#example-select');s.value='divider-meters';s.dispatchEvent(new Event('change'));true})()");
     await wait(async () => (await state()).components.some((c) => c.type === 'ammeter'), 'meters example');
     assert.equal(await ev("document.querySelector('#sim-type').value"), 'op');
@@ -1807,10 +1812,11 @@ try {
     assert.equal(await ev("!!JSON.parse(document.querySelector('#an-status').dataset.result||'null')"), false, 'nothing ran');
     await ev("document.querySelector('#sim-config').click();true"); await sleep(120);
     await set('#sim-dc-step', '0.5');
+    await ev(`${H}.stack.setParam(${H}.doc.state.components.find(c=>c.type==='resistor').id,'measureV',true);true`);
     await ev("document.querySelector('#sim-go').click();true");
     await wait(() => ev("JSON.parse(document.querySelector('#an-status').dataset.result||'null')?.kind==='dc'"), 'dc sweep run');
     const res = JSON.parse(await ev("document.querySelector('#an-status').dataset.result"));
-    assert.equal(res.points, 11); assert.ok(res.signals.length >= 2, JSON.stringify(res));
+    assert.equal(res.points, 11); assert.equal(res.signals.length, 1, JSON.stringify(res));   // only what is marked: V across the first resistor
     assert.match(await ev(`${H}.getNetlist()`), /^\.dc V1 0 5 500m$/m);
     assert.match(await ev("document.querySelector('#sim-config').getAttribute('aria-label')"), /DC sweep/);
     assert.ok(await ev("document.querySelectorAll('#fig-host .js-plotly-plot, #fig-host svg, #fig-host canvas').length") > 0, 'figure drawn');
@@ -1853,6 +1859,46 @@ try {
     const svg = await ev(`window.__blobs[${JSON.stringify(ex.href)}].text()`);
     assert.match(svg, /^<\?xml/); assert.ok(!/eev-port|eev-grid|eev-sel-box|eev-overlay|<script/.test(svg)); assert.match(svg, /<style>/); assert.match(svg, /viewBox="/);
     assert.equal(await ev(`(()=>{const d=new DOMParser().parseFromString(${JSON.stringify(svg)},'image/svg+xml');return !d.querySelector('parsererror')&&d.querySelectorAll('.eev-comp').length})()`), 4);
+  });
+  await step('measurement: R/C/L properties have the three boxes; the polarity dot shows on hover or when asked; a node is measured through its label (wire menu); I(R1) and V(N1) are plotted', async () => {
+    await resetFresh();
+    await ev(`${H}.openNetlistText('t\\nV1 N001 0 PULSE(0 5 0 1u 1u 2m 4m)\\nR1 N001 N002 1k\\nC1 N002 0 1u\\n.end\\n')`);
+    await wait(async () => (await state()).components.some((c) => c.type === 'capacitor'), 'circuit opened');
+    const dotOpacity = (id) => ev(`getComputedStyle(document.querySelector('.eev-comp[data-id=${id}] .eev-polarity')).opacity`);
+    assert.equal(await dotOpacity('R1'), '0', 'the polarity dot is hidden by default');
+    await ev(`${H}.stack.setParam('R1','showPolarity',true);true`);
+    assert.equal(await dotOpacity('R1'), '1', 'Show polarity shows it all the time');
+    await ev(`${H}.stack.setParam('R1','showPolarity',false);true`);
+    // hover shows it
+    const cap = (await state()).components.find((c) => c.id === 'C1'), bb = await ev(`(()=>{const r=document.querySelector('.eev-comp[data-id=C1]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+    await mouse('mouseMoved', bb, {buttons: 0}); await sleep(150);
+    assert.equal(await dotOpacity('C1'), '1', 'hovering a component shows its polarity dot');
+    await mouse('mouseMoved', {x: 5, y: 5}, {buttons: 0});
+    // inspector: three checkboxes, off
+    await ev(`${H}.view.selectComponents(['R1']);${H}.view.editParams('R1');true`);
+    await wait(() => ev("!!document.querySelector('.eev-inspector:not([hidden]) input[data-param=measureV]')"), 'inspector with the measurement boxes');
+    assert.deepEqual(await ev("['measureV','measureI','showPolarity'].map(k=>document.querySelector('.eev-inspector input[data-param='+k+']')?.checked)"), [false, false, false]);
+    await ev("document.querySelector('.eev-inspector-x')?.click();true"); await sleep(150);
+    // wire menu -> node name and measurement: creates N1 with Measure voltage on, one undo entry
+    const depth = await ev(`${H}.stack.undoDepth`), s0 = await state();
+    const w = s0.wires.find((q) => q.from.componentId === 'R1' || q.to.componentId === 'R1');
+    const pts = await ev(`${H}.doc.wirePoints('${w.id}')`);
+    const k = pts.findIndex((p, i) => i > 0 && (p.x !== pts[i - 1].x || p.y !== pts[i - 1].y));
+    const m = await client((pts[k].x + pts[k - 1].x) / 2, (pts[k].y + pts[k - 1].y) / 2);
+    await click(m); await rightClick(m); await wait(() => ev("!!document.querySelector('.eev-menu')"), 'wire menu');
+    await ev("document.querySelector('.eev-menu-item[data-action=node-probe]').click();true");
+    await wait(async () => (await state()).components.some((c) => c.type === 'netlabel' && c.params.measureV === true), 'a labelled, measured node');
+    assert.equal(await ev(`${H}.stack.undoDepth`), depth + 1);
+    const lbl = (await state()).components.find((c) => c.type === 'netlabel' && c.params.measureV === true);
+    assert.equal(await ev(`${H}.doc.nets().filter(n=>n.labels.some(l=>l.componentId==='${lbl.id}')).length`), 1);
+    // I(R1) and V(label) are what the transient figure plots
+    await ev(`${H}.stack.setParam('R1','measureI',true);true`);
+    await ev("(()=>{const s=document.querySelector('#sim-type');s.value='tran';s.dispatchEvent(new Event('change',{bubbles:true}));true})()");
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("JSON.parse(document.querySelector('#an-status').dataset.result||'null')?.kind==='tran'"), 'transient run', 30000);
+    const sig = JSON.parse(await ev("document.querySelector('#an-status').dataset.result")).signals;
+    assert.deepEqual([...sig].sort(), ['I(R1)', `V(${lbl.params.name})`].sort());
+    await undoK(); await undoK();
   });
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
 

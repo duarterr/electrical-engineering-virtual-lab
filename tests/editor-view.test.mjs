@@ -91,7 +91,7 @@ test('context menu model and navigation', () => {
   const many = buildContextMenu({kind: 'component', components: 2, wires: 0, hasParams: true});
   assert.ok(!many.some((i) => i.id === 'params'));
   const wire = buildContextMenu({kind: 'wire', components: 0, wires: 1});
-  assert.deepEqual(wire.map((i) => [i.id, i.enabled]), [['delete-wire', true], ['delete-segment', false]]);
+  assert.deepEqual(wire.map((i) => [i.id, i.enabled]), [['delete-wire', true], ['delete-segment', false], ['node-probe', false]]);
   assert.equal(buildContextMenu({kind: 'wire', components: 0, wires: 1, hasSegment: true}).at(-1).enabled, true);
   const canvas = buildContextMenu({kind: 'canvas', components: 0, wires: 0}, {canUndo: true, canRedo: false});
   assert.deepEqual(canvas.map((i) => [i.id, i.enabled]), [['undo', true], ['redo', false], ['fit', true], ['paste', false]]);

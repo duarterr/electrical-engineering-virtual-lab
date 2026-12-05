@@ -51,3 +51,11 @@ test('every example keeps its connectivity when opened in the editor (auto layou
     });
   }
 });
+test('transient and AC examples mark what to plot (the figures show only what is measured)', () => {
+  const registry = createRegistry([analogDomain]);
+  for (const ex of EXAMPLES.filter((e) => e.analysis === 'tran' || e.analysis === 'ac')) {
+    const doc = createDocument({domain: 'analog', registry}), cs = createCommandStack(doc);
+    assert.ok(applyNetlistText(cs, ex.text, {keepNodeNames: true}).ok, ex.id);
+    assert.ok(buildNetlist(doc, {probes: true}).probes.length >= 1, ex.id);
+  }
+});

@@ -1,11 +1,13 @@
 // Example circuits of the visual editor: plain SPICE netlists (title, cards, .model, analysis cards, optional `* @kind` lines) that the
 // editor opens like any other netlist file (automatic layout, one undo entry). Names live in locales.json as `ex.<id>`.
+// `* @probe <id> v|i` marks what the transient / AC figures plot (V(C1), I(R1)).
 // tests/editor-examples.test.mjs checks that each one parses without errors and that its analysis runs.
 export const EXAMPLES = Object.freeze([
   {id: 'rc-lowpass', analysis: 'ac', text: `RC low-pass filter, fc = 1/(2 pi R C) = 1.59 kHz
 V1 N001 0 DC 0 AC 1 0
 R1 N001 N002 1k
 C1 N002 0 100n
+* @probe C1 v
 .ac dec 20 10 100k
 .end
 `},
@@ -27,6 +29,8 @@ D1 N001 N002 D1_m
 .model D1_m D(IS=1e-14 N=1)
 C1 N002 0 100u
 R1 N002 0 1k
+* @probe C1 v
+* @probe D1 i
 .tran 100u 50m
 .end
 `},
@@ -35,6 +39,8 @@ V1 N001 0 PULSE(0 5 0 1u 1u 5m 10m)
 R1 N001 N002 50
 L1 N002 N003 10m
 C1 N003 0 1u
+* @probe C1 v
+* @probe R1 i
 .tran 2u 5m
 .end
 `},

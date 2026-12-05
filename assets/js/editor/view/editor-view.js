@@ -3,19 +3,19 @@
 // createElementNS / createElement. Rendering is FULL and synchronous on every stack event (simple and always consistent;
 // cost is linear in components+wires, fine for hundreds). Stored wires are authoritative (the model keeps them
 // orthogonal with rubber-band edits); the view never re-routes at render time. See docs/API.md.
-import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf} from '../document.js?v=1.1.125';
+import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf} from '../document.js?v=1.1.126';
 import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld, worldToClient, zoomAt, panBy, fitBox, unionBox,
-  rectFromPoints, transformBBox, placementMatrix, nearestPort, marqueeSelect} from './geometry.js?v=1.1.125';
-import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize} from './interaction.js?v=1.1.125';
-import {simplifyPath, locateOnPath} from '../wire-geometry.js?v=1.1.125';
-import {keyToAction, NUDGE} from './keymap.js?v=1.1.125';
-import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js?v=1.1.125';
-import {routeOrthogonal, orthogonalizeTrace, orthogonalizeTraceWithLeads, pathBlocked} from './wire-route.js?v=1.1.125';
-import {createInspector} from './inspector.js?v=1.1.125';
-import {strokeIcon} from '../../ui/icons.js?v=1.1.125';
+  rectFromPoints, transformBBox, placementMatrix, nearestPort, marqueeSelect} from './geometry.js?v=1.1.126';
+import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize} from './interaction.js?v=1.1.126';
+import {simplifyPath, locateOnPath} from '../wire-geometry.js?v=1.1.126';
+import {keyToAction, NUDGE} from './keymap.js?v=1.1.126';
+import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js?v=1.1.126';
+import {routeOrthogonal, orthogonalizeTrace, orthogonalizeTraceWithLeads, pathBlocked} from './wire-route.js?v=1.1.126';
+import {createInspector} from './inspector.js?v=1.1.126';
+import {strokeIcon} from '../../ui/icons.js?v=1.1.126';
 
 // Context-menu item id -> shared stroke icon name (assets/js/ui/icons.js).
-const MENU_ICONS = {rotate: 'rotate-arrows', mirror: 'mirror', 'flip-vertical': 'flip-vertical', copy: 'copy', duplicate: 'duplicate', paste: 'paste', delete: 'clear', 'delete-wire': 'clear', 'delete-segment': 'clear', params: 'pen', undo: 'undo', redo: 'redo', fit: 'fit'};
+const MENU_ICONS = {rotate: 'rotate-arrows', mirror: 'mirror', 'flip-vertical': 'flip-vertical', copy: 'copy', duplicate: 'duplicate', paste: 'paste', delete: 'clear', 'delete-wire': 'clear', 'delete-segment': 'clear', 'node-probe': 'pen', params: 'pen', undo: 'undo', redo: 'redo', fit: 'fit'};
 
 const NS = 'http://www.w3.org/2000/svg';
 let uid = 0;
@@ -68,7 +68,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   let scene = {ports: [], components: [], wires: [], junctions: []};
   let gesture = null, menu = null, spaceHeld = false, hoverPort = null, hoverComp = null, hoverTarget = null, lastWorld = null, destroyed = false;
   let insertConfirm = false;   // touch (phone) insertion: the ghost waits, highlighted, until it is confirmed (rotate / nudge meanwhile)
-  let ghostRot = 0, ghostMirror = false, wiring = null, lastFinish = null, menuSeg = null, lastClientPos = {x: 0, y: 0};
+  let ghostRot = 0, ghostMirror = false, wiring = null, lastFinish = null, menuSeg = null, menuClient = {x: 0, y: 0}, lastClientPos = {x: 0, y: 0};
   let lastPointerType = 'mouse', renameFollow = null;   // renameFollow: the inspector is renaming {from,to}: the selection follows
   const pointers = new Map();
   const rectOf = () => { const r = svg.getBoundingClientRect(); return {left: r.left, top: r.top, width: r.width || 1, height: r.height || 1}; };
@@ -114,7 +114,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     };
     for (const {c, out, bbox} of comps) {
       const d = registry.getType(c.type), sel = selection.has(keyC(c.id));
-      const g = S('g', {class: 'eev-comp' + (sel ? ' eev-selected' : ''), 'data-id': c.id, 'data-type': c.type, role: 'img',
+      const g = S('g', {class: 'eev-comp' + (sel ? ' eev-selected' : '') + (hoverComp === c.id ? ' eev-hovered' : ''), 'data-id': c.id, 'data-type': c.type, role: 'img',
         'aria-label': t('aria.component', {id: c.id, type: d.label, value: out.valueText ?? ''}),
         transform: `matrix(${placementMatrix(c.rotation, c.mirror, c.position).join(' ')})`});
       g.append(out.node);
@@ -383,6 +383,31 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   }
   function doUndo() { stack.undo() ? say(t('status.undone')) : say(t('status.nothingUndo')); }
   function doRedo() { stack.redo() ? say(t('status.redone')) : say(t('status.nothingRedo')); }
+  /**
+   * Name and measurement of a node: the net's net label is its properties (name + "measure voltage"). A node without a label gets one,
+   * dropped on the wire where the menu was opened, named with the first free N<k>; the inspector opens on it.
+   */
+  function doNodeProbe() {
+    const seg = menuSeg, labelType = registry.typeNames().find((ty) => registry.getType(ty).netLabel); menuSeg = null;
+    if (!seg || !labelType) return;
+    const net = doc.nets().find((n) => n.wires.includes(seg.wireId));
+    let cid = net?.labels?.[0]?.componentId;
+    if (!cid) {
+      const d = registry.getType(labelType), p = d.netLabel.param, used = new Set(doc.state.components.filter((c) => c.type === labelType).map((c) => String(c.params[p] ?? '').toLowerCase()));
+      let k = 1; while (used.has('n' + k)) k++;
+      const world = clientToWorld(vb, rectOf(), menuClient.x, menuClient.y), hit = nearestOnWires(scene.wires.filter((w) => w.id === seg.wireId), world, 1e6, grid);
+      if (!hit) return;
+      cid = attempt(() => stack.transaction(t('undo.insert'), (s) => {
+        const id = s.addComponent({type: labelType, position: hit.point, rotation: 0, mirror: false, params: {[p]: 'N' + k, measureV: true}});
+        s.joinPortsToWires([id]);
+        return id;
+      }));
+      if (cid === undefined) return;
+      say(t('status.nodeLabeled', {name: 'N' + k}));
+    }
+    setSelectionKeys([keyC(cid)], {silent: true}); render();
+    inspector.show(cid); inspector.focus();
+  }
   function doDeleteSegment() {
     if (!menuSeg || !doc.state.wires.some((w) => w.id === menuSeg.wireId)) return;
     const {wireId, segment} = menuSeg; menuSeg = null;
@@ -449,6 +474,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       case 'duplicate': doDuplicate(); break;
       case 'paste': doPaste(); break;
       case 'delete-segment': doDeleteSegment(); break;
+      case 'node-probe': doNodeProbe(); break;
       case 'params': { const c = selectedComponents()[0]; if (c) editParams(c); break; }
       case 'undo': doUndo(); break;
       case 'redo': doRedo(); break;
@@ -458,7 +484,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   }
   function openContextMenu(clientX, clientY, seg = null) {
     closeMenu({restoreFocus: false});
-    menuSeg = seg;
+    menuSeg = seg; menuClient = {x: clientX, y: clientY};
     const cs = selectedComponents(), ws = selectedWires();
     const kind = cs.length ? 'component' : ws.length ? 'wire' : 'canvas';
     const hasParams = cs.length === 1 && Object.keys(registry.getType(doc.getComponent(cs[0]).type).params).length > 0;

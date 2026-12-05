@@ -5,7 +5,7 @@
 import {parseNumber} from '../../../vendor/spice-ts/solver/dist/parser/tokenizer.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
 import {evalWaveform} from '../../circuits/linear-transient.js';
-import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.125';
+import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.126';
 
 export const ANALOG_DOMAIN_ID='analog';
 /** Grade de simbolos do spice-ts (px). Todos os pinos dos simbolos caem em multiplos de SNAP_GRID. */
@@ -80,6 +80,11 @@ export function fromTscircuitPin([x,y],unit=TSCIRCUIT_UNIT_PX,grid=SNAP_GRID){
 
 /* ---------------- esquemas de parametros ---------------- */
 const num=(o)=>({type:'number',...o});
+/** Medicao (parametros do componente, nao entram no netlist): V(id) e I(id) nos graficos; ponto de polaridade no 1o terminal. */
+const bool=(o={})=>({type:'boolean',default:false,since:true,...o});
+export const PROBE_FLAGS=Object.freeze(['measureV','measureI','showPolarity']);
+const PROBE_RLC={measureV:bool(),measureI:bool(),showPolarity:bool()};
+const PROBE_VI={measureV:bool(),measureI:bool()};
 const WAVE_MODES=['dc','ac','sin','square','triangle','sawtooth','pulse','steps','pwl'];
 export const PERIODIC_MODES=Object.freeze(['square','triangle','sawtooth']);
 function sourceSchema(unit,dcDefault){
@@ -144,31 +149,31 @@ const SIMULATABLE=[
     parameterSchema:{},solver:sim(['dc','ac','tran'])}),
   descriptor({id:'resistor',nameKey:'editor.analog.resistor',name:'Resistor',netlist:{kind:'card',prefix:'R',letter:'R'},
     ports:two('a','b',60),symbol:{renderer:'spice-ts',type:'R',horizontal:true,width:60,height:20,asset:'resistor',shift:{x:10,y:0},extend:[[0,10,10,10],[50,10,60,10]],body:{x1:14,y1:1,x2:46,y2:19}},
-    parameterSchema:{value:num({unit:'ohm',min:1e-6,max:1e12,default:1e3})},solver:sim(['dc','ac','tran'])}),
+    parameterSchema:{value:num({unit:'ohm',min:1e-6,max:1e12,default:1e3}),...PROBE_RLC},solver:sim(['dc','ac','tran'])}),
   descriptor({id:'capacitor',nameKey:'editor.analog.capacitor',name:'Capacitor',netlist:{kind:'card',prefix:'C',letter:'C'},
     ports:two('a','b',40),symbol:{renderer:'spice-ts',type:'C',horizontal:true,width:40,height:20,asset:'capacitor',shift:{x:0,y:0},extend:[],body:{x1:17.5,y1:1,x2:22.5,y2:19}},
-    parameterSchema:{value:num({unit:'F',min:1e-15,max:1e3,default:1e-5}),ic:num({unit:'V',min:-1e9,max:1e9,optional:true})},solver:sim(['dc','ac','tran'])}),
+    parameterSchema:{value:num({unit:'F',min:1e-15,max:1e3,default:1e-5}),ic:num({unit:'V',min:-1e9,max:1e9,optional:true}),...PROBE_RLC},solver:sim(['dc','ac','tran'])}),
   descriptor({id:'inductor',nameKey:'editor.analog.inductor',name:'Inductor',netlist:{kind:'card',prefix:'L',letter:'L'},
     ports:two('a','b',60),symbol:{renderer:'spice-ts',type:'L',horizontal:true,width:60,height:20,asset:'inductor',shift:{x:0,y:0},extend:[],body:{x1:10,y1:5,x2:50,y2:15}},
-    parameterSchema:{value:num({unit:'H',min:1e-12,max:1e3,default:1e-3}),ic:num({unit:'A',min:-1e9,max:1e9,optional:true})},solver:sim(['dc','ac','tran'])}),
+    parameterSchema:{value:num({unit:'H',min:1e-12,max:1e3,default:1e-3}),ic:num({unit:'A',min:-1e9,max:1e9,optional:true}),...PROBE_RLC},solver:sim(['dc','ac','tran'])}),
   descriptor({id:'vsource',nameKey:'editor.analog.vsource',name:'Voltage source',netlist:{kind:'card',prefix:'V',letter:'V'},
     // SPICE: V n+ n-. O simbolo spice-ts assume o terminal positivo no pino 0 (topo).
     ports:[port('plus','+','t',20,0),port('minus','-','b',20,60)],
     symbol:{renderer:'spice-ts',type:'V',horizontal:false,width:40,height:60,displayValueByMode:{ac:'AC',sin:'SIN'},shift:{x:0,y:10},extend:[[20,0,20,10],[20,50,20,60]],body:{x1:5,y1:15,x2:35,y2:45}},
-    parameterSchema:sourceSchema('V',12),solver:sim(['dc','ac','tran'])}),
+    parameterSchema:{...sourceSchema('V',12),...PROBE_VI},solver:sim(['dc','ac','tran'])}),
   descriptor({id:'isource',nameKey:'editor.analog.isource',name:'Current source',netlist:{kind:'card',prefix:'I',letter:'I'},
     // SPICE: I n+ n-; a corrente flui de n+ para n- DENTRO da fonte (stampDCCurrent). A seta do simbolo spice-ts aponta
     // para cima (pino 0), logo n+ fica embaixo (pino 1) e n- no topo, para a seta coincidir com a convencao.
     ports:[port('plus','+','b',20,60),port('minus','-','t',20,0)],
     symbol:{renderer:'spice-ts',type:'I',horizontal:false,width:40,height:60,asset:'current_source',shift:{x:0,y:10},extend:[[20,0,20,10],[20,50,20,60]],body:{x1:5,y1:15,x2:35,y2:45},
       note:'arrow-points-to-pin0'},
-    parameterSchema:sourceSchema('A',1e-3),solver:sim(['dc','ac','tran'])}),
+    parameterSchema:{...sourceSchema('A',1e-3),...PROBE_VI},solver:sim(['dc','ac','tran'])}),
   descriptor({id:'diode',nameKey:'editor.analog.diode',name:'Diode',netlist:{kind:'card',prefix:'D',letter:'D',model:'D'},
     ports:[port('anode','A','l',0,10),port('cathode','K','r',30,10)],
     symbol:{renderer:'spice-ts',type:'D',horizontal:true,width:30,height:20,asset:'diode',shift:{x:0,y:0},extend:[],body:{x1:9,y1:3,x2:21,y2:17}},
     parameterSchema:{is:num({unit:'A',min:1e-30,max:1e-3,default:DIODE_DEFAULTS.Is}),n:num({unit:'',min:0.1,max:10,default:DIODE_DEFAULTS.n}),
       cjo:num({unit:'F',min:0,max:1,default:0}),vj:num({unit:'V',min:0.01,max:10,default:1}),m:num({unit:'',min:0.01,max:0.99,default:0.5}),tt:num({unit:'s',min:0,max:1,default:0}),
-      bv:num({unit:'V',min:0,max:1000,default:0}),ibv:num({unit:'A',min:1e-15,max:100,default:1e-3})},
+      bv:num({unit:'V',min:0,max:1000,default:0}),ibv:num({unit:'A',min:1e-15,max:100,default:1e-3}),...PROBE_VI},
     solver:sim(['dc','ac','tran'])}),
   // Amp-op ideal de tres terminais (saida referida ao terra, sem alimentacao): VCVS de ganho finito `gain`,
   // cartao `E<nome> out 0 inp inn <gain>` (SPICE valido em qualquer simulador). Simbolo tscircuit opamp_no_power, pinos
@@ -239,7 +244,7 @@ const SIMULATABLE=[
   descriptor({id:'netlabel',nameKey:'editor.analog.netlabel',name:'Net label',netlist:{kind:'label',prefix:null,letter:null},
     ports:[port('p','p','l',0,0)],center:{x:0,y:0},
     symbol:{renderer:'spice-ts',symbol:'netlabel',width:60,height:20,shift:{x:0,y:0},extend:[[0,0,10,0]],body:{x1:10,y1:-8,x2:60,y2:8}},
-    parameterSchema:{name:{type:'string',default:'NET',pattern:NODE_NAME_PATTERN}},solver:sim(['dc','ac','tran'])})
+    parameterSchema:{name:{type:'string',default:'NET',pattern:NODE_NAME_PATTERN},measureV:bool()},solver:sim(['dc','ac','tran'])})
 ];
 
 /** Geometria dos documentos de formato <= 2 (terminais curtos): ver migrateToCurrent em editor/document.js. */
@@ -339,6 +344,7 @@ export function validateParams(typeId,params={}){
     if(k==='mode'||!isActive(s,values))continue;
     const raw=input[k];
     if(raw===undefined||raw===''||raw===null){if(!s.optional)errors.push({param:k,code:'missing'});continue;}
+    if(s.type==='boolean'){if(typeof raw!=='boolean')errors.push({param:k,code:'invalid'});else values[k]=raw;continue;}
     if(s.type==='enum'){if(!s.values.includes(raw))errors.push({param:k,code:'enum'});else values[k]=raw;continue;}
     if(s.type==='string'){
       if(typeof raw!=='string'||(s.pattern&&!new RegExp(s.pattern).test(raw)))errors.push({param:k,code:'invalid'});else values[k]=raw;
@@ -617,14 +623,20 @@ function buildDocumentNetlist(doc,title,opts={}){
   }
   let auto=0;
   const autoName=()=>{let name;do name='N'+String(++auto).padStart(3,'0');while(reserved.has(name.toLowerCase()));return name;};
-  const lines=[title.replace(/[\r\n]+/g,' ')],extra=[];
+  const lines=[title.replace(/[\r\n]+/g,' ')],extra=[],probes=[];
+  const nodeOf=(n)=>groundNets.has(n)?'0':label.get(n);
   for(const c of comps){
     const d=BY_ID.get(c.type);
     if(!d)throw new NetlistError('unknown-type',`Componente ${c.id}: tipo "${c.type}" nao pertence ao dominio analogico.`,c.id);
     if(d.annotation)continue;                                   // text notes are drawing only
     if(!d.simulatable)throw new NetlistError('unsupported-component',`Componente ${c.id} (${c.type}) e apenas visual e nao tem modelo no solver; remova-o antes de gerar o netlist.`,c.id);
     if(d.netlist.kind==='ground')continue;
-    if(d.netlist.kind==='label'){if(!netIndex.has(c.id+'\u0000'+d.ports[0].id))diagnostics.push({code:'floating-label',component:c.id});continue;}
+    if(d.netlist.kind==='label'){
+      const n=netIndex.get(c.id+'\u0000'+d.ports[0].id);
+      if(!n)diagnostics.push({code:'floating-label',component:c.id});
+      else if(opts.probes&&c.params?.measureV){if(!groundNets.has(n)&&!label.has(n))label.set(n,autoName());probes.push({id:`V(${nodeOf(n)})`,kind:'volt',plus:nodeOf(n).toLowerCase(),minus:'0',component:c.id});}
+      continue;
+    }
     const nodes=d.ports.map(p=>{
       const n=netIndex.get(c.id+'\u0000'+p.id);
       if(!n){diagnostics.push({code:'floating-port',component:c.id,port:p.id});return `nc_${c.id}_${p.id}`.replace(/[^A-Za-z0-9_.$:-]/g,'_');}
@@ -634,11 +646,20 @@ function buildDocumentNetlist(doc,title,opts={}){
     });
     if(d.netlist.ctrlName&&!comps.some(o=>BY_ID.get(o.type)?.netlist?.letter==='V'&&o.id.toLowerCase()===String(c.params?.control).toLowerCase()))
       throw new NetlistError('missing-control',`Componente ${c.id}: a fonte controladora "${c.params?.control}" nao existe (use o nome de uma fonte de tensao, fonte aterrada ou amperimetro).`,c.id);
+    if(opts.probes&&!d.netlist.meter&&nodes.length===2){
+      // V(id) = tensao entre os terminais (1o terminal e o positivo); I(id) = corrente do 1o para o 2o terminal, lida numa fonte de 0 V em serie
+      if(c.params?.measureV)probes.push({id:`V(${c.id})`,kind:'volt',plus:nodes[0].toLowerCase(),minus:nodes[1].toLowerCase(),component:c.id});
+      if(c.params?.measureI){
+        const src=`VIP_${c.id}`,mid=`ip_${c.id}`.replace(/[^A-Za-z0-9_.$:-]/g,'_');
+        probes.push({id:`I(${c.id})`,kind:'amp',source:src,component:c.id});
+        extra.push(`${src} ${nodes[0]} ${mid} DC 0`);nodes[0]=mid;
+      }
+    }
     try{const [card,...more]=netlistLines(c.type,c.id,nodes,c.params,opts);lines.push(card);extra.push(...more);}
     catch(e){throw new NetlistError('invalid-component',`Componente ${c.id} (${c.type}): ${e.message}`,c.id);}
   }
   const tail=opts.layout&&!opts.analysis?[...analysisLines(doc.state.meta?.analysis),...layoutLines(doc)]:[];
-  return {text:[...lines,...extra,...tail,'.end',''].join('\n'),diagnostics};
+  return {text:[...lines,...extra,...tail,'.end',''].join('\n'),diagnostics,...(opts.probes?{probes}:{})};
 }
 /**
  * Netlist SPICE. Aceita (a) documento real do editor (ver buildDocumentNetlist; lanca para componentes visual-only) ou
@@ -656,8 +677,8 @@ function buildDocumentNetlist(doc,title,opts={}){
  * Titulo: opts.title, senao meta.title, senao 'EEVL analog netlist'.
  */
 export const DEFAULT_TITLE='EEVL analog netlist';
-export function buildNetlist(doc,{title,analysis,layout=false}={}){
-  const opts={analysis,layout:layout===true};
+export function buildNetlist(doc,{title,analysis,layout=false,probes=false}={}){
+  const opts={analysis,layout:layout===true,probes:probes===true};
   title??=(isDocument(doc)?doc.state.meta?.title:undefined)??DEFAULT_TITLE;
   return isDocument(doc)?buildDocumentNetlist(doc,title,opts):buildLegacyNetlist(doc,title,opts);
 }
@@ -673,6 +694,7 @@ function contractParam(spec){
   if(spec.type==='enum')return {type:'enum',options:[...spec.values],default:spec.default};
   if(spec.type==='pairs')return {type:'string',default:fmtPairs(spec.default)};
   if(spec.type==='string')return {type:'string',default:spec.default};
+  if(spec.type==='boolean')return {type:'boolean',default:spec.default};
   if(spec.optional&&spec.default===undefined)return {type:'string',default:''};
   const out={type:'number',default:spec.default};
   for(const k of ['unit','min','max'])if(spec[k]!==undefined)out[k]=spec[k];

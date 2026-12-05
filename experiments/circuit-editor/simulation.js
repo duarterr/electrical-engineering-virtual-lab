@@ -4,13 +4,13 @@
 // Worker; the figures go to the Script Studio's own Figures panel (tabs, grid, datatips, PNG/SVG, expand, separate window), passed in as `figures`.
 // No eval, no innerHTML.
 import {acBodeSpec, tranWaveformSpec} from '../../assets/js/circuits/analysis-figures.js';
-import {parseSpiceNumber, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.125';
-import {analysisLines} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.125';
+import {parseSpiceNumber, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.126';
+import {analysisLines} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.126';
 import {validateTran} from '../../assets/js/circuits/linear-transient.js';
 import {acFrequencyGrid} from '../../assets/js/circuits/linear-ac.js';
 import {dcSweepValues} from '../../assets/js/circuits/dc-sweep.js';
 import {tranSignals, acSignals} from '../../assets/js/circuits/meter-signals.js';
-import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.125';
+import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.126';
 
 export const SIM_TYPES = Object.freeze(['op', 'dc', 'ac', 'tran']);
 const KINDS = ['dc', 'ac', 'tran'];   // the analyses with settings (the operating point has none)
@@ -161,6 +161,7 @@ export function initSimulation({doc, stack, tr, analysis, buildCircuit, nodeLabe
     if (!value) { message(tr('simFixFields'), 'ce-err'); return; }
     const circuit = buildCircuit(kind), card = analysisLines({[kind]: value})[0] ?? null;
     clear();
+    if (circuit && !meters().length) { message(tr('anNothingMeasured'), 'ce-warn'); return; }   // nothing chosen to be measured: explain how instead of plotting everything
     if (!circuit || !card) { message(tr('opNoNetlist'), 'ce-err'); return; }
     message(tr('opRunning'));
     abort = new AbortController(); const mine = abort;
@@ -175,21 +176,14 @@ export function initSimulation({doc, stack, tr, analysis, buildCircuit, nodeLabe
       // A DC sweep plots like a transient with the swept source value on the x axis.
       const res = kind === 'dc' ? {time: r.sweep, nodes: r.nodes, nodeVoltages: r.nodeVoltages, branchCurrents: r.branchCurrents} : r;
       const sweepAxis = kind === 'dc' ? tr(value.source[0].toUpperCase() === 'V' ? 'anSweepAxisV' : 'anSweepAxisA', {source: value.source}) : tr('anTime');
-      // With meters in the circuit the figures show what they read (voltages, then currents, one figure each); without, every node voltage.
+      // The figures show what was chosen to be measured: meters in the circuit and the V / I / node-voltage boxes of the properties.
       const ms = meters(), outs = [];
-      if (ms.length) {
-        for (const k of ['volt', 'amp']) {
-          if (!ms.some((m) => m.kind === k)) continue;
-          const labels = kind === 'ac'
-            ? {freq: tr('anFreq'), mag: tr(k === 'volt' ? 'anMagDb' : 'anMagDbI'), phase: tr('anPhase')}
-            : {time: sweepAxis, volt: tr(k === 'volt' ? 'anVolt' : 'anCurrent')};
-          outs.push(kind === 'ac' ? acBodeSpec(acSignals(r, ms, k), {label: (n) => n, labels}) : tranWaveformSpec(tranSignals(res, ms, k), {label: (n) => n, labels}));
-        }
-      } else {
+      for (const k of ['volt', 'amp']) {
+        if (!ms.some((m) => m.kind === k)) continue;
         const labels = kind === 'ac'
-          ? {freq: tr('anFreq'), mag: tr('anMagDb'), phase: tr('anPhase')}
-          : {time: sweepAxis, volt: tr('anVolt')};
-        outs.push((kind === 'ac' ? acBodeSpec : tranWaveformSpec)(res, {label: nodeLabel, labels}));
+          ? {freq: tr('anFreq'), mag: tr(k === 'volt' ? 'anMagDb' : 'anMagDbI'), phase: tr('anPhase')}
+          : {time: sweepAxis, volt: tr(k === 'volt' ? 'anVolt' : 'anCurrent')};
+        outs.push(kind === 'ac' ? acBodeSpec(acSignals(r, ms, k), {label: (n) => n, labels}) : tranWaveformSpec(tranSignals(res, ms, k), {label: (n) => n, labels}));
       }
       const out = {shown: outs.flatMap((o) => o.shown), hidden: outs.reduce((n, o) => n + o.hidden, 0)};
       last = {kind, ...outs[0], shown: out.shown};

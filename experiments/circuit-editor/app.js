@@ -1,21 +1,21 @@
 // EEVL circuit editor (experimental page): palette + canvas + inspector + editable netlist (two-way sync) + operating point.
 // Wires the generic editor (assets/js/editor/) to the analog domain package. No eval, no innerHTML.
-import {createRegistry, createDocument} from '../../assets/js/editor/document.js?v=1.1.125';
-import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.125';
-import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.125';
-import {EXAMPLES} from './examples.js?v=1.1.125';
-import {applyNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.125';
-import {analogViewAdapter, setMeterReadings, meterReadings} from '../../assets/js/editor/domains/analog-view.js?v=1.1.125';
-import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.125';
+import {createRegistry, createDocument} from '../../assets/js/editor/document.js?v=1.1.126';
+import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.126';
+import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.126';
+import {EXAMPLES} from './examples.js?v=1.1.126';
+import {applyNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.126';
+import {analogViewAdapter, setMeterReadings, meterReadings} from '../../assets/js/editor/domains/analog-view.js?v=1.1.126';
+import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.126';
 import {createFigurePanel} from '../script-studio/figures.js?v=1.1.90';
-import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.125';
+import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.126';
 import {metersOf, meterValues, readingText} from '../../assets/js/circuits/meter-signals.js';
 import {createCircuitAnalysisExecution} from '../../assets/js/circuits/analysis-execution.js';
-import {initShell} from './shell.js?v=1.1.125';
-import {initMobile} from './mobile.js?v=1.1.125';
-import {initSimulation} from './simulation.js?v=1.1.125';
-import {initNetlistPanel} from './netlist-panel.js?v=1.1.125';
-import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.125';
+import {initShell} from './shell.js?v=1.1.126';
+import {initMobile} from './mobile.js?v=1.1.126';
+import {initSimulation} from './simulation.js?v=1.1.126';
+import {initNetlistPanel} from './netlist-panel.js?v=1.1.126';
+import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.126';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const $ = (sel) => document.querySelector(sel);
@@ -336,9 +336,9 @@ async function boot() {
   figures = createFigurePanel({layout: $('#fig-host'), nav: null});
   results = initSimulation({doc, stack, tr, analysis, root: document, runOperatingPoint, clearOperatingPoint, figures,
     onResults: () => { if (mobile.isPhone()) mobile.showPanel('op'); },
-    meters: () => { try { return metersOf(doc.state.components, buildNetlist(doc).text); } catch (e) { if (e instanceof NetlistError) return []; throw e; } },
+    meters: () => { try { const n = buildNetlist(doc, {probes: true}); return [...metersOf(doc.state.components, n.text), ...n.probes]; } catch (e) { if (e instanceof NetlistError) return []; throw e; } },
     sources: () => doc.state.components.filter((c) => ['vsource', 'isource', 'vgnd'].includes(c.type)).map((c) => c.id),
-    buildCircuit: (kind) => { try { return buildNetlist(doc, kind === 'dc' ? {analysis: 'op'} : {}).text; } catch (e) { if (e instanceof NetlistError) return null; throw e; } },
+    buildCircuit: (kind) => { try { return buildNetlist(doc, kind === 'dc' ? {analysis: 'op', probes: true} : {probes: true}).text; } catch (e) { if (e instanceof NetlistError) return null; throw e; } },
     nodeLabel: (node) => displayNodeName(netlistNodeNames(lastNetlist ?? ''), node)});
   $('#palette-search').addEventListener('input', filterPalette);
   stack.subscribe(() => { trackVgndStyle(); updateNetlist(); syncHistoryButtons(); clearOperatingPoint(); results.clear(); results.refresh(); });

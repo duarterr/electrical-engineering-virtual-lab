@@ -3,10 +3,10 @@
 // Builds SVG nodes with createElementNS; element names/attributes are checked against the whitelist of
 // schematic/render.js. tscircuit SVG files are only referenced as <image href> resources, never inlined.
 import {getSymbol, groundSymbol} from '../../../vendor/spice-ts/schematic/symbols.js';
-import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.125';
-import {transformVector} from '../document.js?v=1.1.125';
-import {getDescriptor, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape} from './analog.js?v=1.1.125';
-import {vectorElements} from './analog-vector.js?v=1.1.125';
+import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.126';
+import {transformVector} from '../document.js?v=1.1.126';
+import {getDescriptor, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape} from './analog.js?v=1.1.126';
+import {vectorElements} from './analog-vector.js?v=1.1.126';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -97,7 +97,14 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
   appendSymbolElements(g, (d.symbol.extend ?? []).map(([x1, y1, x2, y2]) => ({tag: 'line', attrs: {x1, y1, x2, y2}})), doc);
   // a diode with a breakdown voltage (BV > 0) is a Zener: the cathode bar gets bent ends
   if (component.type === 'diode' && component.params.bv > 0) g.appendChild(mkSvg(doc, 'path', {d: 'M18 0L21 3M21 17L24 20'}));
+  if (POLARITY_TYPES.has(component.type)) g.appendChild(polarityDot(component, d, doc));
   return {node: g, bbox: {x: 0, y: 0, w: d.symbol.width, h: d.symbol.height}, valueText: valueText(component)};
+}
+/** R, C, L have no obvious polarity: a small circle beside the 1st terminal (+ of V(id), where I(id) enters) shows it on hover or when asked for. */
+const POLARITY_TYPES = new Set(['resistor', 'capacitor', 'inductor']);
+function polarityDot(component, d, doc) {
+  const a = d.ports[0].offset, b = d.ports[1].offset, len = Math.hypot(b.x - a.x, b.y - a.y) || 1, u = {x: (b.x - a.x) / len, y: (b.y - a.y) / len};
+  return mkSvg(doc, 'circle', {class: 'eev-polarity', cx: a.x + u.x * 12 + u.y * 8, cy: a.y + u.y * 12 - u.x * 8, r: 2.4, 'data-on': component.params.showPolarity ? '1' : '0'});
 }
 /** Inner drawings of the circle of a source (spice-ts frame: centre (20,20), radius ~15), one per waveform shape of waveShape(). */
 const WAVE_GLYPHS = {

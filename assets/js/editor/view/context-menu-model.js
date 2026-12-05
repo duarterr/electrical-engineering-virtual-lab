@@ -11,6 +11,7 @@ export function buildContextMenu(target, state = {}) {
   if (comps === 0 && (target.wires ?? 0) > 0) {
     items.push({id: 'delete-wire', labelKey: 'menu.deleteWire', shortcut: 'Del', enabled: true});
     items.push({id: 'delete-segment', labelKey: 'menu.deleteSegment', enabled: !!target.hasSegment});
+    items.push({id: 'node-probe', labelKey: 'menu.nodeProbe', enabled: !!target.hasSegment && comps === 0 && (target.wires ?? 0) === 1, separatorBefore: true});
   } else if (n > 0) {
     items.push({id: 'rotate', labelKey: 'menu.rotate', shortcut: 'R', enabled: comps > 0});
     items.push({id: 'mirror', labelKey: 'menu.mirror', shortcut: 'M', enabled: comps > 0});
