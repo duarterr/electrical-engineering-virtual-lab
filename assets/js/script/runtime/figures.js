@@ -13,6 +13,7 @@
 import { fail } from './errors.js';
 import { emitWarning } from './io.js';
 import { figureStyleNames, resolveFigureStyle } from '../../graphics/figure-styles.js';
+import { resolveVariableLatex } from '../../graphics/figure-text.js';
 
 export const FIGURE_LIMITS = Object.freeze({
   maxFigures: 20, maxAxes: 16, maxTraces: 100, maxTracePoints: 20000, maxBarPoints: 5000, maxFigurePoints: 500000, maxContourCells: 100000,
@@ -24,6 +25,19 @@ export const PALETTE_SIZE = 7;
 const figs = new Map();
 let current = 0;
 let defaultPlotStyle = 'default';
+let mathNotation = 'auto';
+const latexNames = new Map();
+export function variableNotation(name,value,mode=mathNotation){
+  return resolveVariableLatex(name,value,mode,latexNames.get(name));
+}
+export function setLatexName(name, value){
+  if(typeof name!=='string'||typeof value!=='string'||!value||value.length>1000)bad('latexname','Figura ou propriedade desconhecida.');
+  if(value==='auto')latexNames.delete(name);else latexNames.set(name,value);
+  for(const f of figs.values())touch(f);
+}
+export function notationState(){return {mode:mathNotation,names:[...latexNames]};}
+export function restoreNotation(s){mathNotation=s?.mode==='none'?'none':'auto';latexNames.clear();for(const [n,v] of s?.names??[])latexNames.set(n,v);}
+
 let ops = [];
 let hook = null;
 let exportsPending = [];
@@ -44,6 +58,7 @@ function touch(fig) {
 export function resetFigures() {
   figs.clear();
   defaultPlotStyle = 'default';
+  restoreNotation(null);
   exportsPending = []; exportCount = 0; exportPoints = 0;
   current = 0;
   ops = [{ op: 'reset' }];
@@ -76,8 +91,16 @@ export function resetFigureExportLimits() { exportsPending = []; exportCount = 0
 /** Cópia (clonável) da figura: {id, sgtitle, current, axes:[...]}. */
 export function figureSpec(fig) {
   if (!fig) return null;
-  const spec = structuredClone({ id: fig.id, sgtitle: fig.sgtitle, current: fig.cur, axes: fig.axes, ...(fig.plotStyle !== 'default' ? {plotStyle:fig.plotStyle} : {}), ...(fig.sgtitleMode ? {sgtitleMode:fig.sgtitleMode} : {}) });
-  for (const a of spec.axes) autoLabels(a);
+  const spec = structuredClone({ id: fig.id, sgtitle: fig.sgtitle, current: fig.cur, axes: fig.axes, ...(fig.plotStyle !== 'default' ? {plotStyle:fig.plotStyle} : {}), ...(fig.heightMm!==undefined?{heightMm:fig.heightMm}:{}), ...(fig.mathNotation?{mathNotation:fig.mathNotation}:{}), ...(fig.sgtitleMode ? {sgtitleMode:fig.sgtitleMode} : {}) });
+  for (const a of spec.axes) {
+    autoLabels(a);
+    const mode=fig.mathNotation??mathNotation;
+    for(const k of ['x','y','z'])if(a[k+'labelAuto']){const n=a[k+'label'];const tr=a.traces[0];const latex=variableNotation(n,tr?.[k+'Shape'],mode);if(latex){a[k+'labelDisplay']=latex;}}
+    for(const t of a.traces){
+      if(t.nameAuto){const latex=variableNotation(t.name,t[a.dim3?'zShape':'yShape'],mode);if(latex)t.nameDisplay=latex;}
+      for(const k of ['x','y','z'])if(t[k+'Name']){const latex=variableNotation(t[k+'Name'],t[k+'Shape'],mode);if(latex)t[k+'Display']=latex;}
+    }
+  }
   return spec;
 }
 
@@ -128,11 +151,13 @@ function adopt(spec) {
     if (a.zlabelAuto) a.zlabel = '';
     if (a.legend && a.legend.auto) { a.legend.show = false; a.legend.auto = false; }
     delete a.xlabelAuto; delete a.ylabelAuto; delete a.zlabelAuto;
-    for (const t of a.traces || []) if (t.nameAuto) { t.name = ''; delete t.nameAuto; }
+    delete a.xlabelDisplay; delete a.ylabelDisplay; delete a.zlabelDisplay;
+    for (const t of a.traces || []) if (t.nameAuto) { t.name = ''; delete t.nameAuto; delete t.nameDisplay; }
+    for(const t of a.traces||[])for(const k of ['x','y','z'])delete t[k+'Display'];
     if (!a.explicit) a.explicit = { x: !!a.xlabel, y: !!a.ylabel, z: !!a.zlabel, legend: !!(a.legend && (a.legend.show || a.legend.labels)) };
   }
   const cur = Number.isInteger(c.current) && c.axes[c.current] ? c.current : c.axes.length ? c.axes.length - 1 : -1;
-  return { id: c.id, sgtitle: typeof c.sgtitle === 'string' ? c.sgtitle : '', sgtitleMode:c.sgtitleMode, plotStyle:figureStyleNames.includes(c.plotStyle)?c.plotStyle:'default', cur, axes: c.axes };
+  return { id: c.id, sgtitle: typeof c.sgtitle === 'string' ? c.sgtitle : '', sgtitleMode:c.sgtitleMode, plotStyle:figureStyleNames.includes(c.plotStyle)?c.plotStyle:'default', heightMm:c.heightMm, mathNotation:c.mathNotation, cur, axes: c.axes };
 }
 
 /**
@@ -185,7 +210,7 @@ function newFigure(id) {
 function lowestFreeId() { let n = 1; while (figs.has(n)) n++; return n; }
 
 /** figure() cria a próxima figura livre; figure(n) torna n atual (cria se não existir). Devolve o número. */
-export function figure(n, style) {
+export function figure(n, style, properties={}) {
   if(style!==undefined) style=validPlotStyle(style,'figure');
   if (n === undefined) n = lowestFreeId();
   if (!Number.isInteger(n) || n < 1) bad('figure', 'o número da figura deve ser um inteiro positivo.');
@@ -193,6 +218,7 @@ export function figure(n, style) {
   if (!f) f = newFigure(n);
   current = n;
   if(style!==undefined)f.plotStyle=style;
+  for(const [k,v] of Object.entries(properties))setGraphicsProperty(n,k,v);
   touch(f);
   return n;
 }
@@ -205,11 +231,16 @@ function validPlotStyle(style,name){
 }
 export function getGraphicsProperty(id,property){
   if(id===0&&property==='defaultfigureplotstyle')return defaultPlotStyle;
+  if(id===0&&property==='mathnotation')return mathNotation;
+  if(figs.has(id)&&property==='mathnotation')return figs.get(id).mathNotation??mathNotation;
+  if(figs.has(id)&&property==='height'){const f=figs.get(id);return f.heightMm??(f.plotStyle==='default'?NaN:resolveFigureStyle(f.plotStyle).heightMm);}
   if(property!=='plotstyle'||!figs.has(id))bad('get','Figura ou propriedade desconhecida.');
   return figs.get(id).plotStyle;
 }
 export function setGraphicsProperty(id,property,value){
   if(id===0&&property==='defaultfigureplotstyle'){defaultPlotStyle=validPlotStyle(value,'set');return;}
+  if(property==='mathnotation'&&(id===0||figs.has(id))){if(!['auto','none'].includes(value))bad('set','MathNotation deve ser auto ou none.');if(id===0){mathNotation=value;for(const f of figs.values())touch(f);}else{const f=figs.get(id);f.mathNotation=value;touch(f);}return;}
+  if(property==='height'&&figs.has(id)){if(typeof value!=='number'||!Number.isFinite(value)||value<10||value>1000)bad('set','Height deve estar entre 10 e 1000 mm.');const f=figs.get(id);f.heightMm=value;touch(f);return;}
   if(property!=='plotstyle'||!figs.has(id))bad('set','Figura ou propriedade desconhecida.');
   const f=figs.get(id);f.plotStyle=validPlotStyle(value,'set');touch(f);
 }
@@ -448,7 +479,7 @@ export function addSeries(t) {
     yside: ax.yside === 'right' ? 'right' : 'left',
     // scatter com cor por valor (cvalues + cmin/cmax, mapa de cores na página) ou por ponto (pointColors, '#rrggbb'); noLegend: fora da legenda
     cvalues: t.cvalues ?? null, cmin: t.cmin ?? null, cmax: t.cmax ?? null, pointColors: t.pointColors ?? null, noLegend: !!t.noLegend,
-    xName: t.xName ?? null, yName: t.yName ?? null, // nomes simples dos argumentos (rótulos automáticos; ver autoLabels)
+    xName: t.xName ?? null, yName: t.yName ?? null, xShape:t.xShape, yShape:t.yShape, // nomes simples dos argumentos (rótulos automáticos; ver autoLabels)
   };
   if (!explicit && t.kind !== 'contour') ax.nextColor += 1; // contour usa a escala de cores, não a ordem de cores
   ax.traces.push(tr);
@@ -492,7 +523,7 @@ export function addSeries3(t) {
     markerFace: t.markerFace ?? null, markerEdge: t.markerEdge ?? null, filled: !!t.filled, sizes: sizes ?? null,
     rows: t.rows ?? 0, cols: t.cols ?? 0, cvals: cvals ?? null, crgb: crgb ?? null,
     faceColor: t.faceColor ?? (grid ? 'flat' : null), edgeColor: t.edgeColor ?? (grid ? '#000000' : null), faceAlpha: t.faceAlpha ?? 1,
-    decimated, yside: 'left', xName: t.xName ?? null, yName: t.yName ?? null, zName: t.zName ?? null,
+    decimated, yside: 'left', xName: t.xName ?? null, yName: t.yName ?? null, zName: t.zName ?? null, zShape:t.zShape,
   };
   if (!explicit && colored) ax.nextColor += 1;
   ax.traces.push(tr);

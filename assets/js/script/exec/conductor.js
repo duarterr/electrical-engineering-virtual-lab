@@ -404,6 +404,17 @@ export class Conductor {
       this.pending.clear();
       this.send({ type: 'ws', vars });
     }
+    const notation = this.rt?.notationState?.();
+    if (notation) {
+      const signature = JSON.stringify(notation);
+      if (signature !== this.notationSignature) {
+        this.notationSignature = signature;
+        if (notation.mode !== 'auto' || notation.names.length || this.notationSent) {
+          this.notationSent = true;
+          this.send({ type: 'notation', notation });
+        }
+      }
+    }
     const fig = this.rt && typeof this.rt.takeFigureOps === 'function' ? this.rt.takeFigureOps() : null;
     if (fig) this.send({ type: 'fig', ops: fig.ops, current: fig.current });
     const exports = this.rt?.takeFigureExports?.();
@@ -569,6 +580,6 @@ export class Conductor {
       else env[k] = s;
     }
     for (const k of Object.keys(this.decls)) if (k in env) decls[k] = { ...this.decls[k], size: this.decls[k].size ? [...this.decls[k].size] : null };
-    return { env, decls, skipped };
+    return { env, decls, skipped, ...(this.rt?.notationState ? { notation: this.rt.notationState() } : {}) };
   }
 }

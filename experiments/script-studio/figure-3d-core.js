@@ -1,4 +1,4 @@
-import {figureText} from '../../assets/js/graphics/figure-text.js';
+import {figureText,coordinateMath} from '../../assets/js/graphics/figure-text.js';
 import {ptToPx} from '../../assets/js/graphics/figure-styles.js';
 // Script Studio · renderizador 3-D próprio (SVG), parte pura e sem DOM (testável em Node). Substitui o Plotly 3-D, que usa WebGL/regl e
 // gera código com `new Function` (exigiria `unsafe-eval`, proibido pela CSP e por AGENTS.md). Contrato da especificação: docs/SCRIPT-EXECUTION.md
@@ -452,7 +452,7 @@ export function buildScene(ax, o) {
   const lowest = (e, f) => (Math.abs(e.mid[1] - f.mid[1]) > 1 ? f.mid[1] - e.mid[1] : e.mid[0] - f.mid[0]); // mais baixo; empate: mais à esquerda
   const leftmost = (e, f) => (Math.abs(e.mid[0] - f.mid[0]) > 1 ? e.mid[0] - f.mid[0] : e.mid[1] - f.mid[1]);
   const chosen = [best(edgesOf(0), lowest), best(edgesOf(1), lowest), best(edgesOf(2), leftmost)];
-  const names = [figureText(ax.xlabel,ax.xlabelMode),figureText(ax.ylabel,ax.ylabelMode),figureText(ax.zlabel,ax.zlabelMode)];
+  const names = [(ax.xlabelDisplay?figureText(ax.xlabelDisplay,'latex'):figureText(ax.xlabel,ax.xlabelMode)),(ax.ylabelDisplay?figureText(ax.ylabelDisplay,'latex'):figureText(ax.ylabel,ax.ylabelMode)),(ax.zlabelDisplay?figureText(ax.zlabelDisplay,'latex'):figureText(ax.zlabel,ax.zlabelMode))];
   const fsz = th.scientific?ptToPx(th.scientific.tickPt):small ? 10 : 12;
   const font = `font-family="${esc(th.scientific?.fontFamily??'system-ui, sans-serif')}" font-size="${fsz}" fill="${th.ink}"`;
   const textAt = (x, y, s, anchor, extra = '') => `<text x="${r1(x)}" y="${r1(y)}" text-anchor="${anchor}" ${font}${extra}>${esc(s)}</text>`;
@@ -525,14 +525,15 @@ export function buildScene(ax, o) {
       if (rw.t.kind === 'scatter3') g.push(`<circle cx="${r1(lx + 15)}" cy="${r1(yy)}" r="3.5" fill="${rw.t.filled ? col : 'none'}" stroke="${col}" stroke-width="1.2"/>`);
       else if (rw.t.kind === 'surf' || rw.t.kind === 'mesh') g.push(`<rect x="${r1(lx + 8)}" y="${r1(yy - 4)}" width="14" height="8" fill="${rw.t.kind === 'mesh' ? th.paper : col}" stroke="${col}" stroke-width="1"/>`);
       else g.push(`<path d="M${r1(lx + 8)} ${r1(yy)}h14" stroke="${col}" stroke-width="${rw.t.lineWidth * 1.5}" fill="none"${DASH[rw.t.lineStyle] ? ` stroke-dasharray="${DASH[rw.t.lineStyle]}"` : ''}/>`);
-      g.push(textAt(lx + 28, yy + fsz * 0.35, figureText(rw.name,ax.legend?.textMode??rw.t.nameMode), 'start'));
+      g.push(textAt(lx + 28, yy + fsz * 0.35, rw.t.nameDisplay?figureText(rw.t.nameDisplay,'latex'):figureText(rw.name,ax.legend?.textMode??rw.t.nameMode), 'start'));
     });
     over.push(`<g>${g.join('')}</g>`);
   }
   for (const pin of o.pins || []) {
     if (![pin.x, pin.y, pin.z].every(Number.isFinite)) continue;
     const q = project(norm(pin.x, 'x'), norm(pin.y, 'y'), norm(pin.z, 'z'));
-    const label = `x: ${fmt(pin.x)}  y: ${fmt(pin.y)}  z: ${fmt(pin.z)}`;
+    const source=ax.traces[pin.trace]??(ax.traces.length===1?ax.traces[0]:null);
+    const label = ['x','y','z'].map(k=>coordinateMath(source,k,k,fmt(pin[k]))).join('  ');
     const w = label.length * fsz * 0.6 + 10;
     const bx2 = clamp(q[0] + 8, 2, Math.max(2, W - w - 2)); const by2 = clamp(q[1] - fsz - 14, 2, Math.max(2, H - fsz - 8));
     over.push(`<g><circle cx="${r1(q[0])}" cy="${r1(q[1])}" r="5" fill="none" stroke="${th.blue}" stroke-width="2"/><path d="M${r1(q[0])} ${r1(q[1])}L${r1(bx2)} ${r1(by2 + fsz)}" stroke="${th.blue}" stroke-width="1"/><rect x="${r1(bx2)}" y="${r1(by2)}" width="${r1(w)}" height="${fsz + 8}" rx="3" fill="${th.paper}" stroke="${th.blue}"/>${textAt(bx2 + 5, by2 + fsz + 1, label, 'start')}</g>`);

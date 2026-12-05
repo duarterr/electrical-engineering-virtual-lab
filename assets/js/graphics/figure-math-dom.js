@@ -75,3 +75,14 @@ export async function renderMathTitle(host,value,mode){
   host.replaceChildren(doc.importNode(src,true));
  }catch(e){host.setAttribute('data-math-error',String(e.message||e));}
 }
+
+// Render each line independently; a new hover invalidates all outstanding jobs.
+export function renderMathTip(host,lines){
+ const doc=host.ownerDocument;
+ const rows=lines.map(({plain,latex})=>{
+  const row=doc.createElement('div');row.textContent=plain;
+  return {row,plain,latex};
+ });
+ host.replaceChildren(...rows.map(r=>r.row));
+ return Promise.all(rows.filter(r=>r.latex).map(r=>renderMathTitle(r.row,r.latex,'latex')));
+}

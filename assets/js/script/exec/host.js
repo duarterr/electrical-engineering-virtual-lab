@@ -163,7 +163,7 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
       revoke();
     }
     if (m.type === 'fig') mirrorFig(m);
-    if (m.type === 'snapshot') snapshot = { env: m.env, decls: m.decls };
+    if (m.type === 'snapshot') snapshot = { env: m.env, decls: m.decls, ...(m.notation !== undefined ? { notation: m.notation } : {}) };
     else if (m.type === 'format') format = m.format;
     else if (m.type === 'clc') { lines = []; dropped = 0; }
     if (m.type === 'done') { running = false; clearLong(); }

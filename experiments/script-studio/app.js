@@ -1,6 +1,8 @@
 import { parse as parseProjectSource } from '../../assets/js/script/parser.js';
 import { createSizePicker } from '../../assets/js/size-picker.js?v=1.1.87';
 import { setupTheme, registerPWA } from '../../assets/js/common.js';
+import { resolveVariableLatex } from '../../assets/js/graphics/figure-text.js';
+import { renderLatexSvg } from '../../assets/js/graphics/latex-svg.js';
 import { setupOfflineButton } from '../../assets/js/offline.js';
 // EEVL Script Studio · fase 3: interface mínima (console, workspace, editor).
 // Página experimental. O editor é o CodeMirror 6 (editor.js, num ShadowRoot); o <textarea> abaixo é a reserva usada se o
@@ -707,6 +709,10 @@ function describeBase({ value, summary }, nf) {
   return { text: `[${cls}]`, size: `1${times}1`, cls: String(cls) };
 }
 // Linhas de variáveis (nome, valor, tamanho, classe); usado pelo Workspace e pelas variáveis do quadro na depuração.
+let workspaceNotation={mode:'auto',names:[]};
+function workspaceLatex(name,entry){
+  return resolveVariableLatex(name,entry.value??entry.summary,workspaceNotation.mode,new Map(workspaceNotation.names).get(name));
+}
 function fillVarRows(body, vars) {
   const hadFocus = body.contains(document.activeElement) && document.activeElement.closest('tr[data-name]');
   const focusName = hadFocus ? hadFocus.dataset.name : null;
@@ -721,6 +727,8 @@ function fillVarRows(body, vars) {
     tr_.tabIndex = name === sel ? 0 : -1;
     tr_.setAttribute('aria-haspopup', 'menu');
     const th = document.createElement('th'); th.scope = 'row'; th.textContent = name;
+    const latex=workspaceLatex(name,vars.get(name));
+    if(latex){th.title=name;renderLatexSvg(latex,{fontSize:13,color:getComputedStyle(body).color}).then(result=>{if(!th.isConnected)return;const svg=new DOMParser().parseFromString(result.svg,'image/svg+xml').documentElement;th.replaceChildren(document.importNode(svg,true));}).catch(()=>{});}
     const v = document.createElement('td'); v.className = 's-ws-val'; v.textContent = d.text;
     const s = document.createElement('td'); s.textContent = d.size;
     const c = document.createElement('td'); c.textContent = d.cls;
@@ -825,6 +833,7 @@ function startRun(kind, source, mode = 'debug', extra = {}) {
     const s = ensureSession();
     if (mode === 'fast') {
       // Fast Run começa com workspace vazio (docs/SCRIPT-STUDIO.md, decisão 2); o painel mostra só o que ele publicar.
+      workspaceNotation={mode:'auto',names:[]};
       wsVars.clear();
       renderWorkspace();
       fastPanel = true;
@@ -927,6 +936,8 @@ function showLine(n,file='') {
 function handleMessage(msg) {
   switch (msg.type) {
     case 'out': consoleAppend(msg.text, msg.kind === 'warning' ? 's-warn' : undefined); break; // aviso: classe própria (sem estilo inline, por causa da CSP)
+    case 'notation':
+      workspaceNotation=msg.notation??{mode:'auto',names:[]};renderWorkspace();renderFrameVars();break;
     case 'ws':
       if (msg.replace) wsVars.clear(); // estado restaurado depois de um Stop
       for (const v of msg.vars || []) wsVars.set(v.name, { value: v.value, summary: v.summary, decl: v.decl });
