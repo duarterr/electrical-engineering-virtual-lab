@@ -31,3 +31,23 @@ test('reject malformed encoding, modified content, sizes, duplicates and quotas'
  for(const x of ['a','YQ=','YQ==\n','YR==','===='])assert.throws(()=>base64ToBytes(x));
  assert.deepEqual([...base64ToBytes('YQ==',1)],[97]);assert.throws(()=>base64ToBytes('YWI=',1));
 });
+
+test('text records: UTF-8 input without Base64, verified when size/sha256 are given, and readable text output', async () => {
+  const {decodeVirtualFiles,encodeVirtualFiles,createVirtualFiles,sha256Bytes,isTextMime} = await import('../assets/js/virtual-files.js');
+  const csv = 't_s,x\n0.000,1.5\n0.005,ç\n';
+  const store = await decodeVirtualFiles({protocol:'eevl-files/1',files:[{filename:'a.csv',encoding:'utf8',content:csv}]});
+  assert.equal(store.readText('a.csv'), csv); assert.equal(store.read('a.csv').mime, 'text/csv');
+  const bytes = new TextEncoder().encode(csv), sha = await sha256Bytes(bytes);
+  await decodeVirtualFiles({protocol:'eevl-files/1',files:[{filename:'a.csv',mime:'text/csv',size:bytes.length,sha256:sha,encoding:'utf8',content:csv}]});
+  await assert.rejects(decodeVirtualFiles({protocol:'eevl-files/1',files:[{filename:'a.csv',encoding:'utf8',content:csv,sha256:'0'.repeat(64)}]}), /integrity/);
+  await assert.rejects(decodeVirtualFiles({protocol:'eevl-files/1',files:[{filename:'a.csv',encoding:'utf8',content:csv,size:3}]}), /Invalid file record/);
+  await assert.rejects(decodeVirtualFiles({protocol:'eevl-files/1',files:[{filename:'../a.csv',encoding:'utf8',content:'x'}]}), /Invalid file path/);
+  await assert.rejects(decodeVirtualFiles({protocol:'eevl-files/1',files:[{filename:'a.csv',encoding:'latin1',content:'x'}]}), /Invalid file record/);
+  // output: text files readable, binary and invalid UTF-8 stay Base64, default unchanged
+  const out = createVirtualFiles(); out.write('r.svg','<svg/>'); out.write('p.png',new Uint8Array([137,80,78,71])); out.write('bad.txt',new Uint8Array([0xff,0xfe]));
+  const t = await encodeVirtualFiles(out,{text:true}), by = Object.fromEntries(t.files.map(f=>[f.filename,f]));
+  assert.equal(by['r.svg'].encoding,'utf8'); assert.equal(by['r.svg'].content,'<svg/>'); assert.equal(by['p.png'].encoding,'base64'); assert.equal(by['bad.txt'].encoding,'base64');
+  assert.ok((await encodeVirtualFiles(out)).files.every(f=>f.encoding==='base64'));
+  const round = await decodeVirtualFiles(t); assert.equal(round.readText('r.svg'),'<svg/>'); assert.deepEqual([...round.read('p.png').bytes],[137,80,78,71]);
+  assert.ok(isTextMime('image/svg+xml')&&isTextMime('text/csv')&&!isTextMime('image/png'));
+});

@@ -4,6 +4,10 @@ The static runner accepts one JSON object with tool and input fields, executes o
 
 New tools must expose relevant, nonredundant specialized capabilities, reuse existing algorithms, document stable input/output contracts, units, limits and examples, and include reproducible tests. Generic numerical work should use Script Studio rather than duplicate tools. Update the catalog rather than the Skill when tools change.
 
+## Round trip: text files and function help
+
+Agents should not need Base64 for text. `input.files` accepts text records `{"filename":"x.csv","encoding":"utf8","content":"..."}` (size, sha256 and mime optional and verified when given; binary files keep Base64 with exact size and sha256). With `input.fileEncoding: "utf8"` the runner returns generated text files (CSV, TXT, JSON, SVG) as readable `utf8` records in `result.fileBundle`; binary files stay Base64. The default remains Base64 so existing consumers are unchanged. Errors about function names or argument counts (`tooManyInputs`, `tooFewInputs`, `tooManyOutputs`, `undefinedFunction`) add a `help` field with a ready `script-studio.help` request. That read-only tool returns one function's limits, description and usage forms from the Script Studio help content (no new text to maintain), or suggestions when the name is unknown. This lets an agent that guessed a MATLAB signature correct itself in the same channel.
+
 ## Environment prerequisites
 
 The Skill checks execution capabilities before fetching the catalog: an authorized artifact download with Node.js and file handoff, or interactive browser control. Static browsing alone cannot execute EEVL. If neither route is available, report the limitation and offer manual execution without fetching further documentation or generating payloads unless the user accepts. This reduces avoidable token consumption; it does not guarantee measured token savings or successful execution.

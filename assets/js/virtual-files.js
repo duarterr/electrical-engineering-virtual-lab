@@ -64,23 +64,43 @@ export function createVirtualFiles(options={}) {
   function list(){return [...entries.values()].map(e=>({filename:e.filename,mime:e.mime,size:e.bytes.length})).sort((a,b)=>a.filename<b.filename?-1:a.filename>b.filename?1:0);}
   return Object.freeze({write,read,remove,list,has:path=>!!find(path),readText:path=>new TextDecoder('utf-8',{fatal:true}).decode(read(path).bytes),get totalBytes(){return total;},get count(){return entries.size;}});
 }
-export async function encodeVirtualFiles(store) {
+const TEXT_MIME=/^(?:text\/[a-z0-9.+-]+|application\/(?:json|xml|x-ndjson)|image\/svg\+xml)$/;
+export const isTextMime=mime=>TEXT_MIME.test(String(mime).toLowerCase());
+function utf8Text(bytes) {
+  try{return new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch{return null;}
+}
+export async function encodeVirtualFiles(store,{text=false}={}) {
   // Take a snapshot before awaiting hashes so concurrent writes cannot change this transfer.
+  // With {text:true}, valid UTF-8 files of a textual MIME are written as encoding "utf8" (readable, no Base64 overhead); all others stay Base64.
   const files=store.list().map(({filename})=>store.read(filename));
-  return {protocol:FILE_PROTOCOL,files:await Promise.all(files.map(async({filename,mime,bytes})=>({filename,mime,size:bytes.length,sha256:await sha256Bytes(bytes),encoding:'base64',content:bytesToBase64(bytes)})))};
+  return {protocol:FILE_PROTOCOL,files:await Promise.all(files.map(async({filename,mime,bytes})=>{
+    const asText=text&&isTextMime(mime)?utf8Text(bytes):null;
+    return {filename,mime,size:bytes.length,sha256:await sha256Bytes(bytes),...(asText!==null?{encoding:'utf8',content:asText}:{encoding:'base64',content:bytesToBase64(bytes)})};
+  }))};
 }
 export async function decodeVirtualFiles(bundle,options={}) {
   const limits=limitsOf(options);
   if(!bundle||bundle.protocol!==FILE_PROTOCOL||!Array.isArray(bundle.files)||bundle.files.length>limits.maxFiles)throw new TypeError('Invalid file bundle');
   // Validate all advertised sizes before decoding; also enforce actual lengths and hashes.
-  let total=0;
+  let total=0;const enc=new TextEncoder(),prepared=[];
   for(const f of bundle.files){
-    if(!f||typeof f!=='object'||Array.isArray(f)||!Number.isSafeInteger(f.size)||f.size<0||f.size>limits.maxFileBytes||f.encoding!=='base64'||typeof f.sha256!=='string'||!/^[0-9a-f]{64}$/.test(f.sha256)||typeof f.content!=='string'||f.content.length!==4*Math.ceil(f.size/3))throw new TypeError('Invalid file record');
+    if(!f||typeof f!=='object'||Array.isArray(f))throw new TypeError('Invalid file record');
+    if(f.encoding==='utf8'){
+      // Text record: only filename and content are required. size / sha256 / mime are optional and, when given, must match.
+      if(typeof f.content!=='string'||(f.size!==undefined&&!Number.isSafeInteger(f.size))||(f.sha256!==undefined&&!(typeof f.sha256==='string'&&/^[0-9a-f]{64}$/.test(f.sha256)))||f.content.length>limits.maxFileBytes)throw new TypeError('Invalid file record');
+      validateFilePath(f.filename);const mime=validateMime(f.mime??inferFileMime(f.filename)),bytes=enc.encode(f.content);
+      if(bytes.length>limits.maxFileBytes||(f.size!==undefined&&f.size!==bytes.length))throw new TypeError('Invalid file record');
+      total+=bytes.length;if(total>limits.maxTotalBytes)throw new RangeError('Bundle too large');
+      prepared.push({f,bytes,mime});continue;
+    }
+    if(!Number.isSafeInteger(f.size)||f.size<0||f.size>limits.maxFileBytes||f.encoding!=='base64'||typeof f.sha256!=='string'||!/^[0-9a-f]{64}$/.test(f.sha256)||typeof f.content!=='string'||f.content.length!==4*Math.ceil(f.size/3))throw new TypeError('Invalid file record');
     validateFilePath(f.filename);validateMime(f.mime);total+=f.size;if(total>limits.maxTotalBytes)throw new RangeError('Bundle too large');
+    prepared.push({f,bytes:null});
   }
   const store=createVirtualFiles(limits);
-  for(const f of bundle.files){
-    const bytes=base64ToBytes(f.content,f.size);
+  for(const {f,bytes:given,mime} of prepared){
+    const bytes=given??base64ToBytes(f.content,f.size);
+    if(given){if(f.sha256!==undefined&&await sha256Bytes(bytes)!==f.sha256)throw new Error('File integrity mismatch');store.write(f.filename,bytes,{mime});continue;}
     if(bytes.length!==f.size||await sha256Bytes(bytes)!==f.sha256)throw new Error('File integrity mismatch');
     store.write(f.filename,bytes,{mime:f.mime});
   }
