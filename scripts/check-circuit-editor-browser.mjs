@@ -104,7 +104,7 @@ try {
   const netlist = () => ev(`${H}.getNetlist()`);
   await step('netlist pane reflects connections', async () => {
     const n = await netlist();
-    assert.match(n, /^V1 N001 0 DC 0$/m, n); assert.match(n, /^R1 N001 0 1k$/m, n);
+    assert.match(n, /^V1 N001 0 DC 12$/m, n); assert.match(n, /^R1 N001 0 1k$/m, n);
   });
   await step('select, rotate (R), undo (Ctrl+Z), redo (Ctrl+Y)', async () => {
     const r = await ev(`${H}.doc.getComponent('R1').position`);
@@ -383,7 +383,7 @@ try {
     await sleep(150);
   });
   // ---- wiring interaction: ghost rotation, click-click, trace, T junctions, pins, edits (real mouse) ----
-  const palBtn = (type) => ev(`(()=>{const r=document.querySelector('.ce-pal[data-type=${type}]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+  const palBtn = (type) => ev(`(()=>{const b=document.querySelector('.ce-pal[data-type=${type}]');b.scrollIntoView({block:'nearest'});const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
   const rightClick = (p) => click(p, {button: 'right', buttons: 2});
   const resetDoc = () => ev(`(()=>{const h=${H};const ids=h.doc.state.components.map(c=>c.id);if(ids.length)h.stack.removeComponent(ids);h.stack.clearHistory();h.view.setTool('select');return true})()`);
   const focusSvg = () => ev(`${H}.view.svg.focus();true`);
@@ -1617,6 +1617,50 @@ try {
     assert.ok(vb !== undefined && vc !== undefined, JSON.stringify(v));
     const ib = (10 - vb) / 930000, ic = (10 - vc) / 2000;
     assert.ok(Math.abs(ic / ib - 100) < 1.5, 'Ic/Ib ~ BF: ' + ic / ib);
+  });
+  await step('Grounded DC + meters: one-pin source (T / circle), the circle sticks for the next ones, readings beside the meters, letters stay upright when rotated', async () => {
+    await resetFresh();
+    const A = (t, x, y, extra = '') => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}}${extra}});true`);
+    const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
+    const W = (a, b) => ev(`${H}.stack.addWire({from:${a},to:${b}});true`);
+    await A('vgnd', 60, 160); await A('resistor', 140, 160); await A('ammeter', 240, 160); await A('resistor', 340, 160); await A('ground', 420, 220);
+    await A('vprobe', 200, 60); await A('voltmeter', 380, 60, ',rotation:90');
+    const ids = JSON.parse(await ev(`JSON.stringify(${H}.doc.state.components.map(c=>c.id))`));
+    assert.deepEqual(ids.slice(0, 3), ['V1', 'R1', 'VAM1'], 'meters get their own name series: ' + ids);
+    await W(P2('V1', 'p'), P2('R1', 'a')); await W(P2('R1', 'b'), P2('VAM1', 'plus')); await W(P2('VAM1', 'minus'), P2('R2', 'a')); await W(P2('R2', 'b'), P2('GND1', 'gnd'));
+    await W(P2('RVP1', 'p'), P2('R1', 'b')); await W(P2('RVM1', 'plus'), P2('R2', 'a')); await W(P2('RVM1', 'minus'), P2('R2', 'b'));
+    await ev(`${H}.view.fit();true`); await sleep(200);
+    const net = await ev(`${H}.getNetlist()`);
+    assert.match(net, /^V1 \S+ 0 DC 12$/m); assert.match(net, /^VAM1 \S+ \S+ DC 0$/m); assert.match(net, /^RVP1 \S+ 0 1t$/m); assert.match(net, /^RVM1 \S+ \S+ 1t$/m); assert.match(net, /^\* @kind V1 vgnd$/m);
+    // T by default; the circle (chosen in the properties) is kept for the next ones
+    assert.equal(await ev("document.querySelectorAll('.eev-comp[data-type=vgnd] circle').length"), 0, 'T figure');
+    await ev(`${H}.stack.setParam('V1','style','circle');true`); await sleep(80);
+    assert.equal(await ev("document.querySelectorAll('.eev-comp[data-type=vgnd] circle').length"), 1, 'circle figure');
+    assert.match(await ev(`${H}.getNetlist()`), /^\* @kind V1 vgnd style=circle$/m);
+    await ev(`${H}.view.setTool('insert',{type:'vgnd',keep:false});true`); await sleep(80);
+    assert.equal((await ev(`${H}.view.getGhost()`)).type, 'vgnd');
+    assert.equal(await ev("document.querySelectorAll('.eev-ghost circle').length"), 1, 'the ghost already has the chosen figure');
+    await ev(`${H}.view.setTool('select');true`);
+    // readings on the meters after the operating point
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>l.textContent==='6mA')"), 'meter readings');
+    const texts = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-label')].map(l=>l.textContent))"));
+    assert.ok(texts.includes('6mA') && texts.filter((t) => t === '6V').length >= 2 && texts.includes('12V'), JSON.stringify(texts));
+    await ev(`${H}.stack.setParam('R1','value',2000);true`); await sleep(120);
+    assert.ok(!JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-label')].map(l=>l.textContent))")).includes('6mA'), 'an edit clears the readings');
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>l.textContent==='4mA')"), 'new readings');
+    // the letters never rotate: the voltmeter is turned 90 degrees and its V keeps an identity-like screen matrix
+    const m = JSON.parse(await ev("(()=>{const t=document.querySelector('.eev-comp[data-id=RVM1] text:not(.eev-meter-sign)');const c=t.getScreenCTM();return JSON.stringify({a:c.a,b:c.b,c:c.c,d:c.d})})()"));
+    assert.ok(m.a > 0 && m.d > 0 && Math.abs(m.b) < 1e-6 && Math.abs(m.c) < 1e-6, 'upright letter: ' + JSON.stringify(m));
+    // AC / transient: the figure holds the meters' signals, voltages and currents in separate figures
+    await ev("document.querySelector('#sim-config').click();true"); await sleep(120);
+    await ev("(()=>{const s=document.querySelector('#sim-type');s.value='tran';s.dispatchEvent(new Event('change'));true})()");
+    await ev("document.querySelector('#sim-go').click();true");
+    await wait(() => ev("JSON.parse(document.querySelector('#an-status').dataset.result||'null')?.signals?.length>0"), 'transient run');
+    const sig = JSON.parse(await ev("document.querySelector('#an-status').dataset.result")).signals;
+    assert.deepEqual([...sig].sort(), ['RVM1', 'RVP1', 'VAM1'], 'signals are the meters');
+    if (arg('screenshot-meters')) await shot(arg('screenshot-meters'));
   });
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
 

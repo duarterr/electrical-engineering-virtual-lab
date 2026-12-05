@@ -3,10 +3,11 @@
 import {createRegistry, createDocument} from '../../assets/js/editor/document.js?v=1.1.112';
 import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.112';
 import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.112';
-import {analogViewAdapter} from '../../assets/js/editor/domains/analog-view.js?v=1.1.112';
+import {analogViewAdapter, setMeterReadings, meterReadings} from '../../assets/js/editor/domains/analog-view.js?v=1.1.112';
 import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.112';
 import {createFigurePanel} from '../script-studio/figures.js?v=1.1.90';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.112';
+import {metersOf, meterValues, readingText} from '../../assets/js/circuits/meter-signals.js';
 import {createCircuitAnalysisExecution} from '../../assets/js/circuits/analysis-execution.js';
 import {initShell} from './shell.js?v=1.1.112';
 import {initMobile} from './mobile.js?v=1.1.112';
@@ -69,6 +70,14 @@ const stack = createCommandStack(doc);
 let view, shell, mobile, results, figures, showVisual = false, activeType = null;
 
 function typeLabel(name) { const k = 'type.' + name, s = tr(k); return s === k ? registry.getType(name).label : s; }
+// The figure chosen for a Grounded DC source is kept for the next ones placed (set when a source's style changes).
+let lastVgndStyle = null;
+let knownVgndStyles = new Map();
+function trackVgndStyle() {
+  const now = new Map(doc.state.components.filter((c) => c.type === 'vgnd').map((c) => [c.id, c.params.style]));
+  for (const [id, style] of now) if (knownVgndStyles.has(id) && knownVgndStyles.get(id) !== style) lastVgndStyle = style;
+  knownVgndStyles = now;
+}
 function buildPalette() {
   const box = $('#palette'); box.replaceChildren();
   for (const name of registry.typeNames({includeHidden: showVisual})) {
@@ -145,6 +154,7 @@ function updateNetlist() {
 // Results belong to the netlist they were computed from: any edit invalidates them.
 function clearOperatingPoint() {
   opAbort?.abort();
+  if (meterReadings().size) { setMeterReadings(null); view?.refresh(); }
   const out = $('#op-result'); out.replaceChildren(); delete out.dataset.result;
 }
 // The solve runs in the shared analysis Worker (op today; ac/tran use the same lane); a newer run or any edit cancels the old one.
@@ -172,6 +182,9 @@ async function runOperatingPoint() {
     out.append(table);
     for (const d of r.diodes) out.append(el('p', {}, tr('opDiode', {name: d.name, v: formatSpiceNumber(d.v), i: formatSpiceNumber(d.i)})));
     out.dataset.result = JSON.stringify(r.nodeVoltages);
+    // The meters show what they read, beside their symbol.
+    const ms = metersOf(doc.state.components, netlist);
+    if (ms.length && r.converged) { setMeterReadings([...meterValues(r, ms)].map(([id, v]) => [id, readingText(v, ms.find((m) => m.id === id).kind, formatSpiceNumber)])); view.refresh(); }
   } catch (e) {
     if (e?.name === 'AbortError') return;
     out.replaceChildren(el('p', {class: 'ce-err'}, tr('opError', {message: String(e?.message ?? e)})));
@@ -209,6 +222,7 @@ async function boot() {
 
   view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: analogViewAdapter.symbolRenderer, i18n,
     numbers: analogViewAdapter.numbers, paramActive: analogViewAdapter.paramActive, grid: 10,
+    insertParams: (type) => (type === 'vgnd' && lastVgndStyle ? {style: lastVgndStyle} : undefined),
     onSelection: (keys) => { selectedKeys = keys; syncNudge(); }});
   for (const [d, v] of [['up', [0, -1]], ['down', [0, 1]], ['left', [-1, 0]], ['right', [1, 0]]]) $('#nudge-' + d).addEventListener('click', () => view.nudge(...v));
   view.svg.addEventListener('eev-tool', syncToolButtons);
@@ -254,10 +268,11 @@ async function boot() {
   figures = createFigurePanel({layout: $('#fig-host'), nav: null});
   results = initSimulation({doc, stack, tr, analysis, root: document, runOperatingPoint, clearOperatingPoint, figures,
     onResults: () => { if (mobile.isPhone()) mobile.showPanel('op'); },
+    meters: () => { try { return metersOf(doc.state.components, buildNetlist(doc).text); } catch (e) { if (e instanceof NetlistError) return []; throw e; } },
     buildCircuit: () => { try { return buildNetlist(doc).text; } catch (e) { if (e instanceof NetlistError) return null; throw e; } },
     nodeLabel: (node) => displayNodeName(netlistNodeNames(lastNetlist ?? ''), node)});
   $('#palette-search').addEventListener('input', filterPalette);
-  stack.subscribe(() => { updateNetlist(); syncHistoryButtons(); clearOperatingPoint(); results.clear(); results.refresh(); });
+  stack.subscribe(() => { trackVgndStyle(); updateNetlist(); syncHistoryButtons(); clearOperatingPoint(); results.clear(); results.refresh(); });
 
   $('#language').addEventListener('change', (e) => {
     lang = e.target.value; store.set('eevl-language', lang); translateStatic(); shell.refreshLabels(); buildPalette(); view.refresh(); updateNetlist(); netlistPanel.refreshLabels(); results.redraw();

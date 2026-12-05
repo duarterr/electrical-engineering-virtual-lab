@@ -32,14 +32,14 @@ test('descriptor shape and unique ids', () => {
     assert.ok(Object.isFrozen(d)&&Object.isFrozen(d.ports));
     assert.ok(d.id in A.analogDomain.symbols&&d.id in A.analogDomain.parameterSchema);
   }
-  assert.equal(D.length,8+18);
-  assert.deepEqual(D.filter(d=>d.simulatable).map(d=>d.id),['ground','resistor','capacitor','inductor','vsource','isource','diode','opamp_no_power','n_channel_e_mosfet_transistor','p_channel_e_mosfet_transistor','npn_bipolar_transistor','pnp_bipolar_transistor','netlabel']);
+  assert.equal(D.length,8+22);
+  assert.deepEqual(D.filter(d=>d.simulatable).map(d=>d.id),['ground','resistor','capacitor','inductor','vsource','isource','diode','opamp_no_power','n_channel_e_mosfet_transistor','p_channel_e_mosfet_transistor','npn_bipolar_transistor','pnp_bipolar_transistor','vgnd','voltmeter','vprobe','ammeter','netlabel']);
 });
 
 test('ports follow SPICE order and match the vendored spice-ts symbol pins', () => {
   const order={resistor:['a','b'],capacitor:['a','b'],inductor:['a','b'],vsource:['plus','minus'],isource:['plus','minus'],diode:['anode','cathode'],ground:['gnd']};
   for(const [id,ids] of Object.entries(order))assert.deepEqual(A.getDescriptor(id).ports.map(p=>p.id),ids);
-  for(const d of A.simulatableTypes().filter(t=>t.netlist.kind!=='label'&&t.symbol.renderer!=='vector')){
+  for(const d of A.simulatableTypes().filter(t=>t.netlist.kind!=='label'&&t.symbol.renderer==='spice-ts')){
     const s=d.id==='ground'?groundSymbol():getSymbol(d.symbol.type,'',d.symbol.horizontal);
     // the body is shifted inside the symbol; each pin is either the natural spice-ts pin (shifted) or the far end of a lead extension
     const sh=d.symbol.shift,nat=new Set(s.pins.map(p=>`${p.dx+sh.x},${p.dy+sh.y}`));
@@ -131,9 +131,9 @@ test('SPICE suffix formatting round-trips with the shared parser', () => {
 
 test('every simulatable type maps to a netlist letter accepted by the existing parsers', () => {
   const sim=A.simulatableTypes().filter(d=>d.netlist.kind==='card');
-  assert.deepEqual(sim.map(d=>d.netlist.letter),['R','C','L','V','I','D','E','M','M','Q','Q']);
-  for(const d of sim){assert.equal(d.netlist.letter,d.netlist.prefix); assert.ok(A.validDesignator(d.id,A.designator(d.id,1)));}
-  const classic=sim.filter(d=>'RCLVID'.includes(d.netlist.letter));
+  assert.deepEqual(sim.map(d=>d.netlist.letter),['R','C','L','V','I','D','E','M','M','Q','Q','V','R','R','V']);
+  for(const d of sim){assert.ok(d.netlist.prefix.startsWith(d.netlist.letter)); assert.ok(A.validDesignator(d.id,A.designator(d.id,1)));}
+  const classic=sim.filter(d=>'RCLVID'.includes(d.netlist.letter)&&!d.netlist.tag);
   const lines=['one of each'];
   const extra=[];
   const nodes={resistor:['a','b'],capacitor:['b','0'],inductor:['a','c'],vsource:['a','0'],isource:['0','c'],diode:['c','0']};

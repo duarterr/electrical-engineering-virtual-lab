@@ -8,6 +8,7 @@ import {parseSpiceNumber, formatSpiceNumber} from '../../assets/js/editor/domain
 import {analysisLines} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.112';
 import {validateTran} from '../../assets/js/circuits/linear-transient.js';
 import {acFrequencyGrid} from '../../assets/js/circuits/linear-ac.js';
+import {tranSignals, acSignals} from '../../assets/js/circuits/meter-signals.js';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.112';
 
 export const SIM_TYPES = Object.freeze(['op', 'ac', 'tran']);
@@ -68,7 +69,7 @@ export function settingsToForm(kind, value) {
  *   nodeLabel:(node:string)=>string, runOperatingPoint:()=>Promise<void>, clearOperatingPoint:()=>void, figures:{apply:Function},
  *   onResults?:()=>void, root:ParentNode}} o
  */
-export function initSimulation({doc, stack, tr, analysis, buildCircuit, nodeLabel, runOperatingPoint, clearOperatingPoint, figures, onResults = () => {}, root = document}) {
+export function initSimulation({doc, stack, tr, analysis, buildCircuit, nodeLabel, runOperatingPoint, clearOperatingPoint, figures, meters = () => [], onResults = () => {}, root = document}) {
   const $ = (id) => root.querySelector(id);
   const typeSel = $('#sim-type'), play = $('#run-op'), stop = $('#stop-sim'), status = $('#an-status'), config = $('#sim-config'), dialog = $('#sim-dialog');
   const groups = {ac: $('#sim-ac'), tran: $('#sim-tran')};
@@ -151,13 +152,26 @@ export function initSimulation({doc, stack, tr, analysis, buildCircuit, nodeLabe
       const {result: r} = await analysis.submit({kind, netlist}, {signal: mine.signal});
       if (mine.signal.aborted) return;
       if (kind === 'tran' && !r.converged) { message(tr('anNotConverged', {reason: r.reason}), 'ce-err'); return; }
-      const labels = kind === 'ac'
-        ? {freq: tr('anFreq'), mag: tr('anMagDb'), phase: tr('anPhase')}
-        : {time: tr('anTime'), volt: tr('anVolt')};
-      const out = (kind === 'ac' ? acBodeSpec : tranWaveformSpec)(r, {label: nodeLabel, labels});
-      last = {kind, ...out};
+      // With meters in the circuit the figures show what they read (voltages, then currents, one figure each); without, every node voltage.
+      const ms = meters(), outs = [];
+      if (ms.length) {
+        for (const k of ['volt', 'amp']) {
+          if (!ms.some((m) => m.kind === k)) continue;
+          const labels = kind === 'ac'
+            ? {freq: tr('anFreq'), mag: tr(k === 'volt' ? 'anMagDb' : 'anMagDbI'), phase: tr('anPhase')}
+            : {time: tr('anTime'), volt: tr(k === 'volt' ? 'anVolt' : 'anCurrent')};
+          outs.push(kind === 'ac' ? acBodeSpec(acSignals(r, ms, k), {label: (n) => n, labels}) : tranWaveformSpec(tranSignals(r, ms, k), {label: (n) => n, labels}));
+        }
+      } else {
+        const labels = kind === 'ac'
+          ? {freq: tr('anFreq'), mag: tr('anMagDb'), phase: tr('anPhase')}
+          : {time: tr('anTime'), volt: tr('anVolt')};
+        outs.push((kind === 'ac' ? acBodeSpec : tranWaveformSpec)(r, {label: nodeLabel, labels}));
+      }
+      const out = {shown: outs.flatMap((o) => o.shown), hidden: outs.reduce((n, o) => n + o.hidden, 0)};
+      last = {kind, ...outs[0], shown: out.shown};
       if (mine.signal.aborted) return;
-      showFigure(out.spec);
+      for (const o of outs) showFigure(o.spec);
       onResults();
       message(out.hidden ? tr('anSignalsHidden', {shown: out.shown.length, total: out.shown.length + out.hidden}) : tr('anDone', {n: out.shown.length}));
       status.dataset.result = JSON.stringify({kind, signals: out.shown, points: kind === 'ac' ? r.frequencies.length : r.time.length});

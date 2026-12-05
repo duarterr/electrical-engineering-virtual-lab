@@ -104,7 +104,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       if (name === d.netLabel?.param) label.textContent = t('inspector.name');
       if (s.type === 'enum' || s.type === 'boolean') input.addEventListener('change', updateVisibility);
     }
-    if (!d.netLabel && !d.annotation) {
+    if (!d.netLabel && !d.annotation && !d.fixedLabel) {
       const disp = displayOf(comp), mk = (key, field, on) => {
         const cid = `eev-show-${field}-${comp.id}`, input = h('input', {id: cid, type: 'checkbox', checked: on});
         input.dataset.field = field;

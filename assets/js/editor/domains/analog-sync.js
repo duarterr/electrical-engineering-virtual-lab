@@ -10,7 +10,7 @@ import {translateMicroSign} from '../../../vendor/spice-ts/solver/dist/parser/mi
 import {validateTran} from '../../circuits/linear-transient.js';
 import {LINEAR_NETLIST_LIMITS} from '../../circuits/linear-netlist.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
-import {ANALOG_DOMAIN_ID, SPICE_FORMAT_RELTOL, analogDomain, buildNetlist, formatSpiceNumber, getDescriptor, parseSpiceNumber, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.112';
+import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, formatSpiceNumber, getDescriptor, parseSpiceNumber, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.112';
 import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.112';
 import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.112';
 import {routeOrthogonal} from '../view/wire-route.js?v=1.1.112';
@@ -22,6 +22,7 @@ export const PLACE_MARGIN = 20;
 /** Search radius (px) of the automatic placement around its target. */
 export const PLACE_RADIUS = 300;
 
+const KIND_TYPES = ['vgnd', 'voltmeter', 'vprobe', 'ammeter'];
 const CARD_TYPES = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'vsource', I: 'isource', D: 'diode', E: 'opamp_no_power', M: 'n_channel_e_mosfet_transistor', Q: 'npn_bipolar_transistor'};
 const MOS_TYPE = {NMOS: 'n_channel_e_mosfet_transistor', PMOS: 'p_channel_e_mosfet_transistor'};
 const BJT_TYPE = {NPN: 'npn_bipolar_transistor', PNP: 'pnp_bipolar_transistor'};
@@ -75,6 +76,10 @@ export function layoutLines(doc) {
     else if (kind === 'label') out.push(`* @label ${c.id} ${c.params.name} ${placeText(c)}`);
     else if (kind === 'note') out.push(`* @note ${c.id} ${nz(c.position.x)} ${nz(c.position.y)} r${c.rotation} ${c.params.size} ${encodeNoteText(c.params.text)}`);
     else out.push(`* @pos ${c.id} ${placeText(c)}`);
+  }
+  for (const c of st.components) {
+    const d = getDescriptor(c.type);
+    if (d?.netlist?.tag) out.push(`* @kind ${c.id} ${c.type}${c.type === 'vgnd' && c.params.style !== VGND_STYLES[0] ? ' style=' + c.params.style : ''}`);
   }
   for (const c of st.components) {
     if (!c.display) continue;
@@ -229,7 +234,7 @@ function parseAnalysis(tokens) {
 
 /** Layout directive parsing: returns warnings through D and fills `L`. */
 function parseDirectives(dirs, D) {
-  const L = {placements: new Map(), order: [], display: new Map(), params: new Map(), junctions: [], wires: [], notes: [], present: false};
+  const L = {placements: new Map(), order: [], display: new Map(), params: new Map(), kinds: new Map(), junctions: [], wires: [], notes: [], present: false};
   const place = (a, line, what) => {
     const [xs, ys, rs, ms] = a;
     if (a.length < 3 || a.length > 4 || !INT_RE.test(xs) || !INT_RE.test(ys) || !ROT_RE.test(rs) || (ms !== undefined && ms !== 'm') || !Number.isSafeInteger(+xs) || !Number.isSafeInteger(+ys)) {
@@ -257,6 +262,13 @@ function parseDirectives(dirs, D) {
         else if (pl && (!text || !/^[A-Za-z][A-Za-z0-9_]*$/.test(args[0]) || !(size >= 8 && size <= 96))) D(line, 'warning', 'bad-layout', syntax);
         else if (pl && L.notes.some((n) => lc(n.id) === lc(args[0]))) D(line, 'error', 'duplicate-id', `Duplicate layout line for "${args[0]}".`);
         else if (pl) L.notes.push({id: args[0], x: pl.x, y: pl.y, rot: pl.rot, size, text, line});
+        break;
+      }
+      case 'kind': {   // `* @kind <id> <type> [style=circle]`: a V / R card that is really a grounded source or a meter
+        L.present = true;
+        const kv = Object.fromEntries(args.slice(2).map((a) => a.split('=')));
+        if (args.length < 2 || !KIND_TYPES.includes(args[1]) || (kv.style !== undefined && !VGND_STYLES.includes(kv.style))) D(line, 'warning', 'bad-layout', `@kind: expected <id> ${KIND_TYPES.join('|')} [style=${VGND_STYLES.join('|')}].`);
+        else L.kinds.set(lc(args[0]), {type: args[1], style: kv.style, line});
         break;
       }
       case 'display': {
@@ -438,6 +450,15 @@ const jsonSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /* ---------------- user node names (keepNodeNames) ---------------- */
 
+/** Why a V / R card cannot become the `@kind` type (null when it can). */
+function kindConflict(rec, kd, letter, to, head) {
+  if (letter !== to.netlist.letter) return `the card letter is ${letter}, not ${to.netlist.letter}`;
+  if (!validDesignator(kd.type, head)) return `the name must start with ${to.netlist.prefix}`;
+  if (to.ports.length === 1 && (rec.nodes[1] !== '0' || rec.nodes[0] === '0')) return 'the second node must be 0 (ground) and the first one must not be';
+  if (to.netlist.meter === 'amp' && !(rec.params.mode === 'dc' && rec.params.dc === 0)) return 'an ammeter is a 0 V DC source';
+  if (to.netlist.meter === 'volt' && !(Math.abs((rec.params.value ?? 0) - METER_RESISTANCE) <= 1e-9 * METER_RESISTANCE)) return `a voltmeter is a ${formatSpiceNumber(METER_RESISTANCE)} ohm resistor`;
+  return null;
+}
 /** True for node names the user chose: not ground (`0`) and not the automatic pattern N<digits>. */
 export const isUserNodeName = (name) => name !== '0' && !/^n\d+$/i.test(name);
 const isUserNode = isUserNodeName;
@@ -583,6 +604,16 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     } catch (e) { if (!e.code) throw e; err(e.code, e.message, e.token); continue; }
     rec.params = params; rec.nodes = nodes.map((n) => (n === '0' ? '0' : lc(n)));
     rec.spelling = nodes;
+    const kd = L.kinds.get(lc(head));
+    if (kd) {
+      const to = getDescriptor(kd.type), why = kindConflict(rec, kd, letter, to, head);
+      if (why) D(kd.line, 'warning', 'bad-layout', `@kind ${head}: ${why}; the card stays a plain ${rec.type}.`);
+      else {
+        rec.type = kd.type;
+        if (kd.type === 'vgnd') rec.params = {...rec.params, style: kd.style ?? VGND_STYLES[0]}; else rec.params = {};
+        if (to.ports.length === 1) { rec.nodes = [rec.nodes[0]]; rec.spelling = [rec.spelling[0]]; }
+      }
+    }
     if (!claim(head, card.line)) continue;
     byId.set(lc(head), rec); recs.push(rec);
   }

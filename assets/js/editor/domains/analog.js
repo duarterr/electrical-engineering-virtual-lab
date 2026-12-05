@@ -116,6 +116,9 @@ const ground=()=>[{id:'gnd',kind:'electrical',domain:ANALOG_DOMAIN_ID,label:'gnd
 const port=(id,label,side,x,y)=>({id,kind:'electrical',domain:ANALOG_DOMAIN_ID,label,side,offset:{x,y}});
 const two=(a,b,w)=>[port(a,a,'l',0,10),port(b,b,'r',w,10)];
 const snapCenter=(w,h)=>({x:Math.floor(w/2/SNAP_GRID+0.5)*SNAP_GRID,y:Math.floor(h/2/SNAP_GRID+0.5)*SNAP_GRID});
+export const VGND_STYLES=Object.freeze(['tee','circle']);
+/** Resistencia do voltimetro ideal (ohm). */
+export const METER_RESISTANCE=1e12;
 const NODE_NAME_PATTERN='^[A-Za-z0-9_.$:-]{1,64}$';
 
 function descriptor(d){
@@ -135,7 +138,7 @@ const SIMULATABLE=[
     parameterSchema:{value:num({unit:'ohm',min:1e-6,max:1e12,default:1e3})},solver:sim(['dc','ac','tran'])}),
   descriptor({id:'capacitor',nameKey:'editor.analog.capacitor',name:'Capacitor',netlist:{kind:'card',prefix:'C',letter:'C'},
     ports:two('a','b',40),symbol:{renderer:'spice-ts',type:'C',horizontal:true,width:40,height:20,asset:'capacitor',shift:{x:0,y:0},extend:[],body:{x1:17.5,y1:1,x2:22.5,y2:19}},
-    parameterSchema:{value:num({unit:'F',min:1e-15,max:1e3,default:1e-6}),ic:num({unit:'V',min:-1e9,max:1e9,optional:true})},solver:sim(['dc','ac','tran'])}),
+    parameterSchema:{value:num({unit:'F',min:1e-15,max:1e3,default:1e-5}),ic:num({unit:'V',min:-1e9,max:1e9,optional:true})},solver:sim(['dc','ac','tran'])}),
   descriptor({id:'inductor',nameKey:'editor.analog.inductor',name:'Inductor',netlist:{kind:'card',prefix:'L',letter:'L'},
     ports:two('a','b',60),symbol:{renderer:'spice-ts',type:'L',horizontal:true,width:60,height:20,asset:'inductor',shift:{x:0,y:0},extend:[],body:{x1:10,y1:5,x2:50,y2:15}},
     parameterSchema:{value:num({unit:'H',min:1e-12,max:1e3,default:1e-3}),ic:num({unit:'A',min:-1e9,max:1e9,optional:true})},solver:sim(['dc','ac','tran'])}),
@@ -143,7 +146,7 @@ const SIMULATABLE=[
     // SPICE: V n+ n-. O simbolo spice-ts assume o terminal positivo no pino 0 (topo).
     ports:[port('plus','+','t',20,0),port('minus','-','b',20,60)],
     symbol:{renderer:'spice-ts',type:'V',horizontal:false,width:40,height:60,displayValueByMode:{ac:'AC',sin:'SIN'},shift:{x:0,y:10},extend:[[20,0,20,10],[20,50,20,60]],body:{x1:5,y1:15,x2:35,y2:45}},
-    parameterSchema:sourceSchema('V',0),solver:sim(['dc','ac','tran'])}),
+    parameterSchema:sourceSchema('V',12),solver:sim(['dc','ac','tran'])}),
   descriptor({id:'isource',nameKey:'editor.analog.isource',name:'Current source',netlist:{kind:'card',prefix:'I',letter:'I'},
     // SPICE: I n+ n-; a corrente flui de n+ para n- DENTRO da fonte (stampDCCurrent). A seta do simbolo spice-ts aponta
     // para cima (pino 0), logo n+ fica embaixo (pino 1) e n- no topo, para a seta coincidir com a convencao.
@@ -184,6 +187,23 @@ const SIMULATABLE=[
       parameterSchema:{is:num({unit:'A',min:1e-30,max:1,default:1e-14}),bf:num({unit:'',min:0.1,max:1e6,default:100}),br:num({unit:'',min:0.01,max:1e6,default:1}),
         cje:num({unit:'F',min:0,max:1,default:0}),vje:num({unit:'V',min:0.01,max:10,default:0.75}),mje:num({unit:'',min:0.01,max:0.99,default:0.33}),cjc:num({unit:'F',min:0,max:1,default:0}),vjc:num({unit:'V',min:0.01,max:10,default:0.75}),mjc:num({unit:'',min:0.01,max:0.99,default:0.33}),tf:num({unit:'s',min:0,max:1,default:0}),tr:num({unit:'s',min:0,max:1,default:0})},
       solver:sim(['dc','ac','tran'])})),
+  // Fonte de tensao aterrada ("Grounded DC"): um unico terminal, o outro lado e o terra. Cartao `V<nome> <no> 0 ...`; a figura (T ou bolinha) e o parametro `style`.
+  descriptor({id:'vgnd',nameKey:'editor.analog.vgnd',name:'Grounded DC',netlist:{kind:'card',prefix:'V',letter:'V',groundMinus:true,tag:true},
+    ports:[port('p','+','b',10,30)],center:{x:10,y:20},
+    symbol:{renderer:'vgnd',width:20,height:30},
+    parameterSchema:{...sourceSchema('V',12),style:{type:'enum',values:VGND_STYLES,default:'tee'}},fixedLabel:true,solver:sim(['dc','ac','tran'])}),
+  // Medidores (estilo PSIM). Saem como cartoes SPICE comuns: o amperimetro e uma fonte de 0 V em serie (`V.. a b DC 0`, corrente de + para -);
+  // os voltimetros sao uma resistencia ideal de 1 TOhm (`R.. a b 1t`; o de "terra" liga o segundo no ao no 0). `* @kind` guarda o tipo no layout.
+  // O terminal + (lead vermelho) e o primeiro pino; a leitura aparece no simbolo (ponto de operacao) ou no grafico (AC/transiente).
+  descriptor({id:'voltmeter',nameKey:'editor.analog.voltmeter',name:'Voltmeter',netlist:{kind:'card',prefix:'RVM',letter:'R',meter:'volt',tag:true},
+    ports:[port('plus','+','t',20,0),port('minus','-','b',20,60)],center:{x:20,y:30},
+    symbol:{renderer:'meter',letter:'V',width:40,height:60},parameterSchema:{},fixedLabel:true,solver:sim(['dc','ac','tran'])}),
+  descriptor({id:'vprobe',nameKey:'editor.analog.vprobe',name:'Voltmeter to ground',netlist:{kind:'card',prefix:'RVP',letter:'R',meter:'volt',groundMinus:true,tag:true},
+    ports:[port('p','+','t',20,0)],center:{x:20,y:20},
+    symbol:{renderer:'meter',letter:'V',width:40,height:40,single:true},parameterSchema:{},fixedLabel:true,solver:sim(['dc','ac','tran'])}),
+  descriptor({id:'ammeter',nameKey:'editor.analog.ammeter',name:'Ammeter',netlist:{kind:'card',prefix:'VAM',letter:'V',meter:'amp',tag:true},
+    ports:[port('plus','+','l',0,10),port('minus','-','r',60,10)],center:{x:30,y:10},
+    symbol:{renderer:'meter',letter:'A',width:60,height:20,horizontal:true},parameterSchema:{},fixedLabel:true,solver:sim(['dc','ac','tran'])}),
   // Rotulo de rede: uma porta, sem cartao SPICE. Rotulos de mesmo nome (sem distinguir maiusculas, como os nos do solver)
   // formam uma unica rede, mesmo sem fio entre eles. Nome '0' = terra. Pino em (0,0); terminal de 10 px (uma grade) ate a bandeira, que fica a direita (corpo a partir de x=10).
   descriptor({id:'netlabel',nameKey:'editor.analog.netlabel',name:'Net label',netlist:{kind:'label',prefix:null,letter:null},
@@ -289,6 +309,7 @@ export function validateParams(typeId,params={}){
     if(k==='mode'||!isActive(s,values))continue;
     const raw=input[k];
     if(raw===undefined||raw===''||raw===null){if(!s.optional)errors.push({param:k,code:'missing'});continue;}
+    if(s.type==='enum'){if(!s.values.includes(raw))errors.push({param:k,code:'enum'});else values[k]=raw;continue;}
     if(s.type==='string'){
       if(typeof raw!=='string'||(s.pattern&&!new RegExp(s.pattern).test(raw)))errors.push({param:k,code:'invalid'});else values[k]=raw;
       continue;
@@ -315,7 +336,7 @@ const NAME_RE=/^[A-Za-z][A-Za-z0-9_.$:-]{0,63}$/;
 /** Nome de elemento valido para o tipo: comeca pela letra do prefixo e nao usa o prefixo reservado R__. */
 export function validDesignator(typeId,name){
   const d=BY_ID.get(typeId),p=d?.netlist?.prefix;
-  return Boolean(p)&&typeof name==='string'&&NAME_RE.test(name)&&name[0].toUpperCase()===p&&!/^r__/i.test(name);
+  return Boolean(p)&&typeof name==='string'&&NAME_RE.test(name)&&name.toUpperCase().startsWith(p)&&!/^r__/i.test(name);
 }
 export function designator(typeId,index){
   const p=BY_ID.get(typeId)?.netlist?.prefix;
@@ -328,7 +349,7 @@ export function validateComponentName(typeId,name){
   const d=BY_ID.get(typeId);
   if(d?.netlist?.kind!=='card')return {ok:true};
   if(validDesignator(typeId,name))return {ok:true};
-  return {ok:false,reason:`O nome de ${d.name} deve comecar pela letra "${d.netlist.prefix}" (${name}) e usar so letras, digitos e _.$:- (ate 64 caracteres).`};
+  return {ok:false,reason:`O nome de ${d.name} deve comecar por "${d.netlist.prefix}" (${name}) e usar so letras, digitos e _.$:- (ate 64 caracteres).`};
 }
 /**
  * Valor de uma fonte no instante t=0 (mesma regra do transiente, evalWaveform), usado pelo ponto de operação:
@@ -351,11 +372,12 @@ export function netlistLines(typeId,name,nodes,params={},{analysis}={}){
   if(!Array.isArray(nodes)||nodes.length!==d.ports.length||nodes.some(n=>typeof n!=='string'||!/^[A-Za-z0-9_.$:-]{1,64}$/.test(n)))throw new TypeError('Invalid node list');
   const {ok,errors,values:v}=validateParams(typeId,params);
   if(!ok)throw new RangeError('Invalid parameters: '+errors.map(e=>e.param+':'+e.code).join(','));
-  const head=`${name} ${nodes.join(' ')}`;
+  const head=d.netlist.groundMinus?`${name} ${nodes[0]} 0`:`${name} ${nodes.join(' ')}`;
   switch(d.netlist.letter){
-    case 'R':return [`${head} ${f(v.value)}`];
+    case 'R':if(d.netlist.meter)return [`${head} ${f(METER_RESISTANCE)}`];return [`${head} ${f(v.value)}`];
     case 'C':case 'L':return [`${head} ${f(v.value)}`+(v.ic!==undefined?` IC=${f(v.ic)}`:'')];
     case 'V':case 'I':
+      if(d.netlist.meter)return [`${head} DC 0`];
       if(analysis==='op')return [`${head} DC ${f(sourceValueAtZero(v))}`];
       if(v.mode==='dc')return [`${head} DC ${f(v.dc)}`];
       if(v.mode==='ac')return [`${head} DC ${f(v.dc)} AC ${f(v.acMag)} ${f(v.acPhase)}`];

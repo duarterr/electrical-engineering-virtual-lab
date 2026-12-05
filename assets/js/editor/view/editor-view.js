@@ -41,7 +41,7 @@ const LONG_PRESS_MS = 550;
  * symbolRenderer(component) -> {node: SVGElement (fresh, local coords), bbox:{x,y,w,h}, valueText?}
  * i18n: {t(key, params?)}. Returns the view API (see docs/API.md).
  */
-export function createEditorView(container, {doc, stack, registry = doc.registry, symbolRenderer, i18n, grid = 10, numbers, paramActive, onMessage, onSelection} = {}) {
+export function createEditorView(container, {doc, stack, registry = doc.registry, symbolRenderer, i18n, grid = 10, numbers, paramActive, onMessage, onSelection, insertParams} = {}) {
   if (!container || !doc || !stack || typeof symbolRenderer !== 'function' || !i18n) throw new TypeError('createEditorView: container, doc, stack, symbolRenderer and i18n are required');
   const t = (k, p) => i18n.t(k, p);
   const id = ++uid;
@@ -125,7 +125,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     for (const {c, out, bbox} of comps) {
       // name / value text follow the component's display flags; renderers can opt out entirely (net label flags draw their own name)
       const disp = displayOf(c);
-      const text = out.hideLabel ? '' : [disp.name ? c.id : '', disp.value ? out.valueText : ''].filter(Boolean).join(' ');
+      const text = out.labelText !== undefined ? out.labelText : out.hideLabel ? '' : [disp.name ? c.id : '', disp.value ? out.valueText : ''].filter(Boolean).join(' ');
       if (!text) continue;
       const others = comps.filter((o) => o.c !== c).map((o) => ({x: o.bbox.x, y: o.bbox.y, w: o.bbox.w, h: o.bbox.h}));
       const pick = chooseLabelPlacement(bbox, labelSize(text), {...obstacles, rects: [...others, ...obstacles.rects]});
@@ -290,6 +290,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   function ghostComponent(pos) {
     const d = registry.getType(insertType), params = {};
     for (const [n, s] of Object.entries(d.params)) params[n] = s.default;
+    Object.assign(params, insertParams?.(insertType) ?? {});
     return {id: '__ghost', type: insertType, domainId: d.domainId, position: pos, rotation: ghostRot, mirror: ghostMirror, params};
   }
   // The ghost (and the placement) keeps the type's pivot (the symbol centre on the grid) under the snapped cursor, so
@@ -366,7 +367,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   function place(world, keepNow = false) {
     if (!insertType) return;
     const pos = ghostPos(world), d = registry.getType(insertType), label = !!d.netLabel;
-    const params = label ? {[d.netLabel.param]: nextLabelName(d)} : undefined;
+    const params = label ? {[d.netLabel.param]: nextLabelName(d)} : insertParams?.(insertType);
     // A pin dropped on a wire joins it (the wire is split at the pin): one undo entry for the insertion and the join.
     const cid = attempt(() => stack.transaction(t('undo.insert'), (s) => {
       const id = s.addComponent({type: insertType, position: pos, rotation: ghostRot, mirror: ghostMirror, ...(params ? {params} : {})});
