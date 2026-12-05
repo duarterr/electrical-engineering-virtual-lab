@@ -1,4 +1,4 @@
-import {renderMathLabels} from '../../assets/js/graphics/figure-math-dom.js';
+import {renderMathLabels,renderMathTip} from '../../assets/js/graphics/figure-math-dom.js';
 // Script Studio · renderizador 3-D em SVG, parte com DOM: um conjunto de eixos 3-D numa <div>, com giro por arrasto, zoom por roda/pinça,
 // duplo clique para a vista inicial, setas do teclado, datatip por proximidade e redesenho por requestAnimationFrame. A geometria e o
 // markup vêm de figure-3d-core.js (puro). Sem estilos nem scripts inline (CSP): atributos de apresentação do SVG e CSSOM (element.style).
@@ -71,7 +71,11 @@ export function createAxes3dView(host, o) {
   function hideTip() { tip.hidden = true; dot.hidden = true; }
   function showTip(hit) {
     if (!hit) { hideTip(); return; }
-    tip.textContent = tipText(hit, o.fmt); tip.hidden = false; dot.hidden = false;
+    const source=ax.traces[hit.trace];
+    const lines=['x','y','z'].map(k=>({plain:k+': '+o.fmt(hit[k]),latex:source?.[k+'Display']?source[k+'Display']+'\\mathrel{:}'+o.fmt(hit[k]):null}));
+    tip.hidden = false; dot.hidden = false;
+    if(lines.some(l=>l.latex))renderMathTip(tip,lines).catch(()=>{});
+    else tip.textContent = tipText(hit, o.fmt);
     dot.style.left = `${hit.sx}px`; dot.style.top = `${hit.sy}px`;
     const tw = tip.offsetWidth; const th = tip.offsetHeight;
     tip.style.left = `${Math.max(2, Math.min(size.w - tw - 2, hit.sx + 12))}px`;
