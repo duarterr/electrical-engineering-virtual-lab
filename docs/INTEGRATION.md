@@ -78,6 +78,58 @@ parâmetros publicados), o dicionário de tradução, a ausência de URLs extern
 > external Google Fonts links; EN/ES presentation through the legacy translation layer; experimental validation.
 > Based on Boylestad & Nashelsky (11th ed., 2013). The animation code was generated with AI.
 
+## Amplificador emissor-comum com TBJ (contribuição, 05/12/2026)
+
+O simulador de amplificadores emissor-comum com TBJ (`bjt-amp`: polarização fixa, estável
+do emissor, por divisor de tensão e por realimentação do coletor, NPN e PNP) foi contribuído
+por Renan Duarte e disponibilizado sob a [licença MIT](../LICENSE). O conteúdo se baseia em
+BOYLESTAD, R. L.; NASHELSKY, L. *Dispositivos Eletrônicos e Teoria de Circuitos*, 11ª ed.,
+Pearson, 2013, com apoio de Razavi, Sedra e Malvino (referências no catálogo e no rodapé do
+próprio app). O código, os gráficos e as animações foram gerados com auxílio de IA; conteúdo,
+modelo e convenções são do autor. O HTML recebido fica em
+`.github/sources/bjt-amp/amplificador_tbj.html`; a cópia de execução
+`simulators/analog-electronics/bjt-amp/app.html` é idêntica (mesmo SHA-256 em
+`provenance.json`, sem transformações). O arquivo já não faz requisições externas: usa a pilha
+de fontes do sistema, e as únicas URLs absolutas são o namespace SVG e o link
+“Abrir no Falstad”, acionado pelo usuário. O botão “Baixar para LTspice (.asc)” gera o arquivo
+localmente. O wrapper `index.html` segue o do Laboratório de FETs: apresentação no portal,
+metadados, aviso de validação, limitações (`bjtAmpLimitations`) e iframe. Quando roda num iframe de mesma
+origem, o próprio app esconde seu botão “Tema” e segue o atributo `data-theme` da página
+(o seletor de tema do EEVL); aberto sozinho, mantém o botão.
+
+Idiomas: a interface original é em português. A apresentação EN/ES é feita por
+`assets/js/legacy-i18n.js` com o dicionário `assets/js/legacy-locales/bjt-amp.js`. Como o app
+gera muitas legendas com valores calculados, o dicionário usa, além de textos exatos, modelos
+numéricos (`templates`, ver [I18N.md](I18N.md)): os números ficam como `#` na chave e são
+devolvidos sem alteração. A MathML não é traduzida, e os números mantêm a vírgula decimal.
+O dicionário foi levantado percorrendo o app em navegador headless (quatro topologias,
+NPN/PNP, com e sem C<sub>E</sub>, carga e R<sub>s</sub>, três modos de r<sub>o</sub>, os sete exemplos, os dois
+modos de resolução, todas as vistas e casos de corte, saturação e ceifamento): nenhum texto
+em português ficou sem tradução, exceto nomes próprios, títulos das referências e símbolos.
+O código exportado para Falstad/LTspice permanece em português.
+
+Biblioteca compartilhada: `assets/js/circuits/bjt-model.js` implementa Ebers-Moll para o
+motor de circuitos, mas o HTML preservado é autônomo (também funciona fora do EEVL) e não
+pode importá-lo. O motor do app fica entre os marcadores `ENGINE-BEGIN`/`ENGINE-END` e é
+puro: polarização CC, modelo r<sub>e</sub> de pequenos sinais (solução nodal e formas fechadas),
+solução não linear de Ebers-Moll para as formas de onda e excursão máxima. AI Connection: não
+foi exposta nova ferramenta; as análises de polarização e de pequenos sinais são expressões
+algébricas cobertas pelo Script Studio e pelo editor de circuitos.
+Testes: `tests/bjt-amp.test.mjs` avalia o motor extraído do próprio `app.html` e o compara com
+referências independentes em `tests/helpers/bjt-amp-reference.mjs` (exemplos de polarização do
+capítulo 4 do Boylestad, formas fechadas de Z<sub>i</sub>, Z<sub>o</sub> e A<sub>v</sub> para as quatro topologias, coerência
+das formas fechadas com r<sub>o</sub> finito, concordância da forma de onda não linear com o ganho
+linear para sinal pequeno, regiões de corte e saturação), além do dicionário de tradução, da
+ausência de dependências externas e do preparo offline. Validação: **experimental**, sem
+evidência independente além desses testes.
+
+> **EN:** Common-emitter BJT amplifier (fixed, emitter-stabilized, voltage-divider and
+> collector-feedback bias; NPN and PNP) contributed by Renan Duarte under the MIT license.
+> Byte-identical copy of the supplied file (no transforms, no external requests); EN/ES presentation
+> through the legacy translation layer with numeric templates; experimental validation.
+> Based on Boylestad & Nashelsky (11th ed., 2013), with Razavi, Sedra and Malvino.
+> The code, graphics and animations were generated with AI assistance.
+
 ## Modelos: descrição por inspeção, sem certificação
 
 - **SISO**: consulte `SISO.md`. Espaço de estados, Bode, lugar das raízes e
