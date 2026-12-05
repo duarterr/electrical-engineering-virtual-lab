@@ -1487,6 +1487,29 @@ try {
     assert.equal(await attr('#ce-layout', 'data-sheet'), '');
     assert.equal(await ev("document.querySelector('#ce-layout').querySelectorAll('[data-target=inspector]').length"), 0, 'no Inspector tab');
   });
+  await step('phone: long-press a component -> Copy / Duplicate, long-press the empty canvas -> Paste (touch-sized menu items, one undo entry each)', async () => {
+    await ev(`${H}.view.setTool('select');${H}.view.fit();true`); await sleep(100);
+    const count = async () => (await state()).components.length;
+    const n0 = await count(), R = (await state()).components.find((c) => c.type === 'resistor');
+    const p = await client(R.position.x + 20, R.position.y + 10);
+    await touchEv('touchStart', [p]); await sleep(750); await touchEv('touchEnd', []);
+    await wait(() => ev("!!document.querySelector('.eev-menu')"), 'long-press menu on a component');
+    const acts = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-menu-item:not([disabled])')].map(b=>b.dataset.action))"));
+    assert.ok(acts.includes('copy') && acts.includes('duplicate'), acts.join());
+    const dup = await rect('.eev-menu-item[data-action=duplicate]'); assert.ok(dup.h >= 40, 'touch size ' + dup.h);
+    const d0 = await ev(`${H}.stack.undoDepth`);
+    await tapP({x: dup.cx, y: dup.cy}); await sleep(150);
+    assert.equal(await count(), n0 + 1, 'duplicate adds the copy'); assert.equal(await ev(`${H}.stack.undoDepth`), d0 + 1);
+    // the clipboard now holds the component: the empty canvas menu offers Paste
+    const sv = await ev(`(()=>{const r=${H}.view.svg.getBoundingClientRect();return {x:r.x+10,y:r.y+10}})()`), empty = sv;
+    await touchEv('touchStart', [empty]); await sleep(750); await touchEv('touchEnd', []);
+    await wait(() => ev("!!document.querySelector('.eev-menu')"), 'long-press menu on the canvas');
+    const paste = await rect('.eev-menu-item[data-action=paste]'); assert.ok(paste.h >= 40);
+    assert.equal(await ev("document.querySelector('.eev-menu-item[data-action=paste]').disabled"), false, 'Paste enabled');
+    await tapP({x: paste.cx, y: paste.cy}); await sleep(150);
+    assert.equal(await count(), n0 + 2, 'paste adds another copy');
+    await ev(`${H}.stack.undo();${H}.stack.undo();true`); assert.equal(await count(), n0);
+  });
   await step('phone: netlist view edits the text (CodeMirror >= 16px) and the diagram follows', async () => {
     await tapSel('#tab-netlist');
     const nlBox = await rect('#netlist-editor'); assert.ok(nlBox.w >= 360 && nlBox.h >= 160, JSON.stringify(nlBox));
