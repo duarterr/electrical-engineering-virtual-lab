@@ -13,6 +13,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,19 +21,23 @@ jobs:
           node-version: '22'
       - run: npm test
       - name: Verify Script Studio execution and external-file debugging in Chromium
+        timeout-minutes: 5
         env:
           CHROME: /usr/bin/google-chrome
         run: node scripts/check-script-studio-browser.mjs --only-execution
       - name: Verify recursive project interface in Chromium
+        timeout-minutes: 5
         env:
           CHROME: /usr/bin/google-chrome
         run: node scripts/check-script-studio-browser.mjs --only-project
       - name: Verify Script Studio parallel external functions in Chromium
+        timeout-minutes: 5
         env:
           CHROME: /usr/bin/google-chrome
           EEVL_CHROME_NO_SANDBOX: '1'
         run: node scripts/check-worker-browser.mjs --parfor
       - name: Verify portable math SVG and PNG in Chromium
+        timeout-minutes: 5
         env:
           CHROME: /usr/bin/google-chrome
           EEVL_CHROME_NO_SANDBOX: '1'
@@ -43,6 +48,7 @@ jobs:
           node scripts/vendor-spice-solver.mjs --check
           node scripts/vendor-spice-foundation.mjs --check
       - name: Verify linear netlist foundation in Chromium and offline
+        timeout-minutes: 5
         env:
           CHROME: /usr/bin/google-chrome
           EEVL_CHROME_NO_SANDBOX: '1'
@@ -54,6 +60,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Verify sparse API in Chromium and offline
+        timeout-minutes: 5
         env:
           CHROME: /usr/bin/google-chrome
           EEVL_CHROME_NO_SANDBOX: '1'
@@ -67,6 +74,7 @@ jobs:
       - name: Verify precompiled schematic modules
         run: node scripts/vendor-spice-schematic.mjs --check
       - name: Render schematic SVGs in Chromium
+        timeout-minutes: 5
         env:
           CHROME: /usr/bin/google-chrome
           EEVL_CHROME_NO_SANDBOX: '1'
@@ -80,6 +88,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Benchmark harness browser smoke
+        timeout-minutes: 5
         env:
           CHROME: /usr/bin/google-chrome
           EEVL_CHROME_NO_SANDBOX: '1'
