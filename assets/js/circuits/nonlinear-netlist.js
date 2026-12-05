@@ -218,5 +218,5 @@ export function parseNetlist(text,{firstLineIsTitle=true,capacitivePattern=false
   }
   const mosfets=mosCards.map(m=>({name:m.name,drain:m.drain,gate:m.gate,source:m.source,bulk:m.bulk,model:m.model,...m.par,lineNumber:m.lineNumber,placeholders:m.placeholders}));
   const bjts=bjtCards.map(q=>({name:q.name,collector:q.collector,base:q.base,emitter:q.emitter,model:q.model,...q.par,lineNumber:q.lineNumber,placeholders:q.placeholders}));
-  return {nodes:lin.nodes,components,diodes,mosfets,bjts,models,linearText,firstLineIsTitle};
+  return {nodes:lin.nodes,components,...(lin.couplings?{couplings:lin.couplings}:{}),diodes,mosfets,bjts,models,linearText,firstLineIsTitle};
 }

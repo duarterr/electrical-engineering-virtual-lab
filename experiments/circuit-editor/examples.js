@@ -69,6 +69,18 @@ RVP1 N002 0 1t
 * @kind RVP1 vprobe
 .end
 `},
+  {id: 'transformer', analysis: 'tran', text: `Transformer 1:2 (L1 = 1 H, L2 = 4 H, k = 0.9999) with a resistive load
+V1 N001 0 SIN(0 1 1k 0 0 0)
+R1 N001 N002 1
+K1 L1_K1 L2_K1 0.9999
+L1_K1 N002 0 1
+L2_K1 N003 0 4
+R2 N003 0 1k
+* @probe R1 v
+* @probe R2 v
+.tran 10u 5m
+.end
+`},
   {id: 'dependent', analysis: 'op', text: `Dependent sources: VCVS gain 5 and CCCS sensing the current of R1
 V1 N001 0 DC 2
 R1 N001 N002 1k

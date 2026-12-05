@@ -32,8 +32,8 @@ test('descriptor shape and unique ids', () => {
     assert.ok(Object.isFrozen(d)&&Object.isFrozen(d.ports));
     assert.ok(d.id in A.analogDomain.symbols&&d.id in A.analogDomain.parameterSchema);
   }
-  assert.equal(D.length,8+26);
-  assert.deepEqual(D.filter(d=>d.simulatable).map(d=>d.id),['ground','resistor','capacitor','inductor','vsource','isource','diode','opamp_no_power','n_channel_e_mosfet_transistor','p_channel_e_mosfet_transistor','npn_bipolar_transistor','pnp_bipolar_transistor','vgnd','voltmeter','vprobe','ammeter','vcvs','vccs','cccs','ccvs','netlabel']);
+  assert.equal(D.length,8+27);
+  assert.deepEqual(D.filter(d=>d.simulatable).map(d=>d.id),['ground','resistor','capacitor','inductor','vsource','isource','diode','opamp_no_power','n_channel_e_mosfet_transistor','p_channel_e_mosfet_transistor','npn_bipolar_transistor','pnp_bipolar_transistor','vgnd','voltmeter','vprobe','ammeter','vcvs','vccs','cccs','ccvs','transformer','netlabel']);
 });
 
 test('ports follow SPICE order and match the vendored spice-ts symbol pins', () => {
@@ -131,7 +131,7 @@ test('SPICE suffix formatting round-trips with the shared parser', () => {
 
 test('every simulatable type maps to a netlist letter accepted by the existing parsers', () => {
   const sim=A.simulatableTypes().filter(d=>d.netlist.kind==='card');
-  assert.deepEqual(sim.map(d=>d.netlist.letter),['R','C','L','V','I','D','E','M','M','Q','Q','V','R','R','V','E','G','F','H']);
+  assert.deepEqual(sim.map(d=>d.netlist.letter),['R','C','L','V','I','D','E','M','M','Q','Q','V','R','R','V','E','G','F','H','K']);
   for(const d of sim){assert.ok(d.netlist.prefix.startsWith(d.netlist.letter)); assert.ok(A.validDesignator(d.id,A.designator(d.id,1)));}
   const classic=sim.filter(d=>'RCLVID'.includes(d.netlist.letter)&&!d.netlist.tag);
   const lines=['one of each'];

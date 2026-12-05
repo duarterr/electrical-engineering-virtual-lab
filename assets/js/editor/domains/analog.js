@@ -6,7 +6,7 @@ import {parseNumber} from '../../../vendor/spice-ts/solver/dist/parser/tokenizer
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
 import {BJT_MODELS, BJT_GP_PARAMETERS} from '../../circuits/bjt-model.js';
 import {evalWaveform} from '../../circuits/linear-transient.js';
-import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.131';
+import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.132';
 
 export const ANALOG_DOMAIN_ID='analog';
 /** Grade de simbolos do spice-ts (px). Todos os pinos dos simbolos caem em multiplos de SNAP_GRID. */
@@ -252,6 +252,12 @@ const SIMULATABLE=[
     ports:[port('op','o+','t',30,0),port('on','o-','b',30,60),port('cp','c+','l',0,20),port('cn','c-','l',0,40)],center:{x:30,y:30},
     symbol:{renderer:'dep',width:60,height:60,current:false,sense:true},
     parameterSchema:{r:num({unit:'Ω',min:-1e12,max:1e12,default:1e3})},solver:sim(['dc','ac','tran'])}),
+  // Transformador: dois indutores acoplados (`K<nome> L1_<nome> L2_<nome> k`). O netlist emite os dois L (`L1_<nome> p1 p2 l1`, `L2_<nome> s1 s2 l2`) e o cartao K;
+  // as bolinhas marcam o primeiro terminal de cada enrolamento (p1 e s1). Ao ler texto, dois L usados so por um K viram o simbolo.
+  descriptor({id:'transformer',nameKey:'editor.analog.transformer',name:'Transformer (coupled inductors)',netlist:{kind:'card',prefix:'K',letter:'K'},
+    ports:[port('p1','p1','l',0,10),port('p2','p2','l',0,50),port('s1','s1','r',60,10),port('s2','s2','r',60,50)],center:{x:30,y:30},
+    symbol:{renderer:'transformer',width:60,height:60},
+    parameterSchema:{l1:num({unit:'H',min:1e-12,max:1e3,default:1e-2}),l2:num({unit:'H',min:1e-12,max:1e3,default:1e-2}),k:num({unit:'',min:1e-3,max:0.9999,default:0.99})},solver:sim(['dc','ac','tran'])}),
   // Rotulo de rede: uma porta, sem cartao SPICE. Rotulos de mesmo nome (sem distinguir maiusculas, como os nos do solver)
   // formam uma unica rede, mesmo sem fio entre eles. Nome '0' = terra. Pino em (0,0); terminal de 10 px (uma grade) ate a bandeira, que fica a direita (corpo a partir de x=10).
   descriptor({id:'netlabel',nameKey:'editor.analog.netlabel',name:'Net label',netlist:{kind:'label',prefix:null,letter:null},
@@ -549,6 +555,7 @@ export function netlistLines(typeId,name,nodes,params={},{analysis}={}){
       return [`${head} PWL(${v.points.flatMap(p=>p.map(f)).join(' ')})`];
     case 'D':{const model=`${name}_m`;return [`${head} ${model}`,`.model ${model} D(IS=${f(v.is)} N=${f(v.n)}${extras(v,DIODE_EXTRA)})`];}
     case 'E':if(d.netlist.ctrl)return [`${name} ${nodes.join(' ')} ${f(v.gain)}`];return [`${name} ${nodes[0]} 0 ${nodes[1]} ${nodes[2]} ${f(v.gain)}`];
+    case 'K':return [`${name} L1_${name} L2_${name} ${f(v.k)}`,`L1_${name} ${nodes[0]} ${nodes[1]} ${f(v.l1)}`,`L2_${name} ${nodes[2]} ${nodes[3]} ${f(v.l2)}`];
     case 'F':return [`${name} ${nodes[0]} ${nodes[1]} VS_${name} ${f(v.gain)}`,`VS_${name} ${nodes[2]} ${nodes[3]} DC 0`];
     case 'H':return [`${name} ${nodes[0]} ${nodes[1]} VS_${name} ${f(v.r)}`,`VS_${name} ${nodes[2]} ${nodes[3]} DC 0`];
     case 'G':return [`${name} ${nodes.join(' ')} ${f(v.gm)}`];

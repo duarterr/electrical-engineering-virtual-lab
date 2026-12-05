@@ -11,6 +11,7 @@ import {validateTran} from '../../circuits/linear-transient.js';
 import {dcSweepValues} from '../../circuits/dc-sweep.js';
 import {LINEAR_NETLIST_LIMITS} from '../../circuits/linear-netlist.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
+import {expandSubcircuits} from './analog-subckt.js?v=1.1.132';
 import {BJT_DEFAULTS, BJT_MODELS, hasGummelPoon} from '../../circuits/bjt-model.js';
 import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.131';
 import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.131';
@@ -25,7 +26,7 @@ export const PLACE_MARGIN = 20;
 export const PLACE_RADIUS = 300;
 
 const KIND_TYPES = ['vgnd', 'voltmeter', 'vprobe', 'ammeter', 'vcvs'];
-const CARD_TYPES = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'vsource', I: 'isource', D: 'diode', E: 'opamp_no_power', G: 'vccs', F: 'cccs', H: 'ccvs', M: 'n_channel_e_mosfet_transistor', Q: 'npn_bipolar_transistor'};
+const CARD_TYPES = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'vsource', I: 'isource', D: 'diode', E: 'opamp_no_power', G: 'vccs', F: 'cccs', H: 'ccvs', M: 'n_channel_e_mosfet_transistor', Q: 'npn_bipolar_transistor', K: 'transformer'};
 const MOS_TYPE = {NMOS: 'n_channel_e_mosfet_transistor', PMOS: 'p_channel_e_mosfet_transistor'};
 const BJT_TYPE = {NPN: 'npn_bipolar_transistor', PNP: 'pnp_bipolar_transistor'};
 const [EBERS_MOLL, GUMMEL_POON] = BJT_MODELS;
@@ -217,12 +218,18 @@ function parseModel(tokens) {
     : ['VTO', 'KP', 'LAMBDA', 'CGS', 'CGD'];
   const par = kind === 'D' ? {is: DIODE_DEFAULTS.Is, n: DIODE_DEFAULTS.n, cjo: 0, vj: 1, m: 0.5, tt: 0, bv: 0, ibv: 1e-3}
     : bjt ? {is: BJT_DEFAULTS.is, bf: BJT_DEFAULTS.bf, br: BJT_DEFAULTS.br}
-    : {vto: 0, kp: 2e-5, lambda: 0, cgs: 0, cgd: 0}, seen = new Set(); // SPICE level 1 defaults (as mosfet-model.js MOSFET_DEFAULTS)
+    : {vto: 0, kp: 2e-5, lambda: 0, cgs: 0, cgd: 0}, seen = new Set(), ignored = []; // SPICE level 1 defaults (as mosfet-model.js MOSFET_DEFAULTS)
+  let levelNote = '';
   for (const tok of t.slice(3)) {
     const m = /^([^=]+)=(.+)$/.exec(tok);
     if (!m) throw {code: 'syntax', message: `Expected PARAM=value in .model, received "${tok}".`, token: tok};
     const key = m[1].toUpperCase();
-    if (!allowed.includes(key)) throw {code: 'unsupported-model-param', message: `Unsupported ${kind} model parameter "${m[1]}" (supported: ${allowed.join(', ')}).`, token: tok};
+    if (!allowed.includes(key)) {   // manufacturer models carry many parameters the editor models do not have (RS, VAF, XTI...): they are ignored, and the card says so
+      if (!/^[A-Z][A-Z0-9_]*$/.test(key)) throw {code: 'unsupported-model-param', message: `Unsupported ${kind} model parameter "${m[1]}" (supported: ${allowed.join(', ')}).`, token: tok};
+      if (key === 'LEVEL' && tryNum(m[2]) !== 1) levelNote = `LEVEL=${m[2]} is approximated by the level-1 model`;
+      else if (key !== 'LEVEL') ignored.push(key);
+      continue;
+    }
     if (seen.has(key)) throw {code: 'duplicate-model-param', message: `Duplicate ${kind} model parameter ${key}.`, token: tok};
     seen.add(key);
     const v = tryNum(m[2]);
@@ -234,7 +241,7 @@ function parseModel(tokens) {
     par.bjtModel = par.level === 1 || hasGummelPoon(par) ? GUMMEL_POON : EBERS_MOLL;
     delete par.level;
   }
-  return {name: lc(t[1]), kind, params: par};
+  return {name: lc(t[1]), kind, params: par, ignored, levelNote};
 }
 
 function parseAnalysis(tokens) {
@@ -571,7 +578,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   if (!text.trim()) { D(1, 'error', 'empty-netlist', 'Empty netlist: the first line is the title.'); return finish(); }
   const reg = registry ?? previousDoc?.registry ?? defaultRegistry();
   const prev = previousDoc ? previousDoc.state : null;
-  const {title, cards, dirs} = lex(text, D);
+  const lexed = lex(text, D), {title, dirs} = lexed, cards = expandSubcircuits(lexed.cards, D);
   if (/^[RCLVIDEMQ]\w*\s+\S+\s+\S+/i.test(title) || title.startsWith('.')) D(1, 'warning', 'title-looks-like-card', 'The first line is the title (not a card); it looks like a card.');
   const L = parseDirectives(dirs, D);
 
@@ -584,17 +591,25 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     if (head[0] === '.') {
       const name = head.toLowerCase();
       try {
-        if (name === '.model') { const m = parseModel(tokens); if (models.has(m.name)) err('duplicate-model', `Duplicate .model "${m.name}".`); else models.set(m.name, {...m, line: card.line, used: false}); }
+        if (name === '.model') {
+          const m = parseModel(tokens);
+          if (models.has(m.name)) err('duplicate-model', `Duplicate .model "${m.name}".`);
+          else {
+            models.set(m.name, {...m, line: card.line, used: false});
+            if (m.ignored.length) D(card.line, 'warning', 'ignored-model-param', `.model ${m.name}: the editor's ${m.kind} model has no ${[...new Set(m.ignored)].join(', ')}; ${m.ignored.length > 1 ? 'they are' : 'it is'} ignored and will not be written back.`);
+            if (m.levelNote) D(card.line, 'warning', 'model-level-approximated', `.model ${m.name}: ${m.levelNote}.`);
+          }
+        }
         else if (name === '.op') { if (tokens.length !== 1) err('syntax', '.op takes no arguments.'); else analysis.op = true; }
         else if (name === '.ac' || name === '.tran' || name === '.dc') {
           const {key, value} = parseAnalysis(tokens);
           if (analysis[key]) err('duplicate-analysis', `Duplicate ${name} card.`); else analysis[key] = value;
-        } else err('unsupported-directive', `Unsupported directive ${head} (supported: .model D/NMOS/PMOS/NPN/PNP, .op, .dc, .ac, .tran, .end).`);
+        } else err('unsupported-directive', `Unsupported directive ${head} (supported: .model D/NMOS/PMOS/NPN/PNP, .subckt/.ends, .op, .dc, .ac, .tran, .end).`);
       } catch (e) { if (e.code) err(e.code, e.message, e.token); else throw e; }
       continue;
     }
     const letter = head[0].toUpperCase(), type = CARD_TYPES[letter];
-    if (!type) { err('unsupported-card', `Unsupported card "${head}" (supported: R C L V I D E G F H M Q).`); continue; }
+    if (!type) { err('unsupported-card', `Unsupported card "${head}" (supported: R C L K V I D E G F H M Q X).`); continue; }
     const rec = {id: head, type, kind: 'card', line: card.line, nodes: [], params: {}};
     if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(head) || head.includes('__') || !validDesignator(type, head)) { err('invalid-name', `Invalid element name "${head}" (letters, digits and _; no "__").`); continue; }
     if (letter === 'Q') {
@@ -621,6 +636,15 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       rec.control = tokens[3];
       rec.nodes = tokens.slice(1, 3).map((n) => (n === '0' ? '0' : lc(n)));
       rec.spelling = tokens.slice(1, 3);
+      if (!claim(head, card.line)) continue;
+      byId.set(lc(head), rec); recs.push(rec);
+      continue;
+    }
+    if (letter === 'K') {
+      // coupling `K name L1 L2 k`: the two inductors are absorbed into the transformer symbol once all cards are read (see below)
+      if (tokens.length !== 4) { err('syntax', 'Expected Kname L1 L2 k.'); continue; }
+      const k = tryNum(tokens[3]); if (k === undefined) { err('invalid-number', `Invalid number: ${tokens[3]}`, tokens[3]); continue; }
+      rec.params = {k}; rec.coupling = [tokens[1], tokens[2]];
       if (!claim(head, card.line)) continue;
       byId.set(lc(head), rec); recs.push(rec);
       continue;
@@ -710,6 +734,18 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     }
     rec.nodes = [...rec.nodes, ...ctl.nodes]; rec.spelling = [...rec.spelling, ...(ctl.spelling ?? ctl.nodes)];
     byId.delete(lc(ctl.id)); ctl.dead = true;
+  }
+  // K: two inductors (L cards with no initial current) used only by this coupling become the windings of the transformer symbol
+  for (const rec of recs.filter((r) => r.type === 'transformer')) {
+    const ls = rec.coupling.map((n) => byId.get(lc(n))), uses = (n) => recs.filter((r) => r.coupling?.some((x) => lc(x) === lc(n))).length;
+    const drop = (msg) => { D(rec.line, 'error', 'unsupported-coupling', `${rec.id}: ${msg}`); byId.delete(lc(rec.id)); rec.dead = true; };
+    if (ls.some((l) => !l || l.type !== 'inductor' || l.dead)) { drop(`"${rec.coupling.join('" and "')}" must be two L cards of this netlist.`); continue; }
+    if (lc(rec.coupling[0]) === lc(rec.coupling[1])) { drop('the coupling needs two different inductors.'); continue; }
+    if (rec.coupling.some((n) => uses(n) !== 1)) { drop('an inductor shared by several K cards cannot be drawn with the two-winding transformer symbol.'); continue; }
+    if (ls.some((l) => l.params.ic !== undefined && l.params.ic !== '')) { drop('inductors with IC= cannot be absorbed into the transformer symbol.'); continue; }
+    rec.nodes = [...ls[0].nodes, ...ls[1].nodes]; rec.spelling = [...(ls[0].spelling ?? ls[0].nodes), ...(ls[1].spelling ?? ls[1].nodes)];
+    rec.params = {l1: ls[0].params.value, l2: ls[1].params.value, k: rec.params.k};
+    for (const l of ls) { byId.delete(lc(l.id)); l.dead = true; }
   }
   // diodes: parameters come from the .model
   for (const rec of recs.filter((r) => r.type === 'diode')) {
