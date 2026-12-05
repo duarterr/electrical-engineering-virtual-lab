@@ -52,8 +52,7 @@ test('subckt: unsupported or wrong use is reported, never guessed', () => {
   assert.ok(errs('t\nV1 a 0 1\nX1 a b nope\nR1 b 0 1\n.end').includes('unknown-subckt'));
   assert.ok(errs('t\nV1 a 0 1\nX1 a b c d\nR1 b 0 1\n.subckt d p\nR1 p 0 1\n.ends\n.end').includes('subckt-node-count'));
   assert.ok(errs('t\nV1 a 0 1\n.subckt d p\nR1 p 0 1\n.end').includes('unterminated-subckt'));
-  assert.ok(errs('t\nV1 a 0 1\nX1 a d\n.subckt d p w=1\nR1 p 0 1\n.ends\n.end').includes('subckt-params'));
   assert.ok(errs('t\nV1 a 0 1\nX1 a r\n.subckt r p\nX1 p r\n.ends\n.end').includes('recursive-subckt'));
   assert.ok(errs('t\nV1 a 0 1\nR1 a 0 1\n.ends\n.end').includes('unexpected-ends'));
-  assert.ok(errs('t\nV1 a 0 1\nX1 a d\n.subckt d p\n.param w=1\nR1 p 0 1\n.ends\n.end').includes('unsupported-directive'));
+  assert.ok(errs('t\nV1 a 0 1\nX1 a d\n.subckt d p\n.ic v(p)=1\nR1 p 0 1\n.ends\n.end').includes('unsupported-directive'));
 });

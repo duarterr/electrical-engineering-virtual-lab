@@ -583,13 +583,14 @@ function renameStaleLabels(W, live) {
  *    but must not be applied: applyNetlistText refuses it (invalid text never destroys the diagram).
  *  - state: document state (version 4, domain 'analog'); `fromJSON({format:FORMAT, ...state}, registry)` accepts it.
  *  - diagnostics: [{line, column?, severity:'error'|'warning', code, message}] (line is 1-based; 0 = no line).
+ *  - files (default none): {name: text} library files for `.include` / `.lib` (looked up by base name; see netlist-expand.js).
  *  - keepNodeNames (default false): node names chosen by the user (anything but `0` and the automatic pattern N<digits>) are kept in the
  *    drawing as net labels with that name (one per node, attached at one port of the node, placed by the same lead rules as the
  *    labels of far clusters); a label already wired into the node's net is renamed to the node name when the text renamed the node.
  *  - summary (with previousDoc): {added, removed, changed, renamed:[[old,new]], rebuilt:{wiresDropped,wiresAdded,labelsAdded,groundsAdded}}.
  * Full contract and policies: docs/API.md and docs/VISUAL-EDITOR.md section 4.
  */
-export function parseNetlistText(text, {previousDoc = null, registry = null, keepNodeNames = false} = {}) {
+export function parseNetlistText(text, {previousDoc = null, registry = null, keepNodeNames = false, files = null} = {}) {
   const diagnostics = [];
   const D = (line, severity, code, message, column) => diagnostics.push({line, ...(column ? {column} : {}), severity, code, message});
   const finish = (state, summary) => ({ok: !diagnostics.some((d) => d.severity === 'error'), ...(state ? {state} : {}), diagnostics, ...(summary ? {summary} : {})});
@@ -599,7 +600,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   if (!text.trim()) { D(1, 'error', 'empty-netlist', 'Empty netlist: the first line is the title.'); return finish(); }
   const reg = registry ?? previousDoc?.registry ?? defaultRegistry();
   const prev = previousDoc ? previousDoc.state : null;
-  const lexed = lex(text, D), {title, dirs} = lexed, cards = expandSubcircuits(lexed.cards, D);
+  const lexed = lex(text, D), {title, dirs} = lexed, cards = expandSubcircuits(lexed.cards, D, {files});
   if (/^[RCLVIDEMQ]\w*\s+\S+\s+\S+/i.test(title) || title.startsWith('.')) D(1, 'warning', 'title-looks-like-card', 'The first line is the title (not a card); it looks like a card.');
   const L = parseDirectives(dirs, D);
 
@@ -1269,10 +1270,10 @@ function prevNodeSignatures(previousDoc) {
  * there are no errors, replace the state in ONE undoable history entry (stack.applyState). With errors the document is NOT
  * changed. Returns {ok, changed, diagnostics, summary}.
  */
-export function applyNetlistText(stack, text, {label = 'aplicar netlist', keepNodeNames = false} = {}) {
+export function applyNetlistText(stack, text, {label = 'aplicar netlist', keepNodeNames = false, files = null} = {}) {
   const doc = stack.doc, pkg = doc.registry.getPackage(doc.domain);
   if (typeof pkg.parse !== 'function') throw new EditorError('no-parser', `O domínio "${doc.domain}" não implementa parse.`);
-  const r = pkg.parse(text, {previousDoc: doc, registry: doc.registry, keepNodeNames});
+  const r = pkg.parse(text, {previousDoc: doc, registry: doc.registry, keepNodeNames, files});
   if (!r.ok || !r.state) return {ok: false, changed: false, diagnostics: r.diagnostics};
   const changed = stack.applyState(r.state, label);
   return {ok: true, changed, diagnostics: r.diagnostics, summary: r.summary};

@@ -91,8 +91,10 @@ devem ser finitas. Não há clipping, normalização automática ou regularizaç
 por linha, 256 componentes e 128 nós não referência (até 384 incógnitas com
 ramos V/L). Não aceita terminais iguais nem IDs duplicados.
 
-`.include`, `.lib`, `.control`, `.model`, `.subckt`, `.ac`, `.tran`, dispositivos
-não integrados, formas de onda, parâmetros e expressões são rejeitados. A
+`.control`, `.model`, `.ac`, `.tran`, dispositivos
+não integrados, formas de onda, parâmetros e expressões são rejeitados. `.include`, `.lib`, `.param`, `.global` e `.subckt` são tratados por um
+pré-processador (`netlist-expand.js`) que roda em `runCircuitAnalysis` antes do
+parser; o parser linear em si continua sem eles. A
 triagem das cartas ocorre **antes** das traduções POLY/TABLE do tokenizer.
 Nenhum texto de entrada é executado como JavaScript; não há eval, Function,
 shell, fetch de modelos ou acesso ao disco. O formato não implementa a proposta
