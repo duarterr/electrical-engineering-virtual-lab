@@ -157,3 +157,12 @@ A barra de ferramentas tem três botões antes de "Exemplo":
 - **Exportar figura** baixa o esquema como SVG autônomo (cores claras, fundo branco, sem grade, pinos nem seleção).
 
 Nada é enviado a servidor: são downloads e seletor de arquivo do navegador.
+
+## Fontes dependentes (E e G)
+
+Dois componentes em forma de losango, com quatro pinos (saída o+/o-, controle c+/c-):
+
+- **Fonte de tensão controlada por tensão** (`E<nome> o+ o- c+ c- ganho`): `V(o+,o-) = ganho · V(c+,c-)`.
+- **Fonte de corrente controlada por tensão** (`G<nome> o+ o- c+ c- gm`): a corrente `gm · V(c+,c-)` flui de o+ para o- dentro da fonte.
+
+Um cartão `E` de quatro nós distintos é lido como fonte controlada; o amp-op ideal continua sendo `E out 0 inp inn ganho`. Quando a fonte controlada tem o- no terra, o layout guarda `* @kind <id> vcvs` para não confundi-la com o amp-op. As fontes `F` e `H` (controladas por corrente) ainda não são editáveis (o motor já as resolve).

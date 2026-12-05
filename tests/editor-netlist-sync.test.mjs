@@ -402,7 +402,7 @@ test('op-amp (E) and MOSFET (M + .model NMOS/PMOS) cards: text -> graph -> text 
   // diagnostics
   const bad = (t) => errors(applyNetlistText(setup().cs, t)).map((d) => d.code);
   assert.deepEqual(bad('t\nM1 d g s b mn\n.model mn NMOS(VTO=1)\n.end'), ['unsupported-mosfet-bulk']);
-  assert.deepEqual(bad('t\nE1 out x inp inn 5\n.end'), ['unsupported-controlled-source']);
+  assert.deepEqual(bad('t\nE1 out x inp inn\n.end'), ['syntax']);
   assert.deepEqual(bad('t\nM1 d g 0 0 nope\n.end'), ['unknown-model']);
   assert.deepEqual(bad('t\nM1 d g 0 0 mn AD=1p\n.model mn NMOS(VTO=1)\n.end'), ['unsupported-mosfet-param']);
   assert.equal(bad('t\nM1 d g 0 0 mn\n.model mn NMOS(VTO=1 GAMMA=0.4)\n.end')[0], 'unsupported-model-param');

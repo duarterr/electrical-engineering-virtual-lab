@@ -5,7 +5,7 @@
 import {parseNumber} from '../../../vendor/spice-ts/solver/dist/parser/tokenizer.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
 import {evalWaveform} from '../../circuits/linear-transient.js';
-import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.115';
+import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.116';
 
 export const ANALOG_DOMAIN_ID='analog';
 /** Grade de simbolos do spice-ts (px). Todos os pinos dos simbolos caem em multiplos de SNAP_GRID. */
@@ -204,6 +204,16 @@ const SIMULATABLE=[
   descriptor({id:'ammeter',nameKey:'editor.analog.ammeter',name:'Ammeter',netlist:{kind:'card',prefix:'VAM',letter:'V',meter:'amp',tag:true},
     ports:[port('plus','+','l',0,10),port('minus','-','r',60,10)],center:{x:30,y:10},
     symbol:{renderer:'meter',letter:'A',width:60,height:20,horizontal:true},parameterSchema:{},fixedLabel:true,solver:sim(['dc','ac','tran'])}),
+  // Fontes dependentes lineares (losango): VCVS `E<nome> o+ o- c+ c- ganho` e VCCS `G<nome> o+ o- c+ c- gm` (a corrente gm*V(c+,c-) flui de o+ para o- DENTRO da fonte).
+  // O cartao E de 4 nos nao se confunde com o amp-op (`E out 0 inp inn`): `* @kind` guarda o tipo mesmo quando o 2o no e o terra.
+  descriptor({id:'vcvs',nameKey:'editor.analog.vcvs',name:'Voltage-controlled voltage source',netlist:{kind:'card',prefix:'E',letter:'E',ctrl:true,tag:true},
+    ports:[port('op','o+','t',30,0),port('on','o-','b',30,60),port('cp','c+','l',0,20),port('cn','c-','l',0,40)],center:{x:30,y:30},
+    symbol:{renderer:'dep',width:60,height:60,current:false},
+    parameterSchema:{gain:num({unit:'',min:-1e12,max:1e12,default:1})},solver:sim(['dc','ac','tran'])}),
+  descriptor({id:'vccs',nameKey:'editor.analog.vccs',name:'Voltage-controlled current source',netlist:{kind:'card',prefix:'G',letter:'G',ctrl:true},
+    ports:[port('op','o+','t',30,0),port('on','o-','b',30,60),port('cp','c+','l',0,20),port('cn','c-','l',0,40)],center:{x:30,y:30},
+    symbol:{renderer:'dep',width:60,height:60,current:true},
+    parameterSchema:{gm:num({unit:'S',min:-1e6,max:1e6,default:1e-3})},solver:sim(['dc','ac','tran'])}),
   // Rotulo de rede: uma porta, sem cartao SPICE. Rotulos de mesmo nome (sem distinguir maiusculas, como os nos do solver)
   // formam uma unica rede, mesmo sem fio entre eles. Nome '0' = terra. Pino em (0,0); terminal de 10 px (uma grade) ate a bandeira, que fica a direita (corpo a partir de x=10).
   descriptor({id:'netlabel',nameKey:'editor.analog.netlabel',name:'Net label',netlist:{kind:'label',prefix:null,letter:null},
@@ -385,7 +395,8 @@ export function netlistLines(typeId,name,nodes,params={},{analysis}={}){
       if(v.mode==='sin')return [`${head} SIN(${['vo','va','freq','td','theta','phase'].map(k=>f(v[k])).join(' ')})`];
       return [`${head} PWL(${v.points.flatMap(p=>p.map(f)).join(' ')})`];
     case 'D':{const model=`${name}_m`;return [`${head} ${model}`,`.model ${model} D(IS=${f(v.is)} N=${f(v.n)}${extras(v,DIODE_EXTRA)})`];}
-    case 'E':return [`${name} ${nodes[0]} 0 ${nodes[1]} ${nodes[2]} ${f(v.gain)}`];
+    case 'E':if(d.netlist.ctrl)return [`${name} ${nodes.join(' ')} ${f(v.gain)}`];return [`${name} ${nodes[0]} 0 ${nodes[1]} ${nodes[2]} ${f(v.gain)}`];
+    case 'G':return [`${name} ${nodes.join(' ')} ${f(v.gm)}`];
     case 'M':{const model=`${name}_m`;return [`${name} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${nodes[2]} ${model} W=${f(v.w)} L=${f(v.l)}`,
       `.model ${model} ${d.netlist.model}(VTO=${f(v.vto)} KP=${f(v.kp)} LAMBDA=${f(v.lambda)}${extras(v,MOS_EXTRA)})`];}
     case 'Q':{const model=`${name}_m`;return [`${name} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${model}`,

@@ -3,10 +3,10 @@
 // Builds SVG nodes with createElementNS; element names/attributes are checked against the whitelist of
 // schematic/render.js. tscircuit SVG files are only referenced as <image href> resources, never inlined.
 import {getSymbol, groundSymbol} from '../../../vendor/spice-ts/schematic/symbols.js';
-import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.115';
-import {transformVector} from '../document.js?v=1.1.115';
-import {getDescriptor, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS} from './analog.js?v=1.1.115';
-import {vectorElements} from './analog-vector.js?v=1.1.115';
+import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.116';
+import {transformVector} from '../document.js?v=1.1.116';
+import {getDescriptor, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS} from './analog.js?v=1.1.116';
+import {vectorElements} from './analog-vector.js?v=1.1.116';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -39,6 +39,8 @@ export function valueText(component) {
     case 'inductor': return f(p.value) + 'H';
     case 'vgnd':
     case 'vsource': return p.mode === 'dc' ? f(p.dc) + 'V' : p.mode.toUpperCase();
+    case 'vcvs': return f(p.gain);
+    case 'vccs': return f(p.gm) + 'S';
     case 'isource': return p.mode === 'dc' ? f(p.dc) + 'A' : p.mode.toUpperCase();
     case 'n_channel_e_mosfet_transistor':
     case 'p_channel_e_mosfet_transistor': return `${f(p.w)}/${f(p.l)}`;
@@ -53,6 +55,7 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
   if (d.annotation) return noteSymbol(g, component, doc);
   if (d.symbol.renderer === 'vgnd') return vgndSymbol(g, component, doc);
   if (d.symbol.renderer === 'meter') return meterSymbol(g, component, d, doc);
+  if (d.symbol.renderer === 'dep') return depSymbol(g, component, d, doc);
   if (d.symbol.renderer === 'vector') {
     // Simulatable op-amp/MOSFET: the tscircuit geometry drawn as numeric path/circle elements (analog-vector.js); leads reach the grid pins.
     const grid = Object.fromEntries(d.ports.map((q) => [q.id, q.offset]));
@@ -107,6 +110,18 @@ function uprightTransform(component, cx, cy) {
  * Grounded DC source: one terminal (local (10,30), at the bottom); the other side of the source is ground. The figure is the `style`
  * parameter: a T (a bar across the lead, the default) or a circle. The value is the label (as in PSIM), not a separate name.
  */
+/** Dependent source: diamond, output leads on top (+) and bottom (-), control leads on the left (+ above, - below); VCCS draws the current arrow o+ -> o-. */
+function depSymbol(g, component, d, doc) {
+  const {width: w, height: h, current} = d.symbol, cx = w / 2, cy = h / 2, r = 20;
+  g.appendChild(mkSvg(doc, 'path', {d: `M${cx} ${cy - r}L${cx + r} ${cy}L${cx} ${cy + r}L${cx - r} ${cy}Z`}));
+  g.appendChild(mkSvg(doc, 'path', {d: `M${cx} 0V${cy - r}M${cx} ${cy + r}V${h}M0 20H${cx - r}M0 40H${cx - r}`}));
+  const text = (t, x, y, size) => { const n = mkSvg(doc, 'text', {x: 0, y: 0, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': size, 'font-weight': 600,
+    fill: 'currentColor', stroke: 'none', transform: uprightTransform(component, x, y)}); n.textContent = t; g.appendChild(n); };
+  if (current) g.appendChild(mkSvg(doc, 'path', {d: `M${cx} ${cy - 10}V${cy + 8}M${cx - 5} ${cy + 3}L${cx} ${cy + 9}L${cx + 5} ${cy + 3}`}));
+  else { text('+', cx, cy - 9, 11); text('−', cx, cy + 9, 11); }
+  text('+', 8, 12, 9); text('−', 8, 32, 9);
+  return {node: g, bbox: {x: 0, y: 0, w, h}, valueText: valueText(component), labelText: valueText(component)};
+}
 function vgndSymbol(g, component, doc) {
   const circle = component.params.style === 'circle';
   if (circle) { g.appendChild(mkSvg(doc, 'circle', {cx: 10, cy: 10, r: 9})); g.appendChild(mkSvg(doc, 'path', {d: 'M10 30V19'})); }

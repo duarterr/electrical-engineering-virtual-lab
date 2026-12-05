@@ -1662,6 +1662,32 @@ try {
     assert.deepEqual([...sig].sort(), ['RVM1', 'RVP1', 'VAM1'], 'signals are the meters');
     if (arg('screenshot-meters')) await shot(arg('screenshot-meters'));
   });
+  await step('Dependent sources: VCVS (E, gain 2) and VCCS (G) drawn as diamonds with four pins, @kind in the netlist, solved with meter readings', async () => {
+    await resetFresh();
+    const A = (t, x, y, extra = '') => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}}${extra}});true`);
+    const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
+    const W = (a, b) => ev(`${H}.stack.addWire({from:${a},to:${b}});true`);
+    await A('vgnd', 40, 200); await A('vcvs', 160, 120); await A('resistor', 300, 140); await A('vccs', 160, 300); await A('resistor', 300, 330); await A('ground', 40, 420);
+    await A('vprobe', 420, 120); await A('vprobe', 420, 300);
+    const ids = JSON.parse(await ev(`JSON.stringify(${H}.doc.state.components.map(c=>c.id))`));
+    assert.deepEqual(ids.slice(0, 6), ['V1', 'E1', 'R1', 'G1', 'R2', 'GND1'], ids.join());
+    await ev(`${H}.stack.setParam('E1','gain',2);true`);
+    await W(P2('V1', 'p'), P2('E1', 'cp')); await W(P2('E1', 'cn'), P2('GND1', 'gnd')); await W(P2('E1', 'on'), P2('GND1', 'gnd')); await W(P2('E1', 'op'), P2('R1', 'a')); await W(P2('R1', 'b'), P2('GND1', 'gnd'));
+    await W(P2('V1', 'p'), P2('G1', 'cp')); await W(P2('G1', 'cn'), P2('GND1', 'gnd')); await W(P2('G1', 'op'), P2('GND1', 'gnd')); await W(P2('G1', 'on'), P2('R2', 'a')); await W(P2('R2', 'b'), P2('GND1', 'gnd'));
+    await W(P2('RVP1', 'p'), P2('E1', 'op')); await W(P2('RVP2', 'p'), P2('G1', 'on'));
+    await ev(`${H}.view.fit();true`); await sleep(200);
+    const net = await ev(`${H}.getNetlist()`);
+    assert.match(net, /^E1 \S+ 0 \S+ 0 2$/m); assert.match(net, /^G1 0 \S+ \S+ 0 1m$/m); assert.match(net, /^\* @kind E1 vcvs$/m);
+    assert.equal(await ev("document.querySelectorAll('.eev-comp[data-type=vcvs] path').length>0&&document.querySelectorAll('.eev-comp[data-type=vccs] path').length>0"), true, 'diamond symbols');
+    await ev("(()=>{const s=document.querySelector('#sim-type');s.value='op';s.dispatchEvent(new Event('change'));document.querySelector('#run-op').click();true})()");
+    try { await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>l.textContent==='24V')"), 'VCVS reading', 6000); }
+    catch (e) { throw new Error(e.message + ' :: ' + await ev("[...document.querySelectorAll('.eev-label')].map(l=>l.textContent)+' | '+document.body.innerText.slice(-400).replace(/\\n/g,' / ')")); }
+    const texts = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-label')].map(l=>l.textContent))"));
+    assert.ok(texts.filter((t) => t === '12V').length >= 2 && texts.includes('24V'), JSON.stringify(texts));   // V1 itself, the G load (12 mA x 1 k) and the E output
+    // text round trip: re-applying the netlist text keeps both sources and the gain
+    const r = await ev(`${H}.openNetlistText(${H}.getNetlist(),'rt.cir')`); assert.equal(r.ok, true);
+    assert.deepEqual(JSON.parse(await ev(`JSON.stringify(${H}.doc.state.components.filter(c=>c.type==='vcvs'||c.type==='vccs').map(c=>[c.id,c.type,c.params]))`)), [['E1', 'vcvs', {gain: 2}], ['G1', 'vccs', {gm: 1e-3}]]);
+  });
   await step('DC sweep: type in the setup window, source list, .dc card in the netlist, figure vs the swept source, errors shown on the field', async () => {
     await resetFresh();
     const A = (t, x, y) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}}});true`);

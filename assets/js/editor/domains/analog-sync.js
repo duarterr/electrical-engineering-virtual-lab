@@ -11,10 +11,10 @@ import {validateTran} from '../../circuits/linear-transient.js';
 import {dcSweepValues} from '../../circuits/dc-sweep.js';
 import {LINEAR_NETLIST_LIMITS} from '../../circuits/linear-netlist.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
-import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, formatSpiceNumber, getDescriptor, parseSpiceNumber, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.115';
-import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.115';
-import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.115';
-import {routeOrthogonal} from '../view/wire-route.js?v=1.1.115';
+import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, formatSpiceNumber, getDescriptor, parseSpiceNumber, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.116';
+import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.116';
+import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.116';
+import {routeOrthogonal} from '../view/wire-route.js?v=1.1.116';
 
 /** Ports of one net closer than this (Manhattan, px) are joined by a new wire; farther clusters get net labels named after the node. */
 export const WIRE_MAX_DISTANCE = 200;
@@ -23,12 +23,12 @@ export const PLACE_MARGIN = 20;
 /** Search radius (px) of the automatic placement around its target. */
 export const PLACE_RADIUS = 300;
 
-const KIND_TYPES = ['vgnd', 'voltmeter', 'vprobe', 'ammeter'];
-const CARD_TYPES = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'vsource', I: 'isource', D: 'diode', E: 'opamp_no_power', M: 'n_channel_e_mosfet_transistor', Q: 'npn_bipolar_transistor'};
+const KIND_TYPES = ['vgnd', 'voltmeter', 'vprobe', 'ammeter', 'vcvs'];
+const CARD_TYPES = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'vsource', I: 'isource', D: 'diode', E: 'opamp_no_power', G: 'vccs', M: 'n_channel_e_mosfet_transistor', Q: 'npn_bipolar_transistor'};
 const MOS_TYPE = {NMOS: 'n_channel_e_mosfet_transistor', PMOS: 'p_channel_e_mosfet_transistor'};
 const BJT_TYPE = {NPN: 'npn_bipolar_transistor', PNP: 'pnp_bipolar_transistor'};
 /** Nodes of a card in editor port order (E: out inp inn; M: d g s). */
-const cardNodes = (t) => (t[0][0].toUpperCase() === 'E' ? [t[1], t[3], t[4]] : 'MQ'.includes(t[0][0].toUpperCase()) ? t.slice(1, 4) : t.slice(1, 3));
+const cardNodes = (t) => ('EG'.includes(t[0][0].toUpperCase()) && t.length === 6 && (t[0][0].toUpperCase() === 'G' || t[2] !== '0') ? t.slice(1, 5) : t[0][0].toUpperCase() === 'E' ? [t[1], t[3], t[4]] : 'MQ'.includes(t[0][0].toUpperCase()) ? t.slice(1, 4) : t.slice(1, 3));
 const NODE_RE = /^[A-Za-z0-9_.$:-]{1,64}$/;
 const INT_RE = /^-?\d+$/;
 const ROT_RE = /^r(0|90|180|270)$/;
@@ -550,7 +550,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       continue;
     }
     const letter = head[0].toUpperCase(), type = CARD_TYPES[letter];
-    if (!type) { err('unsupported-card', `Unsupported card "${head}" (supported: R C L V I D E M Q).`); continue; }
+    if (!type) { err('unsupported-card', `Unsupported card "${head}" (supported: R C L V I D E G M Q).`); continue; }
     const rec = {id: head, type, kind: 'card', line: card.line, nodes: [], params: {}};
     if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(head) || head.includes('__') || !validDesignator(type, head)) { err('invalid-name', `Invalid element name "${head}" (letters, digits and _; no "__").`); continue; }
     if (letter === 'Q') {
@@ -565,14 +565,27 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       byId.set(lc(head), rec); recs.push(rec);
       continue;
     }
+    if (letter === 'G' || (letter === 'E' && (tokens[2] !== '0' || L.kinds.get(lc(head))?.type === 'vcvs'))) {
+      // controlled sources with four nodes: E (VCVS, `E o+ o- c+ c- gain`) and G (VCCS, `G o+ o- c+ c- gm`); F/H are not editable yet
+      const isE = letter === 'E', synt = isE ? 'Ename o+ o- c+ c- <gain>' : 'Gname o+ o- c+ c- <gm>';
+      if (tokens.length !== 6) { err('syntax', `Expected ${synt}.`); continue; }
+      const bad = tokens.slice(1, 5).find((n) => !NODE_RE.test(n));
+      if (bad) { err('invalid-node', `Invalid node name "${bad}".`, bad); continue; }
+      const g = tryNum(tokens[5]); if (g === undefined) { err('invalid-number', `Invalid number: ${tokens[5]}`, tokens[5]); continue; }
+      rec.type = isE ? 'vcvs' : 'vccs'; rec.params = isE ? {gain: g} : {gm: g};
+      rec.nodes = tokens.slice(1, 5).map((n) => (n === '0' ? '0' : lc(n)));
+      rec.spelling = tokens.slice(1, 5);
+      if (!claim(head, card.line)) continue;
+      byId.set(lc(head), rec); recs.push(rec);
+      continue;
+    }
     if (letter === 'E' || letter === 'M') {
       // op-amp (E out 0 inp inn gain) and MOSFET (M d g s b model [W= L=]); everything else is rejected, never guessed
       if (tokens.length < 6 || (letter === 'E' && tokens.length !== 6)) { err('syntax', letter === 'E' ? 'Expected Ename out 0 inp inn <gain>.' : 'Expected Mname d g s b modelName [W=.. L=..].'); continue; }
       const nn = letter === 'E' ? [tokens[1], tokens[3], tokens[4]] : tokens.slice(1, 4);
       const bad = [...nn, tokens[2], tokens[4]].find((n) => !NODE_RE.test(n));
       if (bad) { err('invalid-node', `Invalid node name "${bad}".`, bad); continue; }
-      if (letter === 'E' && tokens[2] !== '0') { err('unsupported-controlled-source', 'Only E out 0 inp inn <gain> (output referred to ground) is editable.', tokens[2]); continue; }
-      if (letter === 'M' && lc(tokens[4]) !== lc(tokens[3])) { err('unsupported-mosfet-bulk', 'The editor MOSFET has 3 terminals: the bulk must equal the source node.', tokens[4]); continue; }
+            if (letter === 'M' && lc(tokens[4]) !== lc(tokens[3])) { err('unsupported-mosfet-bulk', 'The editor MOSFET has 3 terminals: the bulk must equal the source node.', tokens[4]); continue; }
       if (letter === 'E') {
         const g = tryNum(tokens[5]); if (g === undefined) { err('invalid-number', `Invalid number: ${tokens[5]}`, tokens[5]); continue; }
         rec.params = {gain: g};
