@@ -1871,7 +1871,20 @@ try {
     await ev("document.querySelector('.eev-inspector .eev-variant[data-variant=transformer]').click();true"); await sleep(250);
     assert.equal(await ev(`${H}.doc.getComponent('K1').type`), 'transformer');
     // configuration mode: the leakage / magnetizing fields replace the inductances
-    assert.equal(await ev("!!document.querySelector('.eev-inspector input[data-param=l1]')&&document.querySelector('.eev-inspector input[data-param=lm]').closest('.eev-field').hidden"), true);
+    const fld = (n) => `document.querySelector('.eev-inspector input[data-param=${n}]')`;
+    const setField = (n, v) => ev(`(()=>{const i=${fld(n)};i.value=${JSON.stringify(v)};i.dispatchEvent(new Event('input',{bubbles:true}));true})()`);
+    // coupled form: k and the magnetizing inductance (Lm = k L1) follow each other while typing, before Apply
+    assert.equal(await ev(`!!${fld('l1')}&&!${fld('lm')}.closest('.eev-field').hidden&&${fld('n2')}.closest('.eev-field').hidden`), true);
+    await setField('k', '0.5'); assert.equal(await ev(`${fld('lm')}.value`), '5m');
+    await setField('lm', '2m'); assert.equal(await ev(`${fld('k')}.value`), '200m');
+    await setField('lm', '20m'); assert.match(await ev(`${fld('lm')}.closest('.eev-field').querySelector('.eev-field-error').textContent`), /M /);
+    await setField('lm', '5m');
+    // switching the form fills the other form's fields from the first one (L2 = 10m, k = 0.5, Lm = 5m -> n2 = 1, Ll = 5m)
+    await ev("(()=>{const s=document.querySelector('.eev-inspector select[data-param=mode]');s.value='leakage';s.dispatchEvent(new Event('change'));true})()"); await sleep(150);
+    assert.equal(await ev(`${fld('lm')}.value+'|'+${fld('ll1')}.value+'|'+${fld('n2')}.value`), '5m|5m|1');
+    await setField('n2', '2'); await setField('ll2', '4m');
+    await ev("(()=>{const s=document.querySelector('.eev-inspector select[data-param=mode]');s.value='coupled';s.dispatchEvent(new Event('change'));true})()"); await sleep(150);
+    assert.equal(await ev(`${fld('l2')}.value+'|'+${fld('k')}.value`), '24m|' + await ev(`${fld('k')}.value`));   // L2 = Ll2 + Lm n2^2 = 4m + 20m
     await ev("(()=>{const s=document.querySelector('.eev-inspector select[data-param=mode]');s.value='leakage';s.dispatchEvent(new Event('change'));true})()"); await sleep(150);
     assert.equal(await ev("!document.querySelector('.eev-inspector input[data-param=lm]').closest('.eev-field').hidden&&document.querySelector('.eev-inspector input[data-param=l1]').closest('.eev-field').hidden"), true);
     // property window: every visible label fits on one line, even for the longest (leakage mode) transformer fields
@@ -1887,6 +1900,18 @@ try {
     assert.deepEqual(await dotY(), [15, 15]);
     await ev(`${H}.stack.setParam('K1','invert',true);true`); await sleep(150);
     assert.deepEqual(await dotY(), [15, 45]);
+    // labels by place: winding info beside its winding, k above the bars, name below
+    await ev(`${H}.stack.setParam('K1','mode','coupled');${H}.stack.setDisplay('K1',{value:true,params:{r1:true,r2:true}});true`); await sleep(200);
+    const lab = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-label')].map(l=>[l.getAttribute('data-slot'),l.getAttribute('data-side'),l.textContent]))"));
+    const slot = (k) => lab.filter((l) => l[0] === k).map((l) => l[2]);
+    assert.deepEqual(slot('top'), [lab.find((l) => l[0] === 'top')[2]]); assert.match(slot('top')[0], /^k=/);
+    assert.deepEqual(slot('w1').map((x) => x.split('=')[0]), ['L1', 'r1']); assert.ok(lab.filter((l) => l[0] === 'w1').every((l) => l[1] === 'left'));
+    assert.deepEqual(slot('w2').map((x) => x.split('=')[0]), ['L2', 'r2']); assert.ok(lab.filter((l) => l[0] === 'w2').every((l) => l[1] === 'right'));
+    assert.deepEqual(slot('name'), ['K1']);
+    // explicit position: back to one grouped block
+    await ev(`${H}.stack.setDisplay('K1',{pos:'bottom'});true`); await sleep(150);
+    assert.equal(await ev("document.querySelectorAll('.eev-label[data-slot]').length"), 0);
+    await ev(`${H}.stack.setDisplay('K1',{pos:'auto',value:false,params:{r1:false,r2:false}});true`); await sleep(100);
     // 4 windings: new type, 8 ports, the wire follows its port
     await ev("(()=>{const s=document.querySelector('.eev-inspector [data-field=variant]');s.value='transformer4';s.dispatchEvent(new Event('change'));true})()"); await sleep(250);
     assert.equal(await ev(`${H}.doc.getComponent('K1').type`), 'transformer4');

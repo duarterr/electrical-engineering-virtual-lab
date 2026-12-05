@@ -25,6 +25,8 @@ export const PLACE_MARGIN = 20;
 /** Search radius (px) of the automatic placement around its target. */
 export const PLACE_RADIUS = 300;
 
+// coupled form of the transformer shows the magnetizing inductance referred to winding 1 (lm = k L1); it is not part of the netlist, so it is rebuilt from the cards
+const magnetizing = (k, l1) => Math.min(1e3, Math.max(1e-12, +(k * l1).toPrecision(12)));
 const KIND_TYPES = ['vgnd', 'voltmeter', 'vprobe', 'ammeter', 'vcvs'];
 const CARD_TYPES = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'vsource', I: 'isource', D: 'diode', E: 'opamp_no_power', G: 'vccs', F: 'cccs', H: 'ccvs', M: 'n_channel_e_mosfet_transistor', Q: 'npn_bipolar_transistor', K: 'transformer', S: 'switch'};
 const MOS_TYPE = {NMOS: 'n_channel_e_mosfet_transistor', PMOS: 'p_channel_e_mosfet_transistor'};
@@ -796,6 +798,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       const k0 = pairs[0][2].params.k;
       if (pairs.some(([, , k]) => Math.abs(k.params.k - k0) > 1e-9)) return why('the editor transformer has one coupling coefficient k for all pairs of windings; this netlist has different values.');
       params = {k: k0}; ind.forEach((l, t) => { params['l' + (t + 1)] = l.params.value; });
+      params.lm = magnetizing(k0, params.l1);
       resistors = ind.map(() => null);
     }
     const nodes = [], spelling = [];
@@ -831,7 +834,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     if (rec.coupling.some((n) => uses(n) !== 1)) { drop('an inductor shared by several K cards cannot be drawn with the two-winding transformer symbol.'); continue; }
     if (ls.some((l) => l.params.ic !== undefined && l.params.ic !== '')) { drop('inductors with IC= cannot be absorbed into the transformer symbol.'); continue; }
     rec.nodes = [...ls[0].nodes, ...ls[1].nodes]; rec.spelling = [...(ls[0].spelling ?? ls[0].nodes), ...(ls[1].spelling ?? ls[1].nodes)];
-    rec.params = {l1: ls[0].params.value, l2: ls[1].params.value, k: rec.params.k};
+    rec.params = {l1: ls[0].params.value, l2: ls[1].params.value, k: rec.params.k, lm: magnetizing(rec.params.k, ls[0].params.value)};
     if (rec.xfmrDots === false) rec.params.showDots = false;
     if (rec.xfmrInvert) { [rec.nodes[2], rec.nodes[3]] = [rec.nodes[3], rec.nodes[2]]; [rec.spelling[2], rec.spelling[3]] = [rec.spelling[3], rec.spelling[2]]; rec.params.invert = true; }
     for (const l of ls) { byId.delete(lc(l.id)); l.dead = true; }

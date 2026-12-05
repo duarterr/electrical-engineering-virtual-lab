@@ -6,7 +6,7 @@
 import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf} from '../document.js?v=1.1.136';
 import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld, worldToClient, zoomAt, panBy, fitBox, unionBox,
   rectFromPoints, transformBBox, placementMatrix, nearestPort, marqueeSelect} from './geometry.js?v=1.1.136';
-import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize, layoutLabelLines} from './interaction.js?v=1.1.136';
+import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize, layoutLabelLines, layoutLabelSlots} from './interaction.js?v=1.1.136';
 import {simplifyPath, locateOnPath} from '../wire-geometry.js?v=1.1.136';
 import {keyToAction, NUDGE} from './keymap.js?v=1.1.136';
 import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js?v=1.1.136';
@@ -133,6 +133,17 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     for (const {c, out, bbox} of comps) {
       // name / value text follow the component's display flags; renderers can opt out entirely (net label flags draw their own name)
       const disp = displayOf(c);
+      if (out.labelSlots && disp.pos === 'auto') {   // placed by slot: each winding's information beside it, coupling above the bars, name below
+        for (const sl of layoutLabelSlots(out.labelSlots(disp, paramText), placementMatrix(c.rotation, c.mirror, c.position))) {
+          obstacles.rects.push({...sl.box, label: true});
+          for (const ln of sl.lines) {
+            const lab = S('text', {class: 'eev-label', x: ln.x, y: ln.y, 'text-anchor': sl.anchor, 'data-side': sl.side, 'data-slot': sl.key});
+            lab.textContent = ln.text;
+            gLabels.append(lab);
+          }
+        }
+        continue;
+      }
       const shownParams = Object.keys(disp.params).filter((k) => disp.params[k] && k in c.params).map((k) => `${k}=${paramText(c.params[k])}`);
       const items = out.labelText !== undefined ? [out.labelText] : out.hideLabel ? [] : [disp.name ? c.id : '', disp.value ? out.valueText : '', ...shownParams];
       const {lines, size, lineHeight} = layoutLabelLines(items, bbox, {grid});

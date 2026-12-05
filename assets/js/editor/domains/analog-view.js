@@ -43,7 +43,7 @@ export function valueText(component) {
     case 'diode': return p.bv > 0 ? 'BV ' + f(p.bv) + 'V' : '';
     case 'vccs': return f(p.gm) + 'S';
     case 'transformer': case 'transformer3': case 'transformer4': case 'transformer5': case 'transformer6':
-      return p.mode === 'leakage' ? `Lm ${f(p.lm)}H` : component.type === 'transformer' ? `${f(p.l1)}H:${f(p.l2)}H k=${f(p.k)}` : `k=${f(p.k)}`;
+      return p.mode === 'leakage' ? `M ${f(p.lm)}H` : component.type === 'transformer' ? `${f(p.l1)}H:${f(p.l2)}H k=${f(p.k)}` : `k=${f(p.k)}`;
     case 'switch': return `${f(p.ron)}Ω/${f(p.roff)}Ω`;
     case 'cccs': return `×${f(p.gain)}`;
     case 'ccvs': return `${f(p.r)}Ω`;
@@ -203,7 +203,32 @@ function transformerSymbol(g, component, doc) {
     const flipped = N === 2 && w.j === 2 && component.params.invert === true;
     g.appendChild(mkSvg(doc, 'circle', {cx: w.left ? 14 : 46, cy: w.y + (flipped ? 35 : 5), r: 1.8, fill: 'currentColor', stroke: 'none'}));
   }
-  return {node: g, bbox: {x: 0, y: 0, w: 60, h: lay.height}, valueText: valueText(component)};
+  return {node: g, bbox: {x: 0, y: 0, w: 60, h: lay.height}, valueText: valueText(component), labelSlots: (disp, fmt) => transformerLabelSlots(component, disp, fmt)};
+}
+/**
+ * Labels of a transformer by place: the information of each winding goes beside that winding, the coupling (k), the magnetizing
+ * inductance and the turns ratios go above the two vertical bars, the name below. Pure: returns local-coordinate slots
+ * [{key, side:'left'|'right'|'top'|'bottom', at:{x,y}, items:[text]}] (empty ones left out). `disp` = displayOf(component),
+ * `fmt` formats a number (default: SPICE suffixes). The view uses them only while the label position is "auto".
+ */
+export function transformerLabelSlots(component, disp, fmt) {
+  const p = component.params, N = getDescriptor(component.type).symbol.windings, lay = transformerLayout(N);
+  const f = fmt ?? ((v) => { try { return formatSpiceNumber(v); } catch { return String(v); } });
+  const shown = (k) => disp.params?.[k] === true && k in p;
+  const leak = p.mode === 'leakage';
+  const top = [], windings = lay.windings.map((w) => ({w, items: []}));
+  if (disp.value) top.push(leak ? `M=${f(p.lm)}H` : `k=${f(p.k)}`);
+  for (const k of ['k', 'lm']) if (shown(k) && !(k === 'k' && disp.value && !leak) && !(k === 'lm' && disp.value && leak)) top.push(`${k === 'k' ? 'k' : 'M'}=${f(p[k])}${k === 'lm' ? 'H' : ''}`);
+  windings.forEach(({w, items}) => {
+    const j = w.j;
+    if (disp.value) items.push(leak ? `Ll${j}=${f(p['ll' + j])}H` : `L${j}=${f(p['l' + j])}H`);
+    for (const k of ['l' + j, 'r' + j, 'll' + j, ...(j === 1 ? ['n1'] : [])]) if (shown(k) && !(disp.value && k === (leak ? 'll' + j : 'l' + j))) items.push(`${k}=${f(p[k])}`);
+    if (j > 1 && shown('n' + j)) top.push(`n${j}/n1=${f(p['n' + j])}`);
+  });
+  const slots = [{key: 'top', side: 'top', at: {x: 30, y: -4}, items: top}];
+  for (const {w, items} of windings) slots.push({key: 'w' + w.j, side: w.left ? 'left' : 'right', at: {x: w.left ? -4 : 64, y: w.y + 20}, items});
+  slots.push({key: 'name', side: 'bottom', at: {x: 30, y: lay.height + 4}, items: disp.name ? [component.id] : []});
+  return slots.filter((x) => x.items.length);
 }
 function vgndSymbol(g, component, doc) {
   if (component.params.mode !== 'dc') {

@@ -201,7 +201,9 @@ export function validateTypeDescriptor(type, domainId, d) {
   return Object.freeze({
     type, domainId, prefix: d.prefix, label: d.label ?? type, interface: d.interface === true,
     status: d.status ?? 'ready', hiddenByDefault: d.hiddenByDefault === true,
-    ports: Object.freeze(ports), params: Object.freeze(params), pivot, ...(netLabel ? {netLabel} : {}), ...(variants ? {variants} : {}), ...(d.annotation === true ? {annotation: true} : {}), ...(d.fixedLabel === true ? {fixedLabel: true} : {})
+    ports: Object.freeze(ports), params: Object.freeze(params), pivot, ...(netLabel ? {netLabel} : {}), ...(variants ? {variants} : {}), ...(d.annotation === true ? {annotation: true} : {}), ...(d.fixedLabel === true ? {fixedLabel: true} : {}),
+    // linked parameters: derive(paramsAfterChange, changedName) -> {set:{name:value}} | {error:message} | {} (pure; applied by setParam)
+    ...(typeof d.derive === 'function' ? {derive: d.derive} : {})
   });
 }
 

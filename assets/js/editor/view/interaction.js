@@ -121,6 +121,25 @@ export function layoutLabelLines(items, bbox, {grid = 10, fontPx = 11} = {}) {
   return {lines, size: {w: Math.max(0, ...lines.map((l) => labelSize(l, fontPx).w)), h: lines.length * lh}, lineHeight: lh};
 }
 /**
+ * Labels placed by slot (a component whose renderer returns `labelSlots`, e.g. the transformer): each slot is {side, at:{x,y}, items}
+ * in local coordinates. `matrix` = the component's placement matrix [a,b,c,d,e,f]. A slot keeps its side on the symbol (the label of a
+ * winding stays beside that winding), so the text side is the side after rotation / mirroring. Returns [{side, box, lines:[{text,x,y}], anchor}].
+ */
+export function layoutLabelSlots(slots, matrix, {fontPx = 11} = {}) {
+  const [a, b, c, d, e, f] = matrix, lh = labelSize('x', fontPx).h, DIR = {left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1]};
+  return slots.map((slot) => {
+    const wx = a * slot.at.x + c * slot.at.y + e, wy = b * slot.at.x + d * slot.at.y + f;
+    const [dx, dy] = DIR[slot.side], vx = a * dx + c * dy, vy = b * dx + d * dy;
+    const side = Math.abs(vx) >= Math.abs(vy) ? (vx > 0 ? 'right' : 'left') : (vy > 0 ? 'bottom' : 'top');
+    const w = Math.max(...slot.items.map((t) => labelSize(t, fontPx).w)), h = slot.items.length * lh;
+    const box = side === 'right' ? {x: wx, y: wy - h / 2, w, h} : side === 'left' ? {x: wx - w, y: wy - h / 2, w, h}
+      : side === 'top' ? {x: wx - w / 2, y: wy - h, w, h} : {x: wx - w / 2, y: wy, w, h};
+    const anchor = side === 'right' ? 'start' : side === 'left' ? 'end' : 'middle';
+    const x = anchor === 'start' ? box.x : anchor === 'end' ? box.x + w : box.x + w / 2;
+    return {key: slot.key, side, box, anchor, lines: slot.items.map((text, i) => ({text, x, y: box.y + (i + 1) * lh - 3}))};
+  });
+}
+/**
  * Choose the side of a component box where its label overlaps the fewest things. obstacles = {segments:[[a,b]] (wires,
  * axis-aligned), points:[{x,y,r?}] (pins), rects:[{x,y,w,h}] (other bodies and labels already placed)}. Candidates in
  * `sides` order (default bottom, top, right, left); ties keep the earlier one. Returns {side, box, score}.

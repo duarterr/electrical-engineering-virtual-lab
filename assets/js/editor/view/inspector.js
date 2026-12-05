@@ -145,9 +145,9 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       }
       form.append(row);
       fields.set(name, {s, input, err, row, showParam, original: value, active: true, shown: s.type === 'boolean' ? input.checked : input.value});
-      input.addEventListener('input', () => validateOne(name));
+      input.addEventListener('input', () => { if (validateOne(name).ok) linkFields(name); });
       if (name === d.netLabel?.param) label.textContent = t('inspector.name');
-      if (s.type === 'enum' || s.type === 'boolean') input.addEventListener('change', updateVisibility);
+      if (s.type === 'enum' || s.type === 'boolean') input.addEventListener('change', () => { updateVisibility(); linkFields(name); });
     }
     if (!d.netLabel && !d.annotation && !d.fixedLabel) {   // where the name / value / shown parameters go
       const pid = `eev-labelpos-${comp.id}`, sel = h('select', {id: pid});
@@ -179,6 +179,27 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       f.active = paramActive(draft, name);
       f.row.hidden = !f.active;
       if (!f.active) { f.err.textContent = ''; f.input.setAttribute('aria-invalid', 'false'); }
+    }
+  }
+  /** Linked parameters of the type (descriptor.derive): the fields that follow the one just edited are filled in right away, before Apply. */
+  function linkFields(changed) {
+    const comp = current && doc.getComponent(current), d = comp && registry.getType(comp.type);
+    if (!d?.derive) return;
+    const draft = {...comp.params};
+    for (const [name, f] of fields) {
+      if (f.s.type === 'enum' || f.s.type === 'boolean') { draft[name] = rawOf(f); continue; }
+      if (f.s.type === 'string') continue;
+      const r = parseField(f.s, rawOf(f), numbers);
+      if (r.ok) draft[name] = r.value;
+    }
+    const out = d.derive(draft, changed) ?? {};
+    const own = fields.get(changed);
+    if (out.error) { if (own) fieldError(own, out.error); return; }
+    for (const [name, v] of Object.entries(out.set ?? {})) {
+      const f = fields.get(name);
+      if (!f || name === changed) continue;
+      f.input.value = (() => { try { return numbers?.format ? numbers.format(v) : String(v); } catch { return String(v); } })();
+      fieldError(f, '');
     }
   }
   const rawOf = (f) => f.s.type === 'boolean' ? f.input.checked : f.input.value;

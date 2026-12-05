@@ -361,7 +361,13 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         checkParamValue(d.params[name], name, value);
         if (d.netLabel?.param === name) checkLabelName(d, value);
         if (c.params[name] === value) return {state: s, result: false};
-        return {state: mapComponents(s, new Set([id]), (x) => ({...x, params: {...x.params, [name]: value}})), result: true};
+        let params = {...c.params, [name]: value};
+        if (d.derive) {   // linked parameters of the type (e.g. transformer k <-> Lm, form switch) change in the same undo step
+          const r = d.derive(params, name) ?? {};
+          if (r.error) fail('invalid-param', `Parâmetro "${name}": ${r.error}`, {name, value});
+          for (const [k, v] of Object.entries(r.set ?? {})) { checkParamValue(d.params[k], k, v); params[k] = v; }
+        }
+        return {state: mapComponents(s, new Set([id]), (x) => ({...x, params})), result: true};
       });
     },
     /**
