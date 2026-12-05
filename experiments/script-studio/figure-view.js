@@ -144,7 +144,7 @@ export function createFigureView(ctx, id, spec, div) {
           gridOn: (a) => (v.gridOverride ? v.gridOverride === 'on' : !!(a.grid.x || a.grid.y)),
           legendOn: (a) => (v.legendOverride === 'off' ? false : v.legendOverride === 'on' ? true : !!a.legend.show),
           pins: () => v.pins.filter((p) => p.three && p.axes === i),
-          onPin: (x, y, z) => v.togglePin3(i, x, y, z),
+          onPin: (x, y, z, trace) => v.togglePin3(i, x, y, z, trace),
           getCam: () => v.cams.get(i) || null,
           setCam: (c) => { if (c) v.cams.set(i, c); else v.cams.delete(i); },
           onFocus: () => { v.active3 = i; if (document.activeElement !== v.div) v.div.focus({ preventScroll: true }); },
@@ -187,9 +187,9 @@ export function createFigureView(ctx, id, spec, div) {
     if (P && v.rendered) P.Plots.resize(v.div);
   };
   /** Datatip fixo em vértice de eixos 3-D (alterna); `three` distingue dos datatips 2-D. */
-  v.togglePin3 = (axes, x, y, z) => {
+  v.togglePin3 = (axes, x, y, z, trace) => {
     const i = v.pins.findIndex((q) => q.three && q.axes === axes && q.x === x && q.y === y && q.z === z);
-    if (i >= 0) { v.pins.splice(i, 1); ctx.announce(ctx.tr('pinRemoved')); } else { v.pins.push({ axes, x, y, z, three: true }); ctx.announce(ctx.tr('pinned3', { x: ctx.num(x), y: ctx.num(y), z: ctx.num(z) })); }
+    if (i >= 0) { v.pins.splice(i, 1); ctx.announce(ctx.tr('pinRemoved')); } else { v.pins.push({ axes, x, y, z, three: true, ...(trace===undefined?{}:{trace}) }); ctx.announce(ctx.tr('pinned3', { x: ctx.num(x), y: ctx.num(y), z: ctx.num(z) })); }
     return v.draw();
   };
   /** Vista dos eixos 3-D `i` (az, el, zoom), ou null (testes). */
