@@ -68,9 +68,9 @@
     {
       "id": "bjt-amp",
       "source": ".github/sources/bjt-amp/amplificador_tbj.html",
-      "sourceSha256": "b7d9c138c08a2285666f460ca5fe427e5c7735ad3907d62da703d1cce0c72a84",
+      "sourceSha256": "d02ccfb35a825a13770d3484dbd7caf5769998f84d5e48ad114a7535d3c4d3db",
       "integrated": "simulators/analog-electronics/bjt-amp/app.html",
-      "integratedSha256": "b7d9c138c08a2285666f460ca5fe427e5c7735ad3907d62da703d1cce0c72a84",
+      "integratedSha256": "d02ccfb35a825a13770d3484dbd7caf5769998f84d5e48ad114a7535d3c4d3db",
       "changes": []
     }
   ],

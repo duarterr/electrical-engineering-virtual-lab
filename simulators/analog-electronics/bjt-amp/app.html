@@ -1142,7 +1142,7 @@ function fit(cv){const r=cv.getBoundingClientRect();const dpr=Math.min(2,window.
   const w=Math.max(10,Math.round(r.width*dpr)),h=Math.max(10,Math.round(r.height*dpr));if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}
   const ctx=cv.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);return{ctx,W:r.width,H:r.height};}
 function nice(x){const e=Math.pow(10,Math.floor(Math.log10(x))),f=x/e;return (f<1.5?1:f<3?2:f<7?5:10)*e;}
-function ticks(lo,hi,n=5){const st=nice((hi-lo)/n);const t=[];for(let v=Math.ceil(lo/st-1e-9)*st;v<=hi+1e-9;v+=st)t.push(+v.toPrecision(12));return t;}
+function ticks(lo,hi,n=5){const st=nice((hi-lo)/n);const t=[];if(!(st>0)||!isFinite(st))return [lo,hi];const eps=st*1e-6;for(let v=Math.ceil(lo/st-1e-9)*st;v<=hi+eps&&t.length<60;v+=st)t.push(+v.toPrecision(12));return t;}
 function txt(ctx,s,x,y,al='left',bl='alphabetic',col=C.muted,size=11,font=C.font){ctx.fillStyle=col;ctx.font=`${size}px ${font}`;ctx.textAlign=al;ctx.textBaseline=bl;ctx.fillText(s,x,y);}
 function txtS(ctx,s,x,y,al,col){ // "I_C (mA)": letras após _ viram subscrito
   const parts=[];s.split(/(_[^ ()]+)/).forEach(t=>{if(t)parts.push(t[0]==='_'?[t.slice(1),1]:[t,0]);});
@@ -1233,7 +1233,8 @@ function drawWave(){
   const strip=(i,series,lab,sym)=>{
     const bx={...bx0,y:top+i*(hh+gap),h:hh};
     let lo=Infinity,hi=-Infinity;for(const s of series)for(const v of s.d){if(isFinite(v)){lo=Math.min(lo,v);hi=Math.max(hi,v);}}
-    if(sym){const m=Math.max(Math.abs(lo),Math.abs(hi),1e-12)*1.15;lo=-m;hi=m;}else{const pad=(hi-lo||Math.abs(hi)||1)*.15;lo=Math.max(0,lo-pad);hi=hi+pad;}
+    const minSpan=series[0].u==='A'?1e-6:1e-3; // escala mínima: 1 µA ou 1 mV
+    if(sym){const m=Math.max(Math.abs(lo),Math.abs(hi),minSpan/2)*1.15;lo=-m;hi=m;}else{const pad=Math.max(hi-lo,minSpan)*.15;lo=Math.max(0,lo-pad);hi=Math.max(hi+pad,lo+minSpan);}
     const m=Math.max(Math.abs(lo),Math.abs(hi));const [ys,yu]=unitScale(m,series[0].u);
     const {X,Y}=frame(ctx,bx,[0,T*tsc[0]],[lo*ys,hi*ys],i===2?'t / T (períodos do sinal)':'',`${lab} (${yu})`,v=>sig(v,3),i===2?(v=>sig(v,3)):null);
     clipBox(ctx,bx);
