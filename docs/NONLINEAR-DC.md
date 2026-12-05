@@ -2,7 +2,8 @@
 
 Módulo compartilhado de 04/12/2026 em `assets/js/circuits/`, sobre a
 [fundação linear](LINEAR-SPICE.md) e a [biblioteca esparsa](SPARSE-LINEAR.md).
-Resolve o ponto DC de netlists com R/L/V/I e diodos de junção. Não é um
+Resolve o ponto DC de netlists com componentes lineares, fontes dependentes,
+diodos, MOSFET nível 1 e BJT, nos limites descritos abaixo. Não é um
 simulador SPICE completo. Implementação nativa a partir de equações de livro-texto
 (registro em [REUSE-AUDIT.md](REUSE-AUDIT.md)); nenhum código de terceiros foi
 copiado. Plano: [ANALOG-SPICE-PLAN.md](ANALOG-SPICE-PLAN.md). API: [API.md](API.md).
@@ -11,8 +12,9 @@ copiado. Plano: [ANALOG-SPICE-PLAN.md](ANALOG-SPICE-PLAN.md). API: [API.md](API.
 
 - Elementos lineares R, C, L, V, I como em LINEAR-SPICE.md.
 - `Dnome anodo catodo modelo`: exatamente quatro campos.
-- `.model nome D(IS=.. N=..)`: somente tipo D e somente os parâmetros IS e N
-  (padrões IS=1e-14 A, N=1). Parâmetros repetidos ou desconhecidos são rejeitados.
+- `.model nome D(...)`: parâmetros `IS`, `N`, `CJO`, `VJ`, `M`, `TT`, `BV`, `IBV`;
+  padrões `IS=1e-14 A`, `N=1`, `BV=0 V` (sem ruptura), `IBV=1e-3 A`.
+  Capacitâncias estão descritas adiante. Parâmetros repetidos ou desconhecidos são rejeitados.
   Nomes de modelo não diferenciam maiúsculas de minúsculas.
 - Continuações com `+` valem para D e `.model`. Cartões após `.end` são rejeitados.
 - O único nó de terra é `"0"`. `gnd` e `GND` são nós comuns, sem tratamento especial.
@@ -56,6 +58,22 @@ KCL, balanço de potência e comparação com o resolvedor linear. A comparaçã
 externa com ngspice (`scripts/validation/ngspice_compare.py`) está pendente: ngspice
 não estava disponível. ngspice serve apenas como referência externa, nunca é
 incorporado. Evidência: `docs/validation/benchmarks/nonlinear-dc-evidence.json`.
+
+## Ruptura reversa e referência externa
+
+Com `BV>0`, o modelo de diodo acrescenta o termo suave
+$-IBV\exp[-(v+BV)/(nV_t)]$ à corrente Shockley; sua derivada é incluída no
+Newton e no AC. `BV` deve ser finito e não negativo, e `IBV` finito e positivo.
+As exponenciais mantêm a continuação linear acima do argumento 80. O limitador
+também trata a junção reversa. Não há dependência de temperatura no EEVL:
+$V_t=0,025852\ \mathrm{V}$ permanece fixo.
+
+A [validação estendida com Xyce](validation/xyce-extended.md) compara curvas,
+joelhos e derivada AC em parâmetros explícitos, com referência independente
+por bissecção. O Xyce usa um modelo por regiões para a fuga reversa; há uma
+diferença legítima mensurada em −0,1 V, documentada no relatório. Isso não
+constitui equivalência integral dos modelos, nem autoriza ajustar equações
+para esconder divergências. O Xyce permanece ferramenta externa de teste.
 
 ## MOSFET nível 1 e `.model` genérico
 
@@ -108,7 +126,7 @@ Carga de depleção estilo SPICE (`FC = 0,5`, continuação linear acima de `FC�
 
 ## Limitações
 
-Sem temperatura; sem Rs nem ruptura reversa; sem JFET/IGBT, nem fontes
+Sem temperatura variável; sem resistência série interna Rs; sem JFET/IGBT, nem fontes
 comportamentais; sem ruído; sem `.step`/`.measure` na engine; sem
 modelos de fabricantes, `.include`, `.lib` ou `.subckt`. Não há alegação de
 compatibilidade SPICE integral. Os módulos são armazenados quando visitados e ainda

@@ -10,7 +10,7 @@ import {execFileSync} from 'node:child_process';
 import {collectionMarkdown} from './aggregate.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const out=resolve(process.argv[2]??'artifacts/benchmark');
-const spice=process.argv.includes('--spice'),full=process.argv.includes('--full');
+const spice=process.argv.includes('--spice'),full=process.argv.includes('--full'),extended=process.argv.includes('--xyce-extended'),xyce=extended||process.argv.includes('--xyce-linear');
 const temp=await mkdtemp(join(tmpdir(),'eevl-bench-'));
 const server=createServer(async(req,res)=>{
   try{
@@ -30,7 +30,7 @@ try{
   await new Promise((r,j)=>{server.once('error',j);server.listen(0,'127.0.0.1',r);});
   const args=['--headless','--disable-gpu','--disable-dev-shm-usage','--enable-precise-memory-info','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows','--disable-background-networking','--no-default-browser-check','--no-first-run','--remote-debugging-port=0','--user-data-dir='+temp,'--window-size=1200,800'];
   if(process.env.EEVL_CHROME_NO_SANDBOX==='1')args.push('--no-sandbox');
-  chrome=spawn(process.env.CHROME||'google-chrome',args,{stdio:'ignore'});
+  chrome=spawn(process.env.CHROME||'google-chrome',args,{stdio:'ignore',windowsHide:true});
   let launchError;chrome.on('error',e=>{launchError=e;});
   let port;
   for(let i=0;i<100&&!port;i++){if(launchError)throw launchError;try{port=(await readFile(join(temp,'DevToolsActivePort'),'utf8')).split('\n')[0];}catch{await sleep(100);}}
@@ -44,9 +44,9 @@ try{
   await call('Page.enable');
   await call('Page.bringToFront');
   if(spice)await call('Page.addScriptToEvaluateOnNewDocument',{source:'window.benchmarkHost='+JSON.stringify({os:os.platform(),release:os.release(),arch:os.arch(),cpu:os.cpus()[0]?.model,logicalCpus:os.cpus().length,totalMemory:os.totalmem(),eevlRevision:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim()})});
-  await call('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/scripts/benchmarks/'+(spice?'spice-browser.html'+(full?'?full=1':''):'browser.html')});
+  await call('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/scripts/benchmarks/'+(xyce?'xyce-linear-browser.html'+(extended?'?extended=1':''):spice?'spice-browser.html'+(full?'?full=1':''):'browser.html')});
   let report,progress;
-  for(let i=0;i<(spice?6000:150)&&!report;i++){
+  for(let i=0;i<(spice||xyce?6000:150)&&!report;i++){
     const x=await call('Runtime.evaluate',{expression:'({report:window.benchmarkReport,error:window.benchmarkError,progress:window.benchmarkProgress})',returnByValue:true});
     if(x.result.value?.error)throw Error(x.result.value.error);
     if(x.result.value?.progress&&x.result.value.progress!==progress){progress=x.result.value.progress;console.log(progress);}
@@ -55,7 +55,13 @@ try{
   assert.ok(report,'Browser benchmark did not finish');
   await mkdir(out,{recursive:true});
   await writeFile(join(out,'report.json'),JSON.stringify(report,null,2)+'\n');
-  if(spice){
+  if(xyce){
+    await writeFile(join(out,'report.md'),collectionMarkdown(report));
+    const {loadXyceCases}=await import('./xyce-suite.mjs');
+    assert.equal(report.summary.reports,(await loadXyceCases(extended)).length);
+    assert.equal(report.summary.ineligible,0);
+    assert.ok(report.reports.every(r=>r.results.length===1&&r.results[0].eligible&&r.results[0].trials.length===35));
+  }else if(spice){
     await writeFile(join(out,'report.md'),collectionMarkdown(report));
     assert.equal(report.summary.reports,full?48:18);
     assert.equal(report.summary.ineligible,0);

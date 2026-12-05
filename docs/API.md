@@ -265,6 +265,8 @@ cartões e limites em [NONLINEAR-DC.md](NONLINEAR-DC.md). Unidades SI; v = V(ano
 
 - `diodeEval(v,params={})` retorna `{i,g}` com `i = Is(exp(v/(n Vt))-1)+gmin v` e
   `g = di/dv`. Padrões `{Is:1e-14,n:1,Vt:0.025852,gmin:1e-12}` (`DIODE_DEFAULTS`).
+  Aceita ainda `bv:0` e `ibv:1e-3`; `bv>0` ativa o termo suave de ruptura reversa
+  e sua derivada, conforme [modelo e limites](NONLINEAR-DC.md#ruptura-reversa-e-referência-externa).
   Acima de v/(n Vt)=80 o exponencial é continuado linearmente. `RangeError` se
   Is, n, Vt não forem finitos > 0, gmin < 0 ou v não finito.
 - `junctionVcrit(Is,n,Vt)` retorna `n Vt ln(n Vt/(sqrt(2) Is))`; `RangeError` para parâmetros inválidos.
@@ -272,7 +274,8 @@ cartões e limites em [NONLINEAR-DC.md](NONLINEAR-DC.md). Unidades SI; v = V(ano
   vNew > vcrit e |vNew-vOld|/nVt > 2 (compressão logarítmica); `limited` é
   verdadeiro quando v difere de vNew. `RangeError` para argumentos não finitos ou nVt <= 0.
 - `parseNetlist(text,{firstLineIsTitle=true})` aceita R/C/L/V/I, `Dnome a k modelo` e
-  `.model nome D(IS=.. N=..)`. Retorna `{nodes,components,diodes,models,linearText,firstLineIsTitle}`;
+  `.model nome D(...)`, com os parâmetros de junção, carga e ruptura listados
+  em [NONLINEAR-DC.md](NONLINEAR-DC.md#cartões-suportados). Retorna `{nodes,components,diodes,models,linearText,firstLineIsTitle}`;
   cada diodo traz `{name,anode,cathode,model,Is,n,lineNumber,placeholder}`. Erros com
   `code` (`PARSE_ERROR`, `NETLIST_UNSUPPORTED`, `NETLIST_LIMIT`, `NETLIST_RESERVED_NAME`)
   e `lineNumber`. Nomes iniciados por `R__` são reservados. Somente o nó `"0"` é terra.

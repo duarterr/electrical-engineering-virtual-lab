@@ -255,8 +255,9 @@ legais do parser completo e do ruído explícitos.
 positiva vai de n+ para n- dentro da fonte e o elemento controlador de `F`/`H` deve ser
 uma fonte `V`. Valem em op, ac e tran (testes em `tests/dependent-sources.test.mjs`).
 O amp-op ideal é um VCVS de ganho alto (`E saida 0 in+ in- 1meg`), netlist SPICE válido.
-No editor, apenas o amp-op de três terminais (`E out 0 inp inn ganho`) tem símbolo; as
-demais fontes controladas existem no motor e no texto, sem símbolo.
+O editor oferece também símbolos próprios para E/G/F/H e preserva o amp-op de
+três terminais (`E out 0 inp inn ganho`). A [validação estendida com Xyce](validation/xyce-extended.md)
+verifica os quatro tipos em OP/AC/transiente, incluindo sinais e corrente controladora.
 
 ## Análise AC
 
@@ -338,6 +339,14 @@ Com passo h:
 - Euler implícito (BE): (G + C/h) x₁ = b₁ + (C/h) x₀.
 - Trapezoidal (TR): (G + 2C/h) x₁ = b₁ + b₀ + (2C/h - G) x₀.
 
+Na implementação, resolve-se o incremento $\Delta x=x_1-x_0$: BE usa
+$(G+C/h)\Delta x=b_1-Gx_0$; TR usa
+$(G+2C/h)\Delta x=b_1+b_0-2Gx_0$, seguido de $x_1=x_0+\Delta x$.
+Essa forma algebricamente equivalente evita o histórico grande $C x_0/h$
+no lado direito. Corrigiu o colapso de passo observado ao inserir uma sonda
+ideal de corrente em um RL sob tolerâncias apertadas, sem relaxá-las.
+[Reprodução antes/depois e limites numéricos](validation/xyce-extended.md).
+
 O padrão esparso de G + αC é constante: `createSparseFactorization` é criado uma vez e só há `refactor` quando
 α muda (mesmo α, até 1e-10 relativo, reutiliza os fatores; `stats.factorizations`). `method:'trap'` (padrão) usa BE no
 primeiro passo e após cada ponto de quebra e TR nos demais; `'be'` usa BE sempre. Não há amortecimento adicional do
@@ -346,13 +355,23 @@ fonte V ligada só a capacitores) podem oscilar com TR em passos grandes.
 
 ### Erro local e controle de passo
 
-Erro local estimado nas tensões dos nós (tolerância vntol) e correntes de indutor (abstol), com diferenças divididas
-DD sobre os pontos aceitos desde o último reinício:
+As diferenças divididas DD são calculadas nas variáveis de armazenamento:
+tensão diferencial de cada capacitor (vntol) e corrente de cada indutor
+(abstol), sobre os pontos aceitos desde o último reinício. Não se diferenciam
+temporalmente tensões algébricas redundantes acrescentadas por sondas ideais.
 
 - BE: LTE ≈ h² |DD₂| (3 pontos). TR: LTE ≈ (h³/2) |DD₃| (4 pontos), pois a derivada terceira ≈ 6 DD₃ e LTE = h³ x⁽³⁾/12.
 - Passo de reinício (1º após t=0 ou ponto de quebra): passo duplo BE (um passo h contra dois h/2);
   LTE ≈ |x_h - x_{h/2}|; em TR adota-se a extrapolação de Richardson 2x_{h/2} - x_h (ordem 2); em BE adota-se x_{h/2}.
   O 2º passo após o reinício (TR) não tem estimativa e apenas dobra o passo.
+- Para DD2/DD3, as estampas C/L formam o erro de armazenamento $C\delta$;
+  resolve-se $(G+\alpha C)e=\alpha C\delta$ com os fatores já disponíveis
+  ($\alpha=1/h$ para BE ou $2/h$ para TR). A norma inclui a estimativa bruta
+  dos estados e o erro projetado de todas as tensões nodais e estados físicos,
+  preservando o controle de saídas algébricas de alto ganho. Capacitores com
+  tensão prescrita por fonte ideal continuam controlados pela estimativa bruta.
+  A diferença de soluções do reinício é avaliada diretamente, sem nova projeção.
+  Sem C/L não há LTE dinâmica; continuam valendo grade, hmax, hSin e breakpoints.
 - Aceita se max_j |LTE_j| / (trtol (reltol max(|x_j|,|x_j,anterior|) + tol_j)) <= 1; novo passo
   h·min(2, 0,9 err^(-1/(p+1))) (p=ordem do método), rejeitado h·max(0,1; 0,9 err^(-1/(p+1))). Histerese: o passo é
   mantido se o fator estiver em [0,85; 1,3) para reduzir refatorações.
