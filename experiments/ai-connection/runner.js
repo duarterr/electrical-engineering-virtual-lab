@@ -1,4 +1,5 @@
 import {createVirtualFiles,decodeVirtualFiles,encodeVirtualFiles} from '../../assets/js/virtual-files.js';
+import {readFolder,writeFolder} from './folder-files.js';
 import {virtualRunFiles,createScriptFileOutputs} from '../../assets/js/script/exec/virtual-file-adapter.js';
 import {createSession} from '../../assets/js/script/exec/host.js';
 import {DEFAULT_PARAMETERS} from '../../simulators/control-systems/mrac-design/model.js';
@@ -6,9 +7,14 @@ export {DEFAULT_PARAMETERS};
 const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 function fields(v, allowed) { if (!object(v) || Object.keys(v).some(k=>!allowed.includes(k))) throw Error('Invalid input fields'); }
 function workerRun(url, input, signal) { return new Promise((resolve,reject)=>{ const w=new Worker(url,{type:'module'}); let timer; const abort=()=>finish(Error('Cancelled')); function finish(error,result){clearTimeout(timer);signal?.removeEventListener('abort',abort);w.terminate();error?reject(error):resolve(result);} timer=setTimeout(()=>finish(Error('Execution timeout')),30000);w.onmessage=e=>e.data.error?finish(Error(JSON.stringify(e.data.error))):finish(null,e.data.result);w.onerror=()=>finish(Error('Worker failed'));signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();else w.postMessage(input); }); }
-async function script(input,signal,onFile){
- fields(input,['code','files','fileEncoding']);if(input.fileEncoding!==undefined&&!['base64','utf8'].includes(input.fileEncoding))throw Error('Invalid fileEncoding');if(typeof input.code!=='string'||input.code.length>65536)throw Error('Invalid code');
- const inputStore=input.files===undefined?createVirtualFiles():await decodeVirtualFiles(input.files);
+async function script(input,signal,onFile,folder){
+ fields(input,['code','files','fileEncoding','folder']);if(input.folder!==undefined&&typeof input.folder!=='boolean')throw Error('Invalid folder');if(input.folder&&!folder)throw Error('No project folder selected: choose one on the AI Connection page first');if(input.fileEncoding!==undefined&&!['base64','utf8'].includes(input.fileEncoding))throw Error('Invalid fileEncoding');if(typeof input.code!=='string'||input.code.length>65536)throw Error('Invalid code');
+ let inputStore=input.files===undefined?createVirtualFiles():await decodeVirtualFiles(input.files),folderInfo=null;
+ if(input.folder){   // folder files first; files sent inline win on equal names
+  const fromFolder=await readFolder(folder);folderInfo={name:folder.name,read:fromFolder.read,skipped:fromFolder.skipped};
+  for(const {filename} of inputStore.list())fromFolder.store.write(filename,inputStore.read(filename).bytes,{mime:inputStore.read(filename).mime,overwrite:true});
+  inputStore=fromFolder.store;
+ }
  const out=createScriptFileOutputs();
  if(signal?.aborted)throw Error('Cancelled');
  return new Promise((resolve,reject)=>{
@@ -39,7 +45,8 @@ async function script(input,signal,onFile){
     }
     else if(m.type==='done'){queue.then(async()=>{
       const ok=!!m.stats?.ok;const result={ok,console:consoleText,truncated,errors:await withHelpHints(errors),stats:m.stats,files:ok?out.store.list():[]};
-      if(ok){result.fileBundle=await encodeVirtualFiles(out.store,{text:input.fileEncoding==='utf8'});if(onFile)for(const meta of result.files){if(settled)throw Error('Cancelled');await onFile(meta,new Blob([out.store.read(meta.filename).bytes],{type:meta.mime}));}}
+      if(ok&&folderInfo){folderInfo.written=await writeFolder(folder,out.store);result.folder=folderInfo;}
+      if(ok){if(!folderInfo)result.fileBundle=await encodeVirtualFiles(out.store,{text:input.fileEncoding==='utf8'});if(onFile)for(const meta of result.files){if(settled)throw Error('Cancelled');await onFile(meta,new Blob([out.store.read(meta.filename).bytes],{type:meta.mime}));}}
       finish(null,result);
     }).catch(e=>finish(e));}
     else if(m.type==='stopped')finish(Error('Stopped'));
@@ -71,4 +78,4 @@ async function help(input){
   return {found:true,name:entry.name,aliases,doc,minIn,maxIn,maxOut,example,forms:forms.map(({call,text})=>({call,text})),related,text:core.formatHelpText(entry,labels)};
 }
 async function mrac(input,signal){fields(input,['parameters','maxPoints']);const params=input.parameters??{};fields(params,Object.keys(DEFAULT_PARAMETERS));for(const [k,v] of Object.entries(params)){const d=DEFAULT_PARAMETERS[k];if(Array.isArray(d)?(!Array.isArray(v)||v.length>8||!v.every(Number.isFinite)):typeof v!==typeof d)throw Error('Invalid parameter: '+k);}const max=input.maxPoints??200;if(!Number.isInteger(max)||max<2||max>2000)throw Error('Invalid maxPoints');const result=await workerRun(new URL('../../simulators/control-systems/mrac-design/worker.js',import.meta.url),{...DEFAULT_PARAMETERS,...params},signal);const n=result.time.length, count=Math.min(n,max),indices=Array.from({length:count},(_,i)=>Math.round(i*(n-1)/(count-1)));const sample=a=>indices.map(i=>a[i]);return {N:result.N,ts:result.ts,plant:result.plant,model:result.model,indices,time:sample(result.time),r:sample(result.r),series:result.series.map(group=>group.map(sample)),seriesNames:[['theta1','theta2','thetay','thetar'],['y','ym'],['e1'],['u'],['p11','p22','p33','p44'],['w1','w2'],['normtheta','M0','2M0'],['m'],['E1']]};}
-export async function runRequest(request,{signal,onFile}={}){let tool;try{fields(request,['tool','input']);tool=request.tool;const input=request.input??{};if(signal?.aborted)throw Error('Cancelled');let result;if(tool==='script-studio.run')result=await script(input,signal,onFile);else if(tool==='script-studio.help')result=await help(input);else if(tool==='mrac-design.simulate')result=await mrac(input,signal);else throw Error('Unknown tool');return {protocol:'eevl-tools/1',tool,ok:result.ok!==false,result};}catch(e){return {protocol:'eevl-tools/1',tool:typeof tool==='string'?tool:null,ok:false,error:String(e.message??e)};}}
+export async function runRequest(request,{signal,onFile,folder}={}){let tool;try{fields(request,['tool','input']);tool=request.tool;const input=request.input??{};if(signal?.aborted)throw Error('Cancelled');let result;if(tool==='script-studio.run')result=await script(input,signal,onFile,folder);else if(tool==='script-studio.help')result=await help(input);else if(tool==='mrac-design.simulate')result=await mrac(input,signal);else throw Error('Unknown tool');return {protocol:'eevl-tools/1',tool,ok:result.ok!==false,result};}catch(e){return {protocol:'eevl-tools/1',tool:typeof tool==='string'?tool:null,ok:false,error:String(e.message??e)};}}
