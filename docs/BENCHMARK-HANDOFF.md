@@ -4,6 +4,12 @@ Status em 2026-12-04. Ler AGENTS.md, ARCHITECTURE.md, CONTRIBUTING.md, ROADMAP e
 
 ## Entregas
 
+Extensão em 05/12/2026: [DC/Zener, dependentes, ondas e sondas](validation/xyce-extended.md),
+22 casos próprios, 1.980 amostras + 330 aquecimentos Node/Chromium, todos válidos.
+Corrigida falha de passo em RL com sonda ideal pela forma incremental equivalente
+BE/TR; sem afrouxar tolerâncias. A diferença de fuga reversa dos modelos é
+diagnóstico explícito. VERSION 1.1.115; dados lineares anteriores preservados.
+
 Validação externa em 05/12/2026: [EEVL / Xyce linear](validation/xyce-linear.md),
 sete circuitos próprios MIT (sem copiar a suíte GPL), referência analítica e
 execução XyceNF 7.10.0 externa. Node: 420 amostras + 70 aquecimentos;

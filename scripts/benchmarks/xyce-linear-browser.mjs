@@ -1,13 +1,15 @@
 import {benchmark} from './runner.mjs';
 import {aggregateReports,collectionMarkdown} from './aggregate.mjs';
-import {LINEAR_XYCE_CASES,runEEVL,validateLinearOutput} from './xyce-linear.mjs';
+import {loadXyceCases} from './xyce-suite.mjs';
 try{
   const reports=[];
-  for(const c of LINEAR_XYCE_CASES){
+  const extended=new URLSearchParams(location.search).has('extended');
+  for(const c of await loadXyceCases(extended)){
     window.benchmarkProgress=c.id;
-    const r=await benchmark({id:'xyce-linear-browser/'+c.id,makeInput:()=>c,
-      candidates:[{id:'eevl-editor-analysis',run:()=>runEEVL(c),cleanup:()=>new Promise(r=>setTimeout(r,0))}],
-      validate:output=>validateLinearOutput(output,c)},
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(c.eevlNetlist))),v=>v.toString(16).padStart(2,'0')).join('');
+    const r=await benchmark({id:(extended?'xyce-extended-browser/':'xyce-linear-browser/')+c.id,metadata:{...c.metadata,eevlNetlistSHA256:hash},makeInput:()=>c,
+      candidates:[{id:'eevl-editor-analysis',run:()=>c.runEEVL(),cleanup:()=>new Promise(r=>setTimeout(r,0))}],
+      validate:output=>c.validate(output)},
       {warmups:5,samples:30,environment:{userAgent:navigator.userAgent,hardwareConcurrency:navigator.hardwareConcurrency,date:new Date().toISOString(),note:'EEVL analytic validation in browser; Xyce executes externally in Node harness'}});
     reports.push(r);
   }

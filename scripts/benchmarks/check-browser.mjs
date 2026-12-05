@@ -10,7 +10,7 @@ import {execFileSync} from 'node:child_process';
 import {collectionMarkdown} from './aggregate.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const out=resolve(process.argv[2]??'artifacts/benchmark');
-const spice=process.argv.includes('--spice'),full=process.argv.includes('--full'),xyce=process.argv.includes('--xyce-linear');
+const spice=process.argv.includes('--spice'),full=process.argv.includes('--full'),extended=process.argv.includes('--xyce-extended'),xyce=extended||process.argv.includes('--xyce-linear');
 const temp=await mkdtemp(join(tmpdir(),'eevl-bench-'));
 const server=createServer(async(req,res)=>{
   try{
@@ -44,7 +44,7 @@ try{
   await call('Page.enable');
   await call('Page.bringToFront');
   if(spice)await call('Page.addScriptToEvaluateOnNewDocument',{source:'window.benchmarkHost='+JSON.stringify({os:os.platform(),release:os.release(),arch:os.arch(),cpu:os.cpus()[0]?.model,logicalCpus:os.cpus().length,totalMemory:os.totalmem(),eevlRevision:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim()})});
-  await call('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/scripts/benchmarks/'+(xyce?'xyce-linear-browser.html':spice?'spice-browser.html'+(full?'?full=1':''):'browser.html')});
+  await call('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/scripts/benchmarks/'+(xyce?'xyce-linear-browser.html'+(extended?'?extended=1':''):spice?'spice-browser.html'+(full?'?full=1':''):'browser.html')});
   let report,progress;
   for(let i=0;i<(spice||xyce?6000:150)&&!report;i++){
     const x=await call('Runtime.evaluate',{expression:'({report:window.benchmarkReport,error:window.benchmarkError,progress:window.benchmarkProgress})',returnByValue:true});
@@ -57,7 +57,8 @@ try{
   await writeFile(join(out,'report.json'),JSON.stringify(report,null,2)+'\n');
   if(xyce){
     await writeFile(join(out,'report.md'),collectionMarkdown(report));
-    assert.equal(report.summary.reports,7);
+    const {loadXyceCases}=await import('./xyce-suite.mjs');
+    assert.equal(report.summary.reports,(await loadXyceCases(extended)).length);
     assert.equal(report.summary.ineligible,0);
     assert.ok(report.reports.every(r=>r.results.length===1&&r.results[0].eligible&&r.results[0].trials.length===35));
   }else if(spice){

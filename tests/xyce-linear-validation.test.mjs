@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
 import {LINEAR_XYCE_CASES as cases,runEEVL,validateLinearOutput,parseXyceCSV,commonRows,eevlNetlist,xyceNetlist} from '../scripts/benchmarks/xyce-linear.mjs';
+import {loadXyceCases,compareXyceRows} from '../scripts/benchmarks/xyce-suite.mjs';
 
 for(const c of cases)test(`external validation fixture: ${c.id} satisfies independent analytic reference`,()=>{
   const result=runEEVL(c),check=validateLinearOutput(result,c);
@@ -14,6 +15,15 @@ test('DC adapter preserves the source-current sign and rejects an inverted resul
   const c=cases[0],out=parseXyceCSV('V(OUT),I(V1)\n5,-0.005\n',c);
   assert.equal(validateLinearOutput(out,c).valid,true);
   out.rows[0].values[1]*=-1;assert.equal(validateLinearOutput(out,c).valid,false);
+});
+test('shared suite keeps the linear fixtures and rejects incompatible cross-engine coordinates/channels',async()=>{
+  const suite=await loadXyceCases();assert.deepEqual(suite.map(c=>c.id),cases.map(c=>c.id));
+  const c=suite[0],output=c.runEEVL();assert.equal(c.validate(output).valid,true);
+  assert.equal(compareXyceRows(c,output,output).maximumDifference,0);
+  assert.throws(()=>compareXyceRows(c,output,{rows:[]}),/length mismatch/);
+  assert.throws(()=>compareXyceRows(c,output,{rows:[{x:1,values:output.rows[0].values}]}),/grid mismatch/);
+  assert.throws(()=>compareXyceRows(c,output,{rows:[{x:0,values:[5]}]}),/channel mismatch/);
+  assert.throws(()=>compareXyceRows(c,output,{rows:[{x:0,values:[5,NaN]}]}),/channel mismatch/);
 });
 test('CSV parser rejects absent channels, incomplete rows, blanks, nonfinite numbers and duplicate coordinates',()=>{
   const dc=cases[0],ac=cases[2];

@@ -39,6 +39,11 @@ Não transferir a evidência de um modelo a outro. API disponível em [API.md](A
 
 ### Biblioteca numérica compartilhada
 
+A [validação estendida EEVL/Xyce](validation/xyce-extended.md) acrescenta 22
+casos DC/Zener, fontes dependentes, ondas e sondas, dados brutos e uma correção
+de arredondamento do transiente com sonda ideal. Registra também diferença
+legítima de modelo na fuga reversa; não implica compatibilidade SPICE integral.
+
 A [validação externa linear com Xyce](validation/xyce-linear.md) registra sete
 circuitos próprios DC/AC/transientes, referências analíticas, execução real
 EEVL/Xyce e repetição EEVL em Node/Chromium, com dados brutos e hashes. O escopo

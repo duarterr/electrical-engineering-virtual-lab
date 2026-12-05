@@ -10,6 +10,21 @@ const maxErr=(r,node,ref)=>{let e=0;r.time.forEach((t,i)=>{e=Math.max(e,Math.abs
 const rc=(extra='')=>`rc\nV1 in 0 DC 1\nR1 in out 1k\nC1 out 0 1u IC=0\n${extra}\n.end`;
 const tau=1e-3;
 
+test('ideal zero-volt inductor current probe cannot collapse tight RL timesteps',()=>{
+  for(const probed of [false,true]){
+    const text=`probe regression\nV1 a 0 PWL(0 0 0.0001 1 0.002 1)\nR1 a b 10\n${probed?'VIP_L1 b ip_L1 DC 0\nL1 ip_L1 0 0.001':'L1 b 0 0.001'}\n.tran 0.00001 0.002 0 0.000001\n.end`;
+    const result=solveLinearTransient(text,{...TIGHT,abstol:1e-14});
+    assert.equal(result.converged,true,`${probed}: ${result.reason} at ${result.time.at(-1)}`);
+    assert.equal(result.time.at(-1),0.002);
+    for(let k=0;k<result.time.length;k++){
+      const t=result.time[k],ramp=1e-4;
+      const exact=t<=ramp?0.1*(t/ramp-1+Math.exp(-t/ramp)):0.1*(1-(1-Math.exp(-1))*Math.exp(-(t-ramp)/ramp));
+      assert.ok(Math.abs(result.branchCurrents.L1[k]-exact)<1e-8,'inductor current matches affine-ramp solution');
+      if(probed)assert.ok(Math.abs(result.branchCurrents.VIP_L1[k]-result.branchCurrents.L1[k])<1e-12);
+    }
+  }
+});
+
 test('RC step: adaptive trapezoidal matches 1-exp(-t/RC)',()=>{
   const r=solveLinearTransient(rc(`.tran ${tau} ${10*tau} UIC`),TIGHT);
   assert.ok(r.converged,r.reason);assert.equal(r.reason,'converged');

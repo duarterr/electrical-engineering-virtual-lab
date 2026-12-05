@@ -255,8 +255,9 @@ legais do parser completo e do ruído explícitos.
 positiva vai de n+ para n- dentro da fonte e o elemento controlador de `F`/`H` deve ser
 uma fonte `V`. Valem em op, ac e tran (testes em `tests/dependent-sources.test.mjs`).
 O amp-op ideal é um VCVS de ganho alto (`E saida 0 in+ in- 1meg`), netlist SPICE válido.
-No editor, apenas o amp-op de três terminais (`E out 0 inp inn ganho`) tem símbolo; as
-demais fontes controladas existem no motor e no texto, sem símbolo.
+O editor oferece também símbolos próprios para E/G/F/H e preserva o amp-op de
+três terminais (`E out 0 inp inn ganho`). A [validação estendida com Xyce](validation/xyce-extended.md)
+verifica os quatro tipos em OP/AC/transiente, incluindo sinais e corrente controladora.
 
 ## Análise AC
 
@@ -337,6 +338,14 @@ Com passo h:
 
 - Euler implícito (BE): (G + C/h) x₁ = b₁ + (C/h) x₀.
 - Trapezoidal (TR): (G + 2C/h) x₁ = b₁ + b₀ + (2C/h - G) x₀.
+
+Na implementação, resolve-se o incremento $\Delta x=x_1-x_0$: BE usa
+$(G+C/h)\Delta x=b_1-Gx_0$; TR usa
+$(G+2C/h)\Delta x=b_1+b_0-2Gx_0$, seguido de $x_1=x_0+\Delta x$.
+Essa forma algebricamente equivalente evita o histórico grande $C x_0/h$
+no lado direito. Corrigiu o colapso de passo observado ao inserir uma sonda
+ideal de corrente em um RL sob tolerâncias apertadas, sem relaxá-las.
+[Reprodução antes/depois e limites numéricos](validation/xyce-extended.md).
 
 O padrão esparso de G + αC é constante: `createSparseFactorization` é criado uma vez e só há `refactor` quando
 α muda (mesmo α, até 1e-10 relativo, reutiliza os fatores; `stats.factorizations`). `method:'trap'` (padrão) usa BE no

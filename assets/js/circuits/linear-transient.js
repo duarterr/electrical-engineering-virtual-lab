@@ -264,11 +264,15 @@ export function solveLinearTransient(input,options={}){
     if(!fact)fact=createSparseFactorization({...G,values:Float64Array.from(vals)});else fact.refactor(vals);
     stats.factorizations++;alphaC=a;return a;
   };
-  const solveStep=(kind,a,tNew,xn,Cxn,Gxn,bn,bNew)=>{
-    const al=ensure(a),rhs=Float64Array.from(bNew);
-    for(let i=0;i<size;i++)rhs[i]+=al*Cxn[i];
-    if(kind==='trap')for(let i=0;i<size;i++)rhs[i]+=bn[i]-Gxn[i];
-    return fact.solve(rhs);
+  const solveStep=(kind,a,xn,Gxn,bn,bNew)=>{
+    ensure(a);const rhs=Float64Array.from(bNew);
+    const gx=Gxn??prod(G,xn);
+    // Solve for the increment, not the full state. This is algebraically the
+    // same BE/TR equation, but avoids subtracting large C*x/h history terms
+    // when ideal zero-volt current probes add redundant algebraic nodes.
+    for(let i=0;i<size;i++)rhs[i]+=kind==='trap'?bn[i]-2*gx[i]:-gx[i];
+    const dx=fact.solve(rhs);
+    return Float64Array.from(xn,(v,i)=>v+dx[i]);
   };
   const prod=(M,x)=>{const y=new Float64Array(size);matvecAdd(M,x,y);return y;};
 
@@ -278,12 +282,12 @@ export function solveLinearTransient(input,options={}){
   for(const c of sys.components)if(c.type==='L'){lte.push(brIdx.get(c.name));lteTol.push(opt.abstol);}
   const errNorm=(est,xNew,xOld)=>{let m=0;for(let k=0;k<lte.length;k++){const j=lte[k],e=Math.abs(est(j))/(opt.trtol*(opt.reltol*Math.max(Math.abs(xNew[j]),Math.abs(xOld[j]))+lteTol[k]));if(!(e<=m))m=Number.isNaN(e)?Infinity:e;}return m;};
 
-  let t=0,x=x0,hctrl=hStart,hi=0,hist=[{t,x}],m=1,Cx,Gx,bn;
+  let t=0,x=x0,hctrl=hStart,hi=0,hist=[{t,x}],m=1,Gx,bn;
   const store=()=>{if(t>=tstart-tolT){time.push(t);xs.push(Float64Array.from(x));}};
   store();
   let attempts=0;
   try{
-    Cx=prod(C,x);Gx=prod(G,x);bn=bAt(0);
+    Gx=prod(G,x);bn=bAt(0);
     while(t<tstop-tolT){
       if(++attempts>opt.maxSteps)return finish(false,'max-steps',x);
       while(hi<hard.length&&hard[hi]<=t+tolT)hi++;
@@ -303,13 +307,13 @@ export function solveLinearTransient(input,options={}){
       let xNew,err=0,order=kind==='be'?1:2,haveEst=false;
       if(kind==='be'&&m===1&&!opt.fixedStep){
         // restart step: backward Euler with step doubling (error estimate); trap mode also Richardson-extrapolates
-        const xa=solveStep('be',1/h,tNew,x,Cx,Gx,bn,bNew);
-        const hm=h/2,tm=t+hm,bm=bAt(tm),xm=solveStep('be',1/hm,tm,x,Cx,Gx,bn,bm);
-        const xb=solveStep('be',1/hm,tNew,xm,prod(C,xm),null,bm,bNew);
+        const xa=solveStep('be',1/h,x,Gx,bn,bNew);
+        const hm=h/2,tm=t+hm,bm=bAt(tm),xm=solveStep('be',1/hm,x,Gx,bn,bm);
+        const xb=solveStep('be',1/hm,xm,null,bm,bNew);
         if(opt.method==='trap'){xNew=new Float64Array(size);for(let i=0;i<size;i++)xNew[i]=2*xb[i]-xa[i];}else xNew=xb;
         err=errNorm(j=>xa[j]-xb[j],xNew,x);haveEst=true;order=1;
       }else{
-        xNew=solveStep(kind,kind==='be'?1/h:2/h,tNew,x,Cx,Gx,bn,bNew);
+        xNew=solveStep(kind,kind==='be'?1/h:2/h,x,Gx,bn,bNew);
         if(!opt.fixedStep){
           if(kind==='be'&&m>=2){   // LTE = h^2 * DD2
             const [p1,p2]=[hist.at(-1),hist.at(-2)];
@@ -345,7 +349,7 @@ export function solveLinearTransient(input,options={}){
       if(landing&&isHard&&hi<hard.length&&Math.abs(hard[hi]-t)<=tolT){
         hi++;hist=[{t,x}];m=1;stats.restarts++;hctrl=hStart;
       }
-      Cx=prod(C,x);Gx=prod(G,x);bn=bNew;
+      Gx=prod(G,x);bn=bNew;
     }
   }catch(error){
     if(error&&/singular|nonfinite|non-finite|pivot/i.test(error.message))return finish(false,/nonfinite|non-finite/i.test(error.message)?'non-finite':'singular',x);

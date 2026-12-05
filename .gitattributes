@@ -5,6 +5,8 @@ scripts/benchmarks/SPICE-LICENSE.txt -text
 docs/validation/benchmarks/*.gz binary
 docs/validation/benchmarks/xyce-linear/*.gz binary
 docs/validation/benchmarks/xyce-linear/results.md text eol=lf
+docs/validation/benchmarks/xyce-extended/*.gz binary
+docs/validation/benchmarks/xyce-extended/results.md text eol=lf
 logoEEVL.svg -text
 *.png binary
 
