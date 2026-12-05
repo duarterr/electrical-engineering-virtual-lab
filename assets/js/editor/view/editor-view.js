@@ -59,11 +59,17 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   const status = H('div', {class: 'eev-status', id: `eev-status-${id}`, role: 'status', 'aria-live': 'polite'});
   container.append(svg, status);
   // miniature of a type (default parameters) for pickers in the inspector: an <svg> in the symbol's own box
-  const thumbnail = (type) => {
+  // count > 1: that many copies side by side with the dashed coupling line between their core bars (a group of separate coupled components)
+  const thumbnail = (type, count = 1) => {
     const d = registry.getType(type), params = Object.fromEntries(Object.entries(d.params).map(([k, sc]) => [k, sc.default]));
     const out = symbolRenderer({id: '?', type, params, position: {x: 0, y: 0}, rotation: 0, mirror: false});
-    const pad = 4, svgEl = S('svg', {viewBox: `${out.bbox.x - pad} ${out.bbox.y - pad} ${out.bbox.w + 2 * pad} ${out.bbox.h + 2 * pad}`, class: 'eev-thumb', 'aria-hidden': 'true', focusable: 'false'});
-    const g = S('g', {class: 'eev-comp'}); g.append(out.node); svgEl.append(g);
+    const gap = out.bbox.w + 14, w = out.bbox.w + gap * (count - 1), pad = 4;
+    const svgEl = S('svg', {viewBox: `${out.bbox.x - pad} ${out.bbox.y - pad} ${w + 2 * pad} ${out.bbox.h + 2 * pad}`, class: 'eev-thumb', 'aria-hidden': 'true', focusable: 'false'});
+    for (let t = 0; t < count; t++) {
+      const o = t === 0 ? out : symbolRenderer({id: '?', type, params, position: {x: 0, y: 0}, rotation: 0, mirror: false});
+      const g = S('g', {class: 'eev-comp', transform: `translate(${gap * t} 0)`}); g.append(o.node); svgEl.append(g);
+      if (t > 0 && out.barAt) svgEl.append(S('line', {class: 'eev-link', x1: out.barAt.x + gap * (t - 1), y1: out.barAt.y, x2: out.barAt.x + gap * t, y2: out.barAt.y, 'stroke-dasharray': '3 2'}));
+    }
     return svgEl;
   };
   const inspector = createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, onMessage: (m, kind) => say(m, kind), onRename: (from, to) => { renameFollow = from === null ? null : {from, to}; },
@@ -133,9 +139,10 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     {
       const byId = new Map(comps.map((x) => [x.c.id.toLowerCase(), x])), done = new Set();
       for (const {c, out} of comps) {
-        const link = registry.getType(c.type).link, partner = link && c.params[link.param];
-        if (!partner || !out.barAt || c.params.showLink === false) continue;
-        const o = byId.get(String(partner).toLowerCase());
+        const link = registry.getType(c.type).link, partners = link ? String(c.params[link.param] ?? '').split(/[\s,;]+/).filter(Boolean) : [];
+        if (!partners.length || !out.barAt || c.params.showLink === false) continue;
+        for (const partner of partners) {
+        const o = byId.get(partner.toLowerCase());
         if (!o || o.c === c || o.c.type !== c.type || !o.out.barAt) continue;
         const key = [c.id, o.c.id].sort().join('\u0000');
         if (done.has(key)) continue;
@@ -148,6 +155,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
           const t = S('text', {class: 'eev-label eev-link-label', x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 - 4, 'text-anchor': 'middle', 'data-slot': 'link'});
           t.textContent = `${link.label}=${paramText(c.params[link.label])}`;
           gLabels.append(t);
+        }
         }
       }
     }

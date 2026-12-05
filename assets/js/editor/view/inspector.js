@@ -98,6 +98,16 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
           b.addEventListener('click', () => { if (sel.value !== o.type) { sel.value = o.type; sel.dispatchEvent(new Event('change')); } });
           group.append(b);
         }
+        const split = d.variants.split;   // the same component as separate ones (transformer -> 2, 3 or 4 coupled inductors)
+        if (split) for (const n of split.counts) {
+          const b = h('button', {type: 'button', class: 'eev-variant eev-variant-split', role: 'radio', 'aria-checked': 'false', title: t('inspector.splitTitle', {n}), 'data-split': String(n)});
+          try { b.append(thumbnail(split.type, n)); } catch { /* text only */ }
+          b.append(h('span', {class: 'eev-variant-n', text: t('inspector.splitLabel', {n})}));
+          b.addEventListener('click', () => {
+            try { stack.splitIntoSeparate(comp.id, n); hide(); onMessage(t('inspector.splitDone', {n})); } catch (e) { onMessage(e.message, 'error'); }
+          });
+          group.append(b);
+        }
         sel.hidden = true;
         vfield.append(group);
       }

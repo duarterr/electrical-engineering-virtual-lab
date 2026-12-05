@@ -275,3 +275,28 @@ test('coupled inductors: two independent windings linked by partner / k give two
   const peak = (v) => Math.max(...v.slice(Math.floor(v.length / 2)));
   assert.ok(peak(tran.nodeVoltages.s) / peak(tran.nodeVoltages.a) > 1.4);
 });
+
+test('split: a transformer becomes 2, 3 or 4 separate coupled inductors with the wires of its windings, in one undo step; mutual coupling by later partners', () => {
+  const registry = createRegistry([analogDomain]), doc = createDocument({domain: 'analog', registry}), cs = createCommandStack(doc);
+  cs.transaction('add', (s) => {
+    s.addComponent({type: 'transformer', position: {x: 200, y: 200}, params: {l1: 2e-3, l2: 8e-3, k: 0.7}});
+    s.addComponent({type: 'resistor', position: {x: 420, y: 200}}); s.addComponent({type: 'resistor', position: {x: 420, y: 320}});
+    s.addWire({from: {componentId: 'K1', portId: 's1'}, to: {componentId: 'R1', portId: 'a'}});
+    s.addWire({from: {componentId: 'K1', portId: 's2'}, to: {componentId: 'R2', portId: 'a'}});
+  });
+  const ids = cs.splitIntoSeparate('K1', 3);
+  assert.deepEqual(ids, ['L1', 'L2', 'L3']);
+  assert.ok(!doc.getComponent('K1'));
+  assert.deepEqual(doc.state.components.filter((c) => c.type === 'cinductor').map((c) => [c.id, c.params.value, c.params.k, c.params.partner]),
+    [['L1', 2e-3, 0.7, 'L2 L3'], ['L2', 8e-3, 0.7, 'L3'], ['L3', 2e-3, 0.7, '']]);   // winding 3 did not exist: first winding's inductance
+  assert.deepEqual(doc.state.wires.map((w) => [w.from.componentId + '.' + w.from.portId, w.to.componentId + '.' + w.to.portId]), [['L2.a', 'R1.a'], ['L2.b', 'R2.a']]);
+  const text = buildNetlist(doc).text;
+  assert.deepEqual(text.match(/^K\S+ .*$/gm), ['KL1_L2 L1 L2 700m', 'KL1_L3 L1 L3 700m', 'KL2_L3 L2 L3 700m']);
+  const again = parseNetlistText(buildNetlist(doc, {layout: true}).text);
+  assert.ok(again.ok, JSON.stringify(again.diagnostics));
+  assert.deepEqual(again.state.components.filter((c) => c.type === 'cinductor').map((c) => c.params.partner ?? ''), ['L2 L3', 'L3', '']);
+  cs.undo();
+  assert.ok(doc.getComponent('K1') && doc.state.wires.length === 2 && doc.getComponent('K1').type === 'transformer');
+  assert.throws(() => cs.splitIntoSeparate('K1', 5), /separado/);
+  assert.equal(cs.splitIntoSeparate('K1', 4).length, 4);
+});

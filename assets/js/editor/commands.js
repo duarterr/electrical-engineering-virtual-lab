@@ -327,6 +327,36 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
       });
     },
     /**
+     * splitIntoSeparate(id, count): replace a component by `count` separate components of the type its variants.split names (a transformer -> 2, 3 or 4 coupled
+     * inductors). The new ones sit side by side from the old position, take their parameters from split.make, and are linked through the new type's `link` parameter;
+     * wire ends follow winding j (ports 2j-1, 2j of the old component, swapped for the secondary of an inverted 2-winding transformer) to pins a, b of component j,
+     * wires on windings that have no counterpart are removed. One undo entry. Returns the new ids.
+     */
+    splitIntoSeparate(id, count) {
+      return run('separar em componentes', (s) => {
+        const c = s.components.find((x) => x.id === id);
+        if (!c) fail('unknown-component', `Componente "${id}" inexistente.`, {id});
+        const d0 = registry.getType(c.type), sp = d0.variants?.split;
+        if (!sp || !sp.counts.includes(count)) fail('invalid-component', `${c.type} não pode ser separado em ${count}.`, {id});
+        const d1 = registry.getType(sp.type), made = sp.make(c.params, count), link = d1.link?.param;
+        let counters = s.counters;
+        const ids = made.map(() => { const n = nextId({...s, counters}, 'component', d1.prefix); counters = {...counters, component: {...counters.component, [d1.prefix]: n.n}}; return n.id; });
+        const comps = made.map((m, t) => {
+          const {partnerIndexes, ...rest} = m;
+          const raw = {...rest, ...(link && partnerIndexes ? {[link]: partnerIndexes.map((i) => ids[i]).join(' ')} : {})};
+          return {id: ids[t], type: sp.type, domainId: d1.domainId, position: {x: c.position.x + 60 * t, y: c.position.y}, rotation: 0, mirror: false, params: resolveParams(d1, raw)};
+        });
+        const map = new Map();
+        d0.ports.forEach((p, i) => { const t = Math.floor(i / 2); if (t < count) { const swapped = d0.ports.length === 4 && c.params.invert === true && t === 1; map.set(p.id, {componentId: ids[t], portId: d1.ports[swapped ? 1 - (i % 2) : i % 2].id}); } });
+        const touches = (w) => w.from.componentId === id || w.to.componentId === id;
+        const ep = (e) => (e.componentId === id ? map.get(e.portId) : e);
+        const gone = s.wires.filter((w) => touches(w) && [w.from, w.to].some((e) => e.componentId === id && !map.get(e.portId)));
+        const next = {...s, counters, components: [...s.components.filter((x) => x.id !== id), ...comps],
+          wires: s.wires.filter((w) => !gone.includes(w)).map((w) => (touches(w) ? {...w, from: ep(w.from), to: ep(w.to)} : w))};
+        return {state: tidyJunctions(next, junctionsOf(gone)), result: ids};
+      });
+    },
+    /**
      * setDisplay(id | ids, {name?, value?, params?: {param: boolean}, pos?: 'auto'|'right'|'left'|'top'|'bottom'}): show/hide the component's name and value labels (both default to true) and choose the parameters shown beside it.
      * The field is stored only when something is hidden, so default components keep the old JSON shape. Undoable.
      */

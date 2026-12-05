@@ -185,7 +185,9 @@ export function validateTypeDescriptor(type, domainId, d) {
   if (d.variants !== undefined) {   // sibling types selectable from one dropdown of the inspector: {param, options:[{value, type}]}
     const v = d.variants;
     if (!isObj(v) || typeof v.param !== 'string' || !Array.isArray(v.options) || v.options.some((o) => !isObj(o) || typeof o.value !== 'string' || typeof o.type !== 'string')) fail('invalid-descriptor', `${where}: variants deve ser {param, options:[{value, type}]}.`);
-    variants = Object.freeze({param: v.param, options: Object.freeze(v.options.map((o) => Object.freeze({value: o.value, type: o.type})))});
+    const sp = v.split;   // optional: the component can also be replaced by `counts` separate components of another type: {type, counts:[n..], make(params, count) -> [{...params, partnerIndexes?}]}
+    if (sp !== undefined && (!isObj(sp) || typeof sp.type !== 'string' || !Array.isArray(sp.counts) || sp.counts.some((n) => !Number.isInteger(n) || n < 2) || typeof sp.make !== 'function')) fail('invalid-descriptor', `${where}: variants.split inválido.`);
+    variants = Object.freeze({param: v.param, options: Object.freeze(v.options.map((o) => Object.freeze({value: o.value, type: o.type}))), ...(sp ? {split: Object.freeze({type: sp.type, counts: Object.freeze([...sp.counts]), make: sp.make})} : {})});
   }
   const pivot = Object.freeze(checkPoint(d.pivot ?? {x: 0, y: 0}, `${where}.pivot`));
   let netLabel;

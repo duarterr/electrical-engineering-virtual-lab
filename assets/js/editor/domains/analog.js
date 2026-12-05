@@ -341,7 +341,7 @@ const SIMULATABLE=[
     return descriptor({id,nameKey:'editor.analog.'+id,name:N===2?'Transformer (coupled inductors)':`Transformer, ${N} windings`,netlist:{kind:'card',prefix:'K',letter:'K'},
       ...(N>2?{hiddenByDefault:true}:{}),
       ports:lay.windings.flatMap(w=>w.ids.map((pid,t)=>port(pid,pid,w.left?'l':'r',w.left?0:60,w.y+40*t))),center:{x:30,y:Math.floor(lay.height/2/SNAP_GRID+0.5)*SNAP_GRID},
-      symbol:{renderer:'transformer',windings:N,width:60,height:lay.height},variants:{param:'windings',options:[2,3,4,5,6].map(n=>({value:String(n),type:TRANSFORMER_TYPES[n]}))},
+      symbol:{renderer:'transformer',windings:N,width:60,height:lay.height},variants:{param:'windings',options:[2,3,4,5,6].map(n=>({value:String(n),type:TRANSFORMER_TYPES[n]})),split:{type:'cinductor',counts:[2,3,4],make:(params,count)=>splitTransformer(params,N,count)}},
       parameterSchema:schema,derive:(values,changed)=>transformerDerive(values,changed,N),solver:sim(['dc','ac','tran'])});
   }),
   // Chave controlada por tensao: `S<nome> n+ n- c+ c- <nome>_m` e `.model <nome>_m SW(VT= VH= RON= ROFF=)`. A resistencia vai de ROFF a RON (interpolacao
@@ -749,16 +749,28 @@ const isDocument=doc=>typeof doc?.nets==='function'&&doc.state&&Array.isArray(do
  * e identico apos ida e volta em JSON. Portas sem fio: no unico `nc_<componente>_<porta>` com diagnostico.
  * Lanca NetlistError (code unsupported-component | unknown-type | invalid-component) citando o componente.
  */
+/**
+ * Coupled inductors that replace a transformer: [{params}] for `count` inductors (L_j of the coupled form, common k, polarity dots as the symbol had them).
+ * Inductor j lists the later ones as its partners, so every pair is declared once; windings the transformer did not have get the first one's inductance.
+ */
+function splitTransformer(params,N,count){
+  const v=params.mode==='leakage'?{...params,...transformerToCoupled(params,N)}:params;
+  return Array.from({length:count},(_,t)=>({value:v['l'+(t+1)]??v.l1,k:v.k,showDots:params.showDots!==false,partnerIndexes:Array.from({length:count-t-1},(__,u)=>t+u+1)}));
+}
+/** Names listed in the `partner` field of a coupled inductor (separated by spaces or commas). */
+export const partnerNames=(text)=>String(text??'').split(/[\s,;]+/).filter(Boolean);
 /** Pares acoplados dos indutores acoplados de uma lista de componentes: [{a,b,k}] (a vem antes de b na ordem do documento; k do primeiro que declara o par). */
 export function couplingPairs(comps){
   const by=new Map(comps.filter(c=>c.type==='cinductor').map(c=>[c.id.toLowerCase(),c])),pos=new Map(comps.map((c,i)=>[c.id,i])),seen=new Set(),out=[];
   for(const c of comps){
-    if(c.type!=='cinductor'||!c.params.partner)continue;
-    const o=by.get(String(c.params.partner).toLowerCase());
-    if(!o||o===c)continue;
-    const [a,b]=pos.get(c.id)<pos.get(o.id)?[c,o]:[o,c],key=a.id+'\u0000'+b.id;
-    if(seen.has(key))continue;
-    seen.add(key);out.push({a:a.id,b:b.id,k:c.params.k});
+    if(c.type!=='cinductor')continue;
+    for(const name of partnerNames(c.params.partner)){
+      const o=by.get(name.toLowerCase());
+      if(!o||o===c)continue;
+      const [a,b]=pos.get(c.id)<pos.get(o.id)?[c,o]:[o,c],key=a.id+'\u0000'+b.id;
+      if(seen.has(key))continue;
+      seen.add(key);out.push({a:a.id,b:b.id,k:c.params.k});
+    }
   }
   return out;
 }

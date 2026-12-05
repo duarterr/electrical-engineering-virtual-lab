@@ -1862,7 +1862,7 @@ try {
     const opts = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-inspector [data-field=variant] option')].map(o=>o.textContent))"));
     assert.deepEqual(opts, ['2', '3', '4', '5', '6']);
     // a miniature of each option (drawn by the real symbol renderer); clicking one converts the transformer
-    const th = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-inspector .eev-variant')].map(b=>[b.dataset.variant,b.querySelectorAll('svg path,svg circle').length>0,b.getAttribute('aria-checked')]))"));
+    const th = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-inspector .eev-variant:not(.eev-variant-split)')].map(b=>[b.dataset.variant,b.querySelectorAll('svg path,svg circle').length>0,b.getAttribute('aria-checked')]))"));
     assert.deepEqual(th.map((x) => x[0]), ['transformer', 'transformer3', 'transformer4', 'transformer5', 'transformer6']);
     assert.ok(th.every((x) => x[1]), 'every option has a drawn miniature'); assert.deepEqual(th.map((x) => x[2]), ['true', 'false', 'false', 'false', 'false']);
     await ev("document.querySelector('.eev-inspector .eev-variant[data-variant=transformer3]').click();true"); await sleep(250);
@@ -1949,6 +1949,19 @@ try {
     await ev("document.querySelector('.eev-inspector button[type=submit]').click();true"); await sleep(250);
     assert.equal(await link(), null, 'line hidden');
     assert.equal(await ev(`${H}.doc.getComponent('L2').rotation+'|'+${H}.doc.getComponent('L2').mirror`), '90|true');
+    // the transformer's option list also offers 2, 3 and 4 separate coupled inductors (miniature + click)
+    await resetFresh();
+    await ev(`${H}.stack.addComponent({type:'transformer',position:{x:200,y:200}});${H}.view.selectComponents(['K1']);${H}.view.inspector.show('K1');true`); await sleep(250);
+    assert.deepEqual(JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-inspector .eev-variant-split')].map(b=>[b.dataset.split,b.querySelectorAll('svg path').length>0,b.querySelectorAll('svg .eev-link').length]))")), [['2', true, 1], ['3', true, 2], ['4', true, 3]]);
+    if (arg('screenshot-split')) await shot(arg('screenshot-split'));
+    await ev("document.querySelector('.eev-inspector .eev-variant-split[data-split=\"4\"]').click();true"); await sleep(300);
+    assert.equal(await ev(`${H}.doc.state.components.filter(c=>c.type==='cinductor').length`), 4);
+    assert.equal(await ev(`${H}.doc.getComponent('K1')==null&&document.querySelectorAll('.eev-link').length`), 6);
+    assert.equal((await ev(`${H}.getNetlist()`)).match(/^KL\d_L\d /gm).length, 6);
+    assert.equal(await ev("!document.querySelector('.ce-insp-win[open], .eev-inspector form')"), true, 'the inspector of the removed transformer closed');
+    await ev(`${H}.stack.undo();true`); await sleep(200);
+    assert.equal(await ev(`${H}.doc.getComponent('K1').type`), 'transformer');
+    await ev(`${H}.stack.redo();true`); await sleep(200);
     if (arg('screenshot-cinductor')) { await ev(`${H}.stack.setParam('L1','showLink',true);${H}.view.inspector.hide();true`); await sleep(150); await shot(arg('screenshot-cinductor')); }
   });
   await step('Voltage-controlled switch (S): four pins, SW model card, solved in the operating point, text round trip', async () => {

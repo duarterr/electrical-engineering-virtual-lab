@@ -13,7 +13,7 @@ import {LINEAR_NETLIST_LIMITS} from '../../circuits/linear-netlist.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
 import {expandSubcircuits} from './analog-subckt.js?v=1.1.136';
 import {BJT_DEFAULTS, BJT_MODELS, hasGummelPoon} from '../../circuits/bjt-model.js';
-import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, transformerNetwork, transformerWindings, TRANSFORMER_TYPES, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.136';
+import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, transformerNetwork, partnerNames, transformerWindings, TRANSFORMER_TYPES, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.136';
 import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.136';
 import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.136';
 import {routeOrthogonal} from '../view/wire-route.js?v=1.1.136';
@@ -832,9 +832,9 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     const ls = rec.coupling.map((n) => byId.get(lc(n))), uses = (n) => recs.filter((r) => r.coupling?.some((x) => lc(x) === lc(n))).length;
     const drop = (msg) => { D(rec.line, 'error', 'unsupported-coupling', `${rec.id}: ${msg}`); byId.delete(lc(rec.id)); rec.dead = true; };
     if (ls.every((l) => l && l.type === 'cinductor' && !l.dead) && lc(rec.coupling[0]) !== lc(rec.coupling[1])) {   // two separate coupled inductors (`@kind .. cinductor`): the K card is the link between them
-      const [holder, other] = !ls[0].params.partner ? ls : !ls[1].params.partner ? [ls[1], ls[0]] : [null, null];   // the link is stored on one of the two
-      if (!holder) { drop('both inductors are already coupled to others; a coupled inductor stores one partner.'); continue; }
-      holder.params = {...holder.params, partner: other.id, k: rec.params.k};
+      const [holder, other] = ls;   // the link is stored on the first inductor of the K card; its k is shared by all its partners
+      if (holder.params.partner && Math.abs(holder.params.k - rec.params.k) > 1e-12) { drop(`${holder.id} is coupled to several inductors with different coefficients; a coupled inductor has one k for its partners.`); continue; }
+      holder.params = {...holder.params, partner: [...partnerNames(holder.params.partner), other.id].join(' '), k: rec.params.k};
       byId.delete(lc(rec.id)); rec.dead = true;
       continue;
     }
