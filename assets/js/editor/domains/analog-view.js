@@ -5,7 +5,7 @@
 import {getSymbol, groundSymbol} from '../../../vendor/spice-ts/schematic/symbols.js';
 import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.136';
 import {transformVector} from '../document.js?v=1.1.136';
-import {getDescriptor, isParameterActive, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape, transformerLayout} from './analog.js?v=1.1.136';
+import {getDescriptor, isParameterActive, symbolImagePath, parseSpiceNumber, formatSpiceNumber, wavePairs, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape, transformerLayout} from './analog.js?v=1.1.136';
 import {vectorElements} from './analog-vector.js?v=1.1.136';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -141,7 +141,7 @@ function waveDrawing(component, cx, cy, doc) {
   const {shape, falling} = waveShape(component.params);
   const g = mkSvg(doc, 'g', {transform: uprightTransform(component, cx, cy), 'data-wave': shape + (falling ? '-falling' : '')});
   const inner = mkSvg(doc, 'g', {transform: 'translate(-20 -20)'});
-  const path = mkSvg(doc, 'path', {d: (shape === 'pwl' && pwlGlyph(component.params.points)) || WAVE_GLYPHS[shape], fill: 'none'});
+  const path = mkSvg(doc, 'path', {d: (shape === 'pwl' && pwlGlyph(wavePairs(component.params.points))) || WAVE_GLYPHS[shape], fill: 'none'});
   if (falling) path.setAttribute('transform', 'translate(0 40) scale(1 -1)');
   inner.appendChild(path); g.appendChild(inner);
   return g;

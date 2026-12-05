@@ -564,6 +564,13 @@ export function periodicFromPulse(kind,p){
   const back=periodicToPulse(kind,q);
   return ['v1','v2','td','tr','tf','pw','per'].every(k=>near(back[k],p[k]))?q:null;
 }
+/** Pares (t, valor) de um parametro `pairs` como o documento o guarda (texto "t1 v1 t2 v2") ou como matriz; [] se nao for legivel (o desenho cai no generico). */
+export function wavePairs(raw){
+  let list=raw;
+  if(typeof raw==='string'){const t=raw.trim().split(/[\s,;]+/).filter(Boolean);list=t.length%2===0?Array.from({length:t.length/2},(_,i)=>[t[2*i],t[2*i+1]]):[];}
+  if(!Array.isArray(list))return [];
+  try{return list.map(q=>{if(!Array.isArray(q)||q.length!==2)throw new Error('pair');return [parseSpiceNumber(q[0]),parseSpiceNumber(q[1])];});}catch{return [];}
+}
 /**
  * Forma de onda de uma fonte para o desenho do simbolo: {shape, falling}. shape: dc | sin | square | pulse | triangle |
  * sawtooth | step | stairs | pwl (e `ac`, senoide da varredura AC). `falling`: degrau/dente de serra que desce (o simbolo e espelhado na vertical).
@@ -577,7 +584,7 @@ export function waveShape(p){
     case 'sawtooth':return {shape:'sawtooth',falling:p.va<0};
     case 'noise':return {shape:'noise',falling:false};
     case 'steps':{
-      const s=p.steps??[];if(!s.length)return {shape:'step',falling:false};
+      const s=wavePairs(p.steps);if(!s.length)return {shape:'step',falling:false};
       return {shape:s.length>1?'stairs':'step',falling:s[s.length-1][1]<(p.v0??0)};
     }
     case 'pulse':{
@@ -593,7 +600,7 @@ export function waveShape(p){
       return {shape:'pulse',falling:false};
     }
     case 'pwl':{
-      const pts=p.points??[];
+      const pts=wavePairs(p.points);
       if(pts.length<3)return {shape:'pwl',falling:false};
       const d=pts.slice(1).map((q,i)=>q[1]-pts[i][1]);
       const up=d.every(x=>x>=0),down=d.every(x=>x<=0),flat=d.some(x=>x===0);

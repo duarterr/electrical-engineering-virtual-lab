@@ -166,3 +166,13 @@ test('pwl: the drawing follows the real points', () => {
   assert.equal(d([[0, 0], [1, 3], [3, 1]]), 'M10,27L16.7,13L30,22.3');
   assert.notEqual(d([[0, 0], [1, 1], [2, 0]]), d([[0, 0], [1, 0.5], [2, 1], [3, 0]]));
 });
+
+test('changing the mode of a source in the document redraws its icon (pairs are stored as text)', () => {
+  const doc = createDocument({domain: 'analog', registry}), cs = createCommandStack(doc), id = cs.addComponent({type: 'vsource', position: {x: 0, y: 0}});
+  const shape = () => { const c = doc.getComponent(id); return find(analogSymbolRenderer(c, {document: fake}).node, (n) => n.attrs?.['data-wave'] !== undefined)[0]?.attrs['data-wave']; };
+  assert.equal(typeof doc.getComponent(id).params.points, 'string');
+  const seen = []; for (const m of ['sin', 'pwl', 'pulse', 'steps', 'pwl', 'dc']) { cs.setParam(id, 'mode', m); seen.push(shape()); }
+  assert.deepEqual(seen, ['sin', 'pwl', 'square', 'stairs', 'pwl', undefined]);
+  cs.setParam(id, 'mode', 'pwl'); cs.setParam(id, 'points', '0 0 1m 0 1.1m 1 2m 1');
+  assert.equal(shape(), 'step');
+});
