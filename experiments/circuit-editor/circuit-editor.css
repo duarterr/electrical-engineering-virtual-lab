@@ -236,15 +236,15 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-win-x .ce-icon{width:18px;height:18px}
 .ce-win-body{padding:14px 16px;overflow:auto;max-height:calc(100vh - 150px)}
 .ce-win-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid var(--line);background:var(--soft)}
-.ce-insp-win{width:min(380px,calc(100vw - 8px));right:auto;top:96px;left:calc(100vw - 400px)}
+.ce-insp-win{--insp-label:236px;width:min(540px,calc(100vw - 8px));min-width:min(360px,calc(100vw - 8px));resize:horizontal;right:auto;top:96px;left:calc(100vw - 560px)}
 .ce-insp-win .eev-inspector{position:static;width:auto;max-height:none;overflow:visible;border:0;border-radius:0;padding:0;background:transparent;box-shadow:none}
 .ce-insp-win .eev-inspector-form{display:block;max-height:calc(100vh - 32px);overflow:auto;padding-bottom:0}
 .ce-insp-win .eev-inspector-form>:not(.eev-inspector-head){margin-left:16px;margin-right:16px}
 .ce-insp-win .eev-inspector-form>.eev-inspector-head{margin:0 0 14px}
-.ce-insp-win .eev-field{grid-template-columns:132px minmax(0,1fr);align-items:center;column-gap:12px;row-gap:2px;margin-bottom:10px;font-size:13px}
+.ce-insp-win .eev-field{grid-template-columns:var(--insp-label) minmax(0,1fr);align-items:center;column-gap:12px;row-gap:2px;margin-bottom:10px;font-size:13px}
 .ce-insp-win .eev-field>label{color:var(--ink);font-weight:600}
 .ce-insp-win .eev-field>.eev-field-error{grid-column:2}
-.ce-insp-win .eev-field.eev-check{display:flex;margin-left:calc(16px + 144px)}
+.ce-insp-win .eev-field.eev-check{display:flex}
 .ce-insp-win .eev-actions{position:sticky;bottom:0;justify-content:flex-end;margin:12px 0 0;margin-left:0;margin-right:0;padding:10px 16px;background:var(--soft);border-top:1px solid var(--line)}
 .ce-insp-win .eev-btn{border-radius:8px}
 .ce-sim-win{left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,calc(100vw - 16px))}
