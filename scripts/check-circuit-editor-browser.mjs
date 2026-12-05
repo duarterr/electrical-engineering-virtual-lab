@@ -1861,8 +1861,30 @@ try {
     await ev(`${H}.view.selectComponents(['K1']);${H}.view.inspector.show('K1');true`); await sleep(250);
     const opts = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-inspector [data-field=variant] option')].map(o=>o.textContent))"));
     assert.deepEqual(opts, ['2', '3', '4', '5', '6']);
+    // a miniature of each option (drawn by the real symbol renderer); clicking one converts the transformer
+    const th = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-inspector .eev-variant:not(.eev-variant-split)')].map(b=>[b.dataset.variant,b.querySelectorAll('svg path,svg circle').length>0,b.getAttribute('aria-checked')]))"));
+    assert.deepEqual(th.map((x) => x[0]), ['transformer', 'transformer3', 'transformer4', 'transformer5', 'transformer6']);
+    assert.ok(th.every((x) => x[1]), 'every option has a drawn miniature'); assert.deepEqual(th.map((x) => x[2]), ['true', 'false', 'false', 'false', 'false']);
+    await ev("document.querySelector('.eev-inspector .eev-variant[data-variant=transformer3]').click();true"); await sleep(250);
+    assert.equal(await ev(`${H}.doc.getComponent('K1').type`), 'transformer3');
+    assert.equal(await ev("document.querySelector('.eev-inspector .eev-variant[data-variant=transformer3]').getAttribute('aria-checked')"), 'true');
+    await ev("document.querySelector('.eev-inspector .eev-variant[data-variant=transformer]').click();true"); await sleep(250);
+    assert.equal(await ev(`${H}.doc.getComponent('K1').type`), 'transformer');
     // configuration mode: the leakage / magnetizing fields replace the inductances
-    assert.equal(await ev("!!document.querySelector('.eev-inspector input[data-param=l1]')&&document.querySelector('.eev-inspector input[data-param=lm]').closest('.eev-field').hidden"), true);
+    const fld = (n) => `document.querySelector('.eev-inspector input[data-param=${n}]')`;
+    const setField = (n, v) => ev(`(()=>{const i=${fld(n)};i.value=${JSON.stringify(v)};i.dispatchEvent(new Event('input',{bubbles:true}));true})()`);
+    // coupled form: k and the magnetizing inductance (Lm = k L1) follow each other while typing, before Apply
+    assert.equal(await ev(`!!${fld('l1')}&&!${fld('lm')}.closest('.eev-field').hidden&&${fld('n2')}.closest('.eev-field').hidden`), true);
+    await setField('k', '0.5'); assert.equal(await ev(`${fld('lm')}.value`), '5m');
+    await setField('lm', '2m'); assert.equal(await ev(`${fld('k')}.value`), '200m');
+    await setField('lm', '20m'); assert.match(await ev(`${fld('lm')}.closest('.eev-field').querySelector('.eev-field-error').textContent`), /M /);
+    await setField('lm', '5m');
+    // switching the form fills the other form's fields from the first one (L2 = 10m, k = 0.5, Lm = 5m -> n2 = 1, Ll = 5m)
+    await ev("(()=>{const s=document.querySelector('.eev-inspector select[data-param=mode]');s.value='leakage';s.dispatchEvent(new Event('change'));true})()"); await sleep(150);
+    assert.equal(await ev(`${fld('lm')}.value+'|'+${fld('ll1')}.value+'|'+${fld('n2')}.value`), '5m|5m|1');
+    await setField('n2', '2'); await setField('ll2', '4m');
+    await ev("(()=>{const s=document.querySelector('.eev-inspector select[data-param=mode]');s.value='coupled';s.dispatchEvent(new Event('change'));true})()"); await sleep(150);
+    assert.equal(await ev(`${fld('l2')}.value+'|'+${fld('k')}.value`), '24m|' + await ev(`${fld('k')}.value`));   // L2 = Ll2 + Lm n2^2 = 4m + 20m
     await ev("(()=>{const s=document.querySelector('.eev-inspector select[data-param=mode]');s.value='leakage';s.dispatchEvent(new Event('change'));true})()"); await sleep(150);
     assert.equal(await ev("!document.querySelector('.eev-inspector input[data-param=lm]').closest('.eev-field').hidden&&document.querySelector('.eev-inspector input[data-param=l1]').closest('.eev-field').hidden"), true);
     // property window: every visible label fits on one line, even for the longest (leakage mode) transformer fields
@@ -1878,6 +1900,25 @@ try {
     assert.deepEqual(await dotY(), [15, 15]);
     await ev(`${H}.stack.setParam('K1','invert',true);true`); await sleep(150);
     assert.deepEqual(await dotY(), [15, 45]);
+    // common-mode choke: core "Z" from the list, symbol turned 90 degrees (windings horizontal), the Z stays upright on the sheet
+    await ev(`${H}.view.inspector.hide();${H}.stack.setParam('K1','core','z');${H}.stack.rotate(['K1'],90);true`); await sleep(200);
+    assert.equal(await ev(`${H}.doc.getComponent('K1').rotation`), 90);
+    const zBox = JSON.parse(await ev("JSON.stringify((()=>{const p=[...document.querySelectorAll('.eev-comp[data-id=K1] path')].find(x=>/^M[\\d. -]+L/.test(x.getAttribute('d')||''));if(!p)return null;const b=p.getBoundingClientRect();return [b.width,b.height]})())"));
+    assert.ok(zBox && zBox[0] > zBox[1], 'the Z is wider than tall on the sheet: ' + JSON.stringify(zBox));
+    if (arg('screenshot-choke')) { await ev(`${H}.view.fit();true`); await shot(arg('screenshot-choke')); }
+    await ev(`${H}.stack.rotate(['K1'],270);${H}.stack.setParam('K1','core','bars');${H}.view.selectComponents(['K1']);${H}.view.inspector.show('K1');true`); await sleep(200);
+    // labels by place: winding info beside its winding, k above the bars, name below
+    await ev(`${H}.stack.setParam('K1','mode','coupled');${H}.stack.setDisplay('K1',{value:true,params:{r1:true,r2:true}});true`); await sleep(200);
+    const lab = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-label')].map(l=>[l.getAttribute('data-slot'),l.getAttribute('data-side'),l.textContent]))"));
+    const slot = (k) => lab.filter((l) => l[0] === k).map((l) => l[2]);
+    assert.deepEqual(slot('top'), [lab.find((l) => l[0] === 'top')[2]]); assert.match(slot('top')[0], /^k=/);
+    assert.deepEqual(slot('w1').map((x) => x.split('=')[0]), ['L1', 'r1']); assert.ok(lab.filter((l) => l[0] === 'w1').every((l) => l[1] === 'left'));
+    assert.deepEqual(slot('w2').map((x) => x.split('=')[0]), ['L2', 'r2']); assert.ok(lab.filter((l) => l[0] === 'w2').every((l) => l[1] === 'right'));
+    assert.deepEqual(slot('name'), ['K1']);
+    // explicit position: back to one grouped block
+    await ev(`${H}.stack.setDisplay('K1',{pos:'bottom'});true`); await sleep(150);
+    assert.equal(await ev("document.querySelectorAll('.eev-label[data-slot]').length"), 0);
+    await ev(`${H}.stack.setDisplay('K1',{pos:'auto',value:false,params:{r1:false,r2:false}});true`); await sleep(100);
     // 4 windings: new type, 8 ports, the wire follows its port
     await ev("(()=>{const s=document.querySelector('.eev-inspector [data-field=variant]');s.value='transformer4';s.dispatchEvent(new Event('change'));true})()"); await sleep(250);
     assert.equal(await ev(`${H}.doc.getComponent('K1').type`), 'transformer4');
@@ -1889,6 +1930,54 @@ try {
     assert.equal((net.match(/^K1(_\d\d)? /gm) || []).length, 6);
     const r = await ev(`${H}.openNetlistText(${H}.getNetlist(),'rt.cir')`); assert.equal(r.ok, true);
     assert.equal(await ev(`${H}.doc.getComponent('K1').type`), 'transformer4');
+  });
+  await step('Coupled inductors: two independent windings (own rotation / mirror), dashed link with k that a checkbox hides, K card in the netlist', async () => {
+    await setViewport(1366, 900, false);
+    await resetFresh();
+    await ev(`${H}.stack.addComponent({type:'cinductor',position:{x:200,y:200}});${H}.stack.addComponent({type:'cinductor',position:{x:420,y:260},rotation:90,mirror:true});true`);
+    await ev(`${H}.stack.setParam('L1','partner','L2');${H}.stack.setParam('L1','k',0.8);true`); await sleep(200);
+    const link = () => ev("(()=>{const l=document.querySelector('.eev-link');const t=document.querySelector('.eev-link-label');return l?[l.getAttribute('d'),t&&t.textContent].join('|'):null})()");
+    const before = await link();
+    assert.ok(before && before.endsWith('|k=800m'), 'dashed link with k: ' + before);
+    // moving one winding moves one end of the link only
+    await ev(`${H}.stack.moveComponents(['L2'],6,0);true`); await sleep(150);
+    assert.match(await ev(`${H}.getNetlist()`), /^KL1_L2 L1 L2 800m$/m);
+    // the checkbox of the property window hides the line and the k
+    await ev(`${H}.view.selectComponents(['L1']);${H}.view.inspector.show('L1');true`); await sleep(250);
+    assert.equal(await ev("!!document.querySelector('.eev-inspector input[data-param=partner]')&&!!document.querySelector('.eev-inspector input[data-param=showLink]')"), true);
+    await ev("(()=>{const c=document.querySelector('.eev-inspector input[data-param=showLink]');c.checked=false;c.dispatchEvent(new Event('change',{bubbles:true}));true})()");
+    await ev("document.querySelector('.eev-inspector button[type=submit]').click();true"); await sleep(250);
+    assert.equal(await link(), null, 'line hidden');
+    assert.equal(await ev(`${H}.doc.getComponent('L2').rotation+'|'+${H}.doc.getComponent('L2').mirror`), '90|true');
+    // the transformer's option list also offers 2, 3 and 4 separate coupled inductors (miniature + click)
+    await resetFresh();
+    await ev(`${H}.stack.addComponent({type:'transformer',position:{x:200,y:200}});${H}.view.selectComponents(['K1']);${H}.view.inspector.show('K1');true`); await sleep(250);
+    assert.deepEqual(JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-inspector .eev-variant-split')].map(b=>[b.dataset.split,b.querySelectorAll('svg path').length>0,b.querySelectorAll('svg .eev-link').length]))")), [['2', true, 1], ['3', true, 2], ['4', true, 3], ['choke', false, 0]]);
+    if (arg('screenshot-split')) await shot(arg('screenshot-split'));
+    await ev("document.querySelector('.eev-inspector .eev-variant-split[data-split=\"4\"]').click();true"); await sleep(300);
+    assert.equal(await ev(`${H}.doc.state.components.filter(c=>c.type==='cinductor').length`), 4);
+    assert.equal(await ev(`${H}.doc.getComponent('K1')==null&&document.querySelectorAll('.eev-link').length`), 3, 'only the links between neighbours at first: no crossing arcs');
+    if (arg('screenshot-split-after')) { await ev(`${H}.view.fit();true`); await shot(arg('screenshot-split-after')); }
+    assert.equal((await ev(`${H}.getNetlist()`)).match(/^KL\d_L\d /gm).length, 6);
+    assert.equal(await ev("!document.querySelector('.ce-insp-win[open], .eev-inspector form')"), true, 'the inspector of the removed transformer closed');
+    await ev(`${H}.stack.undo();true`); await sleep(200);
+    assert.equal(await ev(`${H}.doc.getComponent('K1').type`), 'transformer');
+    await ev(`${H}.stack.redo();true`); await sleep(200);
+    await ev(`${H}.stack.setParam('L1','showFar',true);${H}.stack.setParam('L2','showFar',true);true`); await sleep(150);
+    assert.equal(await ev("document.querySelectorAll('.eev-link').length"), 6, 'the checkbox brings the arcs back');
+    await ev(`${H}.stack.setParam('L1','showFar',false);${H}.stack.setParam('L2','showFar',false);true`); await sleep(150);
+    // choke preset: two separate horizontal windings, the Z between their bars; winding 2 moves on its own and the Z follows
+    await resetFresh();
+    await ev(`${H}.stack.addComponent({type:'transformer',position:{x:200,y:200}});${H}.view.selectComponents(['K1']);${H}.view.inspector.show('K1');true`); await sleep(250);
+    await ev("document.querySelector('.eev-inspector .eev-variant-split[data-split=choke]').click();true"); await sleep(300);
+    assert.equal(await ev(`${H}.doc.state.components.map(c=>c.type+':'+c.rotation+':'+c.mirror+':'+c.params.linkStyle).join(',')`), 'cinductor:90:false:z,cinductor:90:true:z');
+    const zPath = () => ev("document.querySelector('.eev-link-z')?.getAttribute('d')||null");
+    const z0 = await zPath(); assert.match(z0, /^M[\d. -]+H[\d. -]+L[\d. -]+H[\d. -]+$/, 'a Z: ' + z0);
+    await ev(`${H}.stack.moveComponents(['L2'],6,4);true`); await sleep(150);
+    assert.notEqual(await zPath(), z0, 'the Z follows winding 2');
+    await ev(`${H}.stack.moveComponents(['L2'],-6,-4);${H}.view.setSelection([]);${H}.view.fit();true`); await sleep(200);
+    if (arg('screenshot-choke2')) await shot(arg('screenshot-choke2'));
+    if (arg('screenshot-cinductor')) { await ev(`${H}.stack.setParam('L1','showLink',true);${H}.view.inspector.hide();true`); await sleep(150); await shot(arg('screenshot-cinductor')); }
   });
   await step('Voltage-controlled switch (S): four pins, SW model card, solved in the operating point, text round trip', async () => {
     await resetFresh();

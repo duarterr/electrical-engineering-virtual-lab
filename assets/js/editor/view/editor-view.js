@@ -6,7 +6,7 @@
 import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf} from '../document.js?v=1.1.136';
 import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld, worldToClient, zoomAt, panBy, fitBox, unionBox,
   rectFromPoints, transformBBox, placementMatrix, nearestPort, marqueeSelect} from './geometry.js?v=1.1.136';
-import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize, layoutLabelLines} from './interaction.js?v=1.1.136';
+import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize, layoutLabelLines, layoutLabelSlots} from './interaction.js?v=1.1.136';
 import {simplifyPath, locateOnPath} from '../wire-geometry.js?v=1.1.136';
 import {keyToAction, NUDGE} from './keymap.js?v=1.1.136';
 import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js?v=1.1.136';
@@ -58,7 +58,21 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   svg.firstChild.textContent = t('aria.canvas');
   const status = H('div', {class: 'eev-status', id: `eev-status-${id}`, role: 'status', 'aria-live': 'polite'});
   container.append(svg, status);
-  const inspector = createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, onMessage: (m, kind) => say(m, kind), onRename: (from, to) => { renameFollow = from === null ? null : {from, to}; },
+  // miniature of a type (default parameters) for pickers in the inspector: an <svg> in the symbol's own box
+  // count > 1: that many copies side by side with the dashed coupling line between their core bars (a group of separate coupled components)
+  const thumbnail = (type, count = 1) => {
+    const d = registry.getType(type), params = Object.fromEntries(Object.entries(d.params).map(([k, sc]) => [k, sc.default]));
+    const out = symbolRenderer({id: '?', type, params, position: {x: 0, y: 0}, rotation: 0, mirror: false});
+    const gap = out.bbox.w + 14, w = out.bbox.w + gap * (count - 1), pad = 4;
+    const svgEl = S('svg', {viewBox: `${out.bbox.x - pad} ${out.bbox.y - pad} ${w + 2 * pad} ${out.bbox.h + 2 * pad}`, class: 'eev-thumb', 'aria-hidden': 'true', focusable: 'false'});
+    for (let t = 0; t < count; t++) {
+      const o = t === 0 ? out : symbolRenderer({id: '?', type, params, position: {x: 0, y: 0}, rotation: 0, mirror: false});
+      const g = S('g', {class: 'eev-comp', transform: `translate(${gap * t} 0)`}); g.append(o.node); svgEl.append(g);
+      if (t > 0 && out.barAt) svgEl.append(S('line', {class: 'eev-link', x1: out.barAt.x + gap * (t - 1), y1: out.barAt.y, x2: out.barAt.x + gap * t, y2: out.barAt.y, 'stroke-dasharray': '3 2'}));
+    }
+    return svgEl;
+  };
+  const inspector = createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, onMessage: (m, kind) => say(m, kind), onRename: (from, to) => { renameFollow = from === null ? null : {from, to}; },
     onLabelName: (name) => { lastLabelName = name; }});
   let lastLabelName = null;   // sticky net-label placement repeats the last name used / typed
 
@@ -121,10 +135,56 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       gComps.append(g);
       if (sel) gComps.append(S('rect', {class: 'eev-sel-box', x: bbox.x - 4, y: bbox.y - 4, width: bbox.w + 8, height: bbox.h + 8, rx: 3}));
     }
+    // partner links (coupled inductors): a dashed line between the core bars of two components, with the coupling on it. Drawn once per pair, under the symbols' labels.
+    {
+      const byId = new Map(comps.map((x) => [x.c.id.toLowerCase(), x])), done = new Set();
+      for (const {c, out} of comps) {
+        const link = registry.getType(c.type).link, partners = link ? String(c.params[link.param] ?? '').split(/[\s,;]+/).filter(Boolean) : [];
+        if (!partners.length || !out.barAt || c.params.showLink === false) continue;
+        for (const [pi, partner] of partners.entries()) {
+        if (pi > 0 && c.params.showFar === false) continue;   // the arcs to the other partners can be hidden apart from the first link
+        const o = byId.get(partner.toLowerCase());
+        if (!o || o.c === c || o.c.type !== c.type || !o.out.barAt) continue;
+        const key = [c.id, o.c.id].sort().join('\u0000');
+        if (done.has(key)) continue;
+        done.add(key);
+        const at = (x) => { const m = placementMatrix(x.c.rotation, x.c.mirror, x.c.position); return {x: m[0] * x.out.barAt.x + m[2] * x.out.barAt.y + m[4], y: m[1] * x.out.barAt.x + m[3] * x.out.barAt.y + m[5]}; };
+        const p = at({c, out}), q = at(o);
+        // the first partner of a component is linked by a straight line; the next ones by arcs that rise higher each time, so links between aligned windings never run over each other
+        const len = Math.hypot(q.x - p.x, q.y - p.y) || 1, rise = 18 * pi;
+        let nx = (q.y - p.y) / len, ny = -(q.x - p.x) / len;
+        if (ny > 0 || (ny === 0 && nx > 0)) { nx = -nx; ny = -ny; }
+        const mx = (p.x + q.x) / 2 + nx * rise, my = (p.y + q.y) / 2 + ny * rise;   // apex of the arc
+        obstacles.segments.push([p, q]);   // labels of the symbols keep away from the link
+        if (c.params.linkStyle === 'z' && pi === 0) {   // common-mode choke: a Z between the core bars, upright on the sheet (top stroke on one bar, bottom stroke on the other)
+          gComps.append(S('path', {class: 'eev-link eev-link-z', d: `M${p.x - 16} ${p.y}H${p.x + 16}L${q.x - 16} ${q.y}H${q.x + 16}`}));
+          if (link.label) { const t = S('text', {class: 'eev-label eev-link-label', x: Math.max(p.x, q.x) + 22, y: (p.y + q.y) / 2 + 4, 'text-anchor': 'start', 'data-slot': 'link'}); t.textContent = `${link.label}=${paramText(c.params[link.label])}`; gLabels.append(t); }
+          continue;
+        }
+        gComps.append(S('path', {class: 'eev-link', d: pi ? `M${p.x} ${p.y}Q${2 * mx - (p.x + q.x) / 2} ${2 * my - (p.y + q.y) / 2} ${q.x} ${q.y}` : `M${p.x} ${p.y}L${q.x} ${q.y}`, 'stroke-dasharray': '4 3'}));
+        if (link.label && pi === 0) {   // one coefficient per component: its first link carries it
+          const t = S('text', {class: 'eev-label eev-link-label', x: mx, y: my - 8, 'text-anchor': 'middle', 'data-slot': 'link'});
+          t.textContent = `${link.label}=${paramText(c.params[link.label])}`;
+          gLabels.append(t);
+        }
+        }
+      }
+    }
     // labels: pick the side with the fewest overlaps with wires, pins, other bodies and earlier labels
     for (const {c, out, bbox} of comps) {
       // name / value text follow the component's display flags; renderers can opt out entirely (net label flags draw their own name)
       const disp = displayOf(c);
+      if (out.labelSlots && disp.pos === 'auto') {   // placed by slot: each winding's information beside it, coupling above the bars, name below
+        for (const sl of layoutLabelSlots(out.labelSlots(disp, paramText), placementMatrix(c.rotation, c.mirror, c.position))) {
+          obstacles.rects.push({...sl.box, label: true});
+          for (const ln of sl.lines) {
+            const lab = S('text', {class: 'eev-label', x: ln.x, y: ln.y, 'text-anchor': sl.anchor, 'data-side': sl.side, 'data-slot': sl.key});
+            lab.textContent = ln.text;
+            gLabels.append(lab);
+          }
+        }
+        continue;
+      }
       const shownParams = Object.keys(disp.params).filter((k) => disp.params[k] && k in c.params).map((k) => `${k}=${paramText(c.params[k])}`);
       const items = out.labelText !== undefined ? [out.labelText] : out.hideLabel ? [] : [disp.name ? c.id : '', disp.value ? out.valueText : '', ...shownParams];
       const {lines, size, lineHeight} = layoutLabelLines(items, bbox, {grid});

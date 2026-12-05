@@ -2,7 +2,7 @@
 // Every mutation goes through a command: a pure reducer (state) -> {state, result}. History keeps
 // immutable before/after snapshots (structurally shared), so undo restores the exact previous state.
 import {EditorError, ROTATIONS, checkComponentId, checkConnection, checkParamValue, checkPoint, nextId,
-  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState} from './document.js?v=1.1.136';
+  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector} from './document.js?v=1.1.136';
 import {followEnds, locateOnPath, moveSegment, moveVertex, orthogonalizePath, samePoint, simplifyPath} from './wire-geometry.js?v=1.1.136';
 
 export const DEFAULT_LIMIT = 500;
@@ -269,8 +269,16 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
       return run('mover', (s) => {
         const set = idList(s, ids);
         key = 'move:' + [...set].sort().join(',');
-        if (dx === 0 && dy === 0) return {state: s, result: false};
-        return {state: followWires(s, mapComponents(s, set, (c) => ({...c, position: {x: c.position.x + dx, y: c.position.y + dy}})), {components: set}), result: true};
+        let mx = dx, my = dy;
+        if (set.size === 1) {   // a winding of a common-mode choke (Z drawing) moved alone only slides across its axis: it stays parallel to the other winding
+          const c = s.components.find((x) => set.has(x.id));
+          if (c.params?.linkStyle === 'z' && registry.getType(c.type).link) {
+            const u = transformVector({x: 1, y: 0}, c.rotation, c.mirror), along = dx * u.x + dy * u.y;
+            mx = Math.round(along * u.x); my = Math.round(along * u.y);
+          }
+        }
+        if (mx === 0 && my === 0) return {state: s, result: false};
+        return {state: followWires(s, mapComponents(s, set, (c) => ({...c, position: {x: c.position.x + mx, y: c.position.y + my}})), {components: set}), result: true};
       }, (() => { try { return 'move:' + [...idList(doc.state, ids)].sort().join(','); } catch { return null; } })());
     },
     /**
@@ -327,6 +335,36 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
       });
     },
     /**
+     * splitIntoSeparate(id, count): replace a component by `count` separate components of the type its variants.split names (a transformer -> 2, 3 or 4 coupled
+     * inductors). The new ones sit side by side from the old position, take their parameters from split.make, and are linked through the new type's `link` parameter;
+     * wire ends follow winding j (ports 2j-1, 2j of the old component, swapped for the secondary of an inverted 2-winding transformer) to pins a, b of component j,
+     * wires on windings that have no counterpart are removed. One undo entry. Returns the new ids.
+     */
+    splitIntoSeparate(id, count, preset) {
+      return run('separar em componentes', (s) => {
+        const c = s.components.find((x) => x.id === id);
+        if (!c) fail('unknown-component', `Componente "${id}" inexistente.`, {id});
+        const d0 = registry.getType(c.type), sp = d0.variants?.split;
+        if (!sp || !sp.counts.includes(count)) fail('invalid-component', `${c.type} não pode ser separado em ${count}.`, {id});
+        const d1 = registry.getType(sp.type), made = sp.make(c.params, count, preset), link = d1.link?.param;
+        let counters = s.counters;
+        const ids = made.map(() => { const n = nextId({...s, counters}, 'component', d1.prefix); counters = {...counters, component: {...counters.component, [d1.prefix]: n.n}}; return n.id; });
+        const comps = made.map((m, t) => {
+          const {partnerIndexes, rotation = 0, mirror = false, offset, ...rest} = m;
+          const raw = {...rest, ...(link && partnerIndexes ? {[link]: partnerIndexes.map((i) => ids[i]).join(' ')} : {})};
+          return {id: ids[t], type: sp.type, domainId: d1.domainId, position: {x: c.position.x + (offset ? offset.x : 100 * t), y: c.position.y + (offset ? offset.y : 0)}, rotation, mirror, params: resolveParams(d1, raw)};
+        });
+        const map = new Map();
+        d0.ports.forEach((p, i) => { const t = Math.floor(i / 2); if (t < count) { const swapped = d0.ports.length === 4 && c.params.invert === true && t === 1; map.set(p.id, {componentId: ids[t], portId: d1.ports[swapped ? 1 - (i % 2) : i % 2].id}); } });
+        const touches = (w) => w.from.componentId === id || w.to.componentId === id;
+        const ep = (e) => (e.componentId === id ? map.get(e.portId) : e);
+        const gone = s.wires.filter((w) => touches(w) && [w.from, w.to].some((e) => e.componentId === id && !map.get(e.portId)));
+        const next = {...s, counters, components: [...s.components.filter((x) => x.id !== id), ...comps],
+          wires: s.wires.filter((w) => !gone.includes(w)).map((w) => (touches(w) ? {...w, from: ep(w.from), to: ep(w.to)} : w))};
+        return {state: tidyJunctions(next, junctionsOf(gone)), result: ids};
+      });
+    },
+    /**
      * setDisplay(id | ids, {name?, value?, params?: {param: boolean}, pos?: 'auto'|'right'|'left'|'top'|'bottom'}): show/hide the component's name and value labels (both default to true) and choose the parameters shown beside it.
      * The field is stored only when something is hidden, so default components keep the old JSON shape. Undoable.
      */
@@ -361,7 +399,13 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         checkParamValue(d.params[name], name, value);
         if (d.netLabel?.param === name) checkLabelName(d, value);
         if (c.params[name] === value) return {state: s, result: false};
-        return {state: mapComponents(s, new Set([id]), (x) => ({...x, params: {...x.params, [name]: value}})), result: true};
+        let params = {...c.params, [name]: value};
+        if (d.derive) {   // linked parameters of the type (e.g. transformer k <-> Lm, form switch) change in the same undo step
+          const r = d.derive(params, name) ?? {};
+          if (r.error) fail('invalid-param', `Parâmetro "${name}": ${r.error}`, {name, value});
+          for (const [k, v] of Object.entries(r.set ?? {})) { checkParamValue(d.params[k], k, v); params[k] = v; }
+        }
+        return {state: mapComponents(s, new Set([id]), (x) => ({...x, params})), result: true};
       });
     },
     /**

@@ -5,7 +5,7 @@
 import {getSymbol, groundSymbol} from '../../../vendor/spice-ts/schematic/symbols.js';
 import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.136';
 import {transformVector} from '../document.js?v=1.1.136';
-import {getDescriptor, isParameterActive, symbolImagePath, parseSpiceNumber, formatSpiceNumber, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape, transformerLayout} from './analog.js?v=1.1.136';
+import {getDescriptor, isParameterActive, symbolImagePath, parseSpiceNumber, formatSpiceNumber, wavePairs, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape, transformerLayout} from './analog.js?v=1.1.136';
 import {vectorElements} from './analog-vector.js?v=1.1.136';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -36,14 +36,14 @@ export function valueText(component) {
   switch (component.type) {
     case 'resistor': return f(p.value) + 'Ω';
     case 'capacitor': return f(p.value) + 'F';
-    case 'inductor': return f(p.value) + 'H';
+    case 'inductor': case 'cinductor': return f(p.value) + 'H';
     case 'vgnd':
     case 'vsource': return p.mode === 'dc' ? f(p.dc) + 'V' : '';   // the symbol shows the waveform: no mode name
     case 'vcvs': return f(p.gain);
     case 'diode': return p.bv > 0 ? 'BV ' + f(p.bv) + 'V' : '';
     case 'vccs': return f(p.gm) + 'S';
     case 'transformer': case 'transformer3': case 'transformer4': case 'transformer5': case 'transformer6':
-      return p.mode === 'leakage' ? `Lm ${f(p.lm)}H` : component.type === 'transformer' ? `${f(p.l1)}H:${f(p.l2)}H k=${f(p.k)}` : `k=${f(p.k)}`;
+      return p.mode === 'leakage' ? `M ${f(p.lm)}H` : component.type === 'transformer' ? `${f(p.l1)}H:${f(p.l2)}H k=${f(p.k)}` : `k=${f(p.k)}`;
     case 'switch': return `${f(p.ron)}Ω/${f(p.roff)}Ω`;
     case 'cccs': return `×${f(p.gain)}`;
     case 'ccvs': return `${f(p.r)}Ω`;
@@ -64,6 +64,7 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
   if (d.symbol.renderer === 'dep') return depSymbol(g, component, d, doc);
   if (d.symbol.renderer === 'switch') return switchSymbol(g, component, doc);
   if (d.symbol.renderer === 'transformer') return transformerSymbol(g, component, doc);
+  if (d.symbol.renderer === 'cinductor') return cinductorSymbol(g, component, doc);
   if (d.symbol.renderer === 'vector') {
     // Simulatable op-amp/MOSFET: the tscircuit geometry drawn as numeric path/circle elements (analog-vector.js); leads reach the grid pins.
     const grid = Object.fromEntries(d.ports.map((q) => [q.id, q.offset]));
@@ -124,6 +125,14 @@ const WAVE_GLYPHS = {
   noise: 'M10,20 L12.5,14 L15,25 L17.5,17 L20,27 L22.5,15 L25,24 L27.5,16 L30,20',
   pwl: 'M10,25 L15,16 L19,22 L24,14 L30,20'
 };
+/** PWL drawing from the real points (time -> x in 10..30, value -> y in 27..13, flat -> middle); null when it cannot be drawn (the generic zigzag then shows). */
+function pwlGlyph(points) {
+  const pts = (Array.isArray(points) ? points : []).filter((q) => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1]));
+  if (pts.length < 2) return null;
+  const t0 = pts[0][0], t1 = pts[pts.length - 1][0], vs = pts.map((q) => q[1]), lo = Math.min(...vs), hi = Math.max(...vs);
+  const r = (n) => Math.round(n * 10) / 10;
+  return pts.map((q, i) => `${i ? 'L' : 'M'}${r(t1 > t0 ? 10 + 20 * (q[0] - t0) / (t1 - t0) : 10 + 20 * i / (pts.length - 1))},${r(hi > lo ? 27 - 14 * (q[1] - lo) / (hi - lo) : 20)}`).join('');
+}
 /**
  * Waveform drawing of a source, centred on (cx, cy) of the local frame. Like the V/A of the meters it stays UPRIGHT (never rotated or
  * mirrored) whatever the placement of the component; `falling` flips it vertically (a descending step or sawtooth).
@@ -132,7 +141,7 @@ function waveDrawing(component, cx, cy, doc) {
   const {shape, falling} = waveShape(component.params);
   const g = mkSvg(doc, 'g', {transform: uprightTransform(component, cx, cy), 'data-wave': shape + (falling ? '-falling' : '')});
   const inner = mkSvg(doc, 'g', {transform: 'translate(-20 -20)'});
-  const path = mkSvg(doc, 'path', {d: WAVE_GLYPHS[shape], fill: 'none'});
+  const path = mkSvg(doc, 'path', {d: (shape === 'pwl' && pwlGlyph(wavePairs(component.params.points))) || WAVE_GLYPHS[shape], fill: 'none'});
   if (falling) path.setAttribute('transform', 'translate(0 40) scale(1 -1)');
   inner.appendChild(path); g.appendChild(inner);
   return g;
@@ -198,12 +207,53 @@ function transformerSymbol(g, component, doc) {
   let d = '';
   for (const w of lay.windings) d += w.left ? `M0 ${w.y}H20V${w.y + 6}${arcs(1)}V${w.y + 40}H0` : `M60 ${w.y}H40V${w.y + 6}${arcs(0)}V${w.y + 40}H60`;
   g.appendChild(mkSvg(doc, 'path', {d}));
-  g.appendChild(mkSvg(doc, 'path', {d: `M28 14V${lay.height - 14}M32 14V${lay.height - 14}`}));
+  if (N === 2 && component.params.core === 'z') {
+    // common-mode choke: a Z between the windings. The symbol is rotated 90 degrees to lie the windings horizontally, so the Z is drawn in the
+    // inverse of the placement (rotation / mirror) and appears upright on the sheet, as in the usual EMI-filter drawings.
+    const u = transformVector({x: 1, y: 0}, component.rotation ?? 0, !!component.mirror), v = transformVector({x: 0, y: 1}, component.rotation ?? 0, !!component.mirror);
+    const pt = ([zx, zy]) => `${+(30 + u.x * zx + u.y * zy).toFixed(3)} ${+(lay.height / 2 + v.x * zx + v.y * zy).toFixed(3)}`;
+    g.appendChild(mkSvg(doc, 'path', {d: `M${pt([-16, -5])}L${pt([16, -5])}L${pt([-16, 5])}L${pt([16, 5])}`}));
+  } else g.appendChild(mkSvg(doc, 'path', {d: `M28 14V${lay.height - 14}M32 14V${lay.height - 14}`}));
   if (component.params.showDots !== false) for (const w of lay.windings) {   // dot at the first (dotted) terminal of every winding; "invert polarity" moves the secondary's to its other end
     const flipped = N === 2 && w.j === 2 && component.params.invert === true;
     g.appendChild(mkSvg(doc, 'circle', {cx: w.left ? 14 : 46, cy: w.y + (flipped ? 35 : 5), r: 1.8, fill: 'currentColor', stroke: 'none'}));
   }
-  return {node: g, bbox: {x: 0, y: 0, w: 60, h: lay.height}, valueText: valueText(component)};
+  return {node: g, bbox: {x: 0, y: 0, w: 60, h: lay.height}, valueText: valueText(component), labelSlots: (disp, fmt) => transformerLabelSlots(component, disp, fmt)};
+}
+/**
+ * Labels of a transformer by place: the information of each winding goes beside that winding, the coupling (k), the magnetizing
+ * inductance and the turns ratios go above the two vertical bars, the name below. Pure: returns local-coordinate slots
+ * [{key, side:'left'|'right'|'top'|'bottom', at:{x,y}, items:[text]}] (empty ones left out). `disp` = displayOf(component),
+ * `fmt` formats a number (default: SPICE suffixes). The view uses them only while the label position is "auto".
+ */
+export function transformerLabelSlots(component, disp, fmt) {
+  const p = component.params, N = getDescriptor(component.type).symbol.windings, lay = transformerLayout(N);
+  const f = fmt ?? ((v) => { try { return formatSpiceNumber(v); } catch { return String(v); } });
+  const shown = (k) => disp.params?.[k] === true && k in p;
+  const leak = p.mode === 'leakage';
+  const top = [], windings = lay.windings.map((w) => ({w, items: []}));
+  if (disp.value) top.push(leak ? `M=${f(p.lm)}H` : `k=${f(p.k)}`);
+  for (const k of ['k', 'lm']) if (shown(k) && !(k === 'k' && disp.value && !leak) && !(k === 'lm' && disp.value && leak)) top.push(`${k === 'k' ? 'k' : 'M'}=${f(p[k])}${k === 'lm' ? 'H' : ''}`);
+  windings.forEach(({w, items}) => {
+    const j = w.j;
+    if (disp.value) items.push(leak ? `Ll${j}=${f(p['ll' + j])}H` : `L${j}=${f(p['l' + j])}H`);
+    for (const k of ['l' + j, 'r' + j, 'll' + j, ...(j === 1 ? ['n1'] : [])]) if (shown(k) && !(disp.value && k === (leak ? 'll' + j : 'l' + j))) items.push(`${k}=${f(p[k])}`);
+    if (j > 1 && shown('n' + j)) top.push(`n${j}/n1=${f(p['n' + j])}`);
+  });
+  const slots = [{key: 'top', side: 'top', at: {x: 30, y: -4}, items: top}];
+  for (const {w, items} of windings) slots.push({key: 'w' + w.j, side: w.left ? 'left' : 'right', at: {x: w.left ? -4 : 64, y: w.y + 20}, items});
+  slots.push({key: 'name', side: 'bottom', at: {x: 30, y: lay.height + 4}, items: disp.name ? [component.id] : []});
+  return slots.filter((x) => x.items.length);
+}
+/**
+ * Coupled inductor, one winding drawn vertically (pins a at the top, b at the bottom; three half-turns bulging to the right), the core bar right next to
+ * the turns and the polarity dot just above the bar. Rotate / mirror it like any component: the bar always faces the partner you turn it towards.
+ */
+function cinductorSymbol(g, component, doc) {
+  g.appendChild(mkSvg(doc, 'path', {d: 'M10 0v12a6 6 0 0 1 0 12a6 6 0 0 1 0 12a6 6 0 0 1 0 12v12'}));
+  g.appendChild(mkSvg(doc, 'path', {d: 'M20 14V46'}));
+  if (component.params.showDots !== false) g.appendChild(mkSvg(doc, 'circle', {cx: 20, cy: 8, r: 2, fill: 'currentColor', stroke: 'none'}));
+  return {node: g, bbox: {x: 0, y: 0, w: 30, h: 60}, valueText: valueText(component), barAt: {x: 20, y: 30}};
 }
 function vgndSymbol(g, component, doc) {
   if (component.params.mode !== 'dc') {

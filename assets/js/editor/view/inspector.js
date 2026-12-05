@@ -44,7 +44,7 @@ function fmt(numbers, v, unit) {
  * in ONE undoable transaction. onRename(from, to) is called right before a rename and onRename(null) when it is over, so the
  * host can keep its selection on the renamed component.
  */
-export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, onMessage = () => {}, onRename = () => {}, onLabelName = () => {}}) {
+export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, onMessage = () => {}, onRename = () => {}, onLabelName = () => {}}) {
   const t = (k, p) => i18n.t(k, p);
   const root = h('section', {class: 'eev-inspector', 'aria-label': t('inspector.title'), hidden: true});
   container.append(root);
@@ -88,7 +88,36 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       sel.addEventListener('change', () => {
         try { stack.convertComponentType(comp.id, sel.value); } catch (e) { onMessage(e.message, 'error'); sel.value = comp.type; }
       });
-      form.append(h('div', {class: 'eev-field'}, h('label', {for: vid, text: t('inspector.' + d.variants.param)}), sel));
+      const vfield = h('div', {class: 'eev-field'}, h('label', {for: vid, text: t('inspector.' + d.variants.param)}), sel);
+      if (thumbnail) {   // a miniature of each option: buttons drive the (hidden) list, which stays the one source of truth
+        const group = h('div', {class: 'eev-variants', role: 'radiogroup', 'aria-label': t('inspector.' + d.variants.param)});
+        for (const o of d.variants.options) {
+          const b = h('button', {type: 'button', class: 'eev-variant', role: 'radio', 'aria-checked': String(o.type === comp.type), title: o.value, 'data-variant': o.type});
+          try { b.append(thumbnail(o.type)); } catch { /* no miniature: the number alone */ }
+          b.append(h('span', {class: 'eev-variant-n', text: o.value}));
+          b.addEventListener('click', () => { if (sel.value !== o.type) { sel.value = o.type; sel.dispatchEvent(new Event('change')); } });
+          group.append(b);
+        }
+        const split = d.variants.split;   // the same component as separate ones (transformer -> 2, 3 or 4 coupled inductors)
+        if (split) for (const n of split.counts) {
+          const b = h('button', {type: 'button', class: 'eev-variant eev-variant-split', role: 'radio', 'aria-checked': 'false', title: t('inspector.splitTitle', {n}), 'data-split': String(n)});
+          try { b.append(thumbnail(split.type, n)); } catch { /* text only */ }
+          b.append(h('span', {class: 'eev-variant-n', text: t('inspector.splitLabel', {n})}));
+          b.addEventListener('click', () => {
+            try { stack.splitIntoSeparate(comp.id, n); hide(); onMessage(t('inspector.splitDone', {n})); } catch (e) { onMessage(e.message, 'error'); }
+          });
+          group.append(b);
+        }
+        if (split && d.variants.split.type === 'cinductor' && d.ports.length === 4) {   // preset: common-mode choke from two separate windings with a Z
+          const b = h('button', {type: 'button', class: 'eev-variant eev-variant-split', role: 'radio', 'aria-checked': 'false', title: t('inspector.chokeTitle'), 'data-split': 'choke'});
+          b.append(h('span', {class: 'eev-variant-n', text: t('inspector.chokeLabel')}));
+          b.addEventListener('click', () => { try { stack.splitIntoSeparate(comp.id, 2, 'choke'); hide(); onMessage(t('inspector.chokeDone')); } catch (e) { onMessage(e.message, 'error'); } });
+          group.append(b);
+        }
+        sel.hidden = true;
+        vfield.append(group);
+      }
+      form.append(vfield);
     }
     // Every field is built; visibility follows the CURRENT (unapplied) selector values, so
     // switching e.g. a source mode immediately shows that mode's fields.
@@ -132,9 +161,9 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       }
       form.append(row);
       fields.set(name, {s, input, err, row, showParam, original: value, active: true, shown: s.type === 'boolean' ? input.checked : input.value});
-      input.addEventListener('input', () => validateOne(name));
+      input.addEventListener('input', () => { if (validateOne(name).ok) linkFields(name); });
       if (name === d.netLabel?.param) label.textContent = t('inspector.name');
-      if (s.type === 'enum' || s.type === 'boolean') input.addEventListener('change', updateVisibility);
+      if (s.type === 'enum' || s.type === 'boolean') input.addEventListener('change', () => { updateVisibility(); linkFields(name); });
     }
     if (!d.netLabel && !d.annotation && !d.fixedLabel) {   // where the name / value / shown parameters go
       const pid = `eev-labelpos-${comp.id}`, sel = h('select', {id: pid});
@@ -166,6 +195,27 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       f.active = paramActive(draft, name);
       f.row.hidden = !f.active;
       if (!f.active) { f.err.textContent = ''; f.input.setAttribute('aria-invalid', 'false'); }
+    }
+  }
+  /** Linked parameters of the type (descriptor.derive): the fields that follow the one just edited are filled in right away, before Apply. */
+  function linkFields(changed) {
+    const comp = current && doc.getComponent(current), d = comp && registry.getType(comp.type);
+    if (!d?.derive) return;
+    const draft = {...comp.params};
+    for (const [name, f] of fields) {
+      if (f.s.type === 'enum' || f.s.type === 'boolean') { draft[name] = rawOf(f); continue; }
+      if (f.s.type === 'string') continue;
+      const r = parseField(f.s, rawOf(f), numbers);
+      if (r.ok) draft[name] = r.value;
+    }
+    const out = d.derive(draft, changed) ?? {};
+    const own = fields.get(changed);
+    if (out.error) { if (own) fieldError(own, out.error); return; }
+    for (const [name, v] of Object.entries(out.set ?? {})) {
+      const f = fields.get(name);
+      if (!f || name === changed) continue;
+      f.input.value = (() => { try { return numbers?.format ? numbers.format(v) : String(v); } catch { return String(v); } })();
+      fieldError(f, '');
     }
   }
   const rawOf = (f) => f.s.type === 'boolean' ? f.input.checked : f.input.value;

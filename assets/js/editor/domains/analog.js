@@ -56,6 +56,45 @@ export function transformerNetwork(v,N){
   const n=j=>v['n'+j],coils=Array.from({length:N},(_,j)=>({l:v['ll'+(j+1)]+v.lm*(n(j+1)/n(1))**2,r:v['r'+(j+1)]}));
   return {coils,k:(i,j)=>Math.min(1,(v.lm*n(i)*n(j)/(n(1)*n(1)))/Math.sqrt(coils[i-1].l*coils[j-1].l))};
 }
+/**
+ * Equivalence of the two transformer forms (one coefficient k for every pair of windings, turns only as ratios n_j/n_1):
+ * coupled -> leakage: lm = k L1, ll_j = (1-k) L_j, n_j = n_1 sqrt(L_j/L_1) (n_1 = 1); r_j are kept.
+ * leakage -> coupled: L_j = ll_j + lm (n_j/n_1)^2 and k = the coefficient of the pair (the mean of the pairs when there are more than two windings).
+ * Results are clamped to the parameter limits so a conversion never produces a value the schema refuses.
+ */
+const clampTo=(v,lo,hi)=>+Math.min(hi,Math.max(lo,v)).toPrecision(12);   // 12 significant digits: no 0.9000000000000001 in the fields
+export function transformerToLeakage(v,N){
+  const out={lm:clampTo(v.k*v.l1,1e-12,1e3)};
+  for(let j=1;j<=N;j++){out['ll'+j]=clampTo((1-v.k)*v['l'+j],0,1e3);out['n'+j]=clampTo(Math.sqrt(v['l'+j]/v.l1),1e-6,1e6);}
+  return out;
+}
+export function transformerToCoupled(v,N){
+  const net=transformerNetwork({...v,mode:'leakage'},N),out={};
+  for(let j=1;j<=N;j++)out['l'+j]=clampTo(net.coils[j-1].l,1e-12,1e3);
+  let sum=0,count=0;
+  for(let i=1;i<=N;i++)for(let j=i+1;j<=N;j++){sum+=net.k(i,j);count++;}
+  out.k=clampTo(sum/count,1e-3,1);
+  out.lm=clampTo(out.k*out.l1,1e-12,1e3);   // coupled form shows the magnetizing inductance referred to winding 1: lm = k L1
+  return out;
+}
+/**
+ * Linked fields of a transformer. `values` already hold the changed field. Returns {set:{...}} with the fields to update in the same step,
+ * {error:message} when the change is impossible, or {}. In the coupled form k and the magnetizing inductance lm = k L1 follow each other;
+ * switching form fills the other form's fields from the one that was filled.
+ */
+export function transformerDerive(values,changed,N){
+  const v=values;
+  if(changed==='mode')return {set:v.mode==='leakage'?transformerToLeakage(v,N):(({lm,...rest})=>({...rest,lm}))(transformerToCoupled(v,N))};
+  if(v.mode==='leakage')return {};
+  if(changed==='k'||changed==='l1')return {set:{lm:clampTo(v.k*v.l1,1e-12,1e3)}};
+  if(changed==='lm'){
+    if(v.lm>v.l1)return {error:'M não pode ser maior que L1 (o acoplamento k seria maior que 1).'};
+    const k=+(v.lm/v.l1).toPrecision(12);
+    if(k<1e-3)return {error:'M muito pequena: o acoplamento k ficaria abaixo de 0,001.'};
+    return {set:{k}};
+  }
+  return {};
+}
 /** Formata com sufixo SPICE ('meg' para 1e6; 'm' = mili), no menor numero de digitos que o analisador devolve a menos de SPICE_FORMAT_RELTOL. */
 const close=(a,b)=>Math.abs(a-b)<=SPICE_FORMAT_RELTOL*Math.abs(b);
 export function formatSpiceNumber(v){
@@ -191,6 +230,13 @@ const SIMULATABLE=[
   descriptor({id:'inductor',nameKey:'editor.analog.inductor',name:'Inductor',netlist:{kind:'card',prefix:'L',letter:'L'},
     ports:two('a','b',60),symbol:{renderer:'spice-ts',type:'L',horizontal:true,width:60,height:20,asset:'inductor',shift:{x:0,y:0},extend:[],body:{x1:10,y1:5,x2:50,y2:15}},
     parameterSchema:{value:num({unit:'H',min:1e-12,max:1e3,default:1e-3}),ic:num({unit:'A',min:-1e9,max:1e9,optional:true}),...PROBE_RLC},solver:sim(['dc','ac','tran'])}),
+  // Indutor acoplado "solto": um enrolamento com a barra do nucleo junto da espira e o ponto de polaridade logo acima da barra. Dois deles ligados por `partner`
+  // (nome do outro) e `k` formam um par acoplado, cada um em seu lugar do circuito e movidos livremente; sai como dois cartoes L e um cartao K. A linha tracejada
+  // entre os dois (com o k) e desenhada pela vista a partir de `link`. O vinculo e lido do lado que o declara: o par vale uma vez so, mesmo se os dois o declararem.
+  descriptor({id:'cinductor',nameKey:'editor.analog.cinductor',name:'Coupled inductor',netlist:{kind:'card',prefix:'L',letter:'L',tag:true},
+    ports:[port('a','a','t',10,0),port('b','b','b',10,60)],center:{x:10,y:30},
+    symbol:{renderer:'cinductor',width:30,height:60},link:{param:'partner',label:'k'},layoutParams:['showDots','showLink','showFar','linkStyle'],
+    parameterSchema:{value:num({unit:'H',min:1e-12,max:1e3,default:1e-3}),partner:{type:'string',default:'',optional:true,since:true},k:num({unit:'',min:1e-3,max:1,default:0.9,since:true}),showDots:bool({default:true}),showLink:bool({default:true}),showFar:bool({default:true}),linkStyle:{type:'enum',values:['line','z'],default:'line',since:true}},solver:sim(['dc','ac','tran'])}),
   descriptor({id:'vsource',nameKey:'editor.analog.vsource',name:'Voltage source',netlist:{kind:'card',prefix:'V',letter:'V'},
     // SPICE: V n+ n-. O simbolo spice-ts assume o terminal positivo no pino 0 (topo).
     ports:[port('plus','+','t',20,0),port('minus','-','b',20,60)],
@@ -285,18 +331,18 @@ const SIMULATABLE=[
   ...[2,3,4,5,6].map(N=>{
     const lay=transformerLayout(N),id=TRANSFORMER_TYPES[N],schema={mode:{type:'enum',values:TRANSFORMER_MODES,default:'coupled',since:true}};
     schema.showDots=bool({default:true});
-    if(N===2)schema.invert=bool();
+    if(N===2){schema.invert=bool();schema.core={type:'enum',values:['bars','z'],default:'bars',since:true};}   // core: the two bars of the transformer or the Z of the common-mode choke (rotate the symbol 90 degrees: the windings lie horizontally and the Z stays upright)
     for(let j=1;j<=N;j++)schema['l'+j]=num({unit:'H',min:1e-12,max:1e3,default:1e-2,modes:['coupled'],...(j>2?{since:true}:{})});
     schema.k=num({unit:'',min:1e-3,max:1,default:0.99,modes:['coupled']});
+    schema.lm=num({unit:'H',min:1e-12,max:1e3,default:9.9e-3,modes:['coupled','leakage'],since:true});
     for(let j=1;j<=N;j++)schema['r'+j]=num({unit:'Ω',min:0,max:1e9,default:1e-3,modes:['leakage'],since:true});
     for(let j=1;j<=N;j++)schema['ll'+j]=num({unit:'H',min:0,max:1e3,default:1e-4,modes:['leakage'],since:true});
-    schema.lm=num({unit:'H',min:1e-12,max:1e3,default:0.5,modes:['leakage'],since:true});
     for(let j=1;j<=N;j++)schema['n'+j]=num({unit:'',min:1e-6,max:1e6,default:1,modes:['leakage'],since:true});
     return descriptor({id,nameKey:'editor.analog.'+id,name:N===2?'Transformer (coupled inductors)':`Transformer, ${N} windings`,netlist:{kind:'card',prefix:'K',letter:'K'},
       ...(N>2?{hiddenByDefault:true}:{}),
       ports:lay.windings.flatMap(w=>w.ids.map((pid,t)=>port(pid,pid,w.left?'l':'r',w.left?0:60,w.y+40*t))),center:{x:30,y:Math.floor(lay.height/2/SNAP_GRID+0.5)*SNAP_GRID},
-      symbol:{renderer:'transformer',windings:N,width:60,height:lay.height},variants:{param:'windings',options:[2,3,4,5,6].map(n=>({value:String(n),type:TRANSFORMER_TYPES[n]}))},
-      parameterSchema:schema,solver:sim(['dc','ac','tran'])});
+      symbol:{renderer:'transformer',windings:N,width:60,height:lay.height},variants:{param:'windings',options:[2,3,4,5,6].map(n=>({value:String(n),type:TRANSFORMER_TYPES[n]})),split:{type:'cinductor',counts:[2,3,4],make:(params,count,preset)=>splitTransformer(params,N,count,preset)}},
+      parameterSchema:schema,derive:(values,changed)=>transformerDerive(values,changed,N),solver:sim(['dc','ac','tran'])});
   }),
   // Chave controlada por tensao: `S<nome> n+ n- c+ c- <nome>_m` e `.model <nome>_m SW(VT= VH= RON= ROFF=)`. A resistencia vai de ROFF a RON (interpolacao
   // logaritmica suave) quando V(c+,c-) passa de VT; VH e a meia-largura da transicao (modelo sem memoria). Pinos: n+/n- (tracos), c+/c- (controle, a esquerda).
@@ -518,6 +564,13 @@ export function periodicFromPulse(kind,p){
   const back=periodicToPulse(kind,q);
   return ['v1','v2','td','tr','tf','pw','per'].every(k=>near(back[k],p[k]))?q:null;
 }
+/** Pares (t, valor) de um parametro `pairs` como o documento o guarda (texto "t1 v1 t2 v2") ou como matriz; [] se nao for legivel (o desenho cai no generico). */
+export function wavePairs(raw){
+  let list=raw;
+  if(typeof raw==='string'){const t=raw.trim().split(/[\s,;]+/).filter(Boolean);list=t.length%2===0?Array.from({length:t.length/2},(_,i)=>[t[2*i],t[2*i+1]]):[];}
+  if(!Array.isArray(list))return [];
+  try{return list.map(q=>{if(!Array.isArray(q)||q.length!==2)throw new Error('pair');return [parseSpiceNumber(q[0]),parseSpiceNumber(q[1])];});}catch{return [];}
+}
 /**
  * Forma de onda de uma fonte para o desenho do simbolo: {shape, falling}. shape: dc | sin | square | pulse | triangle |
  * sawtooth | step | stairs | pwl (e `ac`, senoide da varredura AC). `falling`: degrau/dente de serra que desce (o simbolo e espelhado na vertical).
@@ -531,7 +584,7 @@ export function waveShape(p){
     case 'sawtooth':return {shape:'sawtooth',falling:p.va<0};
     case 'noise':return {shape:'noise',falling:false};
     case 'steps':{
-      const s=p.steps??[];if(!s.length)return {shape:'step',falling:false};
+      const s=wavePairs(p.steps);if(!s.length)return {shape:'step',falling:false};
       return {shape:s.length>1?'stairs':'step',falling:s[s.length-1][1]<(p.v0??0)};
     }
     case 'pulse':{
@@ -547,7 +600,7 @@ export function waveShape(p){
       return {shape:'pulse',falling:false};
     }
     case 'pwl':{
-      const pts=p.points??[];
+      const pts=wavePairs(p.points);
       if(pts.length<3)return {shape:'pwl',falling:false};
       const d=pts.slice(1).map((q,i)=>q[1]-pts[i][1]);
       const up=d.every(x=>x>=0),down=d.every(x=>x<=0),flat=d.some(x=>x===0);
@@ -703,6 +756,33 @@ const isDocument=doc=>typeof doc?.nets==='function'&&doc.state&&Array.isArray(do
  * e identico apos ida e volta em JSON. Portas sem fio: no unico `nc_<componente>_<porta>` com diagnostico.
  * Lanca NetlistError (code unsupported-component | unknown-type | invalid-component) citando o componente.
  */
+/**
+ * Coupled inductors that replace a transformer: [{params}] for `count` inductors (L_j of the coupled form, common k, polarity dots as the symbol had them).
+ * Inductor j lists the later ones as its partners, so every pair is declared once; windings the transformer did not have get the first one's inductance.
+ */
+function splitTransformer(params,N,count,preset){
+  const v=params.mode==='leakage'?{...params,...transformerToCoupled(params,N)}:params;
+  if(preset==='choke'&&count===2)   // common-mode choke: two windings lying horizontally, one above the other, the Z between them
+    return [0,1].map(t=>({value:v['l'+(t+1)]??v.l1,k:v.k,showDots:params.showDots!==false,showFar:false,linkStyle:'z',rotation:90,mirror:t===1,offset:{x:0,y:80*t},...(t===0?{partnerIndexes:[1]}:{})}));
+  return Array.from({length:count},(_,t)=>({value:v['l'+(t+1)]??v.l1,k:v.k,showDots:params.showDots!==false,showFar:false,partnerIndexes:Array.from({length:count-t-1},(__,u)=>t+u+1)}));
+}
+/** Names listed in the `partner` field of a coupled inductor (separated by spaces or commas). */
+export const partnerNames=(text)=>String(text??'').split(/[\s,;]+/).filter(Boolean);
+/** Pares acoplados dos indutores acoplados de uma lista de componentes: [{a,b,k}] (a vem antes de b na ordem do documento; k do primeiro que declara o par). */
+export function couplingPairs(comps){
+  const by=new Map(comps.filter(c=>c.type==='cinductor').map(c=>[c.id.toLowerCase(),c])),pos=new Map(comps.map((c,i)=>[c.id,i])),seen=new Set(),out=[];
+  for(const c of comps){
+    if(c.type!=='cinductor')continue;
+    for(const name of partnerNames(c.params.partner)){
+      const o=by.get(name.toLowerCase());
+      if(!o||o===c)continue;
+      const [a,b]=pos.get(c.id)<pos.get(o.id)?[c,o]:[o,c],key=a.id+'\u0000'+b.id;
+      if(seen.has(key))continue;
+      seen.add(key);out.push({a:a.id,b:b.id,k:c.params.k});
+    }
+  }
+  return out;
+}
 function buildDocumentNetlist(doc,title,opts={}){
   const diagnostics=[],comps=doc.state.components,nets=doc.nets();
   const netIndex=new Map();                                     // "comp\0porta" -> rede
@@ -758,6 +838,7 @@ function buildDocumentNetlist(doc,title,opts={}){
     try{const [card,...more]=netlistLines(c.type,c.id,nodes,c.params,opts);lines.push(card);extra.push(...more);}
     catch(e){throw new NetlistError('invalid-component',`Componente ${c.id} (${c.type}): ${e.message}`,c.id);}
   }
+  for(const p of couplingPairs(comps))extra.push(`K${p.a}_${p.b} ${p.a} ${p.b} ${f(p.k)}`);
   const tail=opts.layout&&!opts.analysis?[...analysisLines(doc.state.meta?.analysis),...layoutLines(doc)]:[];
   return {text:[...lines,...extra,...tail,'.end',''].join('\n'),diagnostics,...(opts.probes?{probes}:{})};
 }
@@ -812,6 +893,8 @@ function contractType(d){
   if(!d.simulatable){out.status=d.status;out.hiddenByDefault=d.hiddenByDefault===true;}
   else if(d.hiddenByDefault)out.hiddenByDefault=true;
   if(d.variants)out.variants=d.variants;
+  if(typeof d.derive==='function')out.derive=d.derive;
+  if(d.link)out.link=d.link;
   if(d.annotation)out.annotation=true;
   return out;
 }
