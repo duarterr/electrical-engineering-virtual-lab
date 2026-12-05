@@ -297,9 +297,9 @@ foi medido. Não houve comparação com ngspice nesta etapa.
 
 ## Extensão não linear
 
-Diodos e Newton-Raphson DC (somente D e `.model D(IS,N)`) estão em
+Diodos, MOSFET, BJT e Newton-Raphson DC, além do AC de pequenos sinais e do transiente não linear desses dispositivos, estão em
 [NONLINEAR-DC.md](NONLINEAR-DC.md); a API linear acima permanece inalterada e
-continua rejeitando cartões D.
+continua rejeitando cartões D, M e Q (`solveLinearAC`/`solveLinearTransient`).
 
 ## Análise transiente
 

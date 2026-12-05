@@ -85,6 +85,11 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 #an-status{margin-top:8px;font-size:13px}#an-status .ce-err{color:#ba3535}[data-theme=dark] #an-status .ce-err{color:#ff9a9a}
 .ce-an{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}.ce-an-btns{display:flex;flex-wrap:wrap;gap:8px}.ce-an-fig{margin-top:8px}.ce-an-plot{width:100%;height:400px;min-height:260px}
 .ce-an-fig[hidden]{display:none}
+.ce-sim{display:flex;flex-direction:column;gap:10px}.ce-sim-field{display:flex;flex-direction:column;gap:3px;font-size:13px}.ce-sim-field label{color:var(--muted)}
+.ce-sim select,.ce-sim input[type=text]{min-height:36px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);font:inherit}
+.ce-sim input[aria-invalid=true]{border-color:#ba3535}[data-theme=dark] .ce-sim input[aria-invalid=true]{border-color:#ff9a9a}
+.ce-sim-group{display:flex;flex-direction:column;gap:8px;margin:0;padding:8px 10px;border:1px solid var(--line);border-radius:6px}.ce-sim-group[hidden]{display:none}.ce-sim-group legend{padding:0 4px;font-size:12px;color:var(--muted)}
+.ce-sim-check{flex-direction:row;align-items:center;gap:8px;flex-wrap:wrap}.ce-sim-check label{color:inherit}.ce-sim-err{flex:1 0 100%;margin:0;font-size:12px;color:#ba3535}[data-theme=dark] .ce-sim-err{color:#ff9a9a}.ce-sim-err[hidden]{display:none}
 .ce-foot{padding:10px 16px;font-size:11px;color:var(--muted);border-top:1px solid var(--line);background:var(--paper)}
 @media(min-width:901px){
   .left-collapsed .ce-dock-left{flex:0 0 44px;min-width:44px}
@@ -97,6 +102,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
    one compact top bar, 40 x 44 px buttons under 400 px). The canvas is full-bleed; Components, Netlist and Operating point are
    views chosen by the tab bar (4 tabs, as in Studio) (layout[data-panel], set by mobile.js); the inspector also opens as a sheet over the canvas. */
 .ce-menu,.ce-nav{display:none}
+.ce-nudge{display:none}
 .ce-menu-pop{display:none}
 @media(max-width:900px){
   body.ce{height:100vh;height:100dvh;overflow:hidden;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
@@ -116,6 +122,9 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
   .ce-menu-pop .ce-prefs{flex-direction:column;gap:8px;margin-top:4px;padding:8px 6px 4px;border-top:1px solid var(--line);font-size:14px}
   .ce-menu-pop .ce-prefs label{display:flex;flex-direction:column;gap:3px}
   .ce-menu-pop .ce-prefs select{min-height:44px;width:100%;font-size:16px}
+  .ce-nudge:not([hidden]){display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(2,44px);gap:2px;position:absolute;right:max(8px,env(safe-area-inset-right));bottom:8px;z-index:6;padding:3px;border:1px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--paper) 88%,transparent);box-shadow:0 2px 8px #0003}
+  .ce-nudge #nudge-up{grid-column:2;grid-row:1}.ce-nudge #nudge-left{grid-column:1;grid-row:2}.ce-nudge #nudge-down{grid-column:2;grid-row:2}.ce-nudge #nudge-right{grid-column:3;grid-row:2}
+  .ce-nudge .ce-icon-btn{min-width:44px;min-height:44px;padding:4px}
   .ce-main{position:relative;flex-direction:column;gap:0;padding:0;overflow:hidden;min-height:0}
   .ce-split,.ce-collapse,.ce-foot,.ce-help{display:none!important}
   .ce-panel,.ce-dock-left{display:none}

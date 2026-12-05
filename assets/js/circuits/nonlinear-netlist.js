@@ -14,12 +14,16 @@ import {parseLinearNetlist,LINEAR_NETLIST_LIMITS} from './linear-netlist.js';
 import {DIODE_DEFAULTS,validateDiodeParams} from './diode-model.js';
 import {MOSFET_DEFAULTS,validateMosfetParams} from './mosfet-model.js';
 import {BJT_DEFAULTS,validateBjtParams} from './bjt-model.js';
+import {validateJunctionCap} from './device-charge.js';
 
 export const DIODE_PLACEHOLDER_PREFIX='R__';
-export const SUPPORTED_DIODE_MODEL_PARAMS=Object.freeze(['IS','N']);
-export const SUPPORTED_MOSFET_MODEL_PARAMS=Object.freeze(['LEVEL','VTO','KP','LAMBDA']);
+export const SUPPORTED_DIODE_MODEL_PARAMS=Object.freeze(['IS','N','CJO','VJ','M','TT']);
+export const SUPPORTED_MOSFET_MODEL_PARAMS=Object.freeze(['LEVEL','VTO','KP','LAMBDA','CGS','CGD']);
 export const SUPPORTED_MOSFET_INSTANCE_PARAMS=Object.freeze(['W','L']);
-export const SUPPORTED_BJT_MODEL_PARAMS=Object.freeze(['IS','BF','BR']);
+export const SUPPORTED_BJT_MODEL_PARAMS=Object.freeze(['IS','BF','BR','CJE','VJE','MJE','CJC','VJC','MJC','TF','TR']);
+/** Default junction/charge parameters (SPICE defaults): capacitances and transit times zero, VJ = 1 (diode) / 0.75 (BJT), M = 0.5 (diode) / 0.33 (BJT). */
+const DIODE_CAP_DEFAULTS=Object.freeze({cjo:0,vj:1,m:0.5,tt:0});
+const BJT_CAP_DEFAULTS=Object.freeze({cje:0,vje:0.75,mje:0.33,cjc:0,vjc:0.75,mjc:0.33,tf:0,tr:0});
 export const MOSFET_PLACEHOLDER_PREFIXES=Object.freeze(['R__','G__']);
 function fail(code,message,lineNumber){throw Object.assign(new Error(message),{code,...(lineNumber===undefined?{}:{lineNumber})});}
 
@@ -33,46 +37,46 @@ function parseModel(tokens,lineNumber){
   if(type==='NMOS'||type==='PMOS')return parseMosModel(name,type,tokens.slice(3),lineNumber);
   if(type==='NPN'||type==='PNP')return parseBjtModel(name,type,tokens.slice(3),lineNumber);
   if(type!=='D')fail('NETLIST_UNSUPPORTED',`Unsupported .model type "${tokens[2]}" (supported: D, NMOS, PMOS, NPN, PNP)`,lineNumber);
-  const par={Is:DIODE_DEFAULTS.Is,n:DIODE_DEFAULTS.n},seen=new Set();
+  const par={Is:DIODE_DEFAULTS.Is,n:DIODE_DEFAULTS.n,...DIODE_CAP_DEFAULTS},seen=new Set();
   for(const tok of tokens.slice(3)){
     const m=/^([^=]+)=(.+)$/.exec(tok);
     if(!m)fail('PARSE_ERROR',`Expected PARAM=value in .model, received "${tok}"`,lineNumber);
     const key=m[1].toUpperCase();
-    if(!SUPPORTED_DIODE_MODEL_PARAMS.includes(key))fail('NETLIST_UNSUPPORTED',`Unsupported diode model parameter "${m[1]}" (supported: IS, N)`,lineNumber);
+    if(!SUPPORTED_DIODE_MODEL_PARAMS.includes(key))fail('NETLIST_UNSUPPORTED',`Unsupported diode model parameter "${m[1]}" (supported: ${SUPPORTED_DIODE_MODEL_PARAMS.join(', ')})`,lineNumber);
     if(seen.has(key))fail('PARSE_ERROR',`Duplicate diode model parameter ${key}`,lineNumber);
     seen.add(key);
-    par[key==='IS'?'Is':'n']=numberParam(m[2],key,lineNumber);
+    par[key==='IS'?'Is':key==='N'?'n':key==='CJO'?'cjo':key.toLowerCase()]=numberParam(m[2],key,lineNumber);
   }
-  try{validateDiodeParams({...par,Vt:DIODE_DEFAULTS.Vt});}catch(e){fail('PARSE_ERROR',e.message,lineNumber);}
-  return {name,type:'D',Is:par.Is,n:par.n,lineNumber};
+  try{validateDiodeParams({...par,Vt:DIODE_DEFAULTS.Vt});validateJunctionCap({cj0:par.cjo,vj:par.vj,m:par.m});if(!(par.tt>=0))throw new RangeError('Diode parameter TT must be >= 0');}catch(e){fail('PARSE_ERROR',e.message,lineNumber);}
+  return {name,type:'D',Is:par.Is,n:par.n,cjo:par.cjo,vj:par.vj,m:par.m,tt:par.tt,lineNumber};
 }
 function parseMosModel(name,type,tokens,lineNumber){
-  const par={type:type==='NMOS'?'n':'p',vto:MOSFET_DEFAULTS.vto,kp:MOSFET_DEFAULTS.kp,lambda:MOSFET_DEFAULTS.lambda},seen=new Set();
+  const par={type:type==='NMOS'?'n':'p',vto:MOSFET_DEFAULTS.vto,kp:MOSFET_DEFAULTS.kp,lambda:MOSFET_DEFAULTS.lambda,cgs:0,cgd:0},seen=new Set();
   for(const tok of tokens){
     const m=/^([^=]+)=(.+)$/.exec(tok);
     if(!m)fail('PARSE_ERROR',`Expected PARAM=value in .model, received "${tok}"`,lineNumber);
     const key=m[1].toUpperCase();
-    if(!SUPPORTED_MOSFET_MODEL_PARAMS.includes(key))fail('NETLIST_UNSUPPORTED',`Unsupported MOSFET model parameter "${m[1]}" (level 1 supports: ${SUPPORTED_MOSFET_MODEL_PARAMS.join(', ')}; no body effect or capacitances)`,lineNumber);
+    if(!SUPPORTED_MOSFET_MODEL_PARAMS.includes(key))fail('NETLIST_UNSUPPORTED',`Unsupported MOSFET model parameter "${m[1]}" (level 1 supports: ${SUPPORTED_MOSFET_MODEL_PARAMS.join(', ')}; no body effect; constant gate capacitances only)`,lineNumber);
     if(seen.has(key))fail('PARSE_ERROR',`Duplicate MOSFET model parameter ${key}`,lineNumber);
     seen.add(key);
     const v=numberParam(m[2],key,lineNumber);
     if(key==='LEVEL'){if(v!==1)fail('NETLIST_UNSUPPORTED','Only MOSFET LEVEL=1 is supported',lineNumber);}
     else par[key.toLowerCase()]=v;
   }
-  try{validateMosfetParams({...par,w:MOSFET_DEFAULTS.w,l:MOSFET_DEFAULTS.l});}catch(e){fail('PARSE_ERROR',e.message,lineNumber);}
+  try{validateMosfetParams({...par,w:MOSFET_DEFAULTS.w,l:MOSFET_DEFAULTS.l});for(const k of ['cgs','cgd'])if(!(par[k]>=0))throw new RangeError(`MOSFET parameter ${k.toUpperCase()} must be >= 0`);}catch(e){fail('PARSE_ERROR',e.message,lineNumber);}
   return {name,type,mos:par,lineNumber};
 }
 function parseBjtModel(name,type,tokens,lineNumber){
-  const par={type:type.toLowerCase(),is:BJT_DEFAULTS.is,bf:BJT_DEFAULTS.bf,br:BJT_DEFAULTS.br},seen=new Set();
+  const par={type:type.toLowerCase(),is:BJT_DEFAULTS.is,bf:BJT_DEFAULTS.bf,br:BJT_DEFAULTS.br,...BJT_CAP_DEFAULTS},seen=new Set();
   for(const tok of tokens){
     const m=/^([^=]+)=(.+)$/.exec(tok);
     if(!m)fail('PARSE_ERROR',`Expected PARAM=value in .model, received "${tok}"`,lineNumber);
     const key=m[1].toUpperCase();
-    if(!SUPPORTED_BJT_MODEL_PARAMS.includes(key))fail('NETLIST_UNSUPPORTED',`Unsupported BJT model parameter "${m[1]}" (Ebers-Moll supports: ${SUPPORTED_BJT_MODEL_PARAMS.join(', ')}; no Early effect, resistances or capacitances)`,lineNumber);
+    if(!SUPPORTED_BJT_MODEL_PARAMS.includes(key))fail('NETLIST_UNSUPPORTED',`Unsupported BJT model parameter "${m[1]}" (Ebers-Moll supports: ${SUPPORTED_BJT_MODEL_PARAMS.join(', ')}; no Early effect or resistances)`,lineNumber);
     if(seen.has(key))fail('PARSE_ERROR',`Duplicate BJT model parameter ${key}`,lineNumber);
     seen.add(key);par[key.toLowerCase()]=numberParam(m[2],key,lineNumber);
   }
-  try{validateBjtParams(par);}catch(e){fail('PARSE_ERROR',e.message,lineNumber);}
+  try{validateBjtParams(par);validateJunctionCap({cj0:par.cje,vj:par.vje,m:par.mje});validateJunctionCap({cj0:par.cjc,vj:par.vjc,m:par.mjc});for(const k of ['tf','tr'])if(!(par[k]>=0))throw new RangeError(`BJT parameter ${k.toUpperCase()} must be >= 0`);}catch(e){fail('PARSE_ERROR',e.message,lineNumber);}
   return {name,type,bjt:par,lineNumber};
 }
 function parseBjtCard(tokens,lineNumber){
@@ -97,16 +101,18 @@ function parseMosCard(tokens,lineNumber){
 }
 
 /**
+ * With `capacitivePattern:true` (used by the nonlinear transient) each MOSFET also gets placeholders R__<name>_gs and R__<name>_gd; the result
+ * then must not be given to solveNonlinearDC (which only knows the DC placeholders).
  * Parse a netlist with R C L V I, dependent sources, Dname anode cathode model cards (`.model name D(IS=.. N=..)`) and
  * Mname drain gate source bulk model [W=..] [L=..] cards (`.model name NMOS|PMOS(VTO=.. KP=.. LAMBDA=..)`).
  * @returns {{nodes:string[],components:object[],diodes:{name:string,anode:string,cathode:string,model:string,Is:number,n:number,lineNumber:number}[],
  *   mosfets:{name:string,drain:string,gate:string,source:string,bulk:string,model:string,type:'n'|'p',vto:number,kp:number,lambda:number,w:number,l:number,
- *     lineNumber:number,placeholders:{ds:string,gate:string,bulk:string|null}}[],
+ *     lineNumber:number,placeholders:{ds:string,gate:string,bulk:string|null,gs?:string|null,gd?:string|null}}[],
  *   bjts:{name:string,collector:string,base:string,emitter:string,model:string,type:'npn'|'pnp',is:number,bf:number,br:number,lineNumber:number,
  *     placeholders:{be:string,bc:string,ce:string}}[],
  *   models:Map<string,object>,linearText:string,firstLineIsTitle:boolean}}
  */
-export function parseNetlist(text,{firstLineIsTitle=true}={}){
+export function parseNetlist(text,{firstLineIsTitle=true,capacitivePattern=false}={}){
   if(typeof text!=='string'||typeof firstLineIsTitle!=='boolean')throw new TypeError('Expected netlist text and boolean firstLineIsTitle');
   if(text.length>LINEAR_NETLIST_LIMITS.maxCharacters)fail('NETLIST_LIMIT','Netlist character limit exceeded');
   const lines=text.split('\n'),out=lines.slice(),models=new Map(),cards=[];
@@ -162,6 +168,12 @@ export function parseNetlist(text,{firstLineIsTitle=true}={}){
     out[m.start]=`${m.placeholders.ds} ${m.drain} ${m.source} 1`;
     extra.push(`${m.placeholders.gate} ${m.drain} ${m.source} ${m.gate} ${m.source} 1`);
     if(m.placeholders.bulk)extra.push(`${m.placeholders.bulk} ${m.bulk} ${m.source} 1`);
+    if(capacitivePattern){   // transient: gate capacitances need the (g,g), (g,s), (g,d) entries in the sparsity pattern
+      const same=(x,y)=>x.toLowerCase()===y.toLowerCase();
+      m.placeholders.gs=same(m.gate,m.source)?null:`R__${m.name}_gs`;m.placeholders.gd=same(m.gate,m.drain)?null:`R__${m.name}_gd`;
+      if(m.placeholders.gs)extra.push(`${m.placeholders.gs} ${m.gate} ${m.source} 1`);
+      if(m.placeholders.gd)extra.push(`${m.placeholders.gd} ${m.gate} ${m.drain} 1`);
+    }
   }
   const bnames=new Set();
   for(const q of bjtCards){
@@ -200,7 +212,7 @@ export function parseNetlist(text,{firstLineIsTitle=true}={}){
     const d=byPlaceholder.get(c.name.toLowerCase());
     if(!d){components.push(c);continue;}
     const m=models.get(d.model);
-    diodes.push({name:d.name,anode:c.from,cathode:c.to,model:m.name,Is:m.Is,n:m.n,lineNumber:d.lineNumber,placeholder:c.name});
+    diodes.push({name:d.name,anode:c.from,cathode:c.to,model:m.name,Is:m.Is,n:m.n,cjo:m.cjo,vj:m.vj,m:m.m,tt:m.tt,lineNumber:d.lineNumber,placeholder:c.name});
   }
   const mosfets=mosCards.map(m=>({name:m.name,drain:m.drain,gate:m.gate,source:m.source,bulk:m.bulk,model:m.model,...m.par,lineNumber:m.lineNumber,placeholders:m.placeholders}));
   const bjts=bjtCards.map(q=>({name:q.name,collector:q.collector,base:q.base,emitter:q.emitter,model:q.model,...q.par,lineNumber:q.lineNumber,placeholders:q.placeholders}));

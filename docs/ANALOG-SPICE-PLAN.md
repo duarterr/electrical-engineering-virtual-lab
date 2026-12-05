@@ -52,3 +52,9 @@ transiente, Worker ou modelos de fabricantes. Comparação externa com ngspice p
 Progresso em 04/12/2026 (transiente linear): análise transiente nativa de R, C, L, V e I (`.tran`, PULSE/SIN/PWL,
 IC/UIC, Euler implícito/trapezoidal, erro local e pontos de quebra), em [LINEAR-SPICE.md](LINEAR-SPICE.md#análise-transiente).
 Sem diodo em transiente, AC, Worker ou interface.
+
+
+Progresso em 04/12/2026 (AC e transiente não lineares + painel de simulação): capacitâncias de diodo, MOSFET e BJT, AC de pequenos sinais
+linearizado no ponto de operação e transiente não linear orientado a carga ([NONLINEAR-DC.md](NONLINEAR-DC.md#capacitâncias-ac-de-pequenos-sinais-e-transiente-não-linear)),
+e o painel "Simulação" do editor (lista de tipo, campos e botão Simular; os campos são gravados como cartões `.ac`/`.tran`).
+`.step` e `.measure` seguem como etapa futura (diretivas de texto SPICE). Sem comparação externa com ngspice.

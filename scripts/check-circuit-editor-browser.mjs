@@ -783,34 +783,25 @@ try {
     await ev(`${H}.stack.moveComponents(['GND2'],0,40);${H}.view.setSelection([]);${H}.view.fit();true`);
     if (arg('screenshot-labels')) { await mouse('mouseMoved', {x: 5, y: 5}, {buttons: 0}); await sleep(120); const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(arg('screenshot-labels'), Buffer.from(r.data, 'base64')); }
   });
-  await step('auto-route leaves and enters along the pin lead axis (wire tool and connect())', async () => {
+  await step('auto-route is free of lead-axis constraints: orthogonal, short, no forced stub (wire tool, connect() and the hover preview)', async () => {
     await resetFresh();
     await ev(`${H}.stack.addComponent({type:'vsource',position:{x:100,y:100}});${H}.stack.addComponent({type:'resistor',position:{x:200,y:60}});${H}.stack.addComponent({type:'resistor',position:{x:200,y:180},rotation:90});true`);
-    const firstDir = (pts) => ({x: Math.sign(pts[1].x - pts[0].x), y: Math.sign(pts[1].y - pts[0].y)});
-    const lastDir = (pts) => ({x: Math.sign(pts.at(-1).x - pts.at(-2).x), y: Math.sign(pts.at(-1).y - pts.at(-2).y)});
-    const segLen = (pts, i) => Math.abs(pts[i + 1].x - pts[i].x) + Math.abs(pts[i + 1].y - pts[i].y);
     await wireTool();
     await click(await cl(await portW('V1', 'plus'))); await click(await cl(await portW('R1', 'a')));
     let w = (await state()).wires; assert.equal(w.length, 1);
-    let pts = await wpts(w[0].id); assert.ok(ortho(pts));
-    assert.deepEqual(firstDir(pts), {x: 0, y: -1}, 'leaves the + pin upward ' + JSON.stringify(pts)); assert.ok(segLen(pts, 0) >= 10);
-    assert.deepEqual(lastDir(pts), {x: 1, y: 0}, 'enters R1.a from the left'); assert.ok(segLen(pts, pts.length - 2) >= 10);
+    let pts = await wpts(w[0].id); assert.ok(ortho(pts)); assert.ok(pts.length - 2 <= 2, 'at most two bends ' + JSON.stringify(pts));
     await selectTool();
     assert.ok(await ev(`${H}.view.connect({componentId:'V1',portId:'minus'},{componentId:'R2',portId:'b'})`));
-    w = (await state()).wires; pts = await wpts(w[1].id);
-    const dirs = await ev(`[${H}.doc.ports('V1').find(p=>p.id==='minus').dir,${H}.doc.ports('R2').find(p=>p.id==='b').dir]`);
-    assert.deepEqual(firstDir(pts), dirs[0], 'connect() leaves along dir'); assert.ok(segLen(pts, 0) >= 10);
-    const ld = lastDir(pts); assert.deepEqual(ld, {x: -dirs[1].x || 0, y: -dirs[1].y || 0}, 'enters along the target dir'); assert.ok(segLen(pts, pts.length - 2) >= 10);
-    // hover preview: the preview polyline obeys the same rule
+    w = (await state()).wires; pts = await wpts(w[1].id); assert.ok(ortho(pts)); assert.ok(pts.length - 2 <= 2, 'connect(): ' + JSON.stringify(pts));
     await wireTool();
     await click(await cl(await portW('R1', 'b')));
     await mouse('mouseMoved', await cl(await portW('R2', 'a')), {buttons: 0});
     const pv = await ev("document.querySelector('.eev-wire-preview').getAttribute('points')");
     const pp = pv.split(' ').map((q) => { const [x, y] = q.split(',').map(Number); return {x, y}; });
-    assert.deepEqual(firstDir(pp), {x: 1, y: 0}, 'preview leaves R1.b to the right ' + pv);
+    assert.ok(ortho(pp), 'preview is orthogonal ' + pv);
     await key('Escape', 'Escape', 27); await selectTool();
   });
-  await step('auto-route to an offset ground has at most one bend (and still leaves along the pin axis)', async () => {
+  await step('auto-route to an offset ground has at most one bend ', async () => {
     await resetFresh();
     await ev(`${H}.stack.addComponent({type:'vsource',position:{x:100,y:100}});${H}.stack.addComponent({type:'ground',position:{x:60,y:220}});${H}.stack.addComponent({type:'diode',position:{x:200,y:100},rotation:90});${H}.stack.addComponent({type:'ground',position:{x:240,y:230}});true`);
     assert.ok(await ev(`${H}.view.connect({componentId:'V1',portId:'minus'},{componentId:'GND1',portId:'gnd'})`));
@@ -819,6 +810,26 @@ try {
       const pts = await wpts(w.id), bends = pts.length - 2;
       assert.ok(ortho(pts) && bends <= 1, `${w.id}: ${bends} bends ${JSON.stringify(pts)}`);
     }
+  });
+  await step('a component dropped with a pin on a wire joins it (wire split, junction, one undo entry); undo restores', async () => {
+    await resetFresh();
+    const R1 = await addC({type: 'resistor', position: {x: 100, y: 100}}), R2 = await addC({type: 'resistor', position: {x: 300, y: 100}});
+    assert.ok(await ev(`${H}.view.connect({componentId:'${R1}',portId:'b'},{componentId:'${R2}',portId:'a'})`));
+    const wb = await state(); assert.equal(wb.wires.length, 1);
+    const e = (await state()).wires[0]; void e;
+    const pts = await wpts(wb.wires[0].id); const y = pts[0].y;
+    const depth = await ev(`${H}.stack.undoDepth`);
+    await click(await palBtn('resistor')); await focusSvg();
+    await ev(`${H}.view.getGhost()`);
+    await ev(`${H}.view.rotate();true`);                    // vertical: only one pin can sit on the horizontal wire
+    const at = await client(200, y + 30); await mouse('mouseMoved', at, {buttons: 0}); await click(at);   // vertical resistor, pivot 30 below the wire: its top pin lands on it
+    const s = await state();
+    assert.equal(s.components.length, 3);
+    assert.equal(s.junctions.length, 1, 'a junction was created at the pin');
+    assert.equal(s.wires.length, 2, 'the wire was split; no wire was added');
+    assert.equal(await ev(`${H}.stack.undoDepth`), depth + 1, 'insertion + join are one undo entry');
+    await key('z', 'KeyZ', 90, CTRL);
+    const u = await state(); assert.equal(u.components.length, 2); assert.equal(u.wires.length, 1); assert.equal(u.junctions.length, 0);
   });
   await step('sticky net label placement: two labels with the same name join the nets; focus stays on the canvas', async () => {
     await resetFresh();
@@ -880,22 +891,19 @@ try {
     await drag(await client(p0.x + 30, p0.y + 10), await client(p0.x + 30, p0.y + 50));
     assert.notDeepEqual((await comp('R1')).position, p0, 'grabbing the body still moves the component');
   });
-  await step('freehand trace starting at a pin leaves along the pin axis (and ends entering along it)', async () => {
+  await step('freehand trace from a pin follows the drawn direction (no forced stub) and ends on the target pin', async () => {
     await resetFresh();
     await ev(`${H}.stack.addComponent({type:'vsource',position:{x:100,y:100}});${H}.stack.addComponent({type:'ground',position:{x:60,y:240}});true`);
     await selectTool();
     const a = await portW('V1', 'minus'), b = await portW('GND1', 'gnd');
     const pa = await cl(a), pb = await cl(b);
-    // start sideways (diagonal-ish) so a plain trace would leave horizontally
     await mouse('mouseMoved', pa, {buttons: 0}); await mouse('mousePressed', pa);
     const via = [{x: pa.x - 25, y: pa.y + 4}, {x: pa.x - 40, y: pa.y + 40}, {x: pb.x - 5, y: pb.y - 25}, pb];
     for (const q of via) await mouse('mouseMoved', q, {buttons: 1});
     await mouse('mouseReleased', pb);
     const w = (await state()).wires; assert.equal(w.length, 1, 'trace made a wire');
     const pts = await wpts(w[0].id); assert.ok(ortho(pts));
-    const dirs = await ev(`[${H}.doc.ports('V1').find(p=>p.id==='minus').dir,${H}.doc.ports('GND1').find(p=>p.id==='gnd').dir]`);
-    const fd = {x: Math.sign(pts[1].x - pts[0].x), y: Math.sign(pts[1].y - pts[0].y)};
-    assert.deepEqual(fd, dirs[0], 'leaves V1.minus along its axis ' + JSON.stringify(pts)); assert.ok(Math.abs(pts[1].x - pts[0].x) + Math.abs(pts[1].y - pts[0].y) >= 10);
+    assert.deepEqual(pts[0], a); assert.deepEqual(pts.at(-1), b);
   });
   await step('net label pin lead; a label pin on R1.b joins one node without a wire and hides both pin circles', async () => {
     await resetFresh();
@@ -984,27 +992,47 @@ try {
     assert.equal(await compCount(), n);       // R9 and the ground the text implied (node 0) go in one step
     assert.doesNotMatch(await nlText(), /R9/);
   });
-  await step('results: .ac card enables Bode (Worker + Studio figure view: log axes, dB and phase); .tran draws waveforms; an edit clears them', async () => {
+  await step('simulation panel: type list + fields + Play (AC Bode, transient waveforms), fields saved as netlist cards both ways, invalid fields flagged, an edit clears the figure', async () => {
     await resetExample();
-    assert.equal(await ev("document.querySelector('#run-ac').disabled && document.querySelector('#run-tran').disabled"), true, 'no cards: buttons disabled, note shown');
+    const setField = (id, v) => ev(`(()=>{const e=document.querySelector('${id}');e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+    const setType = (t) => setField('#sim-type', t);
+    const vis = (sel) => ev(`!document.querySelector('${sel}').hidden`);
+    assert.equal(await ev("document.querySelector('#sim-type').value"), 'op');
+    assert.equal(await vis('#sim-tran') || await vis('#sim-ac'), false, 'operating point has no extra fields');
+    await setType('tran'); assert.equal(await vis('#sim-tran'), true); assert.equal(await vis('#sim-ac'), false);
+    await setType('ac'); assert.equal(await vis('#sim-ac'), true); assert.equal(await vis('#sim-tran'), false);
     const V = await nlLine(/^V\d+ /); const vline = (await nlText()).split('\n')[V - 1];
     await nlReplace(/^V\d+ /, vline.includes('DC 5') ? 'DC 5' : 'DC', 'DC 5 AC 1 0');
     await wait(async () => (await ev(`${H}.doc.state.components.find(c=>c.type==='vsource').params.mode`)) === 'ac', 'source became AC');
-    const end = await nlLine(/^\.end/); await nlSelect(end, 1, 1); await cdp('Input.insertText', {text: '.ac dec 10 10 100k\n.tran 10u 1m\n'});
-    await wait(() => ev("!document.querySelector('#run-ac').disabled&&!document.querySelector('#run-tran').disabled"), 'cards enable both buttons');
-    await ev("document.querySelector('#run-ac').click();true");
+    // invalid field: flagged, nothing written, nothing runs
+    await setField('#sim-ac-fstart', 'abc');
+    assert.equal(await ev("document.querySelector('#sim-ac-fstart').getAttribute('aria-invalid')"), 'true');
+    assert.equal(await ev("document.querySelector('#sim-ac-fstart-err').hidden"), false);
+    await setField('#sim-ac-fstart', '10'); await setField('#sim-ac-fstop', '100k'); await setField('#sim-ac-points', '10');
+    assert.equal(await ev("document.querySelector('#sim-ac-fstart').hasAttribute('aria-invalid')"), false);
+    await wait(async () => /^\.ac dec 10 10 100k$/m.test(await nlText()), 'the AC fields became the .ac card');
+    await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev("document.querySelector('#an-status').dataset.result!==undefined&&document.querySelector('#an-fig').dataset.drawn==='1'"), 'Bode drawn', 30000);
     const bode = JSON.parse(await ev("document.querySelector('#an-status').dataset.result"));
     assert.equal(bode.kind, 'ac'); assert.ok(bode.points >= 40, JSON.stringify(bode));
     assert.equal(await ev("document.querySelectorAll('#an-fig .js-plotly-plot .scatterlayer .trace').length>=2"), true, 'magnitude and phase traces');
     assert.equal(await ev("document.querySelector('#an-fig .js-plotly-plot').layout.xaxis.type"), 'log');
     if (arg('screenshot-bode')) { const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(arg('screenshot-bode'), Buffer.from(r.data, 'base64')); }
-    await ev("document.querySelector('#run-tran').click();true");
+    await setType('tran');
+    await setField('#sim-tran-tstop', '1m'); await setField('#sim-tran-tstep', '10u');
+    await wait(async () => /^\.tran 10u 1m$/m.test(await nlText()), 'the transient fields became the .tran card');
+    await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev("JSON.parse(document.querySelector('#an-status').dataset.result||'{}').kind==='tran'&&document.querySelector('#an-fig').dataset.drawn==='1'"), 'waveforms drawn', 30000);
     assert.equal(await ev("document.querySelector('#an-fig .js-plotly-plot').layout.xaxis.type"), 'linear');
     if (arg('screenshot-tran')) { const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(arg('screenshot-tran'), Buffer.from(r.data, 'base64')); }
+    // text -> fields: typing a card in the netlist updates the form
+    await nlReplace(/^\.tran /, '10u 1m', '20u 2m');
+    await wait(() => ev("document.querySelector('#sim-tran-tstop').value==='2m'&&document.querySelector('#sim-tran-tstep').value==='20u'"), 'the .tran card typed in the netlist filled the fields');
     await ev(`${H}.stack.setParam('${RA}','value',2200);true`);
     assert.equal(await ev("document.querySelector('#an-fig').hidden&&document.querySelector('#an-status').childElementCount===0"), true, 'edit clears the figure');
+    // the operating point is still the default Play
+    await setType('op'); await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result table')"), 'operating point computed', 30000);
   });
   await step('typo: diagram unchanged, status and list name the error at the right line; clicking the link moves the caret; fixing applies', async () => {
     await resetExample();
@@ -1217,6 +1245,30 @@ try {
     const c1 = await rect('#canvas');
     assert.deepEqual([c1.w, c1.h], [c0.w, c0.h]);
   });
+  await step('phone: dragging after arming a part moves the lifted ghost; lifting places it; the nudge pad shows for a selected component and moves it one grid cell', async () => {
+    await resetExampleEmpty();
+    await tapSel('#tab-parts');
+    const r = await rect('.ce-pal[data-type=resistor]'); await tapP({x: r.cx, y: r.cy});
+    assert.equal(await ev(`${H}.view.getTool()`), 'insert');
+    const p0 = await client(200, 200), p1 = await client(300, 200);
+    await touchEv('touchStart', [{x: p0.x, y: p0.y + 64}]);
+    await touchEv('touchMove', [{x: p1.x, y: p1.y + 64}]);
+    const g = await ev(`${H}.view.getGhost()`);
+    assert.ok(Math.abs(g.pivot.x - 300) <= 10 && Math.abs(g.pivot.y - 200) <= 10, 'ghost follows the finger, lifted: ' + JSON.stringify(g));
+    assert.equal((await state()).components.length, 0, 'nothing placed until the finger lifts');
+    await touchEv('touchEnd', []); await sleep(80);
+    const s = await state(); assert.equal(s.components.length, 1);
+    const id = s.components[0].id, pos0 = s.components[0].position;
+    assert.equal(await ev("document.querySelector('#nudge').hidden"), false, 'nudge pad visible on the phone with a selected component');
+    for (const sel of ['#nudge-up', '#nudge-down', '#nudge-left', '#nudge-right']) { const b = await rect(sel); assert.ok(b.w >= 44 && b.h >= 44, sel); }
+    await sleep(400);   // let the freshly shown pad settle (CDP hit-testing)
+    // the first touch after the pad appears is swallowed by Chrome under CDP (pointer events arrive, no click): prime it on the pad frame
+    { const f = await rect('#nudge'); await tapP({x: f.x + 2, y: f.y + 2}); }
+    await tapSel('#nudge-right'); await tapSel('#nudge-down');
+    const pos1 = (await state()).components.find((c) => c.id === id).position;
+    assert.deepEqual({x: pos1.x - pos0.x, y: pos1.y - pos0.y}, {x: 10, y: 10});
+    assert.ok(await noOverflow(), 'no horizontal overflow with the pad');
+  });
   await step('phone: palette strip filters; tapping a component arms placement and returns to the canvas; tap places R, V and ground', async () => {
     await resetExampleEmpty();
     for (const [type, x, y] of [['resistor', 250, 100], ['vsource', 100, 110], ['ground', 180, 220]]) {
@@ -1226,10 +1278,17 @@ try {
       await tapP({x: r.cx, y: r.cy});
       assert.equal(await panelOf(), 'canvas', 'back on the canvas');
       assert.equal(await ev(`${H}.view.getTool()`), 'insert');
-      await tapWorld(x, y);
+      // touch placement: the ghost rides 64 px above the finger, so the finger is put 64 px below the wanted spot
+      const c0 = await client(x, y); await tapP({x: c0.x, y: c0.y + 64});
     }
     const s = await state(); assert.deepEqual(s.components.map((c) => c.type), ['resistor', 'vsource', 'ground']);
     assert.ok(s.components.every((c) => c.position.x % 10 === 0 && c.position.y % 10 === 0));
+    {
+      const r0 = s.components[0], want = await ev(`${H}.view.getGhost?.()?.type ?? null`); void want;
+      const near = (a, b) => Math.abs(a - b) <= 20;
+      assert.ok(near(r0.position.x, 250 - 20) || near(r0.position.x, 250) || near(r0.position.x, 250 - 30), 'resistor landed where the lifted ghost was: ' + JSON.stringify(r0.position));
+      assert.ok(near(r0.position.y, 100 - 10) || near(r0.position.y, 100) || near(r0.position.y, 90), 'and not 64 px lower');
+    }
     await tapSel('#tool-select');
     assert.equal(await ev(`${H}.view.getTool()`), 'select');
     await tapSel('#tab-parts');
@@ -1251,7 +1310,7 @@ try {
     await tapSel('#tool-select');
     // one-finger pan on empty canvas
     const vb0 = await ev(`${H}.view.svg.getAttribute('viewBox')`).then((v) => v.split(' ').map(Number));
-    const cr = await rect('#canvas'), p0 = {x: cr.x + cr.w - 60, y: cr.y + cr.h - 60};
+    const cr = await rect('#canvas'), p0 = {x: cr.x + cr.w - 60, y: cr.y + 120};   // top right: the nudge pad lives at the bottom right
     await touchEv('touchStart', [p0]);
     for (let i = 1; i <= 6; i++) await touchEv('touchMove', [{x: p0.x - 8 * i, y: p0.y - 6 * i}]);
     await touchEv('touchEnd', []); await sleep(80);

@@ -1,18 +1,17 @@
 // EEVL circuit editor (experimental page): palette + canvas + inspector + editable netlist (two-way sync) + operating point.
 // Wires the generic editor (assets/js/editor/) to the analog domain package. No eval, no innerHTML.
-import {createRegistry, createDocument} from '../../assets/js/editor/document.js?v=1.1.111';
-import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.111';
-import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.111';
-import {analogViewAdapter} from '../../assets/js/editor/domains/analog-view.js?v=1.1.111';
-import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.111';
-import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.111';
+import {createRegistry, createDocument} from '../../assets/js/editor/document.js?v=1.1.112';
+import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.112';
+import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.112';
+import {analogViewAdapter} from '../../assets/js/editor/domains/analog-view.js?v=1.1.112';
+import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.112';
+import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.112';
 import {createCircuitAnalysisExecution} from '../../assets/js/circuits/analysis-execution.js';
-import {initShell} from './shell.js?v=1.1.111';
-import {initMobile} from './mobile.js?v=1.1.111';
-import {initResults} from './results.js?v=1.1.111';
-import {analysisLines} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.111';
-import {initNetlistPanel} from './netlist-panel.js?v=1.1.111';
-import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.111';
+import {initShell} from './shell.js?v=1.1.112';
+import {initMobile} from './mobile.js?v=1.1.112';
+import {initSimulation} from './simulation.js?v=1.1.112';
+import {initNetlistPanel} from './netlist-panel.js?v=1.1.112';
+import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.112';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const $ = (sel) => document.querySelector(sel);
@@ -197,7 +196,9 @@ async function boot() {
   addButtonIcons(); translateStatic();
 
   view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: analogViewAdapter.symbolRenderer, i18n,
-    numbers: analogViewAdapter.numbers, paramActive: analogViewAdapter.paramActive, grid: 10});
+    numbers: analogViewAdapter.numbers, paramActive: analogViewAdapter.paramActive, grid: 10,
+    onSelection: (keys) => { $('#nudge').hidden = !keys.some((k) => k[0] === 'c'); }});
+  for (const [d, v] of [['up', [0, -1]], ['down', [0, 1]], ['left', [-1, 0]], ['right', [1, 0]]]) $('#nudge-' + d).addEventListener('click', () => view.nudge(...v));
   view.svg.addEventListener('eev-tool', syncToolButtons);
   // Shell: collapsible/resizable panels. The inspector (created inside the canvas by the editor view) lives in the right dock.
   shell = initShell({layout: $('#ce-layout'), store, tr});
@@ -211,9 +212,8 @@ async function boot() {
   insp.show = (id) => { shell.expand('inspector'); showInspector(id); };
   buildPalette(); syncHistoryButtons(); updateNetlist();
   netlistPanel = await initNetlistPanel({doc, stack, tr, store});
-  results = initResults({doc, tr, analysis, root: document,
+  results = initSimulation({doc, stack, tr, analysis, root: document, runOperatingPoint, clearOperatingPoint,
     buildCircuit: () => { try { return buildNetlist(doc).text; } catch (e) { if (e instanceof NetlistError) return null; throw e; } },
-    buildCard: (kind) => analysisLines({[kind]: doc.state.meta?.analysis?.[kind]})[0] ?? null,
     nodeLabel: (node) => displayNodeName(netlistNodeNames(lastNetlist ?? ''), node)});
   $('#palette-search').addEventListener('input', filterPalette);
   stack.subscribe(() => { updateNetlist(); syncHistoryButtons(); clearOperatingPoint(); results.clear(); results.refresh(); });
@@ -234,7 +234,6 @@ async function boot() {
   $('#act-zoom-out').addEventListener('click', () => view.zoomBy(1 / 1.25));
   $('#act-fit').addEventListener('click', () => view.fit());
   $('#act-example').addEventListener('click', loadExample);
-  $('#run-op').addEventListener('click', runOperatingPoint);
 
   if (new URLSearchParams(location.search).get('test') === '1') {
     window.__editorTestHook = {view, shell, mobile, doc, stack, registry, netlist: netlistPanel, getNetlist: () => netlistPanel.getText(), loadExample, runOperatingPoint, results};
