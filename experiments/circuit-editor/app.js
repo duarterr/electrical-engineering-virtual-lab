@@ -1,21 +1,21 @@
 // EEVL circuit editor (experimental page): palette + canvas + inspector + editable netlist (two-way sync) + operating point.
 // Wires the generic editor (assets/js/editor/) to the analog domain package. No eval, no innerHTML.
-import {createRegistry, createDocument} from '../../assets/js/editor/document.js?v=1.1.121';
-import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.121';
-import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.121';
-import {EXAMPLES} from './examples.js?v=1.1.121';
-import {applyNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.121';
-import {analogViewAdapter, setMeterReadings, meterReadings} from '../../assets/js/editor/domains/analog-view.js?v=1.1.121';
-import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.121';
+import {createRegistry, createDocument} from '../../assets/js/editor/document.js?v=1.1.122';
+import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.122';
+import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.122';
+import {EXAMPLES} from './examples.js?v=1.1.122';
+import {applyNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.122';
+import {analogViewAdapter, setMeterReadings, meterReadings} from '../../assets/js/editor/domains/analog-view.js?v=1.1.122';
+import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.122';
 import {createFigurePanel} from '../script-studio/figures.js?v=1.1.90';
-import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.121';
+import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.122';
 import {metersOf, meterValues, readingText} from '../../assets/js/circuits/meter-signals.js';
 import {createCircuitAnalysisExecution} from '../../assets/js/circuits/analysis-execution.js';
-import {initShell} from './shell.js?v=1.1.121';
-import {initMobile} from './mobile.js?v=1.1.121';
-import {initSimulation} from './simulation.js?v=1.1.121';
-import {initNetlistPanel} from './netlist-panel.js?v=1.1.121';
-import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.121';
+import {initShell} from './shell.js?v=1.1.122';
+import {initMobile} from './mobile.js?v=1.1.122';
+import {initSimulation} from './simulation.js?v=1.1.122';
+import {initNetlistPanel} from './netlist-panel.js?v=1.1.122';
+import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.122';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const $ = (sel) => document.querySelector(sel);
@@ -366,6 +366,14 @@ async function boot() {
   $('#act-fit').addEventListener('click', () => view.fit());
   $('#act-example').addEventListener('click', loadExample);
   $('#example-select').addEventListener('change', (e) => { const id = e.target.value; e.target.value = ''; if (id) openExample(id); });
+  // Ctrl+S saves the netlist, Ctrl+O opens a file, Ctrl+Shift+E exports the SVG (the browser's own save/open dialogs are not wanted here)
+  window.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === 's' && !e.shiftKey) { e.preventDefault(); saveNetlistFile(); }
+    else if (k === 'o' && !e.shiftKey) { e.preventDefault(); $('#file-input').click(); }
+    else if (k === 'e' && e.shiftKey) { e.preventDefault(); exportSvgFile(); }
+  });
   $('#act-save-file').addEventListener('click', saveNetlistFile);
   $('#act-export-svg').addEventListener('click', exportSvgFile);
   $('#act-open-file').addEventListener('click', () => $('#file-input').click());

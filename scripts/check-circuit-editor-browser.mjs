@@ -1820,6 +1820,11 @@ try {
     const bad = await ev(`${H}.openNetlistText('t\\nR1 a b zzz\\n.end\\n','bad.cir')`);
     assert.equal(bad.ok, false); assert.match(await ev("document.querySelector('#canvas .eev-status').textContent"), /Could not open bad\.cir/);
     assert.equal(await ev(`${H}.getNetlist()`), before);
+    // keyboard shortcuts: Ctrl+S saves the same file, Ctrl+Shift+E exports (the page must not open the browser's own dialogs)
+    await ev("window.__dl=null;true"); await ev(`${H}.view.svg.focus();true`); await key('s', 'KeyS', 83, CTRL); await sleep(100);
+    assert.equal(JSON.parse(await ev("JSON.stringify(window.__dl)"))?.name, 'circuit.cir', 'Ctrl+S');
+    await ev("window.__dl=null;true"); await key('E', 'KeyE', 69, CTRL | SHIFT); await sleep(100);
+    assert.equal(JSON.parse(await ev("JSON.stringify(window.__dl)"))?.name, 'circuit.svg', 'Ctrl+Shift+E');
     await ev("document.querySelector('#act-export-svg').click();true");
     const ex = JSON.parse(await ev("JSON.stringify(window.__dl)")); assert.equal(ex.name, 'circuit.svg');
     const svg = await ev(`window.__blobs[${JSON.stringify(ex.href)}].text()`);
