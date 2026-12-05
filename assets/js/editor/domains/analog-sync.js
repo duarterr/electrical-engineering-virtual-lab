@@ -8,12 +8,13 @@ import {tokenizeLine} from '../../../vendor/spice-ts/solver/dist/parser/tokenize
 import {endOfLineCommentStart} from '../../../vendor/spice-ts/solver/dist/parser/end-of-line-comment.js';
 import {translateMicroSign} from '../../../vendor/spice-ts/solver/dist/parser/micro-sign.js';
 import {validateTran} from '../../circuits/linear-transient.js';
+import {dcSweepValues} from '../../circuits/dc-sweep.js';
 import {LINEAR_NETLIST_LIMITS} from '../../circuits/linear-netlist.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
-import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, formatSpiceNumber, getDescriptor, parseSpiceNumber, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.113';
-import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.113';
-import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.113';
-import {routeOrthogonal} from '../view/wire-route.js?v=1.1.113';
+import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, formatSpiceNumber, getDescriptor, parseSpiceNumber, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.114';
+import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.114';
+import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.114';
+import {routeOrthogonal} from '../view/wire-route.js?v=1.1.114';
 
 /** Ports of one net closer than this (Manhattan, px) are joined by a new wire; farther clusters get net labels named after the node. */
 export const WIRE_MAX_DISTANCE = 200;
@@ -46,11 +47,12 @@ const placeText = (c) => `${nz(c.position.x)} ${nz(c.position.y)} r${c.rotation}
 const endText = (e) => e.componentId !== undefined ? `${e.componentId}.${e.portId}` : e.junctionId !== undefined ? e.junctionId : '-';
 const specActive = (spec, params) => !spec.modes || spec.modes.includes(params.mode);
 
-/** `.op`, `.ac`, `.tran` lines of meta.analysis ({op?:true, ac?:{sweep,points,fstart,fstop}, tran?:{tstep,tstop,tstart?,tmax?,uic?}}). */
+/** `.op`, `.dc`, `.ac`, `.tran` lines of meta.analysis ({op?:true, dc?:{source,start,stop,step}, ac?:{sweep,points,fstart,fstop}, tran?:{tstep,tstop,tstart?,tmax?,uic?}}). */
 export function analysisLines(a) {
   if (!a || typeof a !== 'object') return [];
   const out = [];
   if (a.op) out.push('.op');
+  if (a.dc) out.push(`.dc ${a.dc.source} ${fmtNum(a.dc.start)} ${fmtNum(a.dc.stop)} ${fmtNum(a.dc.step)}`);
   if (a.ac) out.push(`.ac ${a.ac.sweep} ${a.ac.points} ${fmtNum(a.ac.fstart)} ${fmtNum(a.ac.fstop)}`);
   if (a.tran) {
     const t = a.tran, parts = ['.tran', fmtNum(t.tstep), fmtNum(t.tstop)];
@@ -216,6 +218,12 @@ function parseModel(tokens) {
 function parseAnalysis(tokens) {
   const name = tokens[0].toLowerCase();
   const nums = (list) => list.map((s) => { const v = tryNum(s); if (v === undefined) throw {code: 'invalid-number', message: `Invalid number in ${name} card: ${s}`, token: s}; return v; });
+  if (name === '.dc') {
+    if (tokens.length !== 5 || !/^[VI][A-Za-z0-9_.$:-]*$/i.test(tokens[1])) throw {code: 'syntax', message: 'Expected .dc <V or I source name> <start> <stop> <step>.'};
+    const [start, stop, step] = nums(tokens.slice(2));
+    try { dcSweepValues({start, stop, step}); } catch (e) { throw {code: 'invalid-analysis', message: e.message}; }
+    return {key: 'dc', value: {source: tokens[1], start, stop, step}};
+  }
   if (name === '.ac') {
     if (tokens.length !== 5 || !['dec', 'oct', 'lin'].includes(tokens[1].toLowerCase())) throw {code: 'syntax', message: 'Expected .ac dec|oct|lin <points> <fstart> <fstop>.'};
     const [points, fstart, fstop] = nums(tokens.slice(2));
@@ -534,10 +542,10 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       try {
         if (name === '.model') { const m = parseModel(tokens); if (models.has(m.name)) err('duplicate-model', `Duplicate .model "${m.name}".`); else models.set(m.name, {...m, line: card.line, used: false}); }
         else if (name === '.op') { if (tokens.length !== 1) err('syntax', '.op takes no arguments.'); else analysis.op = true; }
-        else if (name === '.ac' || name === '.tran') {
+        else if (name === '.ac' || name === '.tran' || name === '.dc') {
           const {key, value} = parseAnalysis(tokens);
           if (analysis[key]) err('duplicate-analysis', `Duplicate ${name} card.`); else analysis[key] = value;
-        } else err('unsupported-directive', `Unsupported directive ${head} (supported: .model D/NMOS/PMOS/NPN/PNP, .op, .ac, .tran, .end).`);
+        } else err('unsupported-directive', `Unsupported directive ${head} (supported: .model D/NMOS/PMOS/NPN/PNP, .op, .dc, .ac, .tran, .end).`);
       } catch (e) { if (e.code) err(e.code, e.message, e.token); else throw e; }
       continue;
     }

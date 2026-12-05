@@ -1662,6 +1662,35 @@ try {
     assert.deepEqual([...sig].sort(), ['RVM1', 'RVP1', 'VAM1'], 'signals are the meters');
     if (arg('screenshot-meters')) await shot(arg('screenshot-meters'));
   });
+  await step('DC sweep: type in the setup window, source list, .dc card in the netlist, figure vs the swept source, errors shown on the field', async () => {
+    await resetFresh();
+    const A = (t, x, y) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}}});true`);
+    const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
+    const W = (a, b) => ev(`${H}.stack.addWire({from:${a},to:${b}});true`);
+    await A('vsource', 60, 120); await A('resistor', 160, 60); await A('diode', 260, 60); await A('ground', 330, 160);
+    await W(P2('V1', 'plus'), P2('R1', 'a')); await W(P2('R1', 'b'), P2('D1', 'anode')); await W(P2('D1', 'cathode'), P2('GND1', 'gnd')); await W(P2('V1', 'minus'), P2('GND1', 'gnd'));
+    await ev(`${H}.view.fit();true`); await sleep(150);
+    await ev("document.querySelector('#sim-config').click();true"); await sleep(120);
+    await ev("(()=>{const s=document.querySelector('#sim-type');s.value='dc';s.dispatchEvent(new Event('change'));true})()");
+    assert.equal(await ev("document.querySelector('#sim-dc').hidden"), false);
+    assert.deepEqual(JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#sim-dc-source option')].map(o=>o.value))")), ['V1']);
+    const set = (id, v) => ev(`(()=>{const e=document.querySelector(${JSON.stringify(id)});e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('change',{bubbles:true}));true})()`);
+    await set('#sim-dc-start', '0'); await set('#sim-dc-stop', '5'); await set('#sim-dc-step', '0');
+    await ev("document.querySelector('#sim-go').click();true"); await sleep(200);
+    assert.equal(await ev("document.querySelector('#sim-dc-step').getAttribute('aria-invalid')"), 'true', 'zero step is flagged on its field');
+    assert.equal(await ev("!!JSON.parse(document.querySelector('#an-status').dataset.result||'null')"), false, 'nothing ran');
+    await ev("document.querySelector('#sim-config').click();true"); await sleep(120);
+    await set('#sim-dc-step', '0.5');
+    await ev("document.querySelector('#sim-go').click();true");
+    await wait(() => ev("JSON.parse(document.querySelector('#an-status').dataset.result||'null')?.kind==='dc'"), 'dc sweep run');
+    const res = JSON.parse(await ev("document.querySelector('#an-status').dataset.result"));
+    assert.equal(res.points, 11); assert.ok(res.signals.length >= 2, JSON.stringify(res));
+    assert.match(await ev(`${H}.getNetlist()`), /^\.dc V1 0 5 500m$/m);
+    assert.match(await ev("document.querySelector('#sim-config').getAttribute('aria-label')"), /DC sweep/);
+    assert.ok(await ev("document.querySelectorAll('#fig-host .js-plotly-plot, #fig-host svg, #fig-host canvas').length") > 0, 'figure drawn');
+    // text -> diagram: editing the card in the netlist text updates the form
+    await ev(`${H}.results.setType('op');true`);
+  });
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
 
   // ---- screenshots ----

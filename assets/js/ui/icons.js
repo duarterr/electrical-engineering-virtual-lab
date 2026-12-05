@@ -40,6 +40,7 @@ export const ICON_PATHS = {
   stop: 'M7 7h10v10H7Z',
   // Simulation types: operating point = tangent line touching a curve; AC = Bode magnitude (flat, then roll-off) on axes; transient = clock.
   'sim-op': 'M3 21c5 0 8-3 10-8s4-8 8-9M6.5 17.5 18 8M12.5 12.7h.01',
+  'sim-dc': 'M3 3v18h18M6 17c3 0 4-1 6-5s4-5 7-5',
   'sim-ac': 'M3 3v18h18M6 8h6c2 0 3 1 4 3l3 7',
   'sim-tran': 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l3.5 2',
   // Panel layout (collapse/expand chevrons) and search.

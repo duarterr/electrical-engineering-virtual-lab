@@ -58,3 +58,5 @@ Progresso em 04/12/2026 (AC e transiente não lineares + painel de simulação):
 linearizado no ponto de operação e transiente não linear orientado a carga ([NONLINEAR-DC.md](NONLINEAR-DC.md#capacitâncias-ac-de-pequenos-sinais-e-transiente-não-linear)),
 e o painel "Simulação" do editor (lista de tipo, campos e botão Simular; os campos são gravados como cartões `.ac`/`.tran`).
 `.step` e `.measure` seguem como etapa futura (diretivas de texto SPICE). Sem comparação externa com ngspice.
+
+Progresso em 05/12/2026 (varredura DC): `.dc` sobre o ponto de operação não linear (diodo, MOSFET, BJT), no editor e no Worker, conferida contra soluções analíticas (divisor, resistor com fonte de corrente) e contra a equação do diodo por bissecção; comparação externa com o ngspice segue pendente.

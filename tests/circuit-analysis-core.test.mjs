@@ -29,7 +29,7 @@ test('tran: RC charge follows V(1-exp(-t/RC)) within the LTE tolerance',()=>{
   assert.ok(Math.abs(result.time.at(-1)-5e-3)<1e-9);
 });
 test('invalid requests fail with a code instead of running',()=>{
-  assert.deepEqual(ANALYSIS_KINDS,['op','ac','tran']);
+  assert.deepEqual(ANALYSIS_KINDS,['op','ac','tran','dc']);
   assert.throws(()=>runCircuitAnalysis({kind:'noise',netlist:DIVIDER}),{code:'ANALYSIS_KIND'});
   assert.throws(()=>runCircuitAnalysis({kind:'op',netlist:42}),{code:'ANALYSIS_INPUT'});
   assert.throws(()=>runCircuitAnalysis(undefined),{code:'ANALYSIS_KIND'});

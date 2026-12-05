@@ -8,8 +8,8 @@
 <title>EEVL Circuit Editor (experimental)</title>
 <link rel="icon" href="../../logoEEVL.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../../assets/css/main.css">
-<link rel="stylesheet" href="../../assets/css/bottom-tabs.css?v=1.1.113">
-<link rel="stylesheet" href="circuit-editor.css?v=1.1.113">
+<link rel="stylesheet" href="../../assets/css/bottom-tabs.css?v=1.1.114">
+<link rel="stylesheet" href="circuit-editor.css?v=1.1.114">
 </head>
 <body class="ce">
 <a class="skip" href="#canvas" data-m="skip">Ir para o editor</a>
@@ -120,7 +120,13 @@
     <button type="button" class="ce-btn ce-icon-btn ce-win-x" id="sim-close" data-m="inspector.close" data-m-tip="inspector.close" data-icon="dismiss"></button></div>
   <div class="ce-win-body ce-sim">
           <div class="ce-sim-field"><label for="sim-type" data-m="simType">Tipo de simulação</label>
-            <select id="sim-type"><option value="op" data-m="simOp">Ponto de operação</option><option value="ac" data-m="simAc">Resposta em frequência (AC)</option><option value="tran" data-m="simTran">Transitório</option></select></div>
+            <select id="sim-type"><option value="op" data-m="simOp">Ponto de operação</option><option value="ac" data-m="simAc">Resposta em frequência (AC)</option><option value="dc" data-m="simDc">Varredura DC</option><option value="tran" data-m="simTran">Transitório</option></select></div>
+          <fieldset class="ce-sim-group" id="sim-dc" hidden><legend data-m="simDcSettings">Varredura DC</legend>
+            <div class="ce-sim-field"><label for="sim-dc-source" data-m="sim_dc_source">source</label><select id="sim-dc-source" aria-describedby="sim-dc-source-err"></select><p class="ce-sim-err" id="sim-dc-source-err" hidden></p></div>
+            <div class="ce-sim-field"><label for="sim-dc-start" data-m="sim_dc_start">start</label><input id="sim-dc-start" type="text" inputmode="text" autocomplete="off" spellcheck="false" aria-describedby="sim-dc-start-err"><p class="ce-sim-err" id="sim-dc-start-err" hidden></p></div>
+            <div class="ce-sim-field"><label for="sim-dc-stop" data-m="sim_dc_stop">stop</label><input id="sim-dc-stop" type="text" inputmode="text" autocomplete="off" spellcheck="false" aria-describedby="sim-dc-stop-err"><p class="ce-sim-err" id="sim-dc-stop-err" hidden></p></div>
+            <div class="ce-sim-field"><label for="sim-dc-step" data-m="sim_dc_step">step</label><input id="sim-dc-step" type="text" inputmode="text" autocomplete="off" spellcheck="false" aria-describedby="sim-dc-step-err"><p class="ce-sim-err" id="sim-dc-step-err" hidden></p></div>
+          </fieldset>
           <fieldset class="ce-sim-group" id="sim-tran" hidden><legend data-m="simTranSettings">Transitório</legend>
             <div class="ce-sim-field"><label for="sim-tran-tstop" data-m="sim_tran_tstop">tstop</label><input id="sim-tran-tstop" type="text" inputmode="text" autocomplete="off" spellcheck="false" aria-describedby="sim-tran-tstop-err"><p class="ce-sim-err" id="sim-tran-tstop-err" hidden></p></div>
             <div class="ce-sim-field"><label for="sim-tran-tstep" data-m="sim_tran_tstep">tstep</label><input id="sim-tran-tstep" type="text" inputmode="text" autocomplete="off" spellcheck="false" aria-describedby="sim-tran-tstep-err"><p class="ce-sim-err" id="sim-tran-tstep-err" hidden></p></div>
@@ -144,6 +150,6 @@
   <button type="button" role="tab" id="tab-op" class="ce-tab ui-tab" data-target="op" aria-selected="false" aria-controls="panel-op" tabindex="-1" data-m-title="operatingPoint"><span data-m="navOp">Ponto op.</span></button>
 </nav>
 <footer class="ce-foot"><span data-m="footer">Infraestrutura experimental do editor visual genérico. Sem validação externa; ver docs/VISUAL-EDITOR.md.</span></footer>
-<script type="module" src="app.js?v=1.1.113"></script>
+<script type="module" src="app.js?v=1.1.114"></script>
 </body>
 </html>
