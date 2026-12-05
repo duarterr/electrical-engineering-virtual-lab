@@ -1,7 +1,7 @@
 // Parameter inspector generated from a type's parameter schema (domain-agnostic).
 // number/integer fields parse through `numbers.parse` (domain formatter, e.g. SPICE suffixes) when provided;
 // enum -> <select>; boolean -> checkbox; string -> text. Apply commits all changed fields in ONE undoable transaction.
-import {EditorError, checkParamValue, checkLabelName, displayOf} from '../document.js?v=1.1.126';
+import {EditorError, checkParamValue, checkLabelName, displayOf} from '../document.js?v=1.1.131';
 
 const h = (tag, props = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -97,9 +97,22 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       input.dataset.param = name;
       input.setAttribute('aria-describedby', errId);
       const err = h('div', {class: 'eev-field-error', id: errId, role: 'alert'});
-      const row = h('div', {class: 'eev-field'}, label, input, err);
+      let row, showParam = null;
+      if (s.type === 'boolean') {
+        // same layout as "Show name" / "Show value": checkbox first, text after, aligned with the inputs
+        row = h('div', {class: 'eev-field eev-check'}, input, label, err);
+      } else {
+        // PSIM style: a small checkbox beside each parameter shows it next to the symbol
+        const line = h('div', {class: 'eev-input-line'}, input);
+        if (!d.netLabel && !d.annotation) {
+          showParam = h('input', {type: 'checkbox', class: 'eev-show-param', checked: displayOf(comp).params[name] === true, title: t('inspector.showParam'), 'aria-label': t('inspector.showParam') + ': ' + label.textContent});
+          showParam.dataset.field = 'show-param-' + name;
+          line.append(showParam);
+        }
+        row = h('div', {class: 'eev-field'}, label, line, err);
+      }
       form.append(row);
-      fields.set(name, {s, input, err, row, original: value, active: true, shown: s.type === 'boolean' ? input.checked : input.value});
+      fields.set(name, {s, input, err, row, showParam, original: value, active: true, shown: s.type === 'boolean' ? input.checked : input.value});
       input.addEventListener('input', () => validateOne(name));
       if (name === d.netLabel?.param) label.textContent = t('inspector.name');
       if (s.type === 'enum' || s.type === 'boolean') input.addEventListener('change', updateVisibility);
@@ -177,6 +190,9 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     const disp = displayOf(comp), flags = {};
     if (showName && showName.checked !== disp.name) flags.name = showName.checked;
     if (showValue && showValue.checked !== disp.value) flags.value = showValue.checked;
+    const shownParams = {};
+    for (const [name, f] of fields) if (f.showParam && f.showParam.checked !== (disp.params[name] === true)) shownParams[name] = f.showParam.checked;
+    if (Object.keys(shownParams).length) flags.params = shownParams;
     if (bad) { bad.input.focus(); onMessage(t('inspector.fix'), 'error'); return false; }
     if (!changes.length && newId === null && !Object.keys(flags).length) { onMessage(t('inspector.nochange')); return true; }
     const was = comp.id;

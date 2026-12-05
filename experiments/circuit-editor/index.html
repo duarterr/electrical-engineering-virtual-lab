@@ -8,8 +8,8 @@
 <title>EEVL Circuit Editor (experimental)</title>
 <link rel="icon" href="../../logoEEVL.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../../assets/css/main.css">
-<link rel="stylesheet" href="../../assets/css/bottom-tabs.css?v=1.1.126">
-<link rel="stylesheet" href="circuit-editor.css?v=1.1.126">
+<link rel="stylesheet" href="../../assets/css/bottom-tabs.css?v=1.1.131">
+<link rel="stylesheet" href="circuit-editor.css?v=1.1.131">
 </head>
 <body class="ce">
 <a class="skip" href="#canvas" data-m="skip">Ir para o editor</a>
@@ -60,7 +60,7 @@
       <button type="button" class="ce-btn ce-icon-btn" id="act-zoom-in" data-m="zoomIn" data-m-tip="zoomInTip" data-icon="zoom-in"></button>
       <button type="button" class="ce-btn ce-icon-btn" id="act-fit" data-m="fit" data-m-tip="fitTip" data-icon="fit"></button>
       <span class="ce-sep" aria-hidden="true"></span>
-      <button type="button" class="ce-btn ce-icon-btn" id="sim-config" data-m="simConfig" aria-haspopup="dialog" aria-controls="sim-dialog" data-m-tip="simConfigTip" data-icon="sim-op"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="sim-config" data-m="simConfig" aria-haspopup="dialog" aria-controls="sim-dialog" data-m-tip="simConfigTip" data-icon="sim-tran"></button>
       <button type="button" class="ce-btn ce-icon-btn ce-run" id="run-op" data-m="simPlay" data-m-tip="simPlayTip" data-icon="play"></button>
       <button type="button" class="ce-btn ce-icon-btn" id="stop-sim" hidden data-m="simStop" data-m-tip="simStopTip" data-icon="stop"></button>
       <span class="ce-sep" aria-hidden="true"></span>
@@ -78,6 +78,9 @@
       <button type="button" class="ce-btn ce-icon-btn" id="nudge-left" data-m="nudge_left" data-m-tip="nudgeTip" data-icon="chevron-left"></button>
       <button type="button" class="ce-btn ce-icon-btn" id="nudge-down" data-m="nudge_down" data-m-tip="nudgeTip" data-icon="chevron-down"></button>
       <button type="button" class="ce-btn ce-icon-btn" id="nudge-right" data-m="nudge_right" data-m-tip="nudgeTip" data-icon="chevron-right"></button>
+    </div>
+    <div class="ce-propbar" id="propbar" hidden>
+      <button type="button" class="ce-btn" id="prop-open" data-m="propOpen" data-icon="properties"></button>
     </div>
     <div class="ce-placebar" id="placebar" role="group" data-m-aria="placeGroup" hidden>
       <button type="button" class="ce-btn ce-icon-btn" id="place-rotate" data-m="rotate" data-m-tip="rotateTip" data-icon="rotate-arrows"></button>
@@ -126,7 +129,7 @@
     <button type="button" class="ce-btn ce-icon-btn ce-win-x" id="sim-close" data-m="inspector.close" data-m-tip="inspector.close" data-icon="dismiss"></button></div>
   <div class="ce-win-body ce-sim">
           <div class="ce-sim-field"><label for="sim-type" data-m="simType">Tipo de simulação</label>
-            <select id="sim-type"><option value="op" data-m="simOp">Ponto de operação</option><option value="ac" data-m="simAc">Resposta em frequência (AC)</option><option value="dc" data-m="simDc">Varredura DC</option><option value="tran" data-m="simTran">Transitório</option></select></div>
+            <select id="sim-type"><option value="op" data-m="simOp">Ponto de operação</option><option value="ac" data-m="simAc">Resposta em frequência (AC)</option><option value="dc" data-m="simDc">Varredura DC</option><option value="tran" data-m="simTran" selected>Transitório</option></select></div>
           <fieldset class="ce-sim-group" id="sim-dc" hidden><legend data-m="simDcSettings">Varredura DC</legend>
             <div class="ce-sim-field"><label for="sim-dc-source" data-m="sim_dc_source">source</label><select id="sim-dc-source" aria-describedby="sim-dc-source-err"></select><p class="ce-sim-err" id="sim-dc-source-err" hidden></p></div>
             <div class="ce-sim-field"><label for="sim-dc-start" data-m="sim_dc_start">start</label><input id="sim-dc-start" type="text" inputmode="text" autocomplete="off" spellcheck="false" aria-describedby="sim-dc-start-err"><p class="ce-sim-err" id="sim-dc-start-err" hidden></p></div>
@@ -156,6 +159,6 @@
   <button type="button" role="tab" id="tab-op" class="ce-tab ui-tab" data-target="op" aria-selected="false" aria-controls="panel-op" tabindex="-1" data-m-title="operatingPoint"><span data-m="navOp">Ponto op.</span></button>
 </nav>
 <footer class="ce-foot"><span data-m="footer">Infraestrutura experimental do editor visual genérico. Sem validação externa; ver docs/VISUAL-EDITOR.md.</span></footer>
-<script type="module" src="app.js?v=1.1.126"></script>
+<script type="module" src="app.js?v=1.1.131"></script>
 </body>
 </html>

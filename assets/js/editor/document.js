@@ -1,7 +1,7 @@
 // Domain-agnostic document model of the generic visual editor (experimental, no app consumer yet).
 // Pure logic, no DOM. See docs/VISUAL-EDITOR.md (sections 2.1, 3, 6) and docs/API.md.
-import {indexNets} from '../schematic/connectivity.js?v=1.1.126';
-import {followEnds, isOrthogonalPath, orthogonalizePath} from './wire-geometry.js?v=1.1.126';
+import {indexNets} from '../schematic/connectivity.js?v=1.1.131';
+import {followEnds, isOrthogonalPath, orthogonalizePath} from './wire-geometry.js?v=1.1.131';
 
 export const FORMAT = 'eevl-editor-document';
 export const FORMAT_VERSION = 4;
@@ -50,13 +50,15 @@ export function clone(v) { return v === undefined ? v : JSON.parse(JSON.stringif
 
 /** Per-component label visibility {name?:boolean, value?:boolean}; missing keys mean true. Throws 'invalid-display'. */
 export function checkDisplay(display, what = 'componente') {
-  if (!isObj(display) || Object.keys(display).some((k) => k !== 'name' && k !== 'value') || Object.values(display).some((v) => typeof v !== 'boolean')) {
-    fail('invalid-display', `${what}: display deve ser {name?: boolean, value?: boolean}.`, {display});
+  const okParams = (v) => isObj(v) && Object.entries(v).every(([k, on]) => NAME_RE.test(k) && typeof on === 'boolean');
+  if (!isObj(display) || Object.keys(display).some((k) => k !== 'name' && k !== 'value' && k !== 'params') ||
+      Object.entries(display).some(([k, v]) => (k === 'params' ? !okParams(v) : typeof v !== 'boolean'))) {
+    fail('invalid-display', `${what}: display deve ser {name?: boolean, value?: boolean, params?: {parametro: boolean}}.`, {display});
   }
   return display;
 }
-/** Effective display flags of a component ({name, value}, both default true). */
-export const displayOf = (c) => ({name: c.display?.name !== false, value: c.display?.value !== false});
+/** Effective display flags of a component: name and value default to true; `params` lists the parameters shown beside the symbol (default none). */
+export const displayOf = (c) => ({name: c.display?.name !== false, value: c.display?.value !== false, params: {...(c.display?.params ?? {})}});
 
 /** Validate a point on the integer grid; returns a clean copy. */
 export function checkPoint(p, what = 'ponto') {

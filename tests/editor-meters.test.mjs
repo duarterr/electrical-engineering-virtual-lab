@@ -9,7 +9,7 @@ const NET = 'meters\nV1 N001 0 DC 12 AC 1 0\nR1 N001 N002 1k\nR2 N002 0 1k\nRVP1
 const comps = ['V1', 'R1', 'R2', 'RVP1', 'RVM1', 'VAM1', 'R3'].map((id) => ({id, type: {RVP1: 'vprobe', RVM1: 'voltmeter', VAM1: 'ammeter'}[id] ?? 'resistor'}));
 
 test('defaults: 12 V sources, 1 kOhm, 10 uF, 1 mH', () => {
-  assert.equal(defaultParams('vsource').dc, 12); assert.equal(defaultParams('vgnd').dc, 12); assert.equal(defaultParams('vgnd').style, 'tee');
+  assert.equal(defaultParams('vsource').dc, 12); assert.equal(defaultParams('vgnd').dc, 12); assert.equal(defaultParams('vgnd').style, 'circle');
   assert.equal(defaultParams('resistor').value, 1e3); assert.equal(defaultParams('capacitor').value, 1e-5); assert.equal(defaultParams('inductor').value, 1e-3);
 });
 test('cards: grounded DC source and meters are plain SPICE', () => {

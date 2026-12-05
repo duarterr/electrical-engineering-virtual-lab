@@ -11,10 +11,10 @@ import {validateTran} from '../../circuits/linear-transient.js';
 import {dcSweepValues} from '../../circuits/dc-sweep.js';
 import {LINEAR_NETLIST_LIMITS} from '../../circuits/linear-netlist.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
-import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, parseSpiceNumber, periodicFromPulse, stepsFromPoints, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.126';
-import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.126';
-import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.126';
-import {routeOrthogonal} from '../view/wire-route.js?v=1.1.126';
+import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.131';
+import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.131';
+import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.131';
+import {routeOrthogonal} from '../view/wire-route.js?v=1.1.131';
 
 /** Ports of one net closer than this (Manhattan, px) are joined by a new wire; farther clusters get net labels named after the node. */
 export const WIRE_MAX_DISTANCE = 200;
@@ -42,6 +42,7 @@ const close = (a, b) => a === b || Math.abs(a - b) <= SPICE_FORMAT_RELTOL * Math
 
 /* ============================== graph -> text ============================== */
 
+const NOISE_KEYS = ['vo', 'sigma', 'ts', 'dur', 'seed'];
 const fmtNum = (v) => { try { return formatSpiceNumber(v); } catch { return String(v); } };
 const placeText = (c) => `${nz(c.position.x)} ${nz(c.position.y)} r${c.rotation}${c.mirror ? ' m' : ''}`;
 const endText = (e) => e.componentId !== undefined ? `${e.componentId}.${e.portId}` : e.junctionId !== undefined ? e.junctionId : '-';
@@ -89,6 +90,7 @@ export function layoutLines(doc) {
   for (const c of st.components) {
     if (getDescriptor(c.type)?.netlist?.kind !== 'card') continue;
     if (c.params.mode === 'steps') out.push(`* @wave ${c.id} steps trans=${fmtNum(c.params.trans)}`);
+    else if (c.params.mode === 'noise') out.push(`* @wave ${c.id} noise ${NOISE_KEYS.map((k) => `${k}=${fmtNum(c.params[k])}`).join(' ')}`);
     else if (PERIODIC_MODES.includes(c.params.mode)) out.push(`* @wave ${c.id} ${c.params.mode}${c.params.mode === 'square' ? ' duty=' + fmtNum(c.params.duty) : ''}`);
   }
   for (const c of st.components) {
@@ -97,15 +99,15 @@ export function layoutLines(doc) {
   }
   for (const c of st.components) {
     if (!c.display) continue;
-    const keys = ['name', 'value'].filter((k) => c.display[k] !== undefined);
-    out.push(`* @display ${c.id} ${keys.map((k) => `${k}=${c.display[k] ? 1 : 0}`).join(' ')}`.trimEnd());
+    const keys = ['name', 'value'].filter((k) => c.display[k] !== undefined), shown = Object.keys(c.display.params ?? {}).filter((k) => c.display.params[k]);
+    out.push(`* @display ${c.id} ${[...keys.map((k) => `${k}=${c.display[k] ? 1 : 0}`), ...(shown.length ? [`show=${shown.join(',')}`] : [])].join(' ')}`.trimEnd());
   }
   for (const c of st.components) {
     const d = getDescriptor(c.type);
     if (d?.netlist?.kind !== 'card') continue;
     const items = [];
     for (const [k, spec] of Object.entries(d.parameterSchema)) {
-      if (k === 'mode' || specActive(spec, c.params) || (k === 'points' && c.params.mode === 'steps') || (PULSE_KEYS.includes(k) && PERIODIC_MODES.includes(c.params.mode))) continue;
+      if (k === 'mode' || specActive(spec, c.params) || (k === 'points' && (c.params.mode === 'steps' || c.params.mode === 'noise')) || (PULSE_KEYS.includes(k) && PERIODIC_MODES.includes(c.params.mode))) continue;
       const v = c.params[k];
       if (spec.type === 'pairs') { if (typeof v === 'string' && /^[^\s,]+( [^\s,]+)*$/.test(v) && v !== defaultText(spec)) items.push(`${k}=${v.replace(/ /g, ',')}`); continue; }
       if (v !== undefined && v !== (spec.default)) items.push(`${k}=${typeof v === 'number' ? fmtNum(v) : v}`);
@@ -295,15 +297,25 @@ function parseDirectives(dirs, D) {
         L.present = true;
         const disp = {};
         let ok = args.length >= 2;
-        for (const a of args.slice(1)) { const m = /^(name|value)=([01])$/.exec(a); if (m) disp[m[1]] = m[2] === '1'; else ok = false; }
-        if (!ok) D(line, 'warning', 'bad-layout', '@display: expected <id> name=0|1 value=0|1.'); else L.display.set(lc(args[0]), disp);
+        for (const a of args.slice(1)) {
+          const m = /^(name|value)=([01])$/.exec(a), sh = /^show=([A-Za-z][A-Za-z0-9_]*(?:,[A-Za-z][A-Za-z0-9_]*)*)$/.exec(a);
+          if (m) disp[m[1]] = m[2] === '1'; else if (sh) disp.params = Object.fromEntries(sh[1].split(',').map((k) => [k, true])); else ok = false;
+        }
+        if (!ok) D(line, 'warning', 'bad-layout', '@display: expected <id> name=0|1 value=0|1 show=<param>,<param>.'); else L.display.set(lc(args[0]), disp);
         break;
       }
       case 'wave': {   // `* @wave <id> steps trans=<t>` (PWL card) or `<id> square|triangle|sawtooth [duty=<d>]` (PULSE card): the source was made in that mode
         L.present = true;
-        const kind = (args[1] ?? '').toLowerCase(), kv = args[2]?.match(/^(trans|duty)=(\S+)$/), val = kv ? tryNum(kv[2]) : undefined;
+        const kind = (args[1] ?? '').toLowerCase();
+        if (kind === 'noise') {   // `* @wave <id> noise vo=<v> sigma=<v> ts=<t> dur=<t> seed=<n>` (PWL card with the samples)
+          const kvs = Object.fromEntries(args.slice(2).map((a) => a.match(/^(vo|sigma|ts|dur|seed)=(\S+)$/)).filter(Boolean).map((m) => [m[1], tryNum(m[2])]));
+          if (args.length !== 2 + NOISE_KEYS.length || NOISE_KEYS.some((k) => !(k in kvs) || kvs[k] === undefined)) D(line, 'warning', 'bad-layout', '@wave: expected <id> noise vo=<v> sigma=<v> ts=<t> dur=<t> seed=<n>.');
+          else L.waves.set(lc(args[0]), {kind, kv: kvs, line});
+          break;
+        }
+        const kv = args[2]?.match(/^(trans|duty)=(\S+)$/), val = kv ? tryNum(kv[2]) : undefined;
         const ok = (kind === 'steps' && args.length === 3 && kv?.[1] === 'trans' && val > 0) || (kind === 'square' && args.length === 3 && kv?.[1] === 'duty' && val > 0 && val < 1) || (['triangle', 'sawtooth'].includes(kind) && args.length === 2);
-        if (!ok) D(line, 'warning', 'bad-layout', '@wave: expected <id> steps trans=<time> | square duty=<d> | triangle | sawtooth.'); else L.waves.set(lc(args[0]), {kind, value: val, line});
+        if (!ok) D(line, 'warning', 'bad-layout', '@wave: expected <id> steps trans=<time> | square duty=<d> | triangle | sawtooth | noise vo=.. sigma=.. ts=.. dur=.. seed=...'); else L.waves.set(lc(args[0]), {kind, value: val, line});
         break;
       }
       case 'probe': {   // `* @probe <id> v i p`: measurement flags of a component or net label (not a layout: it does not make the text authoritative)
@@ -590,13 +602,15 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       continue;
     }
     if (letter === 'F' || letter === 'H') {
-      // current-controlled sources: `F o+ o- Vname gain` / `H o+ o- Vname r`; the controlling V card is checked once all cards are read
+      // current-controlled sources: `F o+ o- Vname gain` / `H o+ o- Vname r`. The editor symbol has its own sensing pins (c+ c-), so the
+      // controlling 0 V source is absorbed into the symbol once all cards are read (see below); the card keeps the control name until then.
       if (tokens.length !== 5) { err('syntax', `Expected ${letter}name o+ o- Vname <${letter === 'F' ? 'gain' : 'r'}>.`); continue; }
       const bad = tokens.slice(1, 3).find((n) => !NODE_RE.test(n));
       if (bad) { err('invalid-node', `Invalid node name "${bad}".`, bad); continue; }
       if (!/^[Vv]\w*$/.test(tokens[3])) { err('invalid-control', `The controlling source "${tokens[3]}" must be a V source name.`, tokens[3]); continue; }
       const g = tryNum(tokens[4]); if (g === undefined) { err('invalid-number', `Invalid number: ${tokens[4]}`, tokens[4]); continue; }
-      rec.params = letter === 'F' ? {control: tokens[3], gain: g} : {control: tokens[3], r: g};
+      rec.params = letter === 'F' ? {gain: g} : {r: g};
+      rec.control = tokens[3];
       rec.nodes = tokens.slice(1, 3).map((n) => (n === '0' ? '0' : lc(n)));
       rec.spelling = tokens.slice(1, 3);
       if (!claim(head, card.line)) continue;
@@ -604,7 +618,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       continue;
     }
     if (letter === 'G' || (letter === 'E' && (tokens[2] !== '0' || L.kinds.get(lc(head))?.type === 'vcvs'))) {
-      // controlled sources with four nodes: E (VCVS, `E o+ o- c+ c- gain`) and G (VCCS, `G o+ o- c+ c- gm`); F/H are not editable yet
+      // controlled sources with four nodes: E (VCVS, `E o+ o- c+ c- gain`) and G (VCCS, `G o+ o- c+ c- gm`)
       const isE = letter === 'E', synt = isE ? 'Ename o+ o- c+ c- <gain>' : 'Gname o+ o- c+ c- <gm>';
       if (tokens.length !== 6) { err('syntax', `Expected ${synt}.`); continue; }
       const bad = tokens.slice(1, 5).find((n) => !NODE_RE.test(n));
@@ -676,10 +690,18 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     if (!claim(head, card.line)) continue;
     byId.set(lc(head), rec); recs.push(rec);
   }
-  // F/H need a V source of this netlist as their control (a SPICE rule); the editor reports the card instead of leaving it to the solver
+  // F/H: the controlling source must be a plain 0 V source (DC 0) of this netlist used by that one F/H only; it becomes the sensing branch (pins c+ c-)
+  // of the symbol and leaves the diagram. Anything else cannot be drawn with the editor symbol and is reported instead of guessed.
   for (const rec of recs.filter((r) => r.type === 'cccs' || r.type === 'ccvs')) {
-    const ctl = byId.get(lc(rec.params.control));
-    if (!ctl || ctl.id[0].toUpperCase() !== 'V') { D(rec.line, 'error', 'unknown-control', `${rec.id}: the controlling source "${rec.params.control}" is not a V source of this netlist.`); byId.delete(lc(rec.id)); rec.dead = true; }
+    const ctl = byId.get(lc(rec.control)), users = recs.filter((r) => r.control && lc(r.control) === lc(rec.control)).length;
+    if (!ctl || ctl.id[0].toUpperCase() !== 'V') { D(rec.line, 'error', 'unknown-control', `${rec.id}: the controlling source "${rec.control}" is not a V source of this netlist.`); byId.delete(lc(rec.id)); rec.dead = true; continue; }
+    const zero = ctl.type === 'vsource' && ctl.params?.mode === 'dc' && ctl.params?.dc === 0 && ctl.nodes?.length === 2 && !ctl.dead;
+    if (!zero || users !== 1) {
+      D(rec.line, 'error', 'unsupported-control', `${rec.id}: the editor's current-controlled source senses the current through its own pins; "${rec.control}" must be a 0 V source (DC 0) used only by ${rec.id}.`);
+      byId.delete(lc(rec.id)); rec.dead = true; continue;
+    }
+    rec.nodes = [...rec.nodes, ...ctl.nodes]; rec.spelling = [...rec.spelling, ...(ctl.spelling ?? ctl.nodes)];
+    byId.delete(lc(ctl.id)); ctl.dead = true;
   }
   // diodes: parameters come from the .model
   for (const rec of recs.filter((r) => r.type === 'diode')) {
@@ -795,7 +817,13 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
         const t = String(params.points).split(' ').map(parseSpiceNumber), pts = Array.from({length: t.length / 2}, (_, i) => [t[2 * i], t[2 * i + 1]]);
         const st = stepsFromPoints(pts, wave.value);
         if (st) { params.mode = 'steps'; params.v0 = st.v0; params.steps = st.steps.flat().map(fmtNum).join(' '); params.trans = wave.value; params.points = base.points; }
-      } else if (wave.kind !== 'steps' && params.mode === 'pulse') {
+      } else if (wave.kind === 'noise' && params.mode === 'pwl') {
+        const t = String(params.points).split(' ').map(parseSpiceNumber), pts = Array.from({length: t.length / 2}, (_, i) => [t[2 * i], t[2 * i + 1]]);
+        let back = null;
+        try { back = noiseToPoints(wave.kv); } catch { /* invalid values: stays a plain PWL */ }
+        const near = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b), 1e-30);
+        if (back && back.length === pts.length && back.every((q, i) => near(q[0], pts[i][0]) && near(q[1], pts[i][1]))) { params.mode = 'noise'; Object.assign(params, wave.kv); params.points = base.points; }
+      } else if (wave.kind !== 'steps' && wave.kind !== 'noise' && params.mode === 'pulse') {
         const q = periodicFromPulse(wave.kind, params);
         if (q && (wave.kind !== 'square' || Math.abs(q.duty - wave.value) < 1e-6)) {
           params.mode = wave.kind; Object.assign(params, q);

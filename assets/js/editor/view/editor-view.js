@@ -3,16 +3,16 @@
 // createElementNS / createElement. Rendering is FULL and synchronous on every stack event (simple and always consistent;
 // cost is linear in components+wires, fine for hundreds). Stored wires are authoritative (the model keeps them
 // orthogonal with rubber-band edits); the view never re-routes at render time. See docs/API.md.
-import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf} from '../document.js?v=1.1.126';
+import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf} from '../document.js?v=1.1.131';
 import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld, worldToClient, zoomAt, panBy, fitBox, unionBox,
-  rectFromPoints, transformBBox, placementMatrix, nearestPort, marqueeSelect} from './geometry.js?v=1.1.126';
-import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize} from './interaction.js?v=1.1.126';
-import {simplifyPath, locateOnPath} from '../wire-geometry.js?v=1.1.126';
-import {keyToAction, NUDGE} from './keymap.js?v=1.1.126';
-import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js?v=1.1.126';
-import {routeOrthogonal, orthogonalizeTrace, orthogonalizeTraceWithLeads, pathBlocked} from './wire-route.js?v=1.1.126';
-import {createInspector} from './inspector.js?v=1.1.126';
-import {strokeIcon} from '../../ui/icons.js?v=1.1.126';
+  rectFromPoints, transformBBox, placementMatrix, nearestPort, marqueeSelect} from './geometry.js?v=1.1.131';
+import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize} from './interaction.js?v=1.1.131';
+import {simplifyPath, locateOnPath} from '../wire-geometry.js?v=1.1.131';
+import {keyToAction, NUDGE} from './keymap.js?v=1.1.131';
+import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js?v=1.1.131';
+import {routeOrthogonal, orthogonalizeTrace, orthogonalizeTraceWithLeads, pathBlocked} from './wire-route.js?v=1.1.131';
+import {createInspector} from './inspector.js?v=1.1.131';
+import {strokeIcon} from '../../ui/icons.js?v=1.1.131';
 
 // Context-menu item id -> shared stroke icon name (assets/js/ui/icons.js).
 const MENU_ICONS = {rotate: 'rotate-arrows', mirror: 'mirror', 'flip-vertical': 'flip-vertical', copy: 'copy', duplicate: 'duplicate', paste: 'paste', delete: 'clear', 'delete-wire': 'clear', 'delete-segment': 'clear', 'node-probe': 'pen', params: 'pen', undo: 'undo', redo: 'redo', fit: 'fit'};
@@ -125,7 +125,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     for (const {c, out, bbox} of comps) {
       // name / value text follow the component's display flags; renderers can opt out entirely (net label flags draw their own name)
       const disp = displayOf(c);
-      const text = out.labelText !== undefined ? out.labelText : out.hideLabel ? '' : [disp.name ? c.id : '', disp.value ? out.valueText : ''].filter(Boolean).join(' ');
+      const shownParams = Object.keys(disp.params).filter((k) => disp.params[k] && k in c.params).map((k) => `${k}=${paramText(c.params[k])}`);
+      const text = out.labelText !== undefined ? out.labelText : out.hideLabel ? '' : [disp.name ? c.id : '', disp.value ? out.valueText : '', ...shownParams].filter(Boolean).join(' ');
       if (!text) continue;
       const others = comps.filter((o) => o.c !== c).map((o) => ({x: o.bbox.x, y: o.bbox.y, w: o.bbox.w, h: o.bbox.h}));
       const pick = chooseLabelPlacement(bbox, labelSize(text), {...obstacles, rects: [...others, ...obstacles.rects]});
@@ -422,6 +423,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     let k = 1; while (used.has('n' + k)) k++;
     return 'N' + k;
   }
+  const paramText = (v) => { if (typeof v === 'number') { try { return numbers?.format ? numbers.format(v) : String(v); } catch { return String(v); } } return String(v); };
   function place(world, keepNow = false) {
     if (!insertType) return;
     const pos = ghostPos(world), d = registry.getType(insertType), label = !!d.netLabel;
