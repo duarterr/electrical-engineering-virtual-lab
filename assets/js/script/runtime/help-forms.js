@@ -1115,6 +1115,9 @@ def('graphics', 'figure', [
   ['figure()', 'cria uma nova figura (próximo número livre) e a torna atual'],
   ['figure(2)', 'torna a figura 2 a atual (cria se não existir)'],
   ['n = figure()', 'devolve o número da figura'],
+  ["figure(1, 'PlotStyle', 'ieee-single', 'Height', 65)","Estilos disponíveis: default, science, ieee (ieee-single), ieee-double, nature, notebook, thesis, presentation, bright, high-contrast, muted, vibrant, grid e monochrome. IEEE: 83,82 mm (uma coluna) ou 183 mm (duas colunas), fonte Times/serif de 8 pt; Height em mm (10–1000)."],
+  ["figure(2, 'PlotStyle', 'ieee-double', 'MathNotation', 'none')","duas colunas; desativa notação automática nesta figura"],
+  ["set(groot, 'DefaultFigurePlotStyle', 'ieee-single');\nset(groot, 'MathNotation', 'auto');\nt = linspace(0, 0.05, 501);\nv_C = 5*(1-exp(-t/0.01));\nv_ref = 5+0*t;\nfigure(1, 'Height', 65);\nplot(t*1000, v_C, t*1000, v_ref);\nxlabel('$t\\;(\\mathrm{ms})$', 'Interpreter', 'latex');\nylabel('$v\\;(\\mathrm{V})$', 'Interpreter', 'latex');\nlegend('$v_C$', '$v_{\\mathrm{ref}}$', 'Interpreter', 'latex', 'Location', 'southeast');\ngrid off;\nfigure(2, 'PlotStyle', 'ieee-double', 'Height', 75);\nplot(t*1000, v_C, t*1000, v_ref);\nxlabel('$t\\;(\\mathrm{ms})$', 'Interpreter', 'latex');\nylabel('$v\\;(\\mathrm{V})$', 'Interpreter', 'latex');\nlegend('$v_C$', '$v_{\\mathrm{ref}}$', 'Interpreter', 'latex', 'Location', 'southeast');\ngrid off;","exemplo completo: resposta RC com dois formatos científicos e rótulos LaTeX"],
 ]);
 def('graphics', 'gcf', [['n = gcf()', 'número da figura atual (cria uma se não houver)']]);
 def('graphics', 'groot', [['r = groot()', 'referência à raiz gráfica']]);

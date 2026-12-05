@@ -1464,7 +1464,10 @@ export const FORMS = {
  "figure": [
   "creates a new figure (next free number) and makes it current",
   "makes figure 2 current (creates it if it does not exist)",
-  "returns the figure number"
+  "returns the figure number",
+  "Available styles: default, science, ieee (ieee-single), ieee-double, nature, notebook, thesis, presentation, bright, high-contrast, muted, vibrant, grid and monochrome. IEEE: 83.82 mm (single column) or 183 mm (double column), 8 pt Times/serif; Height in mm (10–1000).",
+  "double column; disable automatic notation for this figure",
+  "complete RC response example with two scientific formats and LaTeX labels"
  ],
  "gcf": [
   "number of the current figure (creates one if there is none)"
