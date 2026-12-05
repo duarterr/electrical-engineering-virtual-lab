@@ -6,6 +6,8 @@ Status: Base64 runner and trusted local binary/STORE ZIP adapters implemented. T
 
 A bundle is `{"protocol":"eevl-files/1","files":[...]}`. Each record has filename (relative POSIX path), mime (media type without parameters), size (raw byte count), sha256 (64 lowercase hex characters), encoding ("base64"), and content (canonical padded RFC 4648 Base64). Empty files use empty content. Text uses UTF-8. MIME is descriptive, not a security guarantee. Arbitrary binary formats are accepted. SHA-256 checks integrity, not origin or authenticity.
 
+Text records (extension, backward compatible): `{filename, encoding:"utf8", content}` with optional mime, size (UTF-8 byte count) and sha256, verified when present. `encodeVirtualFiles(store,{text:true})` writes valid UTF-8 files of a textual MIME (text/*, JSON, XML, SVG) as such records and keeps all others as Base64.
+
 Integration: optional input/output file bundles alongside numerical results, without changing the existing tool identifier or required fields. Each execution has isolated virtual input/output stores; no implicit access to host disk or network. Local adapters deliver binary or uncompressed STORE ZIP payloads with the same metadata.
 
 ## API
