@@ -43,7 +43,7 @@ export function valueText(component) {
     case 'diode': return p.bv > 0 ? 'BV ' + f(p.bv) + 'V' : '';
     case 'vccs': return f(p.gm) + 'S';
     case 'transformer': case 'transformer3': case 'transformer4': case 'transformer5': case 'transformer6':
-      return p.mode === 'leakage' ? `M ${f(p.lm)}H` : component.type === 'transformer' ? `${f(p.l1)}H:${f(p.l2)}H k=${f(p.k)}` : `k=${f(p.k)}`;
+      return p.mode === 'leakage' ? `Lm ${f(p.lm)}H` : component.type === 'transformer' ? `${f(p.l1)}H:${f(p.l2)}H k=${f(p.k)}` : `k=${f(p.k)}`;
     case 'switch': return `${f(p.ron)}Ω/${f(p.roff)}Ω`;
     case 'cccs': return `×${f(p.gain)}`;
     case 'ccvs': return `${f(p.r)}Ω`;
@@ -232,12 +232,12 @@ export function transformerLabelSlots(component, disp, fmt) {
   const shown = (k) => disp.params?.[k] === true && k in p;
   const leak = p.mode === 'leakage';
   const top = [], windings = lay.windings.map((w) => ({w, items: []}));
-  if (disp.value) top.push(leak ? `M=${f(p.lm)}H` : `k=${f(p.k)}`);
-  for (const k of ['k', 'lm']) if (shown(k) && !(k === 'k' && disp.value && !leak) && !(k === 'lm' && disp.value && leak)) top.push(`${k === 'k' ? 'k' : 'M'}=${f(p[k])}${k === 'lm' ? 'H' : ''}`);
+  if (disp.value) top.push(leak ? `Lm=${f(p.lm)}H` : `k=${f(p.k)}`);
+  for (const k of ['k', 'mut', 'lm']) if (shown(k) && !(k === 'k' && disp.value && !leak) && !(k === 'lm' && disp.value && leak)) top.push(`${k === 'k' ? 'k' : k === 'mut' ? 'M' : 'Lm'}=${f(p[k])}${k === 'k' ? '' : 'H'}`);
   windings.forEach(({w, items}) => {
     const j = w.j;
-    if (disp.value) items.push(leak ? `Ll${j}=${f(p['ll' + j])}H` : `L${j}=${f(p['l' + j])}H`);
-    for (const k of ['l' + j, 'r' + j, 'll' + j, ...(j === 1 ? ['n1'] : [])]) if (shown(k) && !(disp.value && k === (leak ? 'll' + j : 'l' + j))) items.push(`${k}=${f(p[k])}`);
+    if (disp.value) items.push(leak ? `Ld${j}=${f(p['ll' + j])}H` : `L${j}=${f(p['l' + j])}H`);
+    for (const k of ['l' + j, 'r' + j, 'll' + j, ...(j === 1 ? ['n1'] : [])]) if (shown(k) && !(disp.value && k === (leak ? 'll' + j : 'l' + j))) items.push(`${k === 'll' + j ? 'Ld' + j : k === 'l' + j ? 'L' + j : k}=${f(p[k])}`);
     if (j > 1 && shown('n' + j)) top.push(`n${j}/n1=${f(p['n' + j])}`);
   });
   const slots = [{key: 'top', side: 'top', at: {x: 30, y: -4}, items: top}];

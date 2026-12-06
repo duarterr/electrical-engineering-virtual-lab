@@ -30,7 +30,7 @@ test('engine: K validation', () => {
 test('descriptor: four pins, windings l1/l2 and k', () => {
   const d = getDescriptor('transformer');
   assert.deepEqual(d.ports.map((p) => p.id), ['p1', 'p2', 's1', 's2']);
-  assert.deepEqual(defaultParams('transformer'), {mode: 'coupled', showDots: true, invert: false, core: 'bars', l1: 1e-2, l2: 1e-2, k: 0.99, r1: 1e-3, r2: 1e-3, ll1: 1e-4, ll2: 1e-4, lm: 9.9e-3, n1: 1, n2: 1});
+  assert.deepEqual(defaultParams('transformer'), {mode: 'coupled', showDots: true, invert: false, core: 'bars', l1: 1e-2, l2: 1e-2, k: 0.99, mut: 9.9e-3, r1: 1e-3, r2: 1e-3, ll1: 1e-4, ll2: 1e-4, lm: 9.9e-3, n1: 1, n2: 1});
   assert.deepEqual(netlistLines('transformer', 'K1', ['a', 'b', 'c', 'd'], {l1: 1e-2, l2: 4e-2, k: 0.9}), ['K1 L1_K1 L2_K1 900m', 'L1_K1 a b 10m', 'L2_K1 c d 40m']);
   assert.equal(validateParams('transformer', {k: '1.1'}).ok, false);
 });
@@ -38,7 +38,7 @@ test('editor text: the two inductors of a K become the transformer symbol; round
   const r = parseNetlistText(SINE());
   assert.ok(r.ok, JSON.stringify(r.diagnostics));
   const t = r.state.components.find((c) => c.type === 'transformer');
-  assert.deepEqual(t.params, {...defaultParams('transformer'), l1: 1, l2: 4, k: 0.9999, lm: 0.9999}); assert.equal(t.id, 'K1');
+  assert.deepEqual(t.params, {...defaultParams('transformer'), l1: 1, l2: 4, k: 0.9999, mut: 1.9998}); assert.equal(t.id, 'K1');
   assert.deepEqual(r.state.components.filter((c) => c.type === 'inductor'), []);
   const registry = createRegistry([analogDomain]), doc = createDocument({domain: 'analog', registry}), cs = createCommandStack(doc);
   assert.ok(applyNetlistText(cs, SINE()).ok);
@@ -46,7 +46,7 @@ test('editor text: the two inductors of a K become the transformer symbol; round
   assert.match(text, /^K1 L1_K1 L2_K1 0\.9999$/m);
   const again = parseNetlistText(text);
   assert.ok(again.ok, JSON.stringify(again.diagnostics));
-  assert.deepEqual(again.state.components.find((c) => c.type === 'transformer').params, {...defaultParams('transformer'), l1: 1, l2: 4, k: 0.9999, lm: 0.9999});
+  assert.deepEqual(again.state.components.find((c) => c.type === 'transformer').params, {...defaultParams('transformer'), l1: 1, l2: 4, k: 0.9999, mut: 1.9998});
   const tran = runCircuitAnalysis({kind: 'tran', netlist: buildNetlist(doc).text.replace(/\n\.end\s*$/i, '\n.tran 10u 5m\n.end\n')}).result;
   assert.ok(Math.max(...tran.nodeVoltages[Object.keys(tran.nodeVoltages).at(-1)]) > 0.5);
 });
@@ -167,29 +167,30 @@ test('polarity dots: visible by default, an inner checkbox hides them, and the c
   }
 });
 
-test('linked fields: k <-> Lm in the coupled form, and the conversion between the two forms is lossless in both directions', () => {
+test('linked fields: k <-> M (mutual) in the coupled form, and the conversion between the two forms is lossless in both directions', () => {
   const v = {mode: 'coupled', l1: 0.01, l2: 0.04, l3: 0.09, k: 0.9, r1: 1e-3, r2: 2e-3, r3: 3e-3};
-  assert.deepEqual(transformerDerive({...v, k: 0.5}, 'k', 2), {set: {lm: 0.005}});
-  assert.deepEqual(transformerDerive({...v, lm: 0.002}, 'lm', 2), {set: {k: 0.2}});
-  assert.ok(transformerDerive({...v, lm: 0.02}, 'lm', 2).error, 'Lm > L1 would mean k > 1');
-  assert.ok(transformerDerive({...v, lm: 1e-9}, 'lm', 2).error, 'k below its minimum');
+  assert.deepEqual(transformerDerive({...v, k: 0.5}, 'k', 2), {set: {mut: 0.01}});   // M = k sqrt(L1 L2) = 0.5 * 0.02
+  assert.deepEqual(transformerDerive({...v, l2: 0.09}, 'l2', 2), {set: {mut: 0.027}});   // 0.9 * sqrt(0.01 * 0.09)
+  assert.deepEqual(transformerDerive({...v, mut: 0.002}, 'mut', 2), {set: {k: 0.1}});
+  assert.ok(transformerDerive({...v, mut: 0.03}, 'mut', 2).error, 'M > sqrt(L1 L2) would mean k > 1');
+  assert.ok(transformerDerive({...v, mut: 1e-9}, 'mut', 2).error, 'k below its minimum');
   for (const N of [2, 3]) {
     const L = transformerToLeakage(v, N), back = transformerToCoupled({...v, ...L, mode: 'leakage'}, N);
     for (let j = 1; j <= N; j++) assert.ok(Math.abs(back['l' + j] - v['l' + j]) < 1e-9, `L${j} N=${N}`);
-    assert.ok(Math.abs(back.k - v.k) < 1e-9 && Math.abs(back.lm - v.k * v.l1) < 1e-9);
+    assert.ok(Math.abs(back.k - v.k) < 1e-9 && Math.abs(back.mut - v.k * Math.sqrt(v.l1 * v.l2)) < 1e-9);
     assert.deepEqual(transformerNetwork({...v, ...L, mode: 'leakage'}, N).coils.map((c) => +c.l.toPrecision(9)), transformerNetwork(v, N).coils.map((c) => +c.l.toPrecision(9)));
   }
   assert.deepEqual(transformerDerive({...v, mode: 'leakage'}, 'mode', 2).set.n2, 2);
 });
-test('linked fields: setParam changes k and Lm (and the form switch) in one undo step; an impossible Lm is refused', () => {
+test('linked fields: setParam changes k and M (and the form switch) in one undo step; an impossible M is refused', () => {
   const registry = createRegistry([analogDomain]), doc = createDocument({domain: 'analog', registry}), cs = createCommandStack(doc);
   cs.transaction('add', (s) => s.addComponent({type: 'transformer', id: 'K1', position: {x: 100, y: 100}, params: {l1: 0.02, l2: 0.08, k: 0.9}}));
   const p = () => doc.getComponent('K1').params;
   cs.transaction('k', (s) => s.setParam('K1', 'k', 0.5));
-  assert.equal(p().lm, 0.01);
-  cs.transaction('lm', (s) => s.setParam('K1', 'lm', 0.004));
+  assert.equal(p().mut, 0.02);
+  cs.transaction('m', (s) => s.setParam('K1', 'mut', 0.008));
   assert.equal(p().k, 0.2);
-  assert.throws(() => cs.transaction('bad', (s) => s.setParam('K1', 'lm', 1)), /M /);
+  assert.throws(() => cs.transaction('bad', (s) => s.setParam('K1', 'mut', 1)), /M /);
   cs.transaction('mode', (s) => s.setParam('K1', 'mode', 'leakage'));
   assert.ok(Math.abs(p().lm - 0.004) < 1e-12 && Math.abs(p().n2 - 2) < 1e-9 && Math.abs(p().ll1 - 0.016) < 1e-9);
   cs.transaction('back', (s) => s.setParam('K1', 'mode', 'coupled'));
@@ -210,7 +211,7 @@ test('label slots: each winding\'s information beside it, k / Lm / turns ratios 
   assert.deepEqual(by.w2.items, ['L2=40mH', 'r2=1m']); assert.equal(by.w2.side, 'right');
   assert.deepEqual(by.name.items, ['T1']);
   slots = transformerLabelSlots(comp('transformer', {mode: 'leakage', n2: 2}), disp({value: true, params: {n2: true}}));
-  assert.deepEqual(slots.find((s) => s.key === 'top').items, ['M=9.9mH', 'n2/n1=2']);   // 9.9m: default lm
+  assert.deepEqual(slots.find((s) => s.key === 'top').items, ['Lm=9.9mH', 'n2/n1=2']);   // 9.9m: default lm
   assert.deepEqual(transformerLabelSlots(comp('transformer', {}), disp({name: false})), [], 'nothing shown, no slot');
   // geometry: rotated 90 degrees the winding that was on the left is on the top of the symbol, the coupling text on the right side
   const flat = layoutLabelSlots(transformerLabelSlots(comp('transformer', {}), disp({value: true})), placementMatrix(0, false, {x: 100, y: 100}));

@@ -68,28 +68,31 @@ export function transformerToLeakage(v,N){
   for(let j=1;j<=N;j++){out['ll'+j]=clampTo((1-v.k)*v['l'+j],0,1e3);out['n'+j]=clampTo(Math.sqrt(v['l'+j]/v.l1),1e-6,1e6);}
   return out;
 }
+/** Mutual inductance of windings 1 and 2 from the coupling coefficient: M = k sqrt(L1 L2). */
+const mutualOf=(k,l1,l2)=>clampTo(k*Math.sqrt(l1*l2),1e-15,1e3);
 export function transformerToCoupled(v,N){
   const net=transformerNetwork({...v,mode:'leakage'},N),out={};
   for(let j=1;j<=N;j++)out['l'+j]=clampTo(net.coils[j-1].l,1e-12,1e3);
   let sum=0,count=0;
   for(let i=1;i<=N;i++)for(let j=i+1;j<=N;j++){sum+=net.k(i,j);count++;}
   out.k=clampTo(sum/count,1e-3,1);
-  out.lm=clampTo(out.k*out.l1,1e-12,1e3);   // coupled form shows the magnetizing inductance referred to winding 1: lm = k L1
+  out.mut=mutualOf(out.k,out.l1,out.l2);   // coupled form shows the mutual inductance of windings 1 and 2: M = k sqrt(L1 L2)
   return out;
 }
 /**
  * Linked fields of a transformer. `values` already hold the changed field. Returns {set:{...}} with the fields to update in the same step,
- * {error:message} when the change is impossible, or {}. In the coupled form k and the magnetizing inductance lm = k L1 follow each other;
+ * {error:message} when the change is impossible, or {}. In the coupled form k and the mutual inductance m = k sqrt(L1 L2) follow each other (and follow L1, L2);
  * switching form fills the other form's fields from the one that was filled.
  */
 export function transformerDerive(values,changed,N){
   const v=values;
-  if(changed==='mode')return {set:v.mode==='leakage'?transformerToLeakage(v,N):(({lm,...rest})=>({...rest,lm}))(transformerToCoupled(v,N))};
+  if(changed==='mode')return {set:v.mode==='leakage'?transformerToLeakage(v,N):transformerToCoupled(v,N)};
   if(v.mode==='leakage')return {};
-  if(changed==='k'||changed==='l1')return {set:{lm:clampTo(v.k*v.l1,1e-12,1e3)}};
-  if(changed==='lm'){
-    if(v.lm>v.l1)return {error:'M não pode ser maior que L1 (o acoplamento k seria maior que 1).'};
-    const k=+(v.lm/v.l1).toPrecision(12);
+  if(changed==='k'||changed==='l1'||changed==='l2')return {set:{mut:mutualOf(v.k,v.l1,v.l2)}};
+  if(changed==='mut'){
+    const root=Math.sqrt(v.l1*v.l2);
+    if(v.mut>root)return {error:'M não pode ser maior que √(L1·L2) (o acoplamento k seria maior que 1).'};
+    const k=+(v.mut/root).toPrecision(12);
     if(k<1e-3)return {error:'M muito pequena: o acoplamento k ficaria abaixo de 0,001.'};
     return {set:{k}};
   }
@@ -334,7 +337,8 @@ const SIMULATABLE=[
     if(N===2){schema.invert=bool();schema.core={type:'enum',values:['bars','z'],default:'bars',since:true};}   // core: the two bars of the transformer or the Z of the common-mode choke (rotate the symbol 90 degrees: the windings lie horizontally and the Z stays upright)
     for(let j=1;j<=N;j++)schema['l'+j]=num({unit:'H',min:1e-12,max:1e3,default:1e-2,modes:['coupled'],...(j>2?{since:true}:{})});
     schema.k=num({unit:'',min:1e-3,max:1,default:0.99,modes:['coupled']});
-    schema.lm=num({unit:'H',min:1e-12,max:1e3,default:9.9e-3,modes:['coupled','leakage'],since:true});
+    schema.mut=num({unit:'H',min:1e-15,max:1e3,default:9.9e-3,modes:['coupled'],since:true});   // mutual of windings 1 and 2, linked to k
+    schema.lm=num({unit:'H',min:1e-12,max:1e3,default:9.9e-3,modes:['leakage'],since:true});
     for(let j=1;j<=N;j++)schema['r'+j]=num({unit:'Ω',min:0,max:1e9,default:1e-3,modes:['leakage'],since:true});
     for(let j=1;j<=N;j++)schema['ll'+j]=num({unit:'H',min:0,max:1e3,default:1e-4,modes:['leakage'],since:true});
     for(let j=1;j<=N;j++)schema['n'+j]=num({unit:'',min:1e-6,max:1e6,default:1,modes:['leakage'],since:true});
@@ -775,7 +779,7 @@ function groupToVirtual(members){
   const N=members.length,v={mode:members[0].form==='leakage'?'leakage':'coupled',showDots:members[0].showDots!==false,k:members[0].k};
   if(N===2){v.invert=false;v.core=members[0].linkStyle==='z'?'z':'bars';}
   members.forEach((m,t)=>{v['l'+(t+1)]=m.value;v['r'+(t+1)]=0;});
-  return {...v,...transformerToLeakage(v,N),lm:clampTo(v.k*v.l1,1e-12,1e3)};
+  return {...v,mut:mutualOf(v.k,v.l1,v.l2),...transformerToLeakage(v,N)};
 }
 /** Inverse: [{value,k,form}] of each inductor from the (possibly leakage-form) parameters of the equivalent transformer. */
 function groupFromVirtual(v,N){

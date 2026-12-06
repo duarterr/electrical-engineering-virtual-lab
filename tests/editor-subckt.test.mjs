@@ -43,7 +43,7 @@ test('subckt: nested instances, models defined inside are hoisted once, F/H and 
   const k = parseNetlistText('xfmr\nV1 a 0 DC 1\nX1 a 0 s tr\nR2 s 0 1k\n.subckt tr p1 s1 s2\nL1 p1 0 1\nL2 s1 s2 4\nK1 L1 L2 0.9\n.ends\n.end\n');
   assert.ok(k.ok, JSON.stringify(k.diagnostics));
   const tr = k.state.components.find((c) => c.type === 'transformer');
-  assert.equal(tr.id, 'K1_X1'); assert.deepEqual(tr.params, {...defaultParams('transformer'), l1: 1, l2: 4, k: 0.9, lm: 0.9});
+  assert.equal(tr.id, 'K1_X1'); assert.deepEqual(tr.params, {...defaultParams('transformer'), l1: 1, l2: 4, k: 0.9, mut: 1.8});
   const fh = parseNetlistText('cc\nV1 a 0 DC 2\nX1 a o sense\nR2 o 0 1k\n.subckt sense i o\nVS i m DC 0\nR1 m 0 1k\nF1 0 o VS 3\n.ends\n.end\n');
   assert.ok(fh.ok, JSON.stringify(fh.diagnostics));
   assert.ok(fh.state.components.some((c) => c.type === 'cccs' && c.id === 'F1_X1'));
