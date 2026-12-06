@@ -1875,12 +1875,12 @@ try {
     // configuration mode: the leakage / magnetizing fields replace the inductances
     const fld = (n) => `document.querySelector('.eev-inspector input[data-param=${n}]')`;
     const setField = (n, v) => ev(`(()=>{const i=${fld(n)};i.value=${JSON.stringify(v)};i.dispatchEvent(new Event('input',{bubbles:true}));true})()`);
-    // coupled form: k and the magnetizing inductance (Lm = k L1) follow each other while typing, before Apply
-    assert.equal(await ev(`!!${fld('l1')}&&!${fld('lm')}.closest('.eev-field').hidden&&${fld('n2')}.closest('.eev-field').hidden`), true);
-    await setField('k', '0.5'); assert.equal(await ev(`${fld('lm')}.value`), '5m');
-    await setField('lm', '2m'); assert.equal(await ev(`${fld('k')}.value`), '200m');
-    await setField('lm', '20m'); assert.match(await ev(`${fld('lm')}.closest('.eev-field').querySelector('.eev-field-error').textContent`), /M /);
-    await setField('lm', '5m');
+    // coupled form: k and the mutual inductance (M = k sqrt(L1 L2)) follow each other while typing, before Apply
+    assert.equal(await ev(`!!${fld('l1')}&&!${fld('mut')}.closest('.eev-field').hidden&&${fld('lm')}.closest('.eev-field').hidden&&${fld('n2')}.closest('.eev-field').hidden`), true);
+    await setField('k', '0.5'); assert.equal(await ev(`${fld('mut')}.value`), '5m');
+    await setField('mut', '2m'); assert.equal(await ev(`${fld('k')}.value`), '200m');
+    await setField('mut', '20m'); assert.match(await ev(`${fld('mut')}.closest('.eev-field').querySelector('.eev-field-error').textContent`), /M /);
+    await setField('mut', '5m');
     // switching the form fills the other form's fields from the first one (L2 = 10m, k = 0.5, Lm = 5m -> n2 = 1, Ll = 5m)
     await ev("(()=>{const s=document.querySelector('.eev-inspector select[data-param=mode]');s.value='leakage';s.dispatchEvent(new Event('change'));true})()"); await sleep(150);
     assert.equal(await ev(`${fld('lm')}.value+'|'+${fld('ll1')}.value+'|'+${fld('n2')}.value`), '5m|5m|1');
@@ -2012,7 +2012,7 @@ try {
     assert.match(await ev(`${fld('l1')}.value`), /^10\.1m$/);
     await apply(); assert.equal(await cp('L1', 'value'), 0.0101); assert.equal(await cp('L1', 'form'), 'coupled');
     // a field typed in the coupled form reaches every inductor: k is shared, L is each one's
-    await sel('L1'); await setField('l2', '40m'); await setField('k', '0.5'); assert.equal(await ev(`${fld('lm')}.value`), '5.05m'); await apply();
+    await sel('L1'); await setField('l2', '40m'); await setField('k', '0.5'); assert.match(await ev(`${fld('mut')}.value`), /^10\.0498m?|^10\.049/); await apply();   // M = 0.5 sqrt(10.1m 40m)
     assert.equal(await cp('L2', 'value'), 0.04); assert.equal(await cp('L3', 'k'), 0.5);
     // each inductor has its own rotation and mirror field
     await sel('L1');
